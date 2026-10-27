@@ -10,3 +10,4 @@ docker/license-issuer/secrets/
 src/.data/
 src/node_modules/
 docker/license-issuer/node_modules/
+docs/
