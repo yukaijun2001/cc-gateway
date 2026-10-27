@@ -13,7 +13,7 @@
 | Docker / Compose / Buildx 版本 | 未填写 |
 | 项目源码版本/镜像 ID | 未填写 |
 | Compose 项目名、env 文件路径 | 未填写，不记录 secret 内容 |
-| 公网 URL、HTTPS 证书状态 | 未填写 |
+| 公网 HTTP URL、实际入口端口 | 未填写 |
 | 外部 Kafka / Webhook / Kibana / 代理条件 | 未填写，URL中token及凭据脱敏 |
 | 首次部署或升级，是否 `--skip-verify` | 未填写 |
 
@@ -28,7 +28,7 @@
 | 环境引导 | 支持系统能补齐缺失依赖；已有daemon不重启；失败退出非零 | 未执行 | |
 | 全容器健康 | `compose up --wait` 成功；Gateway、PG、Redis、Sidecar、Redpanda、ES、Kibana、indexer等状态正确 | 未执行 | |
 | Kafka topic初始化 | `redpanda-init`首次创建topic并退出0；重复运行保留已有topic/消息，Gateway等待成功后启动；一次性任务`Exited (0)`正常 | 未执行 | 本地broker初始化，不负责外部topic |
-| 公网入口 | 从服务器外访问实际URL；HTTPS域名证书正确，登录Cookie与协议匹配 | 未执行 | |
+| 公网入口 | 从服务器外通过 HTTP 访问安装脚本输出的 URL；确认仅发布实际 HTTP 端口且登录Cookie与协议匹配 | 未执行 | |
 | 五角色登录 | 每个账号登录、身份/权限/路由正确；越权访问返回拒绝 | 未执行 | |
 | PostgreSQL写入 | 通过管理API写临时配置，直接SQL确认，再API读取；清理临时项 | 未执行 | |
 | Redis写入 | SET/GET/TTL/清理真实成功；指标cache能在Redis中出现 | 未执行 | |
@@ -78,7 +78,7 @@ dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deplo
 - 十二菜单相关读取结构和容器/运行时指标采集。
 - 临时数据库记录、Redis key及登录会话清理，清理失败也会报告失败。
 
-它**不覆盖全部浏览器控件、所有写接口/异常分支、真实Webhook接收、代理出口、Claude推理、TLS网络指纹、离机恢复演练或公网HTTPS证书**。即使程序输出PASS，仍需完成上表对应项目。`--skip-verify` 跳过的业务验收必须另做，不能把跳过记录成通过。
+它**不覆盖全部浏览器控件、所有写接口/异常分支、真实Webhook接收、代理出口、Claude推理、TLS网络指纹、离机恢复演练或云端HTTP公网连通性**。即使程序输出PASS，仍需完成上表对应项目。`--skip-verify` 跳过的业务验收必须另做，不能把跳过记录成通过。
 
 ## 推荐实测顺序
 

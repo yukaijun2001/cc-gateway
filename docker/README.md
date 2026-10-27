@@ -19,9 +19,9 @@ cd /opt/cc-gateway-project
 ./docker_install.sh
 ```
 
-首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认生成 `PUBLIC_BASE_URL=http://探测到的公网IP:18080`，Caddy 容器监听 80 并映射到宿主机 TCP `18080`。请在云安全组和服务器防火墙开放 TCP `18080`。访问地址为 `http://探测到的公网IP:18080`。
+本项目控制台入口仅使用 HTTP，Caddy 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`；若已被宿主机进程或其他 Docker 项目占用，会顺延选择后续可用端口并同步更新 `PUBLIC_BASE_URL`。安装结束时会输出实际 URL，请在云安全组和服务器防火墙开放该端口。
 
-地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的 TCP `18080` 入站流量映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。
+地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。
 
 若服务器禁止访问公网地址查询服务，可手动指定：
 
@@ -29,7 +29,7 @@ cd /opt/cc-gateway-project
 ./docker_install.sh --public-url http://公网IP:18080
 ```
 
-安装脚本只在首次创建配置文件时应用自动探测结果或 `--public-url`。已有 `.env` 会保留其中的业务配置、地址和端口，不会因为再次运行安装脚本而自动改写；若要更改访问地址，请先备份并手动更新该文件。发行方托管的授权签发器使用独立端口和独立部署脚本，不受主项目 `18080` 端口设置影响。
+`--public-url` 仅接受 `http://` 地址。已有 `.env` 的业务配置、secrets 和数据卷会保留；每次部署会校验 HTTP 端口，如果不可用则自动更新 `HTTP_PORT` 与 URL，并在改写前保留权限为 `0600` 的配置备份。旧配置中的 Caddy HTTPS 入口项会移除，控制台 Cookie 会设置为非 Secure 以匹配纯 HTTP。发行方托管的授权签发器使用独立端口和独立部署脚本，不受主项目端口设置影响。
 
 使用独立配置文件（可选）：
 
@@ -39,7 +39,7 @@ cd /opt/cc-gateway-project
 
 脚本行为：
 
-1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并设为 HTTP 18080。显式 `--domain` / `--public-url` 仅初始化新配置。已有配置会保留，部署时只更新 `APP_DEPLOYED_AT` 元数据，不覆盖业务配置。
+1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并优先使用 HTTP 18080。显式 `--public-url` 仅初始化新配置。已有配置保留业务设置；仅 HTTP 入口配置在升级时会按需对齐，部署时更新 `APP_DEPLOYED_AT` 元数据。
 2. 只生成缺失的 PostgreSQL 密码、Redis 密码和 OAuth 加密密钥；不重置已有内容、账号密码或数据卷。
 3. 缺少运行环境时，Ubuntu/Debian 使用 Docker 官方 apt 仓库，RHEL/CentOS/Rocky/Alma/Fedora 使用官方 dnf 仓库；macOS 优先 Homebrew 补齐 Docker、Compose、Buildx 和 Colima。macOS 需先具备 Homebrew。Linux 安装所需 root/sudo 权限由系统处理。
 4. 已可访问的 Docker daemon 不重启；缺少 daemon 才尝试启动 Docker 服务或 Colima。Colima 初次启动默认 4 CPU、8 GiB 内存、60 GiB 磁盘，可设置 `COLIMA_CPU`、`COLIMA_MEMORY`、`COLIMA_DISK`。
@@ -77,7 +77,7 @@ cc-gateway-project/             # Git 仓库根目录
 
 | 服务 | Compose 内部地址 | 用途 | 默认暴露到宿主机 |
 | --- | --- | --- | --- |
-| Caddy | `caddy:80` / `caddy:443` | HTTP/HTTPS 入口、反向代理 | 18080、443，可修改；默认 HTTP 使用 18080 |
+| Caddy | `caddy:80` | HTTP 入口、反向代理 | 优先 18080；冲突时自动选择可用端口 |
 | Gateway | `gateway:3000` | 全部前端、管理 API、Claude 数据面 | 否 |
 | PostgreSQL | `postgres:5432` | 业务状态的权威存储 | 否 |
 | Redis | `redis:6379` | 缓存与真实健康检查 | 否 |
@@ -148,7 +148,7 @@ chmod 444 docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
 
 当前安全边界：
 
-- 默认 HTTP 配置不启用 TLS；`--domain` 创建 HTTPS 配置。已有 env 需同时检查 `PUBLIC_BASE_URL`、`CADDY_SITE_ADDRESS`、`COOKIE_SECURE`。
+- 控制台仅提供 HTTP 入口，不发布宿主机 443。升级时会备份并清除旧 `CADDY_SITE_ADDRESS` / `HTTPS_PORT` 项，并将 `COOKIE_SECURE=false`；`PUBLIC_BASE_URL` 和 `HTTP_PORT` 会保持一致。上游 Claude HTTPS/TLS 传输和 TLS profile 属于出站鏈路，不会被这个入口设置改动。
 - Gateway 的 3000 端口不发布到宿主机，`TRUST_PROXY=true` 只在经 Caddy 的部署边界使用。
 - Elasticsearch/Kibana 内部安全认证关闭，仅位于 Compose 网络；Kibana 通过 Gateway 的管理员认证反代访问。需要外部/多租户 ES 时应单独启用 TLS 与服务认证。
 - Redpanda 内部 broker 默认无 TLS/SASL，只允许 Compose 网络访问；连接外部 broker 必须配置对应认证。
@@ -361,7 +361,7 @@ dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deplo
 | 日志页面空 | 发起实际 HTTP 请求后检查 indexer health、checkpoint、ES 文档及 Kibana 时间范围；无数据时不应生成伪造日志 |
 | Docker 指标不可用 | 宿主 `/var/run/docker.sock` 是否存在且代理可访问；rootless/custom socket 需修改对应挂载；macOS需检查 VM socket |
 | 改密后安装验收失败 | 默认凭据测试按设计失败；使用现有账号补验收或显式 `--skip-verify`，不要重置数据库 |
-| 域名 HTTPS 不可达 | DNS、公网80/443、服务器安全组、Caddy日志、证书；内部readyz不能代替公网验证 |
+| 控制台 HTTP 不可达 | 检查安装输出的实际端口、`PUBLIC_BASE_URL`/`HTTP_PORT`、Docker 已发布端口、云安全组/服务器防火墙及 Caddy 日志；内部readyz不能代替公网验证 |
 
 ## 11. 备份与还原
 

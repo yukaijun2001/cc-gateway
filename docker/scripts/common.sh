@@ -75,13 +75,47 @@ select_compose() {
 }
 
 compose() {
+  # The persisted entrypoint is authoritative even if a calling shell exports
+  # stale values. Pin exactly the same settings with and without sudo.
+  local entry_env=("SECRETS_DIR=$SECRETS_DIR"
+    "PUBLIC_BASE_URL=$(env_value PUBLIC_BASE_URL http://localhost:18080)"
+    "HTTP_PORT=$(env_value HTTP_PORT 18080)"
+    "HTTP_BIND_ADDRESS=$(env_value HTTP_BIND_ADDRESS 0.0.0.0)"
+    "COOKIE_SECURE=$(env_value COOKIE_SECURE false)"
+    "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME claude-gateway)}")
   if [[ "${COMPOSE_COMMAND[0]}" == sudo ]]; then
-    # sudo normally strips exported overrides. Preserve only this resolved
-    # deployment path, not the caller's arbitrary environment.
-    sudo env "SECRETS_DIR=$SECRETS_DIR" "${COMPOSE_COMMAND[@]:1}" --project-directory "$DOCKER_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    sudo env "${entry_env[@]}" "${COMPOSE_COMMAND[@]:1}" --project-directory "$DOCKER_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
   else
-    "${COMPOSE_COMMAND[@]}" --project-directory "$DOCKER_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+    env "${entry_env[@]}" "${COMPOSE_COMMAND[@]}" --project-directory "$DOCKER_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
   fi
+}
+
+http_port_binding_conflict() {
+  # A networking/firewall failure is not necessarily a port collision. Retry
+  # only an actual address/port-in-use error mentioning our current HTTP port.
+  grep -Eiq "(address already in use|port is already allocated).*[:.]${2}([^[:digit:]]|$)|[:.]${2}([^[:digit:]]|$).*(address already in use|port is already allocated)" "$1"
+}
+
+configure_http_entrypoint() {
+  local namespace own_ids ids inventory id
+  local arguments=(--env-file "$ENV_FILE")
+  namespace="${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME claude-gateway)}"
+  arguments+=(--project "$namespace")
+  [[ $# == 0 ]] || arguments+=(--start-after "$1")
+  own_ids="$(compose ps --quiet caddy)" || die "Cannot identify this deployment's Caddy container."
+  while IFS= read -r id; do
+    [[ -z "$id" ]] || arguments+=(--self-container "$id")
+  done <<< "$own_ids"
+  ids="$("${DOCKER_COMMAND[@]}" ps --quiet)" || die "Cannot inspect Docker port reservations."
+  inventory=""
+  if [[ -n "$ids" ]]; then
+    # IDs originate from Docker; only ports/ownership labels are retrieved,
+    # never container environments, credentials or application data.
+    local containers=()
+    while IFS= read -r id; do containers+=("$id"); done <<< "$ids"
+    inventory="$("${DOCKER_COMMAND[@]}" inspect --format '{"id":{{json .Id}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"ports":{{json .NetworkSettings.Ports}}}' "${containers[@]}")" || die "Cannot inspect Docker published ports; no fallback port was applied."
+  fi
+  printf '%s\n' "$inventory" | python3 "$SCRIPT_DIR/configure-http.py" "${arguments[@]}"
 }
 
 diagnostics() {
@@ -103,7 +137,7 @@ resolve_secrets_dir() {
 
 validate_public_url() {
   local value="${1%/}" authority host port=""
-  case "$value" in http://*) PUBLIC_SCHEME=http; authority="${value#http://}" ;; https://*) PUBLIC_SCHEME=https; authority="${value#https://}" ;; *) die "--public-url must start with http:// or https://." ;; esac
+  case "$value" in http://*) PUBLIC_SCHEME=http; authority="${value#http://}" ;; *) die "This project serves HTTP only: --public-url must start with http://." ;; esac
   [[ -n "$authority" && "$authority" != *[/?#@\ \$\`\\]* ]] || die "Public URL must be an origin without credentials, path, query or fragment."
   if [[ "$authority" == \[* ]]; then
     [[ "$authority" =~ ^\[[0-9A-Fa-f:]+\](:[0-9]+)?$ ]] || die "Invalid IPv6 public URL."
@@ -117,12 +151,9 @@ validate_public_url() {
   if [[ -n "$port" ]]; then
     [[ ${#port} -le 5 && "$port" =~ ^[0-9]+$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || die "Public URL port must be 1..65535."
   fi
-  if [[ "$PUBLIC_SCHEME" == https && -n "$port" && "$port" != 443 ]]; then
-    die "--public-url HTTPS requires port 443. Configure a custom HTTPS edge explicitly in the env file."
-  fi
   PUBLIC_URL="$value"
   PUBLIC_HOST="$host"
-  PUBLIC_PORT="${port:-$([[ "$PUBLIC_SCHEME" == https ]] && printf 443 || printf 80)}"
+  PUBLIC_PORT="${port:-80}"
 }
 
 set_new_env_value() {

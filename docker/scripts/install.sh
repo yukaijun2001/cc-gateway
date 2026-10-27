@@ -6,36 +6,33 @@ usage() {
   cat <<'HELP'
 Usage: ./docker_install.sh [options]
   --env-file PATH    Deployment dotenv file (default: docker/.env).
-  --domain NAME      On first configuration, use https://NAME and Caddy HTTPS.
-  --public-url URL   On first configuration, use this http(s) public origin.
+  --public-url URL   On first configuration, use this HTTP public origin.
   --skip-verify      Skip default-account/Kafka/Kibana acceptance on upgrades
                      after passwords changed. Health/readiness checks still run.
   --help            Show help without installing or starting anything.
 
 Examples:
   ./docker_install.sh
-  ./docker_install.sh --domain console.example.com
   ./docker_install.sh --public-url http://203.0.113.10:18080
   ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
 
 Missing Docker prerequisites are installed with apt/dnf on supported Linux,
 or Homebrew + Colima on macOS. Existing business settings, secrets and volumes
-are preserved; APP_DEPLOYED_AT records each apply. --domain/--public-url only initialize a new env file. A custom
+are preserved; APP_DEPLOYED_AT records each apply. --public-url only initializes a new env file. A custom
 SECRETS_DIR is read safely from the env file (or exported environment).
-On a new default install, public IPv4 is detected automatically and HTTP listens on host port 18080.
+On a new default install, public IPv4 is detected automatically and HTTP listens on host port 18080 (or the next available port).
 Missing curl/Python 3 detection tools are installed with apt/dnf or Homebrew.
 HELP
 }
 
 PUBLIC_URL_OPTION=""
-DOMAIN_OPTION=""
 SKIP_VERIFY=0
 WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-900}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --env-file|--domain|--public-url)
+    --env-file|--public-url)
       [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "$1 requires a value."
-      case "$1" in --env-file) ENV_FILE="$(absolute_file "$2")" ;; --domain) DOMAIN_OPTION="$2" ;; --public-url) PUBLIC_URL_OPTION="$2" ;; esac
+      case "$1" in --env-file) ENV_FILE="$(absolute_file "$2")" ;; --public-url) PUBLIC_URL_OPTION="$2" ;; esac
       shift 2 ;;
     --skip-verify) SKIP_VERIFY=1; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -43,11 +40,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$WAIT_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_WAIT_TIMEOUT must be a positive number of seconds."
-[[ -z "$DOMAIN_OPTION" || -z "$PUBLIC_URL_OPTION" ]] || die "Use either --domain or --public-url, not both."
-if [[ -n "$DOMAIN_OPTION" ]]; then
-  [[ "$DOMAIN_OPTION" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ && "$DOMAIN_OPTION" == *.* && "$DOMAIN_OPTION" != *..* ]] || die "--domain expects a DNS name such as console.example.com (no scheme or port)."
-  PUBLIC_URL_OPTION="https://$DOMAIN_OPTION"
-fi
 [[ -z "$PUBLIC_URL_OPTION" ]] || validate_public_url "$PUBLIC_URL_OPTION"
 
 on_error() {
@@ -58,17 +50,22 @@ on_error() {
   exit "$code"
 }
 trap 'on_error "$LINENO"' ERR
+apply_log=""
+trap '[[ -z "$apply_log" ]] || rm -f "$apply_log"' EXIT
 
 [[ -f "$COMPOSE_FILE" && -f "$DOCKER_DIR/.env.example" ]] || die "Deployment files are incomplete under $DOCKER_DIR."
 umask 077
 
+# Python is also needed when upgrading an existing env or using --public-url,
+# not only when the public IP needs to be detected for a new deployment.
+bash "$SCRIPT_DIR/bootstrap-public-ip.sh" --python-only
+
 # A fresh default deployment needs a publicly reachable origin. Detect it
 # before creating .env or secrets; never substitute a private NIC address.
 PUBLIC_IP_SOURCE=""
-if [[ ! -e "$ENV_FILE" && -z "$PUBLIC_URL_OPTION" && -z "$DOMAIN_OPTION" ]]; then
+if [[ ! -e "$ENV_FILE" && -z "$PUBLIC_URL_OPTION" ]]; then
   bash "$SCRIPT_DIR/bootstrap-public-ip.sh"
   command -v curl >/dev/null 2>&1 || die "curl is required to detect the public IPv4 address. Install curl or pass --public-url http://IP:18080. No configuration or secrets were changed."
-  command -v python3 >/dev/null 2>&1 || die "Python 3 is required to validate a detected public IPv4 address. Install Python 3 or pass --public-url http://IP:18080. No configuration or secrets were changed."
   fetch_public_ipv4() {
     local url="$1" value
     value="$(curl -4fsS --connect-timeout 3 --max-time 6 "$url" 2>/dev/null)" || return 1
@@ -104,7 +101,7 @@ fi
 if [[ -f "$ENV_FILE" ]]; then
   if [[ -n "$PUBLIC_URL_OPTION" ]]; then
     existing_url="$(env_value PUBLIC_BASE_URL '')"
-    [[ "${existing_url%/}" == "$PUBLIC_URL" ]] || die "$ENV_FILE already exists and was preserved. Edit PUBLIC_BASE_URL/CADDY_SITE_ADDRESS there explicitly, or use a new --env-file."
+    [[ "${existing_url%/}" == "$PUBLIC_URL" ]] || die "$ENV_FILE already exists and was preserved. Edit PUBLIC_BASE_URL there explicitly, or use a new --env-file."
   fi
   log "Using existing configuration: $ENV_FILE (business settings preserved; deployment timestamp updates after build)."
 else
@@ -115,15 +112,8 @@ else
   chmod 600 "$temporary"
   if [[ -n "$PUBLIC_URL_OPTION" ]]; then
     set_new_env_value "$temporary" PUBLIC_BASE_URL "$PUBLIC_URL"
-    if [[ "$PUBLIC_SCHEME" == https ]]; then
-      set_new_env_value "$temporary" CADDY_SITE_ADDRESS "$PUBLIC_HOST"
-      set_new_env_value "$temporary" COOKIE_SECURE true
-      set_new_env_value "$temporary" HTTPS_PORT "$PUBLIC_PORT"
-    else
-      set_new_env_value "$temporary" CADDY_SITE_ADDRESS :80
-      set_new_env_value "$temporary" COOKIE_SECURE false
-      set_new_env_value "$temporary" HTTP_PORT "$PUBLIC_PORT"
-    fi
+    set_new_env_value "$temporary" COOKIE_SECURE false
+    set_new_env_value "$temporary" HTTP_PORT "$PUBLIC_PORT"
   fi
   if ! (set -o noclobber; cat "$temporary" > "$ENV_FILE"); then
     rm -f "$temporary"
@@ -171,6 +161,7 @@ write_secret_if_missing account_runtime_control_token
 
 bash "$SCRIPT_DIR/bootstrap-docker.sh"
 select_compose
+configure_http_entrypoint
 if ! "${COMPOSE_COMMAND[@]}" up --help | grep -q -- '--wait-timeout'; then
   die "Docker Compose is too old for health-gated deployment. Install a recent Compose v2+ (with --wait-timeout)."
 fi
@@ -195,10 +186,30 @@ set_new_env_value "$ENV_FILE" APP_DEPLOYED_AT "$deployment_applied_at"
 # An inherited exported timestamp must not override the freshly persisted one
 # during Compose interpolation. sudo callers read the same value from env file.
 export APP_DEPLOYED_AT="$deployment_applied_at"
-if ! compose up -d --wait --wait-timeout "$WAIT_TIMEOUT"; then
-  diagnostics
-  die "Compose did not reach the required healthy/running state. Correct the reported dependency and rerun; volumes and credentials were retained."
-fi
+apply_log="$(mktemp)"
+attempt=0
+while :; do
+  if compose up -d --wait --wait-timeout "$WAIT_TIMEOUT" >"$apply_log" 2>&1; then
+    cat "$apply_log"
+    break
+  fi
+  cat "$apply_log" >&2
+  current_port="$(env_value HTTP_PORT 18080)"
+  if ! http_port_binding_conflict "$apply_log" "$current_port"; then
+    rm -f "$apply_log"
+    diagnostics
+    die "Compose did not reach the required healthy/running state. Correct the reported dependency and rerun; volumes and credentials were retained."
+  fi
+  attempt=$((attempt + 1))
+  if (( attempt >= 10 )); then
+    rm -f "$apply_log"
+    diagnostics
+    die "HTTP port binding kept colliding after 10 selections beginning at $current_port. Stop or reconfigure the conflicting service and rerun; no other service was stopped."
+  fi
+  log "HTTP port $current_port became occupied during startup; selecting the next available HTTP port and retrying ($attempt/9)."
+  configure_http_entrypoint "$current_port"
+done
+rm -f "$apply_log"
 
 # This remains mandatory on upgrades, even when account-password checks skip.
 compose exec -T gateway node -e 'Promise.all([fetch("http://127.0.0.1:3000/readyz",{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok||(await r.json()).status!=="ready")throw Error("gateway_not_ready")}),fetch("http://tls-sidecar:39090/fingerprint",{signal:AbortSignal.timeout(5000)}).then(async r=>{const b=await r.json();if(!r.ok||!b.ok||!b.profile?.id)throw Error("tls_profile_unavailable")})]).catch(e=>{console.error(e.message);process.exitCode=1})'
@@ -214,15 +225,12 @@ fi
 
 base_url="$(env_value PUBLIC_BASE_URL http://localhost:18080)"
 base_url="${base_url%/}"
-log "Deployment running: $base_url"
+log "Deployment running over HTTP only: $base_url"
 [[ -z "$PUBLIC_IP_SOURCE" ]] || log "Public IP source: $PUBLIC_IP_SOURCE"
 log "Health: $base_url/healthz | Readiness: $base_url/readyz"
 log "Config: $ENV_FILE | Secrets: $SECRETS_DIR (contents retained on future runs)"
 log "Five console accounts are initialized only if absent; existing passwords/roles are never reset."
 log "Account paths/passwords: $PROJECT_ROOT/docs/DEVELOPMENT-ACCOUNTS.md"
-if [[ "$(env_value CADDY_SITE_ADDRESS :80)" == :80 ]]; then
-  log "HTTP deployment selected. For a new HTTPS setup, use --domain console.example.com with DNS and ports 80/443 configured."
-fi
-if [[ "$base_url" == http://localhost || "$base_url" == http://localhost:* || "$base_url" == https://localhost || "$base_url" == https://localhost:* ]]; then
-  log "PUBLIC_BASE_URL is still localhost. For cloud access, back up $ENV_FILE and update PUBLIC_BASE_URL and the matching published port there; an existing configuration is not overwritten by --public-url."
+if [[ "$base_url" == http://localhost || "$base_url" == http://localhost:* ]]; then
+  log "PUBLIC_BASE_URL is still localhost. For cloud access, back up $ENV_FILE and update PUBLIC_BASE_URL; an existing configuration is not overwritten by --public-url."
 fi

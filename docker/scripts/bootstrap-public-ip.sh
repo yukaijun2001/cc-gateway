@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Ensure host-side public IPv4 detection tools exist before creating settings.
-# This helper never inspects, installs, or restarts Docker.
+# Ensure host-side Python/public-IP detection tools exist before creating
+# settings. This helper never inspects, installs, or restarts Docker.
 set -Eeuo pipefail
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '%s\n' "$*"; }
 available() { command -v "$1" >/dev/null 2>&1 && "$1" --version >/dev/null 2>&1; }
+mode="${1:-}"
+[[ "$mode" == "" || "$mode" == "--python-only" ]] || die "Unknown bootstrap argument: $mode"
+required=(python3)
+[[ "$mode" == "--python-only" ]] || required+=(curl)
 
 missing=()
-available curl || missing+=(curl)
-available python3 || missing+=(python3)
+for name in "${required[@]}"; do
+  available "$name" || missing+=("$name")
+done
 if [[ ${#missing[@]} == 0 ]]; then
-  log "Public-IP detection prerequisites are available (curl, python3); no packages installed."
+  log "Required host tools are available (${required[*]}); no packages installed."
   exit 0
 fi
 
@@ -51,7 +56,7 @@ case "$(uname -s)" in
 esac
 
 hash -r
-for name in curl python3; do
+for name in "${required[@]}"; do
   available "$name" || die "The package installation completed, but '$name --version' is still unavailable. Install a working $name and rerun the deployment."
 done
 log "Public-IP detection prerequisites are ready."

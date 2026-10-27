@@ -1,4 +1,8 @@
-{$CADDY_SITE_ADDRESS} {
+{
+	auto_https off
+}
+
+:80 {
 	encode zstd gzip
 	reverse_proxy gateway:3000
 }
