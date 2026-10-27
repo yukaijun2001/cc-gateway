@@ -1,0 +1,21 @@
+
+> claude-console-rebuild@0.1.0 verify:metrics
+> node --test tests/frontend/metrics-page.test.mjs tests/http/metrics-http.test.mjs
+
+✔ metrics starts loading, preserves real zero-data empty states and has no invented latency samples (73.413125ms)
+✔ metrics maps authoritative backend totals, percentiles, distributions and account/model volume (5.188166ms)
+✔ metrics time selection requests each window and refresh fetches fresh data (7.840167ms)
+✔ database 503 error clears stale statistics, gives real feedback and retry recovers (5.466375ms)
+✔ malformed metrics and business-error responses become a retry error instead of render crashes or zeroes (22.520625ms)
+✔ late response from previous window cannot replace the selected window (14.613292ms)
+PASS metrics real HTTP and temporary JSON persistence: success/nonstream, split SSE TTFT, metadata-only stream, 429, stream abort/error before+after content, no-account block, 1h/24h, invalid dates, process restart, latency excludes post-response DB/billing; no production data/Claude request
+✔ real HTTP inference persists latency, content TTFT, errors and gateway rejections (3487.350833ms)
+✔ metrics database failure returns 503 rather than fabricated zero statistics (0.449709ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3606.747292

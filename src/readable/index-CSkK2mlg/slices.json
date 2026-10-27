@@ -1,0 +1,599 @@
+{
+ "note": "Concatenative decomposition: parts joined in order reproduce the chunk byte-for-byte. verify-reassembly.mjs is the gate.",
+ "chunk": "../../mirror/assets/index-CSkK2mlg.js",
+ "chunkSha256": "4f88be2ed83ec3c143029551e3c3cf53237cef2fa66ffc816d86dadb074b4fa3",
+ "chunkBytes": 2132884,
+ "acorn": "8.14.0",
+ "parts": [
+  {
+   "file": "000-imports.js",
+   "kind": "preamble",
+   "start": 0,
+   "end": 236990,
+   "startLine": 1,
+   "lines": 60,
+   "bytes": 236994,
+   "sha256": "b2a51cec6aad8ae01efcebb3a336b3edf6f71849804b4f9ef1083edee3f6c06a"
+  },
+  {
+   "file": "001-Ia.js",
+   "kind": "class",
+   "start": 236990,
+   "end": 301356,
+   "startLine": 61,
+   "lines": 3,
+   "bytes": 66669,
+   "sha256": "ff294c0763f535718be4cb6b54f41c0fc37c0ca7c21fab4f490a37fe8b57e39c"
+  },
+  {
+   "file": "002-dK.js",
+   "kind": "function",
+   "start": 301356,
+   "end": 478814,
+   "startLine": 63,
+   "lines": 31,
+   "bytes": 183955,
+   "sha256": "d0b569435398ed9208a1888aaeb0e0b54ca31c295d831ddd309d36545438afb3"
+  },
+  {
+   "file": "003-Bn.js",
+   "kind": "var",
+   "start": 478814,
+   "end": 481553,
+   "startLine": 93,
+   "lines": 2,
+   "bytes": 2739,
+   "sha256": "749d0a23f37f10d73e5cf82ddc535ba1e21764962d01b9a5d46ea8b4b775f981"
+  },
+  {
+   "file": "004-kv.js",
+   "kind": "class",
+   "start": 481553,
+   "end": 556724,
+   "startLine": 94,
+   "lines": 2,
+   "bytes": 75171,
+   "sha256": "6053a84e2e6c4b5977e2035e33f1bd8828f3729cdf20c20f06462ea2f2dbac88"
+  },
+  {
+   "file": "005-DJ.js",
+   "kind": "class",
+   "start": 556724,
+   "end": 560960,
+   "startLine": 95,
+   "lines": 1,
+   "bytes": 4236,
+   "sha256": "c5f1f2fb5ec5586369c1cdb38deb8aeae2354ae0b895bba02c78477e4b82c539"
+  },
+  {
+   "file": "006-MJ.js",
+   "kind": "class",
+   "start": 560960,
+   "end": 563699,
+   "startLine": 95,
+   "lines": 1,
+   "bytes": 2739,
+   "sha256": "1818616ac20ef0fbeb8274790316eab7a1873ae85a1416fbe1d393b57142ed31"
+  },
+  {
+   "file": "007-Ev.js",
+   "kind": "class",
+   "start": 563699,
+   "end": 565337,
+   "startLine": 95,
+   "lines": 1,
+   "bytes": 1638,
+   "sha256": "b170a90509f2c1dbe51952fb6e6c3fb52f46f9a9ebb83e269107ff2a07e98f5b"
+  },
+  {
+   "file": "008-RJ.js",
+   "kind": "class",
+   "start": 565337,
+   "end": 568503,
+   "startLine": 95,
+   "lines": 1,
+   "bytes": 3166,
+   "sha256": "dd6a390f53ddc5d22d8e07207c2faea63124982efe08fb81acfdcd39abf256a5"
+  },
+  {
+   "file": "009-IA.js",
+   "kind": "class",
+   "start": 568503,
+   "end": 588206,
+   "startLine": 95,
+   "lines": 8,
+   "bytes": 19703,
+   "sha256": "e85ea102aae084a846b6a0daa4855188ff2969eae34b4a6cd9f313de3aa5d948"
+  },
+  {
+   "file": "010-tu.js",
+   "kind": "class",
+   "start": 588206,
+   "end": 695488,
+   "startLine": 102,
+   "lines": 33,
+   "bytes": 112915,
+   "sha256": "d8d6e166d9e9a71cdd597a5111bd6357ca05ff140e32adaefb3a60f1f87a03e6"
+  },
+  {
+   "file": "011-BY.js",
+   "kind": "class",
+   "start": 695488,
+   "end": 705079,
+   "startLine": 134,
+   "lines": 7,
+   "bytes": 9591,
+   "sha256": "5674b7b2f6e9fce796c90fa1c6cf1852c7ac51976c1bff9de7f3ffe533a740f0"
+  },
+  {
+   "file": "012-DY.js",
+   "kind": "class",
+   "start": 705079,
+   "end": 705213,
+   "startLine": 140,
+   "lines": 1,
+   "bytes": 134,
+   "sha256": "db86923c2e708d55735e3a6e587b7d9915645ae953b70cf89ea57b6e8bd20e18"
+  },
+  {
+   "file": "013-v3.js",
+   "kind": "class",
+   "start": 705213,
+   "end": 707752,
+   "startLine": 140,
+   "lines": 1,
+   "bytes": 2539,
+   "sha256": "3a6b87fd0404295efb338148f7fd463e58717868ad1e24f16193a19d3f2c809f"
+  },
+  {
+   "file": "014-xF.js",
+   "kind": "class",
+   "start": 707752,
+   "end": 708825,
+   "startLine": 140,
+   "lines": 1,
+   "bytes": 1073,
+   "sha256": "5568a7b23449fb598527baed3e15b0249262b6d23bc0f4a57f86539029ce704c"
+  },
+  {
+   "file": "015-yf.js",
+   "kind": "class",
+   "start": 708825,
+   "end": 715397,
+   "startLine": 140,
+   "lines": 1,
+   "bytes": 6572,
+   "sha256": "9aeba0fbea3231e1e141c2191b4239ccc7207eb3dc912433c8674b1a197e28e7"
+  },
+  {
+   "file": "016-wj.js",
+   "kind": "class",
+   "start": 715397,
+   "end": 724607,
+   "startLine": 140,
+   "lines": 3,
+   "bytes": 9210,
+   "sha256": "82287abb599ea48c2ae23c1727f963574f67276a7295c01035b98e92d28e6fca"
+  },
+  {
+   "file": "017-Uk.js",
+   "kind": "class",
+   "start": 724607,
+   "end": 725453,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 846,
+   "sha256": "833d437aef9fe6c014a8c3fabe374fd0ea01079ae15bb0a32e1305cea7c851f3"
+  },
+  {
+   "file": "018-iX.js",
+   "kind": "class",
+   "start": 725453,
+   "end": 728502,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 3049,
+   "sha256": "c0d4a3e6ec364358418b5e2e56cdd542b58f269d4f176572dd09a4de8df6463e"
+  },
+  {
+   "file": "019-fX.js",
+   "kind": "class",
+   "start": 728502,
+   "end": 731751,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 3249,
+   "sha256": "9d3a134e72e1f1b1b4c0f9a64d423d8db5bed633bb3c5581889012753d270ff3"
+  },
+  {
+   "file": "020-pX.js",
+   "kind": "class",
+   "start": 731751,
+   "end": 733425,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 1674,
+   "sha256": "35087e1abfbea303c48218f25a4b4afb663e62b68b1e1d1adc27a1295308164a"
+  },
+  {
+   "file": "021-k3.js",
+   "kind": "class",
+   "start": 733425,
+   "end": 742003,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 8578,
+   "sha256": "0f14f437367ea74c9c27830ea6977723256114731c704b92db46da676f781498"
+  },
+  {
+   "file": "022-kF.js",
+   "kind": "class",
+   "start": 742003,
+   "end": 743445,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 1442,
+   "sha256": "5dd629abda6906537cd10c359279f1274c13ea28157c8c44f1b9b02ac0402cae"
+  },
+  {
+   "file": "023-Lp.js",
+   "kind": "class",
+   "start": 743445,
+   "end": 755297,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 11852,
+   "sha256": "4d83966e3219e4c51e5fe76ba478a33cf15d6c6683e05d11418e334f518cc211"
+  },
+  {
+   "file": "024-A3.js",
+   "kind": "class",
+   "start": 755297,
+   "end": 756398,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 1101,
+   "sha256": "232872c140dc0a32495635fae065f3da8c23ee4a1112806ba380d56d52814fd2"
+  },
+  {
+   "file": "025-AX.js",
+   "kind": "class",
+   "start": 756398,
+   "end": 778514,
+   "startLine": 142,
+   "lines": 1,
+   "bytes": 22116,
+   "sha256": "830df4e4a070cb2b12e2a4559862999d918af2edf771984cc3fecde68abc5340"
+  },
+  {
+   "file": "026-Pj.js",
+   "kind": "class",
+   "start": 778514,
+   "end": 782698,
+   "startLine": 142,
+   "lines": 2,
+   "bytes": 4184,
+   "sha256": "0c9c64211ff928a0adc1d4c41f00a82d7dd9c86255444fe1d0e5b09aad19b591"
+  },
+  {
+   "file": "027-Mj.js",
+   "kind": "class",
+   "start": 782698,
+   "end": 786219,
+   "startLine": 143,
+   "lines": 1,
+   "bytes": 3521,
+   "sha256": "90788a2d4dbf810c25ae07356f6840ef841b7a7c1befdbe74bf49c947d7d0186"
+  },
+  {
+   "file": "028-UX.js",
+   "kind": "class",
+   "start": 786219,
+   "end": 793893,
+   "startLine": 143,
+   "lines": 2,
+   "bytes": 7706,
+   "sha256": "f71e47f0c8dd5ecd0c5f9b6b5ed7d2b394499ad1061d2a75db4e48b508ea5c6e"
+  },
+  {
+   "file": "029-Lj.js",
+   "kind": "class",
+   "start": 793893,
+   "end": 801702,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 7809,
+   "sha256": "eaee107cb2667a28a730c55359daf6342c2cac5e14f43d95d150ad6cece74f51"
+  },
+  {
+   "file": "030-zX.js",
+   "kind": "class",
+   "start": 801702,
+   "end": 804495,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 2793,
+   "sha256": "5b39725b4ff79c7c8865bb8f26f79103ecf6171bd2b3476b5158357995bb554c"
+  },
+  {
+   "file": "031-Rj.js",
+   "kind": "class",
+   "start": 804495,
+   "end": 810165,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 5673,
+   "sha256": "72c226462ed94b9cbf5124437097146e1f70a693dea353079e01b10141997979"
+  },
+  {
+   "file": "032-JX.js",
+   "kind": "class",
+   "start": 810165,
+   "end": 825179,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 15014,
+   "sha256": "b3c2dd9c6fd966462930ca7f2e98c569b9c789c25754a227b23a66a146af1698"
+  },
+  {
+   "file": "033-Fj.js",
+   "kind": "class",
+   "start": 825179,
+   "end": 825876,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 697,
+   "sha256": "4fd4dc5bbb4928129c77106469e1f3f865914df2a1e4e3faeccd55978376a184"
+  },
+  {
+   "file": "034-OF.js",
+   "kind": "class",
+   "start": 825876,
+   "end": 830552,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 4676,
+   "sha256": "de5d656bbf4e9fbfd3d478412b2dc2359baff295c7742f438a5b828f2d802deb"
+  },
+  {
+   "file": "035-$j.js",
+   "kind": "class",
+   "start": 830552,
+   "end": 831269,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 717,
+   "sha256": "259fea21dad11bc677c5f77d462a67079a38bfa7b84bb68f481c9ee0a5beecf4"
+  },
+  {
+   "file": "036-sQ.js",
+   "kind": "class",
+   "start": 831269,
+   "end": 840436,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 9167,
+   "sha256": "9827dc051431cbd7a14f9b0de3a7b1b5bd71e902a67e76e72200e91df79a8430"
+  },
+  {
+   "file": "037-hQ.js",
+   "kind": "class",
+   "start": 840436,
+   "end": 842888,
+   "startLine": 144,
+   "lines": 1,
+   "bytes": 2452,
+   "sha256": "63a54b9c5130d271e5cd798987cac0f2aadb6b798d8fd2d92b6665e8e3cf2bac"
+  },
+  {
+   "file": "038-_Q.js",
+   "kind": "class",
+   "start": 842888,
+   "end": 857895,
+   "startLine": 144,
+   "lines": 3,
+   "bytes": 15008,
+   "sha256": "4f8a04785320d4449362319a16ff54c5120b71bccfc092b28b728d4e76308824"
+  },
+  {
+   "file": "039-I3.js",
+   "kind": "class",
+   "start": 857895,
+   "end": 863133,
+   "startLine": 146,
+   "lines": 1,
+   "bytes": 5238,
+   "sha256": "772dcacb129f0dc4e576fe1197e75966100d36f018fb1fbfef4f30157479650c"
+  },
+  {
+   "file": "040-kQ.js",
+   "kind": "class",
+   "start": 863133,
+   "end": 865476,
+   "startLine": 146,
+   "lines": 1,
+   "bytes": 2343,
+   "sha256": "0c43b63eb7b0d3cb7782ecfb14fd5b948304492bb4d84551830a335f5ec27204"
+  },
+  {
+   "file": "041-U3.js",
+   "kind": "class",
+   "start": 865476,
+   "end": 875301,
+   "startLine": 146,
+   "lines": 1,
+   "bytes": 9825,
+   "sha256": "42a33d5a605c5f791e06ba7765867a513737213dec36736700d9722ed42d2ef3"
+  },
+  {
+   "file": "042-HF.js",
+   "kind": "class",
+   "start": 875301,
+   "end": 897778,
+   "startLine": 146,
+   "lines": 1,
+   "bytes": 22627,
+   "sha256": "fa3ddc5345fea7f53fc73d267323787eb79150a5484fbd125ff68f1393076ada"
+  },
+  {
+   "file": "043-UQ.js",
+   "kind": "class",
+   "start": 897778,
+   "end": 906668,
+   "startLine": 146,
+   "lines": 1,
+   "bytes": 8890,
+   "sha256": "27ae48ad69eff1dfc737b86aa75b5fc3496c230c972fa33e341676ebb4107eae"
+  },
+  {
+   "file": "044-Y3.js",
+   "kind": "class",
+   "start": 906668,
+   "end": 989066,
+   "startLine": 146,
+   "lines": 3,
+   "bytes": 82399,
+   "sha256": "50612cbd86e4b4fe6ff5de12543ade77b0bed34d414a0e9d6d3aab4cff7f724a"
+  },
+  {
+   "file": "045-Xj.js",
+   "kind": "class",
+   "start": 989066,
+   "end": 996490,
+   "startLine": 148,
+   "lines": 1,
+   "bytes": 7424,
+   "sha256": "6a1e484bfe9e0c42c760c9e1a6a9e9ea37b69c101e322b21d1b40ff42a33dec9"
+  },
+  {
+   "file": "046-fZ.js",
+   "kind": "class",
+   "start": 996490,
+   "end": 1019261,
+   "startLine": 148,
+   "lines": 1,
+   "bytes": 22771,
+   "sha256": "edc6ddcf7da8907e371bec0ca4c05c6db56c7d91c004f6dcb072a90b3e65208e"
+  },
+  {
+   "file": "047-pZ.js",
+   "kind": "class",
+   "start": 1019261,
+   "end": 1632522,
+   "startLine": 148,
+   "lines": 234,
+   "bytes": 662110,
+   "sha256": "6783e3c64503039c30302cf3d54bd409021d50f84a50536b5a58fb4063520afe"
+  },
+  {
+   "file": "048-ase.js",
+   "kind": "class",
+   "start": 1632522,
+   "end": 1637361,
+   "startLine": 381,
+   "lines": 1,
+   "bytes": 4839,
+   "sha256": "2ec72b1702628da03f65f3355b05f9a15915f7510637b3753b5ec817983e9766"
+  },
+  {
+   "file": "049-J6.js",
+   "kind": "class",
+   "start": 1637361,
+   "end": 1672411,
+   "startLine": 381,
+   "lines": 17,
+   "bytes": 35050,
+   "sha256": "dc80236fa32818bfa8a2dd5393e8001632c062a8baaa4ff012304e63c6ad5bef"
+  },
+  {
+   "file": "050-Fie.js",
+   "kind": "class",
+   "start": 1672411,
+   "end": 1688320,
+   "startLine": 397,
+   "lines": 1,
+   "bytes": 15909,
+   "sha256": "f68e2f1127f706f9e8c4823845b736702262b355a5ae09d846ec24bdde5b0f9c"
+  },
+  {
+   "file": "051-xae.js",
+   "kind": "class",
+   "start": 1688320,
+   "end": 1691331,
+   "startLine": 397,
+   "lines": 1,
+   "bytes": 3011,
+   "sha256": "0f5d1d74817abd7bcb37cb7627e395834ea9da70ef3b28cbe632ca03cd8210ba"
+  },
+  {
+   "file": "052-R$.js",
+   "kind": "class",
+   "start": 1691331,
+   "end": 1723788,
+   "startLine": 397,
+   "lines": 4,
+   "bytes": 32457,
+   "sha256": "98de93849077333248f1246a1f3148fc8d554ff1a7e8a458208719ee7ebd9a0c"
+  },
+  {
+   "file": "053-eoe.js",
+   "kind": "class",
+   "start": 1723788,
+   "end": 1749578,
+   "startLine": 400,
+   "lines": 9,
+   "bytes": 25790,
+   "sha256": "750f56484793ec387ab02053297dd49241851d3f64f630dfe4f70a0b2c942e68"
+  },
+  {
+   "file": "054-bce.js",
+   "kind": "class",
+   "start": 1749578,
+   "end": 1786085,
+   "startLine": 408,
+   "lines": 28,
+   "bytes": 36507,
+   "sha256": "02a226d179bf9db5e641b5ee7e91e2973b2d95e1f806d985c7b4b0ce17341dca"
+  },
+  {
+   "file": "055-CR.js",
+   "kind": "class",
+   "start": 1786085,
+   "end": 1883970,
+   "startLine": 435,
+   "lines": 1,
+   "bytes": 97888,
+   "sha256": "ae0a366fdec0b62f70311f0dca6bc483acf14c528a6f12e145e6ffefa17e34e4"
+  },
+  {
+   "file": "056-Bxe.js",
+   "kind": "class",
+   "start": 1883970,
+   "end": 1887304,
+   "startLine": 435,
+   "lines": 1,
+   "bytes": 3334,
+   "sha256": "e3fa718a95f3b16c64d73ca2a5ca2a792b2b31e81180eed8eccb7bbcca0bba17"
+  },
+  {
+   "file": "057-_i.js",
+   "kind": "class",
+   "start": 1887304,
+   "end": 1947595,
+   "startLine": 435,
+   "lines": 3,
+   "bytes": 60294,
+   "sha256": "bbc36c04009e7489c6c4f0997c9edccd37a42bdcca3b681fbb00570b098c50b6"
+  },
+  {
+   "file": "058-u_e.js",
+   "kind": "class",
+   "start": 1947595,
+   "end": 2062164,
+   "startLine": 437,
+   "lines": 4,
+   "bytes": 121810,
+   "sha256": "1685cc881d43c839eac9fbfcc649d4578440c2a25041bdc23d181f39da648f44"
+  }
+ ]
+}

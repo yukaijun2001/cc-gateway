@@ -1,0 +1,39 @@
+{
+  "kind": "self-band",
+  "mirror-auth-1": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 1.3,
+    "worstCell": [
+      52,
+      1
+    ],
+    "similarityPct": 100
+  },
+  "mirror-auth-2": {
+    "meanAbsDiff": 0.01,
+    "worstCellDiff": 2.7,
+    "worstCell": [
+      52,
+      1
+    ],
+    "similarityPct": 100
+  },
+  "mirror-auth-3": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 1.3,
+    "worstCell": [
+      52,
+      1
+    ],
+    "similarityPct": 100
+  },
+  "mirror-auth-4": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 1.3,
+    "worstCell": [
+      52,
+      1
+    ],
+    "similarityPct": 100
+  }
+}

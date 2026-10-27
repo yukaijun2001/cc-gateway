@@ -1,0 +1,215 @@
+import { defaultUser } from "./schema.mjs";
+import { hashPassword, verifyPassword } from "./service.mjs";
+
+// These are local reconstruction fixtures, not recovered target credentials.
+// The roles themselves come from the target's captured role predicates.
+export const DEVELOPMENT_ACCOUNT_PROFILES = Object.freeze([
+  {
+    key: "admin", id: "local_test_admin", label: "管理员控制台",
+    identifier: "admin@local.test", password: "LocalAdmin@2026",
+    role: "admin", vendor_role: null, login_kind: "admin",
+    login_path: "/admin-login", console_path: "/admin",
+  },
+  {
+    key: "vendor-admin", id: "local_test_vendor_admin", label: "供应商管理员控制台",
+    identifier: "vendor-admin@local.test", password: "LocalVendorAdmin@2026",
+    role: "vendor", vendor_role: "admin", login_kind: "admin",
+    login_path: "/admin-login", console_path: "/admin/accounts",
+  },
+  {
+    key: "vendor", id: "local_test_vendor", label: "供应商控制台",
+    identifier: "vendor@local.test", password: "LocalVendor@2026",
+    role: "vendor", vendor_role: "standard", parent_profile: "vendor-admin", login_kind: "admin",
+    login_path: "/admin-login", console_path: "/admin/accounts",
+  },
+  {
+    key: "viewer", id: "local_test_account_viewer", label: "账号观察员控制台",
+    identifier: "viewer@local.test", password: "LocalViewer@2026",
+    role: "account_viewer", vendor_role: null, login_kind: "user",
+    login_path: "/auth", console_path: "/admin/accounts",
+  },
+  {
+    key: "user", id: "local_test_user", label: "用户控制台",
+    identifier: "user@local.test", password: "LocalUser@2026",
+    role: "user", vendor_role: null, login_kind: "user",
+    login_path: "/auth", console_path: "/",
+  },
+].map(Object.freeze));
+
+const PROFILES_BY_KEY = new Map(DEVELOPMENT_ACCOUNT_PROFILES.map((profile) => [profile.key, profile]));
+const normalizedIdentity = (value) => String(value ?? "").trim().toLowerCase();
+const enabledFlag = (value) => String(value ?? "").trim().toLowerCase() === "true";
+
+export function developmentAccountsPolicy(env = process.env) {
+  if (!enabledFlag(env.ENABLE_DEVELOPMENT_ACCOUNTS)) {
+    return { enabled: false, reason: "explicit_enable_required" };
+  }
+  if (String(env.NODE_ENV ?? "development").trim().toLowerCase() === "production"
+      && !enabledFlag(env.ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION)) {
+    return { enabled: false, reason: "production_disabled" };
+  }
+  return { enabled: true, reason: "explicitly_enabled" };
+}
+
+function identityMatches(record, identifier) {
+  const expected = normalizedIdentity(identifier);
+  return normalizedIdentity(record?.username) === expected || normalizedIdentity(record?.email) === expected;
+}
+
+function ownsProfile(record, profile) {
+  return record?.id === profile.id && record.development_account_profile === profile.key;
+}
+
+function baseResult(profile) {
+  return {
+    profile: profile.key,
+    label: profile.label,
+    identifier: profile.identifier,
+    expected_role: profile.role,
+    expected_vendor_role: profile.vendor_role,
+    login_kind: profile.login_kind,
+    login_path: profile.login_path,
+    console_path: profile.console_path,
+  };
+}
+
+function conflictsFor(state, profile) {
+  const conflicts = [];
+  for (const collection of ["users", "vendors"]) {
+    for (const record of state[collection]) {
+      if (ownsProfile(record, profile)) continue;
+      if (record.id === profile.id || identityMatches(record, profile.identifier)) {
+        conflicts.push({
+          collection,
+          id: record.id ?? null,
+          code: record.id === profile.id ? "reserved_id_in_use" : "identifier_in_use",
+        });
+      }
+    }
+  }
+  return conflicts;
+}
+
+function expectedParentId(profile) {
+  return profile.parent_profile ? PROFILES_BY_KEY.get(profile.parent_profile).id : null;
+}
+
+async function existingResult(profile, user) {
+  return {
+    ...baseResult(profile),
+    status: "existing",
+    user_id: user.id,
+    actual_identifier: user.email || user.username || null,
+    actual_role: user.role,
+    actual_vendor_role: user.vendor_role ?? null,
+    actual_status: user.status ?? null,
+    parent_vendor_id: user.parent_vendor_id ?? null,
+    role_matches: user.role === profile.role && (user.vendor_role ?? null) === profile.vendor_role,
+    parent_matches: (user.parent_vendor_id ?? null) === expectedParentId(profile),
+    identifier_matches: identityMatches(user, profile.identifier),
+    password_matches: await verifyPassword(profile.password, user.password_hash),
+    login_kind_enabled: Array.isArray(user.login_kinds) && user.login_kinds.includes(profile.login_kind),
+    vendor_projection_created: false,
+  };
+}
+
+/**
+ * Add the five target-defined console roles to an explicitly enabled local
+ * store. This only creates missing fixture records; existing users, passwords,
+ * permissions, roles and status are never reconciled or reset.
+ *
+ * Users are the login source. The current HTTP vendor APIs additionally use a
+ * vendors read model, so newly created supplier fixtures share an id and hash
+ * across both collections. Both inserts and identity checks are atomic.
+ *
+ * Nothing contacts or creates accounts on the target website. Return values
+ * intentionally omit passwords/hashes and are safe for a local startup log.
+ */
+export async function initializeDevelopmentAccounts(store, { env = process.env } = {}) {
+  const policy = developmentAccountsPolicy(env);
+  const empty = { ...policy, created: 0, existing: 0, conflicts: 0, blocked: 0, vendor_projections_created: 0, accounts: [] };
+  if (!policy.enabled) return empty;
+  if (!store || typeof store.init !== "function" || typeof store.transact !== "function") {
+    throw new TypeError("initializeDevelopmentAccounts requires a transactional store");
+  }
+
+  await store.init();
+  return store.transact(async (state) => {
+    const accounts = [];
+    for (const profile of DEVELOPMENT_ACCOUNT_PROFILES) {
+      const conflicts = conflictsFor(state, profile);
+      if (conflicts.length > 0) {
+        accounts.push({ ...baseResult(profile), status: "conflict", conflicts });
+        continue;
+      }
+
+      const existing = state.users.find((record) => ownsProfile(record, profile));
+      const vendorProjection = state.vendors.find((record) => ownsProfile(record, profile));
+      if (existing) {
+        const result = await existingResult(profile, existing);
+        // Reconstructing a missing local read model is additive, not a reset.
+        // Do not do it if the identity/role/parent was subsequently changed.
+        if (profile.role === "vendor" && !vendorProjection
+            && result.role_matches && result.parent_matches && result.identifier_matches) {
+          state.vendors.push(structuredClone(existing));
+          result.vendor_projection_created = true;
+        }
+        accounts.push(result);
+        continue;
+      }
+      if (vendorProjection) {
+        // An orphan may represent an intentionally deleted or migrated login.
+        // Never silently reintroduce the fixture password in that case.
+        accounts.push({ ...baseResult(profile), status: "conflict", conflicts: [{
+          collection: "vendors", id: vendorProjection.id, code: "orphan_vendor_projection",
+        }] });
+        continue;
+      }
+
+      if (profile.parent_profile) {
+        const parent = state.users.find((record) => ownsProfile(record, PROFILES_BY_KEY.get(profile.parent_profile)));
+        const parentReady = parent && parent.role === "vendor" && parent.vendor_role === "admin"
+          && parent.status === "active" && identityMatches(parent, PROFILES_BY_KEY.get(profile.parent_profile).identifier);
+        if (!parentReady) {
+          accounts.push({ ...baseResult(profile), status: "blocked", reason: "parent_vendor_admin_unavailable" });
+          continue;
+        }
+      }
+
+      const user = defaultUser({
+        id: profile.id,
+        username: profile.identifier,
+        email: profile.identifier,
+        role: profile.role,
+        vendor_role: profile.vendor_role,
+        parent_vendor_id: expectedParentId(profile),
+        login_kinds: [profile.login_kind],
+        password_hash: await hashPassword(profile.password),
+        development_account_profile: profile.key,
+        ...(profile.role === "vendor" ? {
+          group_ids: state.groups.filter((group) => group.is_default && group.vendor_assignable !== false).map((group) => group.id),
+          policy_template_ids: [],
+          account_policy_access: "hidden",
+          account_policy_delegate: false,
+        } : {}),
+      });
+      state.users.push(user);
+      if (profile.role === "vendor") state.vendors.push(structuredClone(user));
+      accounts.push({
+        ...(await existingResult(profile, user)),
+        status: "created",
+        vendor_projection_created: profile.role === "vendor",
+      });
+    }
+    const count = (status) => accounts.filter((account) => account.status === status).length;
+    return {
+      ...policy,
+      created: count("created"),
+      existing: count("existing"),
+      conflicts: count("conflict"),
+      blocked: count("blocked"),
+      vendor_projections_created: accounts.filter((account) => account.vendor_projection_created).length,
+      accounts,
+    };
+  });
+}

@@ -1,0 +1,41 @@
+{
+  "targetSha256": "4f88be2ed83ec3c143029551e3c3cf53237cef2fa66ffc816d86dadb074b4fa3",
+  "sourceSha256": "8b44a6d43b1ef0da8846e571989d74501854e7d156cc06b335c846135fec48a0",
+  "parts": 618,
+  "apiCallExpressions": 309,
+  "expandedCallVariants": 313,
+  "apiTuples": 273,
+  "routes": 46,
+  "roles": [
+    {
+      "id": "admin",
+      "menu": 24,
+      "reachable": 43
+    },
+    {
+      "id": "admin_user_view",
+      "menu": 7,
+      "reachable": 43
+    },
+    {
+      "id": "vendor_admin",
+      "menu": 6,
+      "reachable": 13
+    },
+    {
+      "id": "vendor_standard",
+      "menu": 5,
+      "reachable": 11
+    },
+    {
+      "id": "account_viewer",
+      "menu": 8,
+      "reachable": 16
+    },
+    {
+      "id": "user",
+      "menu": 7,
+      "reachable": 14
+    }
+  ]
+}

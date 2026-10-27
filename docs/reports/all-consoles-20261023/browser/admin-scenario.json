@@ -1,0 +1,435 @@
+{
+  "browser": {
+    "mode": "launch",
+    "executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "headless": true
+  },
+  "start_url": {
+    "url": "http://127.0.0.1:3000/admin-login"
+  },
+  "environment": {
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    }
+  },
+  "actions": [
+    {
+      "step_id": "identifier",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=text]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "admin@local.test"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "password",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=password]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "LocalAdmin@2026"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "login",
+      "action": "click",
+      "locator": {
+        "kind": "css",
+        "selector": "button[type=submit]"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "authenticated",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "aside nav a[href=\"/usage\"]"
+      },
+      "state": "visible",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "management-view",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "管理视角"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "open--admin",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-accounts",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/accounts"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-accounts",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-archived-accounts",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/archived-accounts"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-archived-accounts",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-policy-templates",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/policy-templates"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-policy-templates",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-onboarding",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/onboarding"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-onboarding",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-cc-disguise",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/cc-disguise"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-cc-disguise",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-tls-profiles",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/tls-profiles"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-tls-profiles",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-groups",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/groups"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-groups",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-users",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/users"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-users",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-vendors",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/vendors"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-vendors",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-plans",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/plans"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-plans",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-campaigns",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/campaigns"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-campaigns",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-logs",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/logs"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-logs",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-log-export",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/log-export"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-log-export",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-moderation-logs",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/moderation-logs"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-moderation-logs",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-key-usage",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/key-usage"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-key-usage",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-metrics",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/metrics"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-metrics",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-account-lifecycle",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/account-lifecycle"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-account-lifecycle",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-alerts",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/alerts"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-alerts",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-audit",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/audit"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-audit",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-proxies",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/proxies"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-proxies",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-system",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/system"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-system",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-host-monitor",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/host-monitor"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-host-monitor",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    },
+    {
+      "step_id": "open--admin-kibana",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/kibana"
+      },
+      "wait_until": "load",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "settle--admin-kibana",
+      "action": "wait_for_timeout",
+      "duration_ms": 700
+    }
+  ],
+  "capture": {
+    "after_each_step": [
+      "accessibility",
+      "url"
+    ],
+    "at_end": [
+      "accessibility",
+      "url"
+    ],
+    "events": [
+      "network",
+      "page-errors"
+    ],
+    "network": {
+      "request_body": false,
+      "response_body": false,
+      "header_values": false
+    },
+    "limits": {
+      "max_events": 1800,
+      "max_network_transactions": 650,
+      "max_total_event_allocation_bytes": 7000000
+    }
+  }
+}

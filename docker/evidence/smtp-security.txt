@@ -1,0 +1,7 @@
+
+> claude-console-rebuild@0.1.0 verify:smtp
+> node tests/backend/smtp-notifications.test.mjs && node tests/frontend/smtp-form.test.mjs
+
+smtp security: PASS (exact passwords, encrypted credential preservation, env/file secrets, real TLS/STARTTLS, certificate rejection, AUTH failure, no plaintext downgrade)
+smtp notifications: PASS (real SMTP sink, email alerts/retry, OTP delivery/failure, disk reopen, secret preservation/redaction, ACL, production fail-closed)
+SMTP form: PASS (dedicated API, save/reread, password masking/clear, real-test action contract and failure feedback)

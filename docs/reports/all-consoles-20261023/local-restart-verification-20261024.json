@@ -1,0 +1,72 @@
+{
+  "schema": "local-console-restart-check/v1",
+  "checkedAt": "2026-10-23T18:54:53.541Z",
+  "baseUrl": "http://127.0.0.1:3000",
+  "health": {
+    "/healthz": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "status": "alive",
+        "mode": "offline-api"
+      }
+    },
+    "/readyz": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "status": "ready",
+        "mode": "offline-api",
+        "persistent": true
+      }
+    }
+  },
+  "accounts": [
+    {
+      "fixture": "admin",
+      "email": "admin@local.test",
+      "role": "admin",
+      "vendorRole": null,
+      "loginStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "fixture": "vendor_admin",
+      "email": "vendor-admin@local.test",
+      "role": "vendor",
+      "vendorRole": "admin",
+      "loginStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "fixture": "vendor_standard",
+      "email": "vendor@local.test",
+      "role": "vendor",
+      "vendorRole": "standard",
+      "loginStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "fixture": "account_viewer",
+      "email": "viewer@local.test",
+      "role": "account_viewer",
+      "vendorRole": null,
+      "loginStatus": 200,
+      "meStatus": 200
+    },
+    {
+      "fixture": "user",
+      "email": "user@local.test",
+      "role": "user",
+      "vendorRole": null,
+      "loginStatus": 200,
+      "meStatus": 200
+    }
+  ],
+  "ccTemplate": {
+    "id": "a85217db-1b22-47b2-83f4-4cb77f94c6ba",
+    "name": "cc-2.1.280-405",
+    "tools": 11,
+    "systemBlocks": 2
+  }
+}

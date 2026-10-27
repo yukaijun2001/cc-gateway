@@ -1,0 +1,27 @@
+{
+  "kind": "self-band",
+  "local-mobile-1": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  },
+  "local-mobile-2": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  },
+  "local-mobile-3": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  },
+  "local-mobile-4": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  }
+}

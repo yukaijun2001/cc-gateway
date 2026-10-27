@@ -1,0 +1,12 @@
+[pixel] servers up
+[ports] REBUILD http://127.0.0.1:3000/admin-login?__probe= -> not a serve.mjs instance (identity unverifiable; origins differ, which is the weaker check)
+[ports] MIRROR http://127.0.0.1:39001/admin-login?__probe= -> serve.mjs side MIRROR root /Users/yukaijun/claude-gateway/rebuild/mirror token 785305088c4cdff3
+[pixel] cdp port 28122 = slot 7 / scene-graph.cdp / side REBUILD [EXPLICIT]
+[pixel] instrument — seed none · ready none · drive none · cold-cache
+[pixel] capturing A (REBUILD)…
+[pixel]   REBUILD: 1280x800 png, 24,628 base64 chars
+[pixel] capturing B (MIRROR)…
+[pixel]   MIRROR: 1280x800 png, 24,628 base64 chars
+[pixel] frame census — REBUILD: 413 colours, dominant 95.8%  |  MIRROR: 413 colours, dominant 95.8%
+[pixel] admin-desktop: {"meanAbsDiff":0,"worstCellDiff":0,"worstCell":null,"similarityPct":100}
+[pixel] wrote rebuild/docs/compare/cross-desktop

@@ -1,0 +1,967 @@
+{
+  "schema": "local-console-browser-sweep/v1",
+  "scope": "Five local role fixtures using the unchanged original target frontend. Only vendor/admin has separate authenticated real-target evidence.",
+  "totalMenuPageVisits": 50,
+  "totalPageErrors": 0,
+  "knownDependencyFailure": "Admin Kibana iframe is unconfigured and blocked by the local framing policy; retained as a failing external integration, not suppressed.",
+  "roles": {
+    "admin": {
+      "file": "admin-policy-fixed-evidence.json",
+      "evidence": "ev_d19723403ac3a7771d1784da32b573ab5d83ce1395d5cd4de07ed1b27d964507",
+      "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+      "actionCount": 53,
+      "completedSteps": 54,
+      "totalSteps": 54,
+      "failedSteps": [],
+      "pages": [
+        {
+          "step": "settle--admin",
+          "url": "http://127.0.0.1:3000/admin",
+          "heading": "总览",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-accounts",
+          "url": "http://127.0.0.1:3000/admin/accounts",
+          "heading": "账号池",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-archived-accounts",
+          "url": "http://127.0.0.1:3000/admin/archived-accounts",
+          "heading": "已归档账号",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-policy-templates",
+          "url": "http://127.0.0.1:3000/admin/policy-templates",
+          "heading": "策略模板",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-onboarding",
+          "url": "http://127.0.0.1:3000/admin/onboarding",
+          "heading": "自动上号",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-cc-disguise",
+          "url": "http://127.0.0.1:3000/admin/cc-disguise",
+          "heading": "CC 伪装模板",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-tls-profiles",
+          "url": "http://127.0.0.1:3000/admin/tls-profiles",
+          "heading": "TLS 指纹",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-groups",
+          "url": "http://127.0.0.1:3000/admin/groups",
+          "heading": "账号组",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-users",
+          "url": "http://127.0.0.1:3000/admin/users",
+          "heading": "用户与客户端",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-vendors",
+          "url": "http://127.0.0.1:3000/admin/vendors",
+          "heading": "供应商管理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-plans",
+          "url": "http://127.0.0.1:3000/admin/plans",
+          "heading": "套餐与价格",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-campaigns",
+          "url": "http://127.0.0.1:3000/admin/campaigns",
+          "heading": "推广活动",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-logs",
+          "url": "http://127.0.0.1:3000/admin/logs",
+          "heading": "请求日志",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-log-export",
+          "url": "http://127.0.0.1:3000/admin/log-export",
+          "heading": "日志推送",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-moderation-logs",
+          "url": "http://127.0.0.1:3000/admin/moderation-logs",
+          "heading": "审核日志",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-key-usage",
+          "url": "http://127.0.0.1:3000/admin/key-usage",
+          "heading": "Key 用量",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-metrics",
+          "url": "http://127.0.0.1:3000/admin/metrics",
+          "heading": "指标",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-account-lifecycle",
+          "url": "http://127.0.0.1:3000/admin/account-lifecycle",
+          "heading": "账号生命周期",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-alerts",
+          "url": "http://127.0.0.1:3000/admin/alerts",
+          "heading": "告警中心",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-audit",
+          "url": "http://127.0.0.1:3000/admin/audit",
+          "heading": "审计日志",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-proxies",
+          "url": "http://127.0.0.1:3000/admin/proxies",
+          "heading": "出站代理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-system",
+          "url": "http://127.0.0.1:3000/admin/system",
+          "heading": "系统",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-host-monitor",
+          "url": "http://127.0.0.1:3000/admin/host-monitor",
+          "heading": "宿主机监控",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-kibana",
+          "url": "http://127.0.0.1:3000/admin/kibana",
+          "heading": null,
+          "status": "completed"
+        }
+      ],
+      "pageErrors": [],
+      "navigationAborts": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "step": 6
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "step": 6
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/settings/console-identifier",
+          "step": 6
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/archived-accounts?page=1&page_size=20&query=&owner=&created_from=&created_to=",
+          "step": 10
+        }
+      ],
+      "requestFailures": [
+        {
+          "url": "http://127.0.0.1:3000/admin/kibana/",
+          "error": "net::ERR_BLOCKED_BY_RESPONSE",
+          "step": 53
+        }
+      ],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "status": 401,
+          "step": 0
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "status": 401,
+          "step": 0
+        }
+      ],
+      "completeness": {
+        "status": "complete",
+        "equality_eligible": true,
+        "missing_sections": [],
+        "truncated_sections": []
+      },
+      "eventOmissions": {
+        "by_kind": [],
+        "network_transactions": [],
+        "network_transaction_range": null
+      }
+    },
+    "vendor_admin": {
+      "file": "vendor_admin-evidence.json",
+      "evidence": "ev_c840bc49d762f86d422064fcf99fcca9f6307173dcd9c8ae0795cfb4fadfed7e",
+      "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+      "actionCount": 16,
+      "completedSteps": 17,
+      "totalSteps": 17,
+      "failedSteps": [],
+      "pages": [
+        {
+          "step": "settle--admin-accounts",
+          "url": "http://127.0.0.1:3000/admin/accounts",
+          "heading": "账号池",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-archived-accounts",
+          "url": "http://127.0.0.1:3000/admin/archived-accounts",
+          "heading": "已归档账号",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-proxies",
+          "url": "http://127.0.0.1:3000/admin/proxies",
+          "heading": "出站代理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-vendors",
+          "url": "http://127.0.0.1:3000/admin/vendors",
+          "heading": "子账号管理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--usage",
+          "url": "http://127.0.0.1:3000/usage",
+          "heading": "用量",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-vendor-usage",
+          "url": "http://127.0.0.1:3000/admin/vendor-usage",
+          "heading": "用量统计",
+          "status": "completed"
+        }
+      ],
+      "pageErrors": [],
+      "navigationAborts": [
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/model-usage?ids=",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/groups",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/today-summary",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/pool-summary",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts?page_mode=1&page=1&page_size=20&status=all&recovery_window=all&fable_recovery_window=all&sort=today_cost&direction=desc",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/vendors",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/archived-accounts?page=1&page_size=20&query=&owner=&created_from=&created_to=",
+          "step": 7
+        }
+      ],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "status": 401,
+          "step": 0
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "status": 401,
+          "step": 0
+        }
+      ],
+      "completeness": {
+        "status": "complete",
+        "equality_eligible": true,
+        "missing_sections": [],
+        "truncated_sections": []
+      },
+      "eventOmissions": {
+        "by_kind": [],
+        "network_transactions": [],
+        "network_transaction_range": null
+      }
+    },
+    "vendor_standard": {
+      "file": "vendor_standard-evidence.json",
+      "evidence": "ev_5433194e9269afebdb50734c54ba9c47bc2602858f79e569cce61c6555f03da4",
+      "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+      "actionCount": 14,
+      "completedSteps": 15,
+      "totalSteps": 15,
+      "failedSteps": [],
+      "pages": [
+        {
+          "step": "settle--admin-accounts",
+          "url": "http://127.0.0.1:3000/admin/accounts",
+          "heading": "账号池",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-archived-accounts",
+          "url": "http://127.0.0.1:3000/admin/archived-accounts",
+          "heading": "已归档账号",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-proxies",
+          "url": "http://127.0.0.1:3000/admin/proxies",
+          "heading": "出站代理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--usage",
+          "url": "http://127.0.0.1:3000/usage",
+          "heading": "用量",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-vendor-usage",
+          "url": "http://127.0.0.1:3000/admin/vendor-usage",
+          "heading": "用量统计",
+          "status": "completed"
+        }
+      ],
+      "pageErrors": [],
+      "navigationAborts": [
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts?page_mode=1&page=1&page_size=20&status=all&recovery_window=all&fable_recovery_window=all&sort=today_cost&direction=desc",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/groups",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/pool-summary",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/model-usage?ids=",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/oauth-accounts/today-summary",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/admin/archived-accounts?page=1&page_size=20&query=&owner=&created_from=&created_to=",
+          "step": 8
+        }
+      ],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "status": 401,
+          "step": 0
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "status": 401,
+          "step": 0
+        }
+      ],
+      "completeness": {
+        "status": "complete",
+        "equality_eligible": true,
+        "missing_sections": [],
+        "truncated_sections": []
+      },
+      "eventOmissions": {
+        "by_kind": [],
+        "network_transactions": [],
+        "network_transaction_range": null
+      }
+    },
+    "account_viewer": {
+      "file": "account_viewer-evidence.json",
+      "evidence": "ev_df7f7b6af12e7572db1bd205fc74a1803cb38f67f6d1efcda7ad072ae5db643f",
+      "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+      "actionCount": 20,
+      "completedSteps": 21,
+      "totalSteps": 21,
+      "failedSteps": [],
+      "pages": [
+        {
+          "step": "settle--",
+          "url": "http://127.0.0.1:3000/",
+          "heading": "总览",
+          "status": "completed"
+        },
+        {
+          "step": "settle--usage",
+          "url": "http://127.0.0.1:3000/usage",
+          "heading": "用量",
+          "status": "completed"
+        },
+        {
+          "step": "settle--logs",
+          "url": "http://127.0.0.1:3000/logs",
+          "heading": "请求日志",
+          "status": "completed"
+        },
+        {
+          "step": "settle--clients",
+          "url": "http://127.0.0.1:3000/clients",
+          "heading": "令牌管理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--plans",
+          "url": "http://127.0.0.1:3000/plans",
+          "heading": "套餐方案",
+          "status": "completed"
+        },
+        {
+          "step": "settle--billing",
+          "url": "http://127.0.0.1:3000/billing",
+          "heading": "账单",
+          "status": "completed"
+        },
+        {
+          "step": "settle--settings",
+          "url": "http://127.0.0.1:3000/settings",
+          "heading": "设置",
+          "status": "completed"
+        },
+        {
+          "step": "settle--admin-accounts",
+          "url": "http://127.0.0.1:3000/admin/accounts",
+          "heading": "账号池",
+          "status": "completed"
+        }
+      ],
+      "pageErrors": [],
+      "navigationAborts": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "step": 5
+        }
+      ],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "status": 401,
+          "step": 0
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "status": 401,
+          "step": 0
+        }
+      ],
+      "completeness": {
+        "status": "complete",
+        "equality_eligible": true,
+        "missing_sections": [],
+        "truncated_sections": []
+      },
+      "eventOmissions": {
+        "by_kind": [],
+        "network_transactions": [],
+        "network_transaction_range": null
+      }
+    },
+    "user": {
+      "file": "user-evidence.json",
+      "evidence": "ev_8ab2a0247588c719846d35517b58a6dcb167c6ea0f3d2edecf0d5ece920c4625",
+      "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+      "actionCount": 18,
+      "completedSteps": 19,
+      "totalSteps": 19,
+      "failedSteps": [],
+      "pages": [
+        {
+          "step": "settle--",
+          "url": "http://127.0.0.1:3000/",
+          "heading": "总览",
+          "status": "completed"
+        },
+        {
+          "step": "settle--usage",
+          "url": "http://127.0.0.1:3000/usage",
+          "heading": "用量",
+          "status": "completed"
+        },
+        {
+          "step": "settle--logs",
+          "url": "http://127.0.0.1:3000/logs",
+          "heading": "请求日志",
+          "status": "completed"
+        },
+        {
+          "step": "settle--clients",
+          "url": "http://127.0.0.1:3000/clients",
+          "heading": "令牌管理",
+          "status": "completed"
+        },
+        {
+          "step": "settle--plans",
+          "url": "http://127.0.0.1:3000/plans",
+          "heading": "套餐方案",
+          "status": "completed"
+        },
+        {
+          "step": "settle--billing",
+          "url": "http://127.0.0.1:3000/billing",
+          "heading": "账单",
+          "status": "completed"
+        },
+        {
+          "step": "settle--settings",
+          "url": "http://127.0.0.1:3000/settings",
+          "heading": "设置",
+          "status": "completed"
+        }
+      ],
+      "pageErrors": [],
+      "navigationAborts": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "step": 5
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "step": 5
+        }
+      ],
+      "requestFailures": [],
+      "httpErrors": [
+        {
+          "url": "http://127.0.0.1:3000/api/auth/me",
+          "status": 401,
+          "step": 0
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/auth/refresh",
+          "status": 401,
+          "step": 0
+        }
+      ],
+      "completeness": {
+        "status": "complete",
+        "equality_eligible": true,
+        "missing_sections": [],
+        "truncated_sections": []
+      },
+      "eventOmissions": {
+        "by_kind": [],
+        "network_transactions": [],
+        "network_transaction_range": null
+      }
+    }
+  },
+  "beforePolicyFix": {
+    "file": "admin-pre-policy-fix-evidence.json",
+    "evidence": "ev_bb84b637c60cbe959a1479584da2133302998f74026e816de62158a825094fd8",
+    "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+    "actionCount": 53,
+    "completedSteps": 54,
+    "totalSteps": 54,
+    "failedSteps": [],
+    "pages": [
+      {
+        "step": "settle--admin",
+        "url": "http://127.0.0.1:3000/admin",
+        "heading": "总览",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-accounts",
+        "url": "http://127.0.0.1:3000/admin/accounts",
+        "heading": "账号池",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-archived-accounts",
+        "url": "http://127.0.0.1:3000/admin/archived-accounts",
+        "heading": "已归档账号",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-policy-templates",
+        "url": "http://127.0.0.1:3000/admin/policy-templates",
+        "heading": null,
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-onboarding",
+        "url": "http://127.0.0.1:3000/admin/onboarding",
+        "heading": "自动上号",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-cc-disguise",
+        "url": "http://127.0.0.1:3000/admin/cc-disguise",
+        "heading": "CC 伪装模板",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-tls-profiles",
+        "url": "http://127.0.0.1:3000/admin/tls-profiles",
+        "heading": "TLS 指纹",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-groups",
+        "url": "http://127.0.0.1:3000/admin/groups",
+        "heading": "账号组",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-users",
+        "url": "http://127.0.0.1:3000/admin/users",
+        "heading": "用户与客户端",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-vendors",
+        "url": "http://127.0.0.1:3000/admin/vendors",
+        "heading": "供应商管理",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-plans",
+        "url": "http://127.0.0.1:3000/admin/plans",
+        "heading": "套餐与价格",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-campaigns",
+        "url": "http://127.0.0.1:3000/admin/campaigns",
+        "heading": "推广活动",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-logs",
+        "url": "http://127.0.0.1:3000/admin/logs",
+        "heading": "请求日志",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-log-export",
+        "url": "http://127.0.0.1:3000/admin/log-export",
+        "heading": "日志推送",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-moderation-logs",
+        "url": "http://127.0.0.1:3000/admin/moderation-logs",
+        "heading": "审核日志",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-key-usage",
+        "url": "http://127.0.0.1:3000/admin/key-usage",
+        "heading": "Key 用量",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-metrics",
+        "url": "http://127.0.0.1:3000/admin/metrics",
+        "heading": "指标",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-account-lifecycle",
+        "url": "http://127.0.0.1:3000/admin/account-lifecycle",
+        "heading": "账号生命周期",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-alerts",
+        "url": "http://127.0.0.1:3000/admin/alerts",
+        "heading": "告警中心",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-audit",
+        "url": "http://127.0.0.1:3000/admin/audit",
+        "heading": "审计日志",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-proxies",
+        "url": "http://127.0.0.1:3000/admin/proxies",
+        "heading": "出站代理",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-system",
+        "url": "http://127.0.0.1:3000/admin/system",
+        "heading": "系统",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-host-monitor",
+        "url": "http://127.0.0.1:3000/admin/host-monitor",
+        "heading": "宿主机监控",
+        "status": "completed"
+      },
+      {
+        "step": "settle--admin-kibana",
+        "url": "http://127.0.0.1:3000/admin/kibana",
+        "heading": null,
+        "status": "completed"
+      }
+    ],
+    "pageErrors": [
+      {
+        "step": 13,
+        "message": "Cannot read properties of undefined (reading 'account_type')"
+      }
+    ],
+    "navigationAborts": [
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/admin/settings/console-identifier",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/admin/archived-accounts?page=1&page_size=20&query=&owner=&created_from=&created_to=",
+        "step": 10
+      }
+    ],
+    "requestFailures": [
+      {
+        "url": "http://127.0.0.1:3000/admin/kibana/",
+        "error": "net::ERR_BLOCKED_BY_RESPONSE",
+        "step": 53
+      }
+    ],
+    "httpErrors": [
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "status": 401,
+        "step": 0
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "status": 401,
+        "step": 0
+      }
+    ],
+    "completeness": {
+      "status": "complete",
+      "equality_eligible": true,
+      "missing_sections": [],
+      "truncated_sections": []
+    },
+    "eventOmissions": {
+      "by_kind": [],
+      "network_transactions": [],
+      "network_transaction_range": null
+    }
+  },
+  "editors": {
+    "file": "template-editors-evidence.json",
+    "evidence": "ev_294d7a28a4bd8c4ac7d3f31e5c9c5b7e0b4e0c1a32cf0634ada7e469a91662f3",
+    "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+    "actionCount": 19,
+    "completedSteps": 20,
+    "totalSteps": 20,
+    "failedSteps": [],
+    "pages": [],
+    "pageErrors": [],
+    "navigationAborts": [
+      {
+        "url": "http://127.0.0.1:3000/api/admin/settings/console-identifier",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "step": 6
+      }
+    ],
+    "requestFailures": [],
+    "httpErrors": [
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "status": 401,
+        "step": 0
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "status": 401,
+        "step": 0
+      }
+    ],
+    "completeness": {
+      "status": "complete",
+      "equality_eligible": true,
+      "missing_sections": [],
+      "truncated_sections": []
+    },
+    "eventOmissions": {
+      "by_kind": [],
+      "network_transactions": [],
+      "network_transaction_range": null
+    }
+  },
+  "editorLocatorFailure": {
+    "file": "template-editors-locator-failure-evidence.json",
+    "evidence": "ev_a66098ef5ef65383252c8631f95e9c1a240f4925a4382b65c5dfb3439373d93d",
+    "scope": "Controlled local browser replay; this does not prove matching target server behavior or pixel equivalence.",
+    "actionCount": 19,
+    "completedSteps": 10,
+    "totalSteps": 20,
+    "failedSteps": [
+      {
+        "step": "policy-expand-options",
+        "status": "failed",
+        "error": "Analysis operation timed out after 15000ms: capture_browser_scenario"
+      },
+      {
+        "step": "policy-close",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-page",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-ready",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-edit",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-dialog",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-close",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-new",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-fill-system",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      },
+      {
+        "step": "cc-system-settle",
+        "status": "cancelled",
+        "error": "not executed after an earlier action failure"
+      }
+    ],
+    "pages": [],
+    "pageErrors": [],
+    "navigationAborts": [
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "step": 6
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/admin/settings/console-identifier",
+        "step": 6
+      }
+    ],
+    "requestFailures": [],
+    "httpErrors": [
+      {
+        "url": "http://127.0.0.1:3000/api/auth/me",
+        "status": 401,
+        "step": 0
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/auth/refresh",
+        "status": 401,
+        "step": 0
+      }
+    ],
+    "completeness": {
+      "status": "incomplete",
+      "equality_eligible": false,
+      "missing_sections": [
+        "accessibility",
+        "action",
+        "url"
+      ],
+      "truncated_sections": []
+    },
+    "eventOmissions": {
+      "by_kind": [],
+      "network_transactions": [],
+      "network_transaction_range": null
+    }
+  }
+}

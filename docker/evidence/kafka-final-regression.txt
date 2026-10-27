@@ -1,0 +1,15 @@
+
+> claude-console-rebuild@0.1.0 verify:kafka-encryption
+> node --test tests/backend/kafka-encryption-readiness.test.mjs tests/frontend/kafka-feedback.test.mjs && node tests/backend/kafka-transport.test.mjs
+
+✔ Kafka encryption readiness reflects mounted secrets, not stale flags or disabled SASL (7.659333ms)
+✔ Kafka page uses real encryption readiness and refuses HTTP-200 failed publish as success (44.321125ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 107.879125
+kafka transport: PASS (REST SASL decryption, native TLS/SASL mapping, missing-credential failure)

@@ -1,0 +1,145 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.49kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/golang:1.24-bookworm
+#3 DONE 1.3s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 322B done
+#4 DONE 0.0s
+
+#5 [tls-transport-build 1/6] FROM docker.io/library/golang:1.24-bookworm@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac
+#5 resolve docker.io/library/golang:1.24-bookworm@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac 0.0s done
+#5 DONE 0.0s
+
+#6 [build 1/8] FROM docker.io/library/node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+#6 resolve docker.io/library/node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d 0.0s done
+#6 DONE 0.0s
+
+#7 [internal] load build context
+#7 transferring context: 16.73MB 0.2s done
+#7 DONE 0.2s
+
+#8 [tls-transport-build 2/6] WORKDIR /src/docker/tls-transport
+#8 CACHED
+
+#9 [tls-transport-build 3/6] COPY docker/tls-transport/go.mod docker/tls-transport/go.sum ./
+#9 CACHED
+
+#10 [tls-transport-build 4/6] COPY docker/tls-transport/vendor ./vendor
+#10 CACHED
+
+#11 [tls-transport-build 5/6] COPY docker/tls-transport/*.go ./
+#11 CACHED
+
+#12 [build 2/8] WORKDIR /app
+#12 CACHED
+
+#13 [tls-transport-build 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOFLAGS=-mod=vendor go build -trimpath -ldflags="-s -w" -o /out/gateway-utls .
+#13 CACHED
+
+#14 [build 3/8] COPY src/package.json src/package-lock.json ./
+#14 DONE 0.0s
+
+#15 [build 4/8] RUN npm ci
+#15 17.49 
+#15 17.49 added 38 packages, and audited 39 packages in 17s
+#15 17.49 
+#15 17.49 1 package is looking for funding
+#15 17.49   run `npm fund` for details
+#15 17.49 
+#15 17.49 found 0 vulnerabilities
+#15 17.49 npm notice
+#15 17.49 npm notice New major version of npm available! 10.9.9 -> 12.2.1
+#15 17.49 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.1
+#15 17.49 npm notice To update run: npm install -g npm@12.2.1
+#15 17.49 npm notice
+#15 DONE 17.6s
+
+#16 [build 5/8] COPY src/ ./
+#16 DONE 0.1s
+
+#17 [build 6/8] RUN npm run build && npm prune --omit=dev
+#17 0.107 
+#17 0.107 > claude-console-rebuild@0.1.0 build
+#17 0.107 > node build.mjs
+#17 0.107 
+#17 0.196 Built /app/public/assets/index-CSkK2mlg.js from 618 source parts (3594926 bytes; sha256 8b44a6d43b1ef0da8846e571989d74501854e7d156cc06b335c846135fec48a0)
+#17 0.197 Built /app/public/assets/app-local.js with 9 registered local override (3618319 bytes; sha256 f129fd0d93838a4013fc235045c63dcd600f6e7e72daf8943eeb4e6231377ddb)
+#17 1.705 
+#17 1.705 up to date, audited 39 packages in 1s
+#17 1.705 
+#17 1.705 1 package is looking for funding
+#17 1.705   run `npm fund` for details
+#17 1.706 
+#17 1.706 found 0 vulnerabilities
+#17 DONE 1.7s
+
+#18 [build 7/8] COPY docker/scripts/write-build-info.mjs /tmp/write-build-info.mjs
+#18 DONE 0.0s
+
+#19 [build 8/8] RUN APP_COMMIT="" node /tmp/write-build-info.mjs /app/package.json /app/build-info.json
+#19 DONE 0.1s
+
+#20 [runtime  2/16] RUN apt-get update && apt-get install -y --no-install-recommends     ca-certificates curl iputils-ping traceroute     && rm -rf /var/lib/apt/lists/*
+#20 CACHED
+
+#21 [runtime  3/16] WORKDIR /app
+#21 CACHED
+
+#22 [runtime  4/16] COPY --from=build --chown=node:node /app/package.json /app/package-lock.json ./
+#22 DONE 0.0s
+
+#23 [runtime  5/16] COPY --from=build --chown=node:node /app/build-info.json ./build-info.json
+#23 DONE 0.0s
+
+#24 [runtime  6/16] COPY --from=build --chown=node:node /app/node_modules ./node_modules
+#24 DONE 0.1s
+
+#25 [runtime  7/16] COPY --from=build --chown=node:node /app/server.mjs ./server.mjs
+#25 DONE 0.0s
+
+#26 [runtime  8/16] COPY --from=build --chown=node:node /app/backend ./backend
+#26 DONE 0.0s
+
+#27 [runtime  9/16] COPY --from=build --chown=node:node /app/sidecar ./sidecar
+#27 DONE 0.0s
+
+#28 [runtime 10/16] COPY --from=build --chown=node:node /app/public ./public
+#28 DONE 0.0s
+
+#29 [runtime 11/16] COPY --from=build --chown=node:node /app/fixtures/cc-2.1.280-template-11tools.json /app/fixtures/claude-code-2.1.280-tls-fingerprint.yaml ./fixtures/
+#29 DONE 0.0s
+
+#30 [runtime 12/16] COPY --chown=node:node docker/entrypoint.mjs ./docker-entrypoint.mjs
+#30 DONE 0.0s
+
+#31 [runtime 13/16] COPY --chown=node:node docker/verify-deployment.mjs ./docker-verify-deployment.mjs
+#31 DONE 0.0s
+
+#32 [runtime 14/16] COPY --chown=node:node docker/services ./docker-services
+#32 DONE 0.0s
+
+#33 [runtime 15/16] COPY --from=tls-transport-build --chown=root:root /out/gateway-utls /usr/local/bin/gateway-utls
+#33 DONE 0.0s
+
+#34 [runtime 16/16] RUN mkdir -p /data && chown node:node /data
+#34 DONE 0.1s
+
+#35 exporting to image
+#35 exporting layers
+#35 exporting layers 0.3s done
+#35 exporting manifest sha256:ff2dd92390da7d40b7ea15dd4e8340574df774a75f2b03906e348b3790c98e52 done
+#35 exporting config sha256:a8e5b3f21231746212c7ba216d8a39614c2cf4b47e9e4346acceb7335ca24e7f done
+#35 exporting attestation manifest sha256:49a9369d2006de9348ae144ee35ff5b0b1553ddc6f38bb3415937342b98162bb done
+#35 exporting manifest list sha256:c1668f27c563f4ba2d92a693764ef4edc0da3374acee77847d646df9aceae902 done
+#35 naming to docker.io/library/claude-gateway:local done
+#35 unpacking to docker.io/library/claude-gateway:local
+#35 unpacking to docker.io/library/claude-gateway:local 0.2s done
+#35 DONE 0.5s

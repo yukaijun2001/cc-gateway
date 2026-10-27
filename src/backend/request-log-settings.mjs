@@ -1,0 +1,44 @@
+/**
+ * Request-log switches shared by the admin settings adapter and the data
+ * plane.  Keeping this read at the store boundary means a saved console
+ * change takes effect for the next request without a process restart.
+ */
+export const DEFAULT_REQUEST_LOG_CATEGORIES = Object.freeze({
+  record_derived_requests: true,
+  record_moderation_requests: true,
+  record_message_requests: true,
+});
+
+function bool(value, fallback = false) {
+  if (value === true || value === "true" || value === "1" || value === 1) return true;
+  if (value === false || value === "false" || value === "0" || value === 0) return false;
+  return fallback;
+}
+
+export function normalizeRequestLogCategories(value = {}) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  return {
+    record_derived_requests: bool(source.record_derived_requests, DEFAULT_REQUEST_LOG_CATEGORIES.record_derived_requests),
+    record_moderation_requests: bool(source.record_moderation_requests, DEFAULT_REQUEST_LOG_CATEGORIES.record_moderation_requests),
+    record_message_requests: bool(source.record_message_requests, DEFAULT_REQUEST_LOG_CATEGORIES.record_message_requests),
+    ...(source.updated_at ? { updated_at: source.updated_at } : {}),
+  };
+}
+
+export async function readRequestLogCategories(store) {
+  try {
+    const rows = await store?.collection?.("settings");
+    const row = Array.isArray(rows) ? rows.find((item) => item?.key === "request_log_categories") : null;
+    return normalizeRequestLogCategories(row?.value);
+  } catch {
+    return normalizeRequestLogCategories();
+  }
+}
+
+export function categoryEnabled(categories, category) {
+  const normalized = normalizeRequestLogCategories(categories);
+  if (category === "derived") return normalized.record_derived_requests;
+  if (category === "moderation") return normalized.record_moderation_requests;
+  return normalized.record_message_requests;
+}
+

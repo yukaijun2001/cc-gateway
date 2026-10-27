@@ -1,0 +1,5 @@
+ROUTE	VERDICT	ERRORS	FAILURES	EXTERNAL	ALLOWED_EXTERNAL	ALLOWED_FAILURES	LIFECYCLE	EVAL
+/admin-login	FAIL	2	2			0		
+/admin/accounts	FAIL	2	2			0		
+/admin/proxies	ok	0	0			0		
+/admin/vendor-usage	ok	0	0			0		

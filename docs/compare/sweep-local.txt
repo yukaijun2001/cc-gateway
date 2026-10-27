@@ -1,0 +1,13 @@
+=== sweep-routes  8 route(s) on http://127.0.0.1:3000 ===
+[sweep] cdp port 28161 = slot 7 / lane#16 / side MIRROR [EXPLICIT]; one browser for the whole sweep
+  ok   /  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /admin-login  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /auth  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /login  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /register  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /key-usage  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /auth/callback  (2 allowed error(s))  (2 allowed failure(s))
+  ok   /404  (2 allowed error(s))  (2 allowed failure(s))
+  -> rebuild/docs/compare/sweep-local.tsv
+
+PASS — 8/8 route(s) clean (15s, one browser).

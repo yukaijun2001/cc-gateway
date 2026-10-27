@@ -1,0 +1,14 @@
+
+> claude-console-rebuild@0.1.0 verify:console
+> node tests/frontend/console-ui-interactions.test.mjs && node tests/frontend/console-detail.test.mjs && node tests/frontend/console-bulk-system.test.mjs && node tests/frontend/vendor-usage-return.test.mjs && node tests/frontend/console-integration.test.mjs
+
+PASS: 7 OAuth buttons persist after React effects, render correct fields, and submit Docker payloads
+PASS: initial account list automatically hydrates model usage
+PASS: current account detail component saves policy, unbinds templates, and lazily loads slots/disguise state
+PASS: bulk System editor fields persist; append/dedupe/replace; options retained; invalid input and multi-account rollback
+vendor usage return: PASS
+PASS: frontend → HTTP → upstream → persistence: new
+PASS: frontend → HTTP → upstream → persistence: import
+PASS: frontend → HTTP → upstream → persistence: session_key
+PASS: 139 HTTP assertions; Docker OAuth UI modes, OAuth PKCE/replay, account actions/filters/sorts, proxy transport/binding/capacity/rollback, usage filters, duplicate retry, failure persistence, credential encryption
+PASS: 57 distinct route/method requests

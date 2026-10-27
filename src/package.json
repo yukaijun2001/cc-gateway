@@ -1,0 +1,46 @@
+{
+  "name": "claude-console-rebuild",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify:fresh": "node build.mjs --check",
+    "start": "node server.mjs",
+    "start:sidecar": "node sidecar/tls-sidecar.mjs",
+    "verify:source": "node verify-source.mjs",
+    "verify:frontend": "node tests/frontend/claude-only-frontend.test.mjs",
+    "verify:auth": "node tests/http/auth-methods-parity.test.mjs && node tests/frontend/auth-homepage-parity.test.mjs",
+    "verify:backend": "node tests/backend/self-test.mjs && node tests/backend/router.test.mjs && node tests/backend/identity-concurrency.test.mjs && node tests/backend/public-key-usage.test.mjs && node tests/backend/vendor-per-account-gate.test.mjs && node tests/backend/vendor-identities.test.mjs && node tests/backend/vendor-api.test.mjs && node tests/backend/vendor-boundary-api.test.mjs && node tests/backend/vendor-usage-queries.test.mjs && node tests/backend/proxy-test-runs.test.mjs && node tests/backend/http-connect-agent.test.mjs && node tests/backend/integration-status.test.mjs && node tests/backend/license-kafka.test.mjs && node tests/backend/license-verifier.test.mjs && node tests/backend/license-acceptance.test.mjs && node tests/backend/system-reload.test.mjs && node tests/backend/kafka-transport.test.mjs && node tests/backend/monitoring-real-flows.test.mjs && node tests/backend/store.test.mjs && node tests/backend/store-hardening.test.mjs && node tests/backend/replica-seed.test.mjs && node tests/backend/development-accounts.test.mjs && node tests/backend/bundled-client-defaults.test.mjs && node tests/backend/tls-profiles.test.mjs && node tests/backend/billing-service.test.mjs && node tests/backend/billing-expression.test.mjs && node tests/backend/billing-flow.test.mjs && node tests/backend/oauth-token-import.test.mjs && node tests/backend/oauth-flow.test.mjs && node tests/backend/oauth-https-transport.test.mjs && node tests/backend/oauth-reauthorize.test.mjs && node tests/backend/usage-refresh-recovery.test.mjs && node tests/backend/ip-allowlist.test.mjs && node tests/backend/client-ip-api.test.mjs && node tests/backend/gateway-billing.test.mjs && node tests/backend/claude-gateway.test.mjs && node tests/backend/cc-request-rewrite.test.mjs && node tests/backend/account-lifecycle.test.mjs && node tests/backend/alert-webhook-delivery.test.mjs && node tests/backend/host-metrics.test.mjs && node tests/http/strict-routing.test.mjs && node tests/http/http-security.test.mjs && node tests/http/client-ip-http.test.mjs && node tests/backend/claude-only.test.mjs && node tests/backend/account-console-dto.test.mjs && node tests/backend/claude-only-http.test.mjs && node tests/backend/vendor-denial-matrix.test.mjs && node tests/backend/console-filter-parity.test.mjs && node tests/backend/console-projection-dto.test.mjs && node tests/backend/all-console-acl-audit.test.mjs && node tests/http/monitoring-menu-contract.test.mjs && node tests/http/license-http.test.mjs && node tests/http/system-info-http.test.mjs",
+    "verify:navigation": "node tests/frontend/all-console-navigation.test.mjs",
+    "verify:production": "node tests/http/production-smoke-test.mjs",
+    "verify:console": "node tests/frontend/console-ui-interactions.test.mjs && node tests/frontend/console-detail.test.mjs && node tests/frontend/console-bulk-system.test.mjs && node tests/frontend/vendor-usage-return.test.mjs && node tests/frontend/policy-template-integration.test.mjs && node tests/frontend/console-integration.test.mjs && node tests/frontend/tls-profile-yaml-editor.test.mjs && node tests/frontend/system-pages-malformed-config.test.mjs",
+    "verify:api": "node tests/http/api-contract-test.mjs",
+    "verify:monitoring-menu": "node tests/http/monitoring-menu-contract.test.mjs",
+    "verify:docker-metrics": "node tests/backend/docker-metrics-api.test.mjs",
+    "verify:container-services": "node tests/backend/access-log-sink.test.mjs && node ../docker/tests/log-indexer.test.mjs && node ../docker/tests/verify-deployment.test.mjs && node ../docker/tests/redpanda-init.test.mjs && node ../docker/tests/webhook-receiver.test.mjs && node ../docker/tests/persistence.test.mjs && node tests/backend/kibana-container.test.mjs && node tests/http/kibana-framing.test.mjs && node tests/backend/docker-metrics-api.test.mjs && node --test tests/backend/alert-scheduler.test.mjs tests/http/alert-scheduler-http.test.mjs && node --test ../docker/tests/build-info.test.mjs ../docker/tests/install-metadata.test.mjs",
+    "verify:system-license": "node --test tests/backend/system-info.test.mjs tests/backend/license-verifier.test.mjs tests/backend/license-acceptance.test.mjs tests/backend/system-reload.test.mjs tests/http/system-info-http.test.mjs tests/http/license-http.test.mjs tests/frontend/system-license-contract.test.mjs && node tests/backend/license-kafka.test.mjs && node tests/backend/integration-status.test.mjs && node tests/backend/monitoring-real-flows.test.mjs && node tests/http/monitoring-menu-contract.test.mjs && npm run verify:license-config",
+    "verify:runtime": "node --test tests/backend/account-runtime-api.test.mjs tests/backend/account-runtime-lifecycle.test.mjs tests/backend/account-runtime-bulk-outcomes.test.mjs tests/backend/claude-token-expiry.test.mjs tests/backend/account-runtime-client.test.mjs tests/backend/claude-gateway-runtime.test.mjs ../docker/tests/account-runtime-controller.test.mjs ../docker/tests/account-runtime-protocol.test.mjs",
+    "verify:runtime:docker": "RUN_ACCOUNT_RUNTIME_DOCKER_TEST=1 node --test --test-concurrency=1 ../docker/tests/account-runtime-live.test.mjs ../docker/tests/account-runtime-inference-live.test.mjs ../docker/tests/account-runtime-management-live.test.mjs",
+    "verify:tls": "node tests/backend/curl-fetch.test.mjs && node tests/backend/utls-fetch.test.mjs && cd ../docker/tls-transport && go test -v ./... && go vet ./...",
+    "verify:smtp": "node tests/backend/smtp-notifications.test.mjs && node tests/frontend/smtp-form.test.mjs",
+    "verify:oauth-transport": "node tests/backend/oauth-https-transport.test.mjs && node tests/backend/oauth-flow.test.mjs",
+    "verify:license-config:docker": "RUN_LICENSE_CONFIG_DOCKER_TEST=1 node --test ../docker/tests/license-config-docker.test.mjs",
+    "verify:kafka-encryption": "node --test tests/backend/kafka-encryption-readiness.test.mjs tests/frontend/kafka-feedback.test.mjs && node tests/backend/kafka-transport.test.mjs",
+    "verify:license-config": "node --test tests/backend/license-config.test.mjs tests/http/license-config-http.test.mjs tests/frontend/system-license-contract.test.mjs",
+    "verify:metrics": "node --test tests/frontend/metrics-page.test.mjs tests/http/metrics-http.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "http-proxy-agent": "^9.1.0",
+    "https-proxy-agent": "^9.1.0",
+    "js-yaml": "4.3.2",
+    "kafkajs": "2.2.4",
+    "nodemailer": "10.2.1",
+    "pg": "^8.13.1",
+    "redis": "^4.7.0",
+    "socks-proxy-agent": "^10.1.0"
+  }
+}

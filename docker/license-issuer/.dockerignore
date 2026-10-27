@@ -1,0 +1,8 @@
+node_modules
+secrets
+*.pem
+*.key
+*.env
+test
+.issuer-e2e.*
+.installer-e2e.*

@@ -1,0 +1,85 @@
+
+> claude-console-rebuild@0.1.0 verify:system-license
+> node --test tests/backend/system-info.test.mjs tests/backend/license-verifier.test.mjs tests/backend/license-acceptance.test.mjs tests/backend/system-reload.test.mjs tests/http/system-info-http.test.mjs tests/http/license-http.test.mjs tests/frontend/system-license-contract.test.mjs && node tests/backend/license-kafka.test.mjs && node tests/backend/integration-status.test.mjs && node tests/backend/monitoring-real-flows.test.mjs && node tests/http/monitoring-menu-contract.test.mjs && npm run verify:license-config
+
+license acceptance: PASS (isolated persisted routes, truthful status/counts, claim isolation, real local issuer, encrypted rotation/restart, failure preservation, settings protection)
+✔ tests/backend/license-acceptance.test.mjs (420.433542ms)
+license verifier: PASS (RSA/PSS/EC/EdDSA, strict claims, verified expiry metadata, secrets, real HTTP refresh/rotation/error transport)
+✔ tests/backend/license-verifier.test.mjs (590.982917ms)
+✔ native runtime reports package/Node facts and leaves unavailable build/deployment metadata null (0.854792ms)
+✔ container deployment preserves distinct real build, deployment and startup timestamps (0.181959ms)
+✔ invalid revisions/dates and arbitrary environment strings never become displayed metadata (0.1025ms)
+✔ a valid immutable build revision survives an invalid runtime override (0.069375ms)
+✔ container autodetection and explicit deployment metadata have deterministic precedence (0.058084ms)
+✔ uptime increases while startup and deployment timestamps remain fixed (0.070875ms)
+✔ default helper uses actual package and current process information without side effects (2.750375ms)
+✔ reload applies persisted Kafka desired config and does not pretend to start worker processes (1.211625ms)
+✔ read failure or invalid saved worker configuration cannot produce successful reload (0.236917ms)
+✔ unconfigured license shows real counts, empty claims, actual runtime timestamps and supported formats (167.117375ms)
+✔ offline form unwraps a string JSON signed_license and consumes the flat success DTO (13.809625ms)
+✔ offline form rejects wrapper formats and object signed_license without sending (22.863083ms)
+✔ HTTP success with ok=false retains the input and surfaces normalized error, never success (9.931083ms)
+✔ online form prefills backend endpoint and sends URL plus authorization_code (10.386041ms)
+✔ online invalid URL is rejected and blank URL lets backend configured defaults apply (23.205334ms)
+✔ offline refresh re-verifies, online refresh renews, expired is distinct from invalid (20.866416ms)
+✔ failed reload cannot show success, successful reload refreshes runtime information (12.869667ms)
+✔ signature remains private and missing renewal credentials produce a persistent warning (10.180291ms)
+✔ failed renewal reloads the still-valid current status and displays the last refresh error (8.239667ms)
+✔ license verifier configuration is editable from the server and explicitly not an activation (7.828833ms)
+✔ license configuration saves real API fields, rereads canonical values and refreshes current status (13.366083ms)
+✔ blank license API key is preserved and explicit clear is independently sent (10.101375ms)
+✔ invalid license config and private key are refused before save (30.068167ms)
+✔ config API failures retain the draft, prevent fake saved success and support reread retry (13.912042ms)
+✔ config response masks credentials and rejects malformed objects without breaking license status (9.201833ms)
+✔ pending initialization is distinct from a valid or rejected license (4.74025ms)
+✔ saved configuration does not claim success when status revalidation fails (10.88825ms)
+✔ online renewal warning exposes endpoint binding and undecryptable credential causes (14.053208ms)
+✔ HTTP license activation/renewal is verified, persisted, secret-safe and restricted to platform administrators (1906.664417ms)
+✔ HTTP system information uses unified runtime metadata, survives restart and keeps admin permissions (846.343833ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2164.409292
+license/kafka: PASS
+integration status: PASS
+monitoring real flows: PASS (Kafka validation/secrets, moderation allow/block, persisted metadata, log switches and count_tokens logging)
+monitoring menu contract: PASS (12 menus, real HTTP adapters, persistence/restart and redaction)
+
+> claude-console-rebuild@0.1.0 verify:license-config
+> node --test tests/backend/license-config.test.mjs tests/http/license-config-http.test.mjs tests/frontend/system-license-contract.test.mjs
+
+✔ license configuration validates, encrypts, preserves/clears secrets and overrides env as a whole (3.69225ms)
+✔ missing/wrong deployment encryption key cannot silently replace existing license credentials (0.72375ms)
+✔ license configuration CAS rejects a concurrent update without overwriting it (0.220875ms)
+✔ unconfigured license shows real counts, empty claims, actual runtime timestamps and supported formats (111.180708ms)
+✔ offline form unwraps a string JSON signed_license and consumes the flat success DTO (9.970959ms)
+✔ offline form rejects wrapper formats and object signed_license without sending (16.472042ms)
+✔ HTTP success with ok=false retains the input and surfaces normalized error, never success (8.071167ms)
+✔ online form prefills backend endpoint and sends URL plus authorization_code (10.167583ms)
+✔ online invalid URL is rejected and blank URL lets backend configured defaults apply (27.101042ms)
+✔ offline refresh re-verifies, online refresh renews, expired is distinct from invalid (28.573166ms)
+✔ failed reload cannot show success, successful reload refreshes runtime information (12.254792ms)
+✔ signature remains private and missing renewal credentials produce a persistent warning (11.229416ms)
+✔ failed renewal reloads the still-valid current status and displays the last refresh error (7.840417ms)
+✔ license verifier configuration is editable from the server and explicitly not an activation (7.764958ms)
+✔ license configuration saves real API fields, rereads canonical values and refreshes current status (19.328208ms)
+✔ blank license API key is preserved and explicit clear is independently sent (10.155125ms)
+✔ invalid license config and private key are refused before save (28.744458ms)
+✔ config API failures retain the draft, prevent fake saved success and support reread retry (12.85025ms)
+✔ config response masks credentials and rejects malformed objects without breaking license status (8.829042ms)
+✔ pending initialization is distinct from a valid or rejected license (3.784208ms)
+✔ saved configuration does not claim success when status revalidation fails (16.74175ms)
+✔ online renewal warning exposes endpoint binding and undecryptable credential causes (13.332541ms)
+✔ real HTTP license configuration, five-role ACL, encrypted persistence, restart and endpoint credential binding (987.517625ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1115.319875

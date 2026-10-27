@@ -1,0 +1,15 @@
+[pixel] servers up
+[pixel] --self: BAND SAMPLE, NOT A VERDICT.
+        Both sides are the same root; this run measures that side's own
+        session-to-session noise (§1.3.2). Collect >= 4 per side, per
+        checkpoint, interleaved with the other side — a band built from
+        one side only lets the reference side's luck set the tolerance.
+[pixel] cdp port 28121 = slot 7 / scene-graph.cdp / side MIRROR [EXPLICIT]
+[pixel] instrument — seed none · ready none · drive none · cold-cache
+[pixel] capturing A (REBUILD)…
+[pixel]   REBUILD: 1280x800 png, 76,272 base64 chars
+[pixel] capturing B (MIRROR)…
+[pixel]   MIRROR: 1280x800 png, 76,436 base64 chars
+[pixel] frame census — REBUILD: 833 colours, dominant 93.4%  |  MIRROR: 829 colours, dominant 93.4%
+[pixel] local-auth-4: {"meanAbsDiff":0.01,"worstCellDiff":2,"worstCell":[52,1],"similarityPct":100}
+[pixel] wrote rebuild/docs/compare/band-local-auth

@@ -1,0 +1,12 @@
+[probe] target http://127.0.0.1:39001/admin-login (side UNSET)
+[probe] cdp port 23111 = slot 2 (ANOTHER WORKSPACE) / audio-compare.cdp / side MIRROR [EXPLICIT]
+screenshot -> rebuild/docs/compare/mirror-public/admin-mobile.jpg (390x844 jpeg q92, 20,772 base64 chars)
+
+=== console (0) ===
+=== page errors (1) ===
+[network] Failed to load resource: the server responded with a status of 404 (Not Found)
+=== request failures (1) ===
+HTTP 404 http://127.0.0.1:39001/api/auth/me
+=== external requests (0, FATAL) ===
+
+RESULT: 2 problems

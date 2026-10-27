@@ -1,0 +1,9 @@
+{
+  "kind": "cross-side",
+  "admin-mobile": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  }
+}

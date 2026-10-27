@@ -1,0 +1,4772 @@
+{
+  "schema": "target-client-api-callsite-census/v1",
+  "evidence": "Static AST call sites in the target browser bundle; no response/runtime claim. Conditional paths and methods are emitted as alternatives with source conditions; dynamic templates retain their source template. Query variants and local identifier names are not normalized into semantic server resources.",
+  "target": {
+    "url": "http://47.252.8.139:38080/",
+    "bundle": "/assets/index-CSkK2mlg.js",
+    "sha256": "4f88be2ed83ec3c143029551e3c3cf53237cef2fa66ffc816d86dadb074b4fa3",
+    "bytes": 2132884
+  },
+  "summary": {
+    "sourceCallExpressions": 309,
+    "methodPathTransportTuples": 273,
+    "pathTemplates": 251,
+    "unresolvedPathRoots": 0,
+    "billingContractTuples": 36,
+    "productScopeDisabledTuples": 0
+  },
+  "exclusions": [
+    "Two fetch(`${Zw}${e}`) sites are the JSON/text wrapper transport implementation and do not add endpoint call sites.",
+    "The module-preload fetch(i.href) is an asset request, not an application API endpoint."
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/admin/account-lifecycle?${new URLSearchParams({from:u.from,to:u.to}).toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "358-ene.js",
+          "line": 60584,
+          "partLine": 14,
+          "callSite": "call-2564925-Q",
+          "pathExpression": "Vre(u)",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/account-policy-templates",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 42775,
+          "partLine": 47,
+          "callSite": "call-1812897-Q",
+          "pathExpression": "\"/admin/account-policy-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "298-ute.js",
+          "line": 49598,
+          "partLine": 5,
+          "callSite": "call-2099527-Q",
+          "pathExpression": "\"/admin/account-policy-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "608-_be.js",
+          "line": 87194,
+          "partLine": 107,
+          "callSite": "call-3436453-Q",
+          "pathExpression": "\"/admin/account-policy-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/account-policy-templates",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "298-ute.js",
+          "line": 49628,
+          "partLine": 35,
+          "callSite": "call-2100394-Q",
+          "pathExpression": "m.id ? `/admin/account-policy-templates/${m.id}` : \"/admin/account-policy-templates\"",
+          "methodExpression": "m.id ? \"PATCH\" : \"POST\"",
+          "conditions": [
+            "!(m.id)",
+            "!(m.id)"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/account-policy-templates/${m.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "298-ute.js",
+          "line": 49628,
+          "partLine": 35,
+          "callSite": "call-2100394-Q",
+          "pathExpression": "m.id ? `/admin/account-policy-templates/${m.id}` : \"/admin/account-policy-templates\"",
+          "methodExpression": "m.id ? \"PATCH\" : \"POST\"",
+          "conditions": [
+            "m.id",
+            "m.id"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/account-policy-templates/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "298-ute.js",
+          "line": 49648,
+          "partLine": 55,
+          "callSite": "call-2101298-Q",
+          "pathExpression": "`/admin/account-policy-templates/${S.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/account-policy-templates/${S.id}/set-default",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "298-ute.js",
+          "line": 49658,
+          "partLine": 65,
+          "callSite": "call-2101658-Q",
+          "pathExpression": "`/admin/account-policy-templates/${S.id}/set-default`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/alerts/channels",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61046,
+          "partLine": 3,
+          "callSite": "call-2580436-Q",
+          "pathExpression": "\"/admin/alerts/channels\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "362-hne.js",
+          "line": 61049,
+          "partLine": 6,
+          "callSite": "call-2580659-Q",
+          "pathExpression": "\"/admin/alerts/channels\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/channels",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61215,
+          "partLine": 172,
+          "callSite": "call-2587232-Q",
+          "pathExpression": "\"/admin/alerts/channels\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/alerts/channels/${q.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61248,
+          "partLine": 205,
+          "callSite": "call-2588329-Q",
+          "pathExpression": "`/admin/alerts/channels/${q.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/channels/${q.id}/test",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61230,
+          "partLine": 187,
+          "callSite": "call-2587716-Q",
+          "pathExpression": "`/admin/alerts/channels/${q.id}/test`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/alerts/channels/${R.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61212,
+          "partLine": 169,
+          "callSite": "call-2587103-Q",
+          "pathExpression": "`/admin/alerts/channels/${R.id}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/alerts/deliveries?limit=100",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61063,
+          "partLine": 20,
+          "callSite": "call-2581531-Q",
+          "pathExpression": "\"/admin/alerts/deliveries?limit=100\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/deliveries/${q.id}/retry",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61283,
+          "partLine": 240,
+          "callSite": "call-2589442-Q",
+          "pathExpression": "`/admin/alerts/deliveries/${q.id}/retry`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/alerts/rules",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61046,
+          "partLine": 3,
+          "callSite": "call-2580410-Q",
+          "pathExpression": "\"/admin/alerts/rules\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "362-hne.js",
+          "line": 61053,
+          "partLine": 10,
+          "callSite": "call-2580860-Q",
+          "pathExpression": "\"/admin/alerts/rules\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/rules",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61133,
+          "partLine": 90,
+          "callSite": "call-2584232-Q",
+          "pathExpression": "\"/admin/alerts/rules\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/alerts/rules/${q.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61149,
+          "partLine": 106,
+          "callSite": "call-2584782-Q",
+          "pathExpression": "`/admin/alerts/rules/${q.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/alerts/rules/${q.id}/ack",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61266,
+          "partLine": 223,
+          "callSite": "call-2588920-Q",
+          "pathExpression": "`/admin/alerts/rules/${q.id}/ack`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/alerts/rules/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61130,
+          "partLine": 87,
+          "callSite": "call-2584106-Q",
+          "pathExpression": "`/admin/alerts/rules/${S.id}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/alerts/summary",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "362-hne.js",
+          "line": 61053,
+          "partLine": 10,
+          "callSite": "call-2580832-Q",
+          "pathExpression": "\"/admin/alerts/summary\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/archived-accounts?${$}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "291-Lee.js",
+          "line": 47036,
+          "partLine": 48,
+          "callSite": "call-2008572-Q",
+          "pathExpression": "`/admin/archived-accounts?${$}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/archived-accounts/${P.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "291-Lee.js",
+          "line": 47060,
+          "partLine": 72,
+          "callSite": "call-2009260-Q",
+          "pathExpression": "`/admin/archived-accounts/${P.id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/archived-accounts/owners",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "291-Lee.js",
+          "line": 47022,
+          "partLine": 34,
+          "callSite": "call-2008133-Q",
+          "pathExpression": "\"/admin/archived-accounts/owners\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit?${E.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "363-vne.js",
+          "line": 62139,
+          "partLine": 12,
+          "callSite": "call-2619741-Q",
+          "pathExpression": "`/admin/audit?${E.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/campaigns",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56833,
+          "partLine": 4,
+          "callSite": "call-2407336-Q",
+          "pathExpression": "\"/admin/campaigns\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/campaigns",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56923,
+          "partLine": 94,
+          "callSite": "call-2410275-Q",
+          "pathExpression": "\"/admin/campaigns\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/campaigns/${k.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56939,
+          "partLine": 110,
+          "callSite": "call-2410783-Q",
+          "pathExpression": "`/admin/campaigns/${k.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/campaigns/${m.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56917,
+          "partLine": 88,
+          "callSite": "call-2410036-Q",
+          "pathExpression": "`/admin/campaigns/${m.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/campaigns/${S}/stats",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56852,
+          "partLine": 23,
+          "callSite": "call-2407931-Q",
+          "pathExpression": "`/admin/campaigns/${S}/stats`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/cc-disguise-templates",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40801,
+          "partLine": 104,
+          "callSite": "call-1725877-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "276-fee.js",
+          "line": 42760,
+          "partLine": 32,
+          "callSite": "call-1812519-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174376-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "317-Ote.js",
+          "line": 52572,
+          "partLine": 4,
+          "callSite": "call-2236727-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "608-_be.js",
+          "line": 87194,
+          "partLine": 107,
+          "callSite": "call-3436491-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cc-disguise-templates",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52652,
+          "partLine": 84,
+          "callSite": "call-2239788-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/cc-disguise-templates/${g.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52646,
+          "partLine": 78,
+          "callSite": "call-2239536-Q",
+          "pathExpression": "`/admin/cc-disguise-templates/${g.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/cc-disguise-templates/${H.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52702,
+          "partLine": 134,
+          "callSite": "call-2241523-Q",
+          "pathExpression": "`/admin/cc-disguise-templates/${H.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/cc-disguise-templates/${ve.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52609,
+          "partLine": 41,
+          "callSite": "call-2238178-Q",
+          "pathExpression": "`/admin/cc-disguise-templates/${ve.id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cc-disguise-templates/${ve.id}/clone",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52666,
+          "partLine": 98,
+          "callSite": "call-2240259-Q",
+          "pathExpression": "`/admin/cc-disguise-templates/${ve.id}/clone`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cc-disguise-templates/${ve.id}/set-default",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52683,
+          "partLine": 115,
+          "callSite": "call-2240855-Q",
+          "pathExpression": "`/admin/cc-disguise-templates/${ve.id}/set-default`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/cc-disguise-templates/system/default",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52600,
+          "partLine": 32,
+          "callSite": "call-2237710-Q",
+          "pathExpression": "\"/admin/cc-disguise-templates/system/default\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/claude-openai-model-mappings",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "323-$te.js",
+          "line": 53952,
+          "partLine": 17,
+          "callSite": "call-2294947-Q",
+          "pathExpression": "\"/admin/claude-openai-model-mappings\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/claude-openai-model-mappings",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "323-$te.js",
+          "line": 53988,
+          "partLine": 53,
+          "callSite": "call-2296154-Q",
+          "pathExpression": "\"/admin/claude-openai-model-mappings\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/claude-openai-model-mappings/${E.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "323-$te.js",
+          "line": 54002,
+          "partLine": 67,
+          "callSite": "call-2296620-Q",
+          "pathExpression": "`/admin/claude-openai-model-mappings/${E.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/claude-openai-model-mappings/${u.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "323-$te.js",
+          "line": 53985,
+          "partLine": 50,
+          "callSite": "call-2296011-Q",
+          "pathExpression": "`/admin/claude-openai-model-mappings/${u.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/clients/${k}/approve",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54352,
+          "partLine": 56,
+          "callSite": "call-2307096-Q",
+          "pathExpression": "`/admin/clients/${k}/approve`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/clients/${k}/reject",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54367,
+          "partLine": 71,
+          "callSite": "call-2307470-Q",
+          "pathExpression": "`/admin/clients/${k}/reject`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/clients/${le}/approve",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19843,
+          "partLine": 140,
+          "callSite": "call-767689-Q",
+          "pathExpression": "`/admin/clients/${le}/approve`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/clients/${le}/reject",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19857,
+          "partLine": 154,
+          "callSite": "call-768157-Q",
+          "pathExpression": "`/admin/clients/${le}/reject`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/clients/pending",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19735,
+          "partLine": 32,
+          "callSite": "call-764094-Q",
+          "pathExpression": "\"/admin/clients/pending\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/docker-console/${e}/container/restart",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28772,
+          "partLine": 91,
+          "callSite": "call-1169768-Q",
+          "pathExpression": "`${Du(e)}/container/restart`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/docker-console/${e}/logs/${r}?session=${encodeURIComponent(t)}${GV(s)}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28784,
+          "partLine": 103,
+          "callSite": "call-1169964-Q",
+          "pathExpression": "`${Du(e)}/logs/${r}?session=${encodeURIComponent(t)}${GV(s)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/docker-console/${e}/logs/${r}/${s}?session=${encodeURIComponent(t)}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28788,
+          "partLine": 107,
+          "callSite": "call-1170069-Q",
+          "pathExpression": "`${Du(e)}/logs/${r}/${s}?session=${encodeURIComponent(t)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/docker-console/${e}/logs/blobs/${r}?session=${encodeURIComponent(t)}",
+      "transport": "V-text",
+      "callSites": [
+        {
+          "part": "189-QV.js",
+          "line": 28797,
+          "partLine": 5,
+          "callSite": "call-1170309-c4",
+          "pathExpression": "`${Du(e)}/logs/blobs/${r}?session=${encodeURIComponent(t)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/docker-console/${e}/sessions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28756,
+          "partLine": 75,
+          "callSite": "call-1169511-Q",
+          "pathExpression": "`${Du(e)}/sessions`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/docker-console/${e}/sessions/${t}/remove",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28766,
+          "partLine": 85,
+          "callSite": "call-1169670-Q",
+          "pathExpression": "`${Du(e)}/sessions/${t}/remove`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/docker-console/${e}/sessions/${t}/restart",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28760,
+          "partLine": 79,
+          "callSite": "call-1169568-Q",
+          "pathExpression": "`${Du(e)}/sessions/${t}/restart`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/docker-console/${e}/ws-ticket",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "188-FV.js",
+          "line": 28778,
+          "partLine": 97,
+          "callSite": "call-1169863-Q",
+          "pathExpression": "`${Du(e)}/ws-ticket`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/groups",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44870,
+          "partLine": 169,
+          "callSite": "call-1916609-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "298-ute.js",
+          "line": 49598,
+          "partLine": 5,
+          "callSite": "call-2099565-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174356-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "321-Rte.js",
+          "line": 53573,
+          "partLine": 4,
+          "callSite": "call-2280871-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "328-Kte.js",
+          "line": 55210,
+          "partLine": 11,
+          "callSite": "call-2345921-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "348-bre.js",
+          "line": 57768,
+          "partLine": 33,
+          "callSite": "call-2441687-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "362-hne.js",
+          "line": 61046,
+          "partLine": 3,
+          "callSite": "call-2580465-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "608-_be.js",
+          "line": 87194,
+          "partLine": 107,
+          "callSite": "call-3436526-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/groups",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "321-Rte.js",
+          "line": 53617,
+          "partLine": 48,
+          "callSite": "call-2282333-Q",
+          "pathExpression": "\"/admin/groups\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/groups/${m.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "321-Rte.js",
+          "line": 53611,
+          "partLine": 42,
+          "callSite": "call-2282114-Q",
+          "pathExpression": "`/admin/groups/${m.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/groups/${M.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "321-Rte.js",
+          "line": 53633,
+          "partLine": 64,
+          "callSite": "call-2282818-Q",
+          "pathExpression": "`/admin/groups/${M.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/groups/${W.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "321-Rte.js",
+          "line": 53652,
+          "partLine": 83,
+          "callSite": "call-2283480-Q",
+          "pathExpression": "`/admin/groups/${W.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/groups/clients/${k}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54337,
+          "partLine": 41,
+          "callSite": "call-2306751-Q",
+          "pathExpression": "`/admin/groups/clients/${k}`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/host-metrics?intervalMs=${j}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "603-cbe.js",
+          "line": 86786,
+          "partLine": 13,
+          "callSite": "call-3421398-Q",
+          "pathExpression": "`/admin/host-metrics?intervalMs=${j}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/billing-evaluation-failures",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 56118,
+          "partLine": 256,
+          "callSite": "call-2379286-Q",
+          "pathExpression": "\"/admin/invoices/billing-evaluation-failures\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/model-pricing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55867,
+          "partLine": 5,
+          "callSite": "call-2370202-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/invoices/model-pricing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55952,
+          "partLine": 90,
+          "callSite": "call-2373185-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/model-pricing?source=license",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "371-kne.js",
+          "line": 63402,
+          "partLine": 9,
+          "callSite": "call-2673512-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing?source=license\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/invoices/model-pricing/${h.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "371-kne.js",
+          "line": 63461,
+          "partLine": 68,
+          "callSite": "call-2675322-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${h.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/invoices/model-pricing/${o.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55941,
+          "partLine": 79,
+          "callSite": "call-2372635-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${o.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/invoices/model-pricing/${P.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55977,
+          "partLine": 115,
+          "callSite": "call-2374358-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${P.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/invoices/model-pricing/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 56236,
+          "partLine": 374,
+          "callSite": "call-2384290-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing/preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/kibana/session",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "604-dbe.js",
+          "line": 86887,
+          "partLine": 4,
+          "callSite": "call-3425692-Q",
+          "pathExpression": "\"/admin/kibana/session\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/license/offline",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11568,
+          "partLine": 49,
+          "callSite": "call-422655-Q",
+          "pathExpression": "\"/admin/license/offline\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/license/online",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11575,
+          "partLine": 56,
+          "callSite": "call-422779-Q",
+          "pathExpression": "\"/admin/license/online\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/license/refresh",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11562,
+          "partLine": 43,
+          "callSite": "call-422564-Q",
+          "pathExpression": "\"/admin/license/refresh\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/license/status",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11558,
+          "partLine": 39,
+          "callSite": "call-422507-Q",
+          "pathExpression": "\"/admin/license/status\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/log-export/kafka",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "352-Pre.js",
+          "line": 58834,
+          "partLine": 5,
+          "callSite": "call-2490788-Q",
+          "pathExpression": "\"/admin/log-export/kafka\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/log-export/kafka",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "352-Pre.js",
+          "line": 58924,
+          "partLine": 95,
+          "callSite": "call-2494089-Q",
+          "pathExpression": "\"/admin/log-export/kafka\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/log-export/kafka/status",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "352-Pre.js",
+          "line": 58845,
+          "partLine": 16,
+          "callSite": "call-2491145-Q",
+          "pathExpression": "\"/admin/log-export/kafka/status\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/log-export/kafka/test",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "352-Pre.js",
+          "line": 58949,
+          "partLine": 120,
+          "callSite": "call-2495072-Q",
+          "pathExpression": "\"/admin/log-export/kafka/test\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/metrics?window=${e}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "356-Wre.js",
+          "line": 60179,
+          "partLine": 5,
+          "callSite": "call-2549873-Q",
+          "pathExpression": "`/admin/metrics?window=${e}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/moderation-logs?${G.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "353-Hre.js",
+          "line": 59480,
+          "partLine": 14,
+          "callSite": "call-2523708-Q",
+          "pathExpression": "`/admin/moderation-logs?${G.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/network-quality",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "593-qye.js",
+          "line": 85551,
+          "partLine": 6,
+          "callSite": "call-3377544-Q",
+          "pathExpression": "\"/admin/network-quality\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44912,
+          "partLine": 211,
+          "callSite": "call-1918236-Q",
+          "pathExpression": "Nr",
+          "methodExpression": null,
+          "conditions": [
+            "d"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts?${U.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44912,
+          "partLine": 211,
+          "callSite": "call-1918236-Q",
+          "pathExpression": "Nr",
+          "methodExpression": null,
+          "conditions": [
+            "!(d)"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/${e}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40746,
+          "partLine": 49,
+          "callSite": "call-1723388-Q",
+          "pathExpression": "`/admin/oauth-accounts/${e}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/${e}/disguise-status",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40798,
+          "partLine": 101,
+          "callSite": "call-1725697-Q",
+          "pathExpression": "`/admin/oauth-accounts/${e}/disguise-status`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/${e}/session-slots",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40791,
+          "partLine": 94,
+          "callSite": "call-1725338-Q",
+          "pathExpression": "`/admin/oauth-accounts/${e}/session-slots`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/oauth-accounts/${g.account.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40809,
+          "partLine": 112,
+          "callSite": "call-1726299-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        },
+        {
+          "part": "262-GZ.js",
+          "line": 40987,
+          "partLine": 290,
+          "callSite": "call-1732530-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        },
+        {
+          "part": "262-GZ.js",
+          "line": 41023,
+          "partLine": 326,
+          "callSite": "call-1733694-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        },
+        {
+          "part": "262-GZ.js",
+          "line": 41048,
+          "partLine": 351,
+          "callSite": "call-1734532-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/oauth-accounts/${g.account.id}/cc-template",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 41136,
+          "partLine": 439,
+          "callSite": "call-1737470-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/cc-template`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${g.account.id}/clear-error",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40922,
+          "partLine": 225,
+          "callSite": "call-1730684-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/clear-error`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/oauth-accounts/${g.account.id}/disguise-template",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 41113,
+          "partLine": 416,
+          "callSite": "call-1736711-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/disguise-template`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${g.account.id}/inference-backend",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 41085,
+          "partLine": 388,
+          "callSite": "call-1735743-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/inference-backend`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${g.account.id}/pull-identity",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40875,
+          "partLine": 178,
+          "callSite": "call-1729121-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/pull-identity`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${g.account.id}/refresh",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40836,
+          "partLine": 139,
+          "callSite": "call-1727205-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/refresh`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${g.account.id}/refresh-usage",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40898,
+          "partLine": 201,
+          "callSite": "call-1729874-Q",
+          "pathExpression": "`/admin/oauth-accounts/${g.account.id}/refresh-usage`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${t}/reauthorize",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "259-r6.js",
+          "line": 40423,
+          "partLine": 41,
+          "callSite": "call-1711057-Q",
+          "pathExpression": "`/admin/oauth-accounts/${t}/reauthorize`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/${t}/reauthorize/${L}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "259-r6.js",
+          "line": 40471,
+          "partLine": 89,
+          "callSite": "call-1712718-Q",
+          "pathExpression": "`/admin/oauth-accounts/${t}/reauthorize/${L}`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/api-key",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43156,
+          "partLine": 428,
+          "callSite": "call-1827759-Q",
+          "pathExpression": "\"/admin/oauth-accounts/api-key\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/auth-url",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 42962,
+          "partLine": 234,
+          "callSite": "call-1820610-Q",
+          "pathExpression": "\"/admin/oauth-accounts/auth-url\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/bulk-assign-owner",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45191,
+          "partLine": 490,
+          "callSite": "call-1928788-Q",
+          "pathExpression": "\"/admin/oauth-accounts/bulk-assign-owner\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/bulk-inference-backend",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45303,
+          "partLine": 602,
+          "callSite": "call-1932581-Q",
+          "pathExpression": "\"/admin/oauth-accounts/bulk-inference-backend\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/bulk-inference-backend/${Ca}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45315,
+          "partLine": 614,
+          "callSite": "call-1933234-Q",
+          "pathExpression": "`/admin/oauth-accounts/bulk-inference-backend/${Ca}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/bulk-inference-backend/${je.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44958,
+          "partLine": 257,
+          "callSite": "call-1920103-Q",
+          "pathExpression": "`/admin/oauth-accounts/bulk-inference-backend/${je.id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/bulk-inference-backend/${rn.run_id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45310,
+          "partLine": 609,
+          "callSite": "call-1932910-Q",
+          "pathExpression": "`/admin/oauth-accounts/bulk-inference-backend/${rn.run_id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/bulk-refresh",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45258,
+          "partLine": 557,
+          "callSite": "call-1930838-Q",
+          "pathExpression": "\"/admin/oauth-accounts/bulk-refresh\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/bulk-refresh/${gt.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44939,
+          "partLine": 238,
+          "callSite": "call-1919316-Q",
+          "pathExpression": "`/admin/oauth-accounts/bulk-refresh/${gt.id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/bulk-refresh/${qe.run_id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45267,
+          "partLine": 566,
+          "callSite": "call-1931196-Q",
+          "pathExpression": "`/admin/oauth-accounts/bulk-refresh/${qe.run_id}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/bulk-system-rewrite",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45122,
+          "partLine": 421,
+          "callSite": "call-1926424-Q",
+          "pathExpression": "\"/admin/oauth-accounts/bulk-system-rewrite\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/bulk-update",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 45173,
+          "partLine": 472,
+          "callSite": "call-1928118-Q",
+          "pathExpression": "\"/admin/oauth-accounts/bulk-update\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/effective-capacity",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44891,
+          "partLine": 190,
+          "callSite": "call-1917522-Q",
+          "pathExpression": "\"/admin/oauth-accounts/effective-capacity\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/exchange",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43046,
+          "partLine": 318,
+          "callSite": "call-1823343-Q",
+          "pathExpression": "\"/admin/oauth-accounts/exchange\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/import-access-token/batch",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43123,
+          "partLine": 395,
+          "callSite": "call-1826262-Q",
+          "pathExpression": "sr ? \"/admin/oauth-accounts/import-si-token/batch\" : \"/admin/oauth-accounts/import-access-token/batch\"",
+          "methodExpression": "\"POST\"",
+          "conditions": [
+            "!(sr)"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/import-by-session-key/batch",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43196,
+          "partLine": 468,
+          "callSite": "call-1829140-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-by-session-key/batch\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        },
+        {
+          "part": "276-fee.js",
+          "line": 43261,
+          "partLine": 533,
+          "callSite": "call-1831809-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-by-session-key/batch\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/import-by-session-key/proxy-preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 42844,
+          "partLine": 116,
+          "callSite": "call-1815947-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-by-session-key/proxy-preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        },
+        {
+          "part": "276-fee.js",
+          "line": 43359,
+          "partLine": 631,
+          "callSite": "call-1835515-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-by-session-key/proxy-preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        },
+        {
+          "part": "301-Bte.js",
+          "line": 50031,
+          "partLine": 22,
+          "callSite": "call-2118630-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-by-session-key/proxy-preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/import-rt",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43081,
+          "partLine": 353,
+          "callSite": "call-1824657-Q",
+          "pathExpression": "\"/admin/oauth-accounts/import-rt\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/oauth-accounts/import-si-token/batch",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43123,
+          "partLine": 395,
+          "callSite": "call-1826262-Q",
+          "pathExpression": "sr ? \"/admin/oauth-accounts/import-si-token/batch\" : \"/admin/oauth-accounts/import-access-token/batch\"",
+          "methodExpression": "\"POST\"",
+          "conditions": [
+            "sr"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/model-usage?${B}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "164-W4.js",
+          "line": 27091,
+          "partLine": 26,
+          "callSite": "call-1107855-Q",
+          "pathExpression": "`/admin/oauth-accounts/model-usage?${B}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/pool-summary",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44876,
+          "partLine": 175,
+          "callSite": "call-1916863-Q",
+          "pathExpression": "\"/admin/oauth-accounts/pool-summary\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/today-summary",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44846,
+          "partLine": 145,
+          "callSite": "call-1915757-Q",
+          "pathExpression": "\"/admin/oauth-accounts/today-summary\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/usage-windows?ids=${encodeURIComponent(lt.join(\",\"))}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44793,
+          "partLine": 92,
+          "callSite": "call-1913632-Q",
+          "pathExpression": "`/admin/oauth-accounts/usage-windows?ids=${encodeURIComponent(lt.join(\",\"))}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/oauth-accounts/usage-windows/all",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "282-Dee.js",
+          "line": 44821,
+          "partLine": 120,
+          "callSite": "call-1914830-Q",
+          "pathExpression": "\"/admin/oauth-accounts/usage-windows/all\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies?${Ht.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87240,
+          "partLine": 153,
+          "callSite": "call-3438461-Q",
+          "pathExpression": "`/admin/outbound-proxies?${Ht.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies?${Je.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47534,
+          "partLine": 64,
+          "callSite": "call-2026198-Q",
+          "pathExpression": "`/admin/outbound-proxies?${Je.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies?${tr.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "262-GZ.js",
+          "line": 40766,
+          "partLine": 69,
+          "callSite": "call-1724484-Q",
+          "pathExpression": "sr",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies?${Ve.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 42799,
+          "partLine": 71,
+          "callSite": "call-1813719-Q",
+          "pathExpression": "nn",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies?limit=1000&available_for_binding=1",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51295,
+          "partLine": 8,
+          "callSite": "call-2174476-Q",
+          "pathExpression": "\"/admin/outbound-proxies?limit=1000&available_for_binding=1\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/${ee.id}/test",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "276-fee.js",
+          "line": 43335,
+          "partLine": 607,
+          "callSite": "call-1834660-Q",
+          "pathExpression": "`/admin/outbound-proxies/${ee.id}/test`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/outbound-proxies/${ne.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47605,
+          "partLine": 135,
+          "callSite": "call-2028924-Q",
+          "pathExpression": "`/admin/outbound-proxies/${ne.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/${ne.id}/test",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47708,
+          "partLine": 238,
+          "callSite": "call-2033101-Q",
+          "pathExpression": "`/admin/outbound-proxies/${ne.id}/test`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies/${ne.id}/vendor-grants",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47625,
+          "partLine": 155,
+          "callSite": "call-2029685-Q",
+          "pathExpression": "`/admin/outbound-proxies/${ne.id}/vendor-grants`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/outbound-proxies/${pe.id}/vendor-grants",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47640,
+          "partLine": 170,
+          "callSite": "call-2030272-Q",
+          "pathExpression": "`/admin/outbound-proxies/${pe.id}/vendor-grants`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/delete-batch",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47675,
+          "partLine": 205,
+          "callSite": "call-2031635-Q",
+          "pathExpression": "\"/admin/outbound-proxies/delete-batch\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/import",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47790,
+          "partLine": 320,
+          "callSite": "call-2036421-Q",
+          "pathExpression": "\"/admin/outbound-proxies/import\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/test-runs",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "266-Vk.js",
+          "line": 42308,
+          "partLine": 40,
+          "callSite": "call-1797080-Q",
+          "pathExpression": "y",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies/test-runs/${e}?states=failed,slow,disabled&limit=500",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "265-fT.js",
+          "line": 42266,
+          "partLine": 132,
+          "callSite": "call-1795773-Q",
+          "pathExpression": "`${Hp}/${e}?states=failed,slow,disabled&limit=500`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/outbound-proxies/test-runs/${r.id}/cancel",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "266-Vk.js",
+          "line": 42325,
+          "partLine": 57,
+          "callSite": "call-1797747-Q",
+          "pathExpression": "`${Hp}/${r.id}/cancel`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies/test-runs/${x}?limit=1",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "266-Vk.js",
+          "line": 42295,
+          "partLine": 27,
+          "callSite": "call-1796598-Q",
+          "pathExpression": "`${Hp}/${x}?limit=1`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/outbound-proxies/test-runs/latest",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "266-Vk.js",
+          "line": 42284,
+          "partLine": 16,
+          "callSite": "call-1796287-Q",
+          "pathExpression": "`${Hp}/latest`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/overview?${b.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "144-yJ.js",
+          "line": 22076,
+          "partLine": 10,
+          "callSite": "call-853972-Q",
+          "pathExpression": "`/admin/overview?${b.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54566,
+          "partLine": 12,
+          "callSite": "call-2315925-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "329-Wte.js",
+          "line": 55368,
+          "partLine": 5,
+          "callSite": "call-2351641-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "331-Yte.js",
+          "line": 56426,
+          "partLine": 10,
+          "callSite": "call-2393640-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55454,
+          "partLine": 91,
+          "callSite": "call-2354730-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${E}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55426,
+          "partLine": 63,
+          "callSite": "call-2353358-Q",
+          "pathExpression": "`/admin/plans/${E}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${o.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55451,
+          "partLine": 88,
+          "callSite": "call-2354606-Q",
+          "pathExpression": "`/admin/plans/${o.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55468,
+          "partLine": 105,
+          "callSite": "call-2355155-Q",
+          "pathExpression": "`/admin/plans/${S.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55477,
+          "partLine": 114,
+          "callSite": "call-2355409-Q",
+          "pathExpression": "`/admin/plans/${S.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/plans/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56426,
+          "partLine": 10,
+          "callSite": "call-2393607-Q",
+          "pathExpression": "\"/admin/plans/subscriptions\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/subscriptions/${E.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56465,
+          "partLine": 49,
+          "callSite": "call-2394999-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${E.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/subscriptions/${E.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54676,
+          "partLine": 122,
+          "callSite": "call-2319392-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${E.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/subscriptions/${I.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54698,
+          "partLine": 144,
+          "callSite": "call-2320049-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${I.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/plans/subscriptions/grant",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56445,
+          "partLine": 29,
+          "callSite": "call-2394328-Q",
+          "pathExpression": "\"/admin/plans/subscriptions/grant\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proxy-error-events?${P}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "297-Wee.js",
+          "line": 48814,
+          "partLine": 20,
+          "callSite": "call-2078243-Q",
+          "pathExpression": "`/admin/proxy-error-events?${P}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proxy-error-events/settings",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "294-Gee.js",
+          "line": 48493,
+          "partLine": 6,
+          "callSite": "call-2066166-Q",
+          "pathExpression": "\"/admin/proxy-error-events/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "297-Wee.js",
+          "line": 48800,
+          "partLine": 6,
+          "callSite": "call-2077646-Q",
+          "pathExpression": "\"/admin/proxy-error-events/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/proxy-error-events/settings",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "294-Gee.js",
+          "line": 48538,
+          "partLine": 51,
+          "callSite": "call-2067595-Q",
+          "pathExpression": "\"/admin/proxy-error-events/settings\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proxy-error-events/summary?${K}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "297-Wee.js",
+          "line": 48814,
+          "partLine": 20,
+          "callSite": "call-2078198-Q",
+          "pathExpression": "`/admin/proxy-error-events/summary?${K}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/proxy-error-events/summary?${N()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "294-Gee.js",
+          "line": 48509,
+          "partLine": 22,
+          "callSite": "call-2066725-Q",
+          "pathExpression": "`/admin/proxy-error-events/summary?${N()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/request-logs",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "348-bre.js",
+          "line": 57802,
+          "partLine": 67,
+          "callSite": "call-2442701-Q",
+          "pathExpression": "\"/admin/request-logs\"",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/request-logs?${Ue}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "348-bre.js",
+          "line": 57741,
+          "partLine": 6,
+          "callSite": "call-2440849-Q",
+          "pathExpression": "`/admin/request-logs?${Ue}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/request-logs/${Z}?created_at=${encodeURIComponent(le)}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "348-bre.js",
+          "line": 57754,
+          "partLine": 19,
+          "callSite": "call-2441266-Q",
+          "pathExpression": "`/admin/request-logs/${Z}?created_at=${encodeURIComponent(le)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47534,
+          "partLine": 64,
+          "callSite": "call-2026276-Q",
+          "pathExpression": "\"/admin/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "364-$h.js",
+          "line": 62443,
+          "partLine": 8,
+          "callSite": "call-2632697-Q",
+          "pathExpression": "\"/admin/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "368-wne.js",
+          "line": 63096,
+          "partLine": 7,
+          "callSite": "call-2661335-Q",
+          "pathExpression": "\"/admin/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "369-jne.js",
+          "line": 63311,
+          "partLine": 7,
+          "callSite": "call-2670210-Q",
+          "pathExpression": "\"/admin/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "376-Kne.js",
+          "line": 64177,
+          "partLine": 6,
+          "callSite": "call-2703354-Q",
+          "pathExpression": "\"/admin/settings\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/${_T}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "293-Uee.js",
+          "line": 47823,
+          "partLine": 353,
+          "callSite": "call-2037688-Q",
+          "pathExpression": "`/admin/settings/${_T}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/${B.key}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "364-$h.js",
+          "line": 62460,
+          "partLine": 25,
+          "callSite": "call-2633281-Q",
+          "pathExpression": "`/admin/settings/${B.key}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/${bP}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "368-wne.js",
+          "line": 63150,
+          "partLine": 61,
+          "callSite": "call-2663054-Q",
+          "pathExpression": "`/admin/settings/${bP}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/${wP}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "369-jne.js",
+          "line": 63325,
+          "partLine": 21,
+          "callSite": "call-2670599-Q",
+          "pathExpression": "`/admin/settings/${wP}`",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/auth_enabled_methods",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64537,
+          "partLine": 366,
+          "callSite": "call-2717394-Q",
+          "pathExpression": "\"/admin/settings/auth_enabled_methods\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/client_quota_5h_limit_percent",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64596,
+          "partLine": 425,
+          "callSite": "call-2719130-Q",
+          "pathExpression": "\"/admin/settings/client_quota_5h_limit_percent\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/cny_to_usd_rate",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64250,
+          "partLine": 79,
+          "callSite": "call-2707766-Q",
+          "pathExpression": "\"/admin/settings/cny_to_usd_rate\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/console_identifier",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "367-yne.js",
+          "line": 63012,
+          "partLine": 17,
+          "callSite": "call-2658518-Q",
+          "pathExpression": "\"/admin/settings/console_identifier\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings/console-identifier",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "072-nK.js",
+          "line": 14293,
+          "partLine": 18,
+          "callSite": "call-515080-Q",
+          "pathExpression": "\"/admin/settings/console-identifier\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "367-yne.js",
+          "line": 63000,
+          "partLine": 5,
+          "callSite": "call-2658170-Q",
+          "pathExpression": "\"/admin/settings/console-identifier\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/force_cache_ttl_5m_all",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64475,
+          "partLine": 304,
+          "callSite": "call-2715254-Q",
+          "pathExpression": "\"/admin/settings/force_cache_ttl_5m_all\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings/inbound-moderation",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "365-Bne.js",
+          "line": 62548,
+          "partLine": 7,
+          "callSite": "call-2636542-Q",
+          "pathExpression": "\"/admin/settings/inbound-moderation\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/inbound-moderation",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "365-Bne.js",
+          "line": 62566,
+          "partLine": 25,
+          "callSite": "call-2637311-Q",
+          "pathExpression": "\"/admin/settings/inbound-moderation\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/messages_missing_stream_policy",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64453,
+          "partLine": 282,
+          "callSite": "call-2714568-Q",
+          "pathExpression": "\"/admin/settings/messages_missing_stream_policy\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/network_error_after_same_account_policy",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64402,
+          "partLine": 231,
+          "callSite": "call-2712547-Q",
+          "pathExpression": "\"/admin/settings/network_error_after_same_account_policy\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/network_error_first_token_timeout_seconds",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64427,
+          "partLine": 256,
+          "callSite": "call-2713560-Q",
+          "pathExpression": "\"/admin/settings/network_error_first_token_timeout_seconds\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/network_error_header_timeout_seconds",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64412,
+          "partLine": 241,
+          "callSite": "call-2712937-Q",
+          "pathExpression": "\"/admin/settings/network_error_header_timeout_seconds\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/network_error_max_retries",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64407,
+          "partLine": 236,
+          "callSite": "call-2712745-Q",
+          "pathExpression": "\"/admin/settings/network_error_max_retries\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/network_error_same_account_retries",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64397,
+          "partLine": 226,
+          "callSite": "call-2712346-Q",
+          "pathExpression": "\"/admin/settings/network_error_same_account_retries\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/prebill_usd",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64567,
+          "partLine": 396,
+          "callSite": "call-2718278-Q",
+          "pathExpression": "\"/admin/settings/prebill_usd\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/request_log_detail_mode",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64271,
+          "partLine": 100,
+          "callSite": "call-2708400-Q",
+          "pathExpression": "\"/admin/settings/request_log_detail_mode\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/request_log_retention_days",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64301,
+          "partLine": 130,
+          "callSite": "call-2709268-Q",
+          "pathExpression": "\"/admin/settings/request_log_retention_days\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings/request-log-categories",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "366-_ne.js",
+          "line": 62812,
+          "partLine": 7,
+          "callSite": "call-2648633-Q",
+          "pathExpression": "\"/admin/settings/request-log-categories\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/request-log-categories",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "366-_ne.js",
+          "line": 62837,
+          "partLine": 32,
+          "callSite": "call-2649439-Q",
+          "pathExpression": "\"/admin/settings/request-log-categories\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/selection_detached_fallback_attempts",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64422,
+          "partLine": 251,
+          "callSite": "call-2713357-Q",
+          "pathExpression": "\"/admin/settings/selection_detached_fallback_attempts\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/selection_detached_fallback_enabled",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64417,
+          "partLine": 246,
+          "callSite": "call-2713140-Q",
+          "pathExpression": "\"/admin/settings/selection_detached_fallback_enabled\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/server_web_search_side_query_model",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64504,
+          "partLine": 333,
+          "callSite": "call-2716259-Q",
+          "pathExpression": "\"/admin/settings/server_web_search_side_query_model\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/server_web_search_side_query_normalize_enabled",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64499,
+          "partLine": 328,
+          "callSite": "call-2716035-Q",
+          "pathExpression": "\"/admin/settings/server_web_search_side_query_normalize_enabled\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/usage_refresh_enabled",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64332,
+          "partLine": 161,
+          "callSite": "call-2710185-Q",
+          "pathExpression": "\"/admin/settings/usage_refresh_enabled\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/settings/usage_refresh_interval_minutes",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64337,
+          "partLine": 166,
+          "callSite": "call-2710418-Q",
+          "pathExpression": "\"/admin/settings/usage_refresh_interval_minutes\"",
+          "methodExpression": "\"PUT\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sk-onboarding/queue",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51354,
+          "partLine": 67,
+          "callSite": "call-2176915-Q",
+          "pathExpression": "\"/admin/sk-onboarding/queue\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sk-onboarding/queue-events?limit=200",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174306-Q",
+          "pathExpression": "\"/admin/sk-onboarding/queue-events?limit=200\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sk-onboarding/queue?status=${Hr.join(\",\")}&page=${g}&page_size=100${st}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174146-Q",
+          "pathExpression": "`/admin/sk-onboarding/queue?status=${Hr.join(\",\")}&page=${g}&page_size=100${st}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/sk-onboarding/queue/${se.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51439,
+          "partLine": 152,
+          "callSite": "call-2180581-Q",
+          "pathExpression": "`/admin/sk-onboarding/queue/${se.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sk-onboarding/queue/${se.id}/prebind",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51372,
+          "partLine": 85,
+          "callSite": "call-2177736-Q",
+          "pathExpression": "`/admin/sk-onboarding/queue/${se.id}/prebind`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/sk-onboarding/queue/${Z.id}/config",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51452,
+          "partLine": 165,
+          "callSite": "call-2181078-Q",
+          "pathExpression": "`/admin/sk-onboarding/queue/${Z.id}/config`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sk-onboarding/queue/delete",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51420,
+          "partLine": 133,
+          "callSite": "call-2179826-Q",
+          "pathExpression": "\"/admin/sk-onboarding/queue/delete\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sk-onboarding/queue/retry",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51388,
+          "partLine": 101,
+          "callSite": "call-2178517-Q",
+          "pathExpression": "\"/admin/sk-onboarding/queue/retry\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sk-onboarding/runs?limit=200",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174264-Q",
+          "pathExpression": "\"/admin/sk-onboarding/runs?limit=200\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sk-onboarding/tasks",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51293,
+          "partLine": 6,
+          "callSite": "call-2174231-Q",
+          "pathExpression": "\"/admin/sk-onboarding/tasks\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/sk-onboarding/tasks",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51476,
+          "partLine": 189,
+          "callSite": "call-2182025-Q",
+          "pathExpression": "se",
+          "methodExpression": "Ct.id ? \"PATCH\" : \"POST\"",
+          "conditions": [
+            "!(Ct.id)",
+            "!(Ct.id)"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/sk-onboarding/tasks/${Ct.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51476,
+          "partLine": 189,
+          "callSite": "call-2182025-Q",
+          "pathExpression": "se",
+          "methodExpression": "Ct.id ? \"PATCH\" : \"POST\"",
+          "conditions": [
+            "Ct.id",
+            "Ct.id"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/sk-onboarding/tasks/${se}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "314-Ste.js",
+          "line": 51493,
+          "partLine": 206,
+          "callSite": "call-2182669-Q",
+          "pathExpression": "`/admin/sk-onboarding/tasks/${se}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/system/components",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64629,
+          "partLine": 458,
+          "callSite": "call-2720101-Q",
+          "pathExpression": "\"/admin/system/components\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/system/gateway",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64753,
+          "partLine": 582,
+          "callSite": "call-2723812-Q",
+          "pathExpression": "\"/admin/system/gateway\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/system/gateway/workers",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11582,
+          "partLine": 63,
+          "callSite": "call-422901-Q",
+          "pathExpression": "\"/admin/system/gateway/workers\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/system/gateway/workers",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11586,
+          "partLine": 67,
+          "callSite": "call-422967-Q",
+          "pathExpression": "\"/admin/system/gateway/workers\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/system/info",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64616,
+          "partLine": 445,
+          "callSite": "call-2719772-Q",
+          "pathExpression": "\"/admin/system/info\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/system/reload",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "376-Kne.js",
+          "line": 64796,
+          "partLine": 625,
+          "callSite": "call-2725146-Q",
+          "pathExpression": "\"/admin/system/reload\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/tls-profiles",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "317-Ote.js",
+          "line": 52584,
+          "partLine": 16,
+          "callSite": "call-2237118-Q",
+          "pathExpression": "\"/admin/tls-profiles\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "319-Mte.js",
+          "line": 53169,
+          "partLine": 4,
+          "callSite": "call-2263117-Q",
+          "pathExpression": "\"/admin/tls-profiles\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "319-Mte.js",
+          "line": 53202,
+          "partLine": 37,
+          "callSite": "call-2264342-Q",
+          "pathExpression": "\"/admin/tls-profiles\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/tls-profiles",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "319-Mte.js",
+          "line": 53283,
+          "partLine": 118,
+          "callSite": "call-2267131-Q",
+          "pathExpression": "\"/admin/tls-profiles\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/tls-profiles/${m}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "319-Mte.js",
+          "line": 53293,
+          "partLine": 128,
+          "callSite": "call-2267558-Q",
+          "pathExpression": "`/admin/tls-profiles/${m}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/tls-profiles/${re.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "319-Mte.js",
+          "line": 53287,
+          "partLine": 122,
+          "callSite": "call-2267294-Q",
+          "pathExpression": "`/admin/tls-profiles/${re.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/tls-profiles/${X.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "319-Mte.js",
+          "line": 53309,
+          "partLine": 144,
+          "callSite": "call-2268044-Q",
+          "pathExpression": "`/admin/tls-profiles/${X.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/usage/keys?${S}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "354-Gre.js",
+          "line": 59834,
+          "partLine": 13,
+          "callSite": "call-2537855-Q",
+          "pathExpression": "`/admin/usage/keys?${S}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users?${y.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "328-Kte.js",
+          "line": 55210,
+          "partLine": 11,
+          "callSite": "call-2345886-Q",
+          "pathExpression": "`/admin/users?${y.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users?limit=200",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56426,
+          "partLine": 10,
+          "callSite": "call-2393659-Q",
+          "pathExpression": "\"/admin/users?limit=200\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${_.user_id}/balance/adjust",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56481,
+          "partLine": 65,
+          "callSite": "call-2395457-Q",
+          "pathExpression": "`/admin/users/${_.user_id}/balance/adjust`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/users/${e.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54608,
+          "partLine": 54,
+          "callSite": "call-2317528-Q",
+          "pathExpression": "`/admin/users/${e.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/ban",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54311,
+          "partLine": 15,
+          "callSite": "call-2306144-Q",
+          "pathExpression": "`/admin/users/${e.id}/ban`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/role",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54591,
+          "partLine": 37,
+          "callSite": "call-2317017-Q",
+          "pathExpression": "`/admin/users/${e.id}/role`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/${e.id}/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54566,
+          "partLine": 12,
+          "callSite": "call-2315944-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54657,
+          "partLine": 103,
+          "callSite": "call-2318860-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/subscriptions/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54635,
+          "partLine": 81,
+          "callSite": "call-2318264-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions/preview`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/unban",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54324,
+          "partLine": 28,
+          "callSite": "call-2306434-Q",
+          "pathExpression": "`/admin/users/${e.id}/unban`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vendor-usage/queries",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "612-Sbe.js",
+          "line": 88629,
+          "partLine": 90,
+          "callSite": "call-3498110-Q",
+          "pathExpression": "\"/admin/vendor-usage/queries\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/vendor-usage/queries/${o}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "612-Sbe.js",
+          "line": 88664,
+          "partLine": 125,
+          "callSite": "call-3499276-Q",
+          "pathExpression": "`/admin/vendor-usage/queries/${o}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/vendor-usage/queries/${o}?page=${K}&account_page=${I}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "612-Sbe.js",
+          "line": 88585,
+          "partLine": 46,
+          "callSite": "call-3496497-Q",
+          "pathExpression": "`/admin/vendor-usage/queries/${o}?page=${K}&account_page=${I}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/vendors",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "088-IK.js",
+          "line": 15904,
+          "partLine": 37,
+          "callSite": "call-587303-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "282-Dee.js",
+          "line": 44872,
+          "partLine": 171,
+          "callSite": "call-1916704-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "293-Uee.js",
+          "line": 47625,
+          "partLine": 155,
+          "callSite": "call-2029664-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "608-_be.js",
+          "line": 87156,
+          "partLine": 69,
+          "callSite": "call-3434723-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "612-Sbe.js",
+          "line": 88568,
+          "partLine": 29,
+          "callSite": "call-3496014-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vendors",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87317,
+          "partLine": 230,
+          "callSite": "call-3440732-Q",
+          "pathExpression": "\"/admin/vendors\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/vendors?include_usage=true${Ot?\"&model_refresh=1\":\"\"}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87177,
+          "partLine": 90,
+          "callSite": "call-3435659-Q",
+          "pathExpression": "`/admin/vendors?include_usage=true${Ot?\"&model_refresh=1\":\"\"}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/vendors/${ce.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87391,
+          "partLine": 304,
+          "callSite": "call-3443619-Q",
+          "pathExpression": "`/admin/vendors/${ce.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/vendors/${e}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "609-bbe.js",
+          "line": 88330,
+          "partLine": 9,
+          "callSite": "call-3487438-Q",
+          "pathExpression": "`/admin/vendors/${e}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/vendors/${X.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87342,
+          "partLine": 255,
+          "callSite": "call-3441844-Q",
+          "pathExpression": "`/admin/vendors/${X.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vendors/${X.id}/password",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87366,
+          "partLine": 279,
+          "callSite": "call-3442882-Q",
+          "pathExpression": "`/admin/vendors/${X.id}/password`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/vendors/${Zt.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87285,
+          "partLine": 198,
+          "callSite": "call-3439688-Q",
+          "pathExpression": "`/admin/vendors/${Zt.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vendors/export",
+      "transport": "V-text",
+      "callSites": [
+        {
+          "part": "608-_be.js",
+          "line": 87438,
+          "partLine": 351,
+          "callSite": "call-3445137-c4",
+          "pathExpression": "\"/admin/vendors/export\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/admin-login",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "080-fK.js",
+          "line": 15389,
+          "partLine": 5,
+          "callSite": "call-570522-Q",
+          "pathExpression": "\"/auth/admin-login\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/complete-register",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11632,
+          "partLine": 113,
+          "callSite": "call-424336-Q",
+          "pathExpression": "\"/auth/complete-register\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/auth/features",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11733,
+          "partLine": 214,
+          "callSite": "call-427044-Q",
+          "pathExpression": "\"/auth/features\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11646,
+          "partLine": 127,
+          "callSite": "call-424778-Q",
+          "pathExpression": "\"/auth/login\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11672,
+          "partLine": 153,
+          "callSite": "call-425549-Q",
+          "pathExpression": "\"/auth/logout\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/auth/me",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11680,
+          "partLine": 161,
+          "callSite": "call-425780-Q",
+          "pathExpression": "\"/auth/me\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "047-o4.js",
+          "line": 11695,
+          "partLine": 176,
+          "callSite": "call-426153-Q",
+          "pathExpression": "\"/auth/me\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/auth/me",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "139-hJ.js",
+          "line": 21748,
+          "partLine": 22,
+          "callSite": "call-843169-Q",
+          "pathExpression": "\"/auth/me\"",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/auth/methods",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11600,
+          "partLine": 81,
+          "callSite": "call-423297-Q",
+          "pathExpression": "\"/auth/methods\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh",
+      "transport": "fetch",
+      "callSites": [
+        {
+          "part": "046-l4.js",
+          "line": 11497,
+          "partLine": 3,
+          "callSite": "call-420890-fetch",
+          "pathExpression": "`${Zw}/auth/refresh`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register-password",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11658,
+          "partLine": 139,
+          "callSite": "call-425133-Q",
+          "pathExpression": "\"/auth/register-password\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/send-code",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11607,
+          "partLine": 88,
+          "callSite": "call-423549-Q",
+          "pathExpression": "\"/auth/send-code\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-code",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "047-o4.js",
+          "line": 11615,
+          "partLine": 96,
+          "callSite": "call-423795-Q",
+          "pathExpression": "\"/auth/verify-code\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/clients",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "109-xW.js",
+          "line": 18870,
+          "partLine": 4,
+          "callSite": "call-731791-Q",
+          "pathExpression": "\"/clients\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "119-EW.js",
+          "line": 19727,
+          "partLine": 24,
+          "callSite": "call-763860-Q",
+          "pathExpression": "\"/clients\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/clients",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19765,
+          "partLine": 62,
+          "callSite": "call-764943-Q",
+          "pathExpression": "\"/clients\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/clients?include_deleted=1",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "088-IK.js",
+          "line": 15896,
+          "partLine": 29,
+          "callSite": "call-586937-Q",
+          "pathExpression": "\"/clients?include_deleted=1\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/clients/${e.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "118-NW.js",
+          "line": 19577,
+          "partLine": 80,
+          "callSite": "call-758268-Q",
+          "pathExpression": "`/clients/${e.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/clients/${e}/ips?days=30",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "110-_W.js",
+          "line": 19086,
+          "partLine": 11,
+          "callSite": "call-740265-Q",
+          "pathExpression": "`/clients/${e}/ips?days=30`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/clients/${k}/activate",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54396,
+          "partLine": 100,
+          "callSite": "call-2308176-Q",
+          "pathExpression": "`/clients/${k}/activate`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/clients/${k}/suspend",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "325-zte.js",
+          "line": 54383,
+          "partLine": 87,
+          "callSite": "call-2307888-Q",
+          "pathExpression": "`/clients/${k}/suspend`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/clients/${le.id}/${Ue?\"enable\":\"disable\"}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19805,
+          "partLine": 102,
+          "callSite": "call-766356-Q",
+          "pathExpression": "`/clients/${le.id}/${Ue?\"enable\":\"disable\"}`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/clients/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19785,
+          "partLine": 82,
+          "callSite": "call-765633-Q",
+          "pathExpression": "`/clients/${S.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/clients/${z.id}/rotate",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19823,
+          "partLine": 120,
+          "callSite": "call-766964-Q",
+          "pathExpression": "`/clients/${z.id}/rotate`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/groups",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "119-EW.js",
+          "line": 19743,
+          "partLine": 40,
+          "callSite": "call-764337-Q",
+          "pathExpression": "\"/groups\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/billing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "124-$W.js",
+          "line": 20331,
+          "partLine": 5,
+          "callSite": "call-784356-Q",
+          "pathExpression": "\"/me/billing\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/dashboard?window=${t}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "103-uW.js",
+          "line": 18418,
+          "partLine": 12,
+          "callSite": "call-714337-Q",
+          "pathExpression": "`/me/dashboard?window=${t}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/dashboard?window=7d",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "129-JW.js",
+          "line": 20810,
+          "partLine": 5,
+          "callSite": "call-804643-Q",
+          "pathExpression": "\"/me/dashboard?window=7d\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/logs?${j.toString()}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "109-xW.js",
+          "line": 18883,
+          "partLine": 17,
+          "callSite": "call-732355-Q",
+          "pathExpression": "`/me/logs?${j.toString()}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/logs?${pe}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "088-IK.js",
+          "line": 15944,
+          "partLine": 77,
+          "callSite": "call-588549-Q",
+          "pathExpression": "`/me/logs?${pe}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/me/usage?${pe}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "088-IK.js",
+          "line": 15922,
+          "partLine": 55,
+          "callSite": "call-587929-Q",
+          "pathExpression": "`/me/usage?${pe}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "129-JW.js",
+          "line": 20810,
+          "partLine": 5,
+          "callSite": "call-804578-Q",
+          "pathExpression": "\"/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "130-ZW.js",
+          "line": 20983,
+          "partLine": 16,
+          "callSite": "call-811324-Q",
+          "pathExpression": "\"/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/public/console-identifier",
+      "transport": "fetch",
+      "callSites": [
+        {
+          "part": "073-g4.js",
+          "line": 14400,
+          "partLine": 3,
+          "callSite": "call-519836-fetch",
+          "pathExpression": "\"/api/public/console-identifier\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/public/key-usage",
+      "transport": "fetch",
+      "callSites": [
+        {
+          "part": "092-XK.js",
+          "line": 16846,
+          "partLine": 48,
+          "callSite": "call-637526-fetch",
+          "pathExpression": "\"/api/public/key-usage\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        },
+        {
+          "part": "092-XK.js",
+          "line": 16924,
+          "partLine": 126,
+          "callSite": "call-640430-fetch",
+          "pathExpression": "\"/api/public/key-usage\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/public/key-usage/logs",
+      "transport": "fetch",
+      "callSites": [
+        {
+          "part": "092-XK.js",
+          "line": 16904,
+          "partLine": 106,
+          "callSite": "call-639571-fetch",
+          "pathExpression": "\"/api/public/key-usage/logs\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/public/key-usage/timeline",
+      "transport": "fetch",
+      "callSites": [
+        {
+          "part": "092-XK.js",
+          "line": 16876,
+          "partLine": 78,
+          "callSite": "call-638610-fetch",
+          "pathExpression": "\"/api/public/key-usage/timeline\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "129-JW.js",
+          "line": 20810,
+          "partLine": 5,
+          "callSite": "call-804607-Q",
+          "pathExpression": "\"/subscription\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/activate",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "138-oJ.js",
+          "line": 21442,
+          "partLine": 25,
+          "callSite": "call-829884-Q",
+          "pathExpression": "\"/subscription/activate\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/order/${encodeURIComponent(s)}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "138-oJ.js",
+          "line": 21473,
+          "partLine": 56,
+          "callSite": "call-830978-Q",
+          "pathExpression": "`/subscription/order/${encodeURIComponent(s)}`",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "138-oJ.js",
+          "line": 21502,
+          "partLine": 85,
+          "callSite": "call-831951-Q",
+          "pathExpression": "`/subscription/order/${encodeURIComponent(s)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/pending",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "126-qW.js",
+          "line": 20618,
+          "partLine": 4,
+          "callSite": "call-795817-Q",
+          "pathExpression": "\"/subscription/pending\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "130-ZW.js",
+          "line": 20978,
+          "partLine": 11,
+          "callSite": "call-811178-Q",
+          "pathExpression": "\"/subscription/preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/subscribe",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "130-ZW.js",
+          "line": 21001,
+          "partLine": 34,
+          "callSite": "call-811887-Q",
+          "pathExpression": "\"/subscription/subscribe\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    }
+  ]
+}

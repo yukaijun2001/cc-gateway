@@ -1,0 +1,15 @@
+{
+  "items": [{
+    "id": "<GROUP_ID>",
+    "name": "<GROUP_NAME>",
+    "description": null,
+    "is_default": false,
+    "vendor_assignable": true,
+    "cost_multiplier": "1.000",
+    "color": null,
+    "created_at": "<ISO_DATE>",
+    "updated_at": "<ISO_DATE>",
+    "account_count": 0,
+    "client_count": 0
+  }]
+}

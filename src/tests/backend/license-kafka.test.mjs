@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { kafkaPublishEvent, verifyOfflineLicense } from "../../backend/integrations.mjs";
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const header = b64({ alg: "RS256", typ: "JWT", kid: "test" });
+const payload = b64({ iss: "issuer", aud: "app", sub: "customer", exp: Math.floor(Date.now() / 1000) + 300, counts: { users: 3 } });
+const body = `${header}.${payload}`;
+const signature = sign("RSA-SHA256", Buffer.from(body), privateKey).toString("base64url");
+const token = `${body}.${signature}`;
+const old = { ...process.env };
+process.env.LICENSE_PUBLIC_KEY = publicKey.export({ type: "spki", format: "pem" });
+process.env.LICENSE_ISSUER = "issuer";
+process.env.LICENSE_AUDIENCE = "app";
+const result = verifyOfflineLicense(token);
+assert.equal(result.ok, true);
+assert.equal(result.claims.sub, "customer");
+assert.equal(verifyOfflineLicense(`${body}.bad`).ok, false);
+const missing = await kafkaPublishEvent("audit", { ok: true });
+assert.equal(missing.ok, false);
+assert.equal(missing.status, "not_configured");
+for (const key of Object.keys(process.env)) if (!(key in old)) delete process.env[key];
+for (const [key, value] of Object.entries(old)) process.env[key] = value;
+console.log("license/kafka: PASS");

@@ -1,0 +1,486 @@
+{
+  "checkedAt": "2026-10-23T14:46:03.632Z",
+  "base": "http://127.0.0.1:3000",
+  "verificationScope": "Current running local service; target comparisons use saved observed responses.",
+  "service": {
+    "/healthz": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "status": "alive",
+        "mode": "offline-api"
+      }
+    },
+    "/readyz": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "status": "ready",
+        "mode": "offline-api",
+        "persistent": true
+      }
+    },
+    "/api/auth/features": {
+      "status": 200,
+      "body": {
+        "openaiFeaturesEnabled": false
+      }
+    },
+    "/api/auth/methods": {
+      "status": 200,
+      "body": {
+        "methods": [
+          "magic_code",
+          "password_login"
+        ]
+      }
+    },
+    "/api/plans": {
+      "status": 200,
+      "body": [
+        {
+          "id": "f72994c7-ca16-4e2d-99dd-4f3751baa6fb",
+          "name": "管理员套餐",
+          "type": "quota",
+          "subtype": null,
+          "price": "0",
+          "currency": "USD",
+          "quota_amount": "1000000000",
+          "duration_days": null,
+          "max_concurrent": 1,
+          "description": "离线部署初始化：管理员默认套餐",
+          "features": null,
+          "recommended": false,
+          "limit_5h_usd": null,
+          "limit_1d_usd": null,
+          "limit_7d_usd": null,
+          "limit_30d_usd": null
+        }
+      ]
+    }
+  },
+  "identities": {
+    "admin": {
+      "identifier": "admin@local.test",
+      "loginPath": "/api/auth/admin-login",
+      "loginStatus": 200,
+      "role": "admin",
+      "vendor_role": null,
+      "checks": [
+        {
+          "method": "GET",
+          "path": "/api/admin/oauth-accounts",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/groups",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/users",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/vendors",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/model-pricing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/billing-evaluation-failures",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/me/billing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/plans",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "POST",
+          "path": "/api/admin/invoices/model-pricing/preview",
+          "status": 200,
+          "passed": true,
+          "result": {
+            "cost": 0.21,
+            "tier": "standard"
+          }
+        }
+      ]
+    },
+    "vendor_admin": {
+      "identifier": "vendor-admin@local.test",
+      "loginPath": "/api/auth/admin-login",
+      "loginStatus": 200,
+      "role": "vendor",
+      "vendor_role": "admin",
+      "checks": [
+        {
+          "method": "GET",
+          "path": "/api/admin/oauth-accounts",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/groups",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/users",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/vendors",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/model-pricing",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/billing-evaluation-failures",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/me/billing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/plans",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "POST",
+          "path": "/api/admin/invoices/model-pricing/preview",
+          "status": 403,
+          "passed": true
+        }
+      ]
+    },
+    "vendor_standard": {
+      "identifier": "vendor@local.test",
+      "loginPath": "/api/auth/admin-login",
+      "loginStatus": 200,
+      "role": "vendor",
+      "vendor_role": "standard",
+      "checks": [
+        {
+          "method": "GET",
+          "path": "/api/admin/oauth-accounts",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/groups",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/users",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/vendors",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/model-pricing",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/billing-evaluation-failures",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/me/billing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/plans",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "POST",
+          "path": "/api/admin/invoices/model-pricing/preview",
+          "status": 403,
+          "passed": true
+        }
+      ]
+    },
+    "account_viewer": {
+      "identifier": "viewer@local.test",
+      "loginPath": "/api/auth/login",
+      "loginStatus": 200,
+      "role": "account_viewer",
+      "vendor_role": null,
+      "checks": [
+        {
+          "method": "GET",
+          "path": "/api/admin/oauth-accounts",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/groups",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/users",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/vendors",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/model-pricing",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/billing-evaluation-failures",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/me/billing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/plans",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "POST",
+          "path": "/api/admin/invoices/model-pricing/preview",
+          "status": 403,
+          "passed": true
+        }
+      ]
+    },
+    "user": {
+      "identifier": "user@local.test",
+      "loginPath": "/api/auth/login",
+      "loginStatus": 200,
+      "role": "user",
+      "vendor_role": null,
+      "checks": [
+        {
+          "method": "GET",
+          "path": "/api/admin/oauth-accounts",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/groups",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/users",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/vendors",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/model-pricing",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/admin/invoices/billing-evaluation-failures",
+          "status": 403,
+          "expectedStatus": 403,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/me/billing",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "GET",
+          "path": "/api/plans",
+          "status": 200,
+          "expectedStatus": 200,
+          "passed": true
+        },
+        {
+          "method": "POST",
+          "path": "/api/admin/invoices/model-pricing/preview",
+          "status": 403,
+          "passed": true
+        }
+      ]
+    }
+  },
+  "targetComparisons": {
+    "publicPlans": {
+      "passed": true,
+      "evidence": "billing-readonly-evidence.json",
+      "exactFieldsAndTypes": true
+    },
+    "subscriptionPreview": {
+      "passed": true,
+      "exactFieldsAndTypes": true,
+      "result": {
+        "kind": "new_quota",
+        "plan": {
+          "id": "f72994c7-ca16-4e2d-99dd-4f3751baa6fb",
+          "name": "管理员套餐",
+          "type": "quota",
+          "subtype": null,
+          "price": 0,
+          "currency": "USD",
+          "quota_amount": 1000000000,
+          "duration_days": null
+        },
+        "charge_cny": 0,
+        "add_usd": 1000000000,
+        "new_expires_at": null,
+        "rate": 1,
+        "summary": "开通新额度：管理员套餐",
+        "details": [
+          {
+            "label": "充值金额",
+            "value": "¥0.00"
+          },
+          {
+            "label": "入账额度",
+            "value": "$1000000000.00"
+          }
+        ]
+      },
+      "evidence": "billing-readonly-evidence.json"
+    }
+  },
+  "sessionCleanup": [
+    {
+      "identity": "admin",
+      "status": 200
+    },
+    {
+      "identity": "vendor_admin",
+      "status": 200
+    },
+    {
+      "identity": "vendor_standard",
+      "status": 200
+    },
+    {
+      "identity": "account_viewer",
+      "status": 200
+    },
+    {
+      "identity": "user",
+      "status": 200
+    }
+  ],
+  "passed": true
+}

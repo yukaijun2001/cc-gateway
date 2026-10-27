@@ -1,0 +1,310 @@
+[
+  {
+    "path": "/admin/oauth-accounts?page_mode=1&page=1&page_size=2&status=all",
+    "status": 200,
+    "shape": {
+      "accounts": {
+        "type": "array",
+        "length": 20,
+        "item": {
+          "id": "string",
+          "name": "string",
+          "account_type": "string",
+          "subscription_info": {
+            "plan": "string",
+            "source": "string",
+            "seat_tier": "null",
+            "checked_at": "string",
+            "fable_access": "string",
+            "extra_usage_enabled": "boolean"
+          },
+          "status": "string",
+          "health_status": "string",
+          "auth_kind": "string",
+          "provider": "string",
+          "inference_backend": "string",
+          "proxy_generation": "string",
+          "token_revision": "string",
+          "oauth_credential_kind": "string",
+          "docker_machine_auth_code": "null",
+          "canonical_identity": {
+            "email": "string",
+            "device_id": "string",
+            "account_uuid": "string"
+          },
+          "outbound_proxy_id": "null",
+          "owner_user_id": "string",
+          "group_id": "string",
+          "group_name": "string",
+          "group_ids": {
+            "type": "array",
+            "length": 1,
+            "item": "string"
+          },
+          "outbound_proxy_record_id": "null",
+          "outbound_proxy_name": "null",
+          "outbound_proxy_status": "null",
+          "outbound_proxy_health_status": "null",
+          "outbound_proxy_cooldown_until": "null",
+          "total_requests": "string",
+          "total_tokens": "string",
+          "total_cost": "string",
+          "expires_at": "string",
+          "last_used_at": "string",
+          "last_error": "null",
+          "disabled_at": "null",
+          "created_at": "string",
+          "updated_at": "string",
+          "failure_kind": "null",
+          "recovery_state": "string",
+          "recovery_attempts": "number",
+          "next_recovery_at": "null",
+          "cc_template_id": "string",
+          "cc_template_name": "string",
+          "cc_template_source": "string",
+          "cc_template_updated_at": "string",
+          "proxy_block_reason": "null",
+          "email": "string",
+          "req_24h": "number",
+          "ok_24h": "number",
+          "limited_24h": "number",
+          "stats": {
+            "concurrent": "number",
+            "rpm": "number",
+            "tpm": "number",
+            "daily_req": "number",
+            "daily_tok": "number",
+            "daily_cost": "number",
+            "active_sessions": "number",
+            "cooldown": "boolean",
+            "cooldown_reason": "null",
+            "cooldown_until": "null",
+            "cooldown_remaining_seconds": "number",
+            "fable5_cooldown": "boolean",
+            "fable5_cooldown_reason": "null",
+            "fable5_cooldown_until": "null",
+            "fable5_cooldown_remaining_seconds": "number",
+            "fable5_available": "null",
+            "errors": "number",
+            "anthropic_limits": "null",
+            "anthropic_limits_updated_at": "null",
+            "claude_utilization": "null",
+            "claude_utilization_updated_at": "null",
+            "openai_codex_usage": "null",
+            "openai_codex_usage_updated_at": "null",
+            "session_slots": {
+              "used": "number"
+            },
+            "disguise": {
+              "learned": "boolean",
+              "template_id": "string",
+              "template_name": "string",
+              "template_source": "string",
+              "tools_count": "number",
+              "learned_at": "number"
+            }
+          },
+          "can_manage": "boolean"
+        }
+      },
+      "pagination": {
+        "page": "number",
+        "page_size": "number",
+        "total_rows": "number",
+        "total_pages": "number",
+        "from": "number",
+        "to": "number"
+      },
+      "summary": {
+        "total_rows": "number",
+        "rpm": "number",
+        "concurrent": "number",
+        "daily_cost": "number",
+        "available_accounts": "number",
+        "cooldown_accounts": "number"
+      },
+      "account_policy_visible": "boolean"
+    }
+  },
+  {
+    "path": "/admin/oauth-accounts/today-summary",
+    "status": 200,
+    "shape": {
+      "total_cost": "number",
+      "total_cost_7d": "number",
+      "total_cost_30d": "number",
+      "avg_multiplier": "number",
+      "request_count": "number",
+      "cache_hit_rate_upstream": "number",
+      "cache_hit_rate_client": "number",
+      "upstream_cache_read": "number",
+      "upstream_cache_write": "number",
+      "client_cache_read": "number",
+      "client_cache_write": "number",
+      "report_generated_at": "string",
+      "report_stale": "boolean"
+    }
+  },
+  {
+    "path": "/admin/oauth-accounts/effective-capacity",
+    "status": 200,
+    "shape": {
+      "effective_fable_accounts": "number",
+      "effective_non_fable_accounts": "number",
+      "eligible_accounts": "number",
+      "counted_accounts": "number",
+      "quota_detail_failures": "number",
+      "missing_quota_accounts": "number",
+      "collected_at": "string",
+      "oldest_utilization_updated_at": "null"
+    }
+  },
+  {
+    "path": "/admin/archived-accounts?page=1&page_size=2",
+    "status": 400,
+    "shape": {
+      "error": "string"
+    }
+  },
+  {
+    "path": "/admin/archived-accounts/owners",
+    "status": 200,
+    "shape": {
+      "items": {
+        "type": "array",
+        "length": 21,
+        "item": {
+          "id": "string",
+          "username": "string"
+        }
+      }
+    }
+  },
+  {
+    "path": "/admin/outbound-proxies?page=1&limit=2",
+    "status": 200,
+    "shape": {
+      "proxies": {
+        "type": "array",
+        "length": 0,
+        "item": null
+      },
+      "total": "number",
+      "page": "number",
+      "limit": "number"
+    }
+  },
+  {
+    "path": "/admin/vendors",
+    "status": 200,
+    "shape": {
+      "items": {
+        "type": "array",
+        "length": 21,
+        "item": {
+          "id": "string",
+          "username": "string",
+          "email": "string",
+          "status": "string",
+          "created_at": "string",
+          "vendor_role": "string",
+          "parent_vendor_id": "string",
+          "can_view_pool_accounts": "boolean",
+          "account_policy_access": "null",
+          "account_policy_delegate": "boolean",
+          "parent_vendor_name": "string",
+          "account_count": "number",
+          "proxy_count": "number",
+          "group_ids": {
+            "type": "array",
+            "length": 1,
+            "item": "string"
+          },
+          "groups": {
+            "type": "array",
+            "length": 1,
+            "item": {
+              "id": "string",
+              "name": "string",
+              "vendor_assignable": "boolean"
+            }
+          },
+          "policy_template_ids": {
+            "type": "array",
+            "length": 1,
+            "item": "string"
+          },
+          "policy_templates": {
+            "type": "array",
+            "length": 1,
+            "item": {
+              "id": "string",
+              "name": "string",
+              "description": "null"
+            }
+          },
+          "cc_template_ids": {
+            "type": "array",
+            "length": 1,
+            "item": "string"
+          },
+          "proxy_ids": {
+            "type": "array",
+            "length": 0,
+            "item": null
+          },
+          "effective_account_policy_access": "string",
+          "creation_counts": {
+            "self_created": "number",
+            "children_created": "number",
+            "total_created": "number",
+            "unknown_current": "number",
+            "parent_unknown": "number"
+          }
+        }
+      },
+      "creation_summary": {
+        "self_created": "number",
+        "children_created": "number",
+        "total_created": "number",
+        "unknown_current": "number",
+        "parent_unknown": "number"
+      },
+      "account_policy_manage": {
+        "can_delegate": "boolean",
+        "ceiling": "string"
+      }
+    }
+  },
+  {
+    "path": "/me/usage?range=24h",
+    "status": 200,
+    "shape": {
+      "buckets": {
+        "type": "array",
+        "length": 104,
+        "item": {
+          "t": "string",
+          "client_id": "string",
+          "client_name": "string",
+          "model": "string",
+          "count": "number",
+          "tokens": "number",
+          "input_tokens": "number",
+          "output_tokens": "number",
+          "cache_read": "number",
+          "cache_write": "number",
+          "cost": "number",
+          "blocked": "number"
+        }
+      }
+    }
+  },
+  {
+    "path": "/auth/features",
+    "status": 200,
+    "shape": {
+      "openaiFeaturesEnabled": "boolean"
+    }
+  }
+]

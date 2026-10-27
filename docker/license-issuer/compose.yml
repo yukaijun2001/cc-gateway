@@ -1,0 +1,75 @@
+name: ${COMPOSE_PROJECT_NAME:-claude-license-issuer}
+
+services:
+  issuer-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-license_issuer}
+      POSTGRES_USER: ${POSTGRES_USER:-issuer}
+      POSTGRES_PASSWORD_FILE: /run/secrets/issuer_database_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets: [issuer_database_password]
+    volumes: [issuer-postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    networks: [issuer-backend]
+
+  issuer:
+    build: .
+    image: claude-license-issuer:local
+    restart: unless-stopped
+    environment:
+      ISSUER_HOST: ${ISSUER_HOST:-0.0.0.0}
+      ISSUER_PORT: "8787"
+      ISSUER_LICENSE_PATH: ${ISSUER_LICENSE_PATH:-/v1/license}
+      ISSUER_ISSUER: ${ISSUER_ISSUER:-http://127.0.0.1:8787}
+      ISSUER_AUDIENCE: ${ISSUER_AUDIENCE:-claude-gateway}
+      ISSUER_KEY_ID: ${ISSUER_KEY_ID:-issuer-rs256-1}
+      ISSUER_LICENSE_TTL_SEC: ${ISSUER_LICENSE_TTL_SEC:-2592000}
+      ISSUER_DEFAULT_LICENSE_TERM_SEC: ${ISSUER_DEFAULT_LICENSE_TERM_SEC:-31536000}
+      ISSUER_ACTIVATION_TTL_SEC: ${ISSUER_ACTIVATION_TTL_SEC:-86400}
+      ISSUER_PG_POOL_MAX: ${ISSUER_PG_POOL_MAX:-10}
+      ISSUER_PG_CONNECTION_TIMEOUT_MS: ${ISSUER_PG_CONNECTION_TIMEOUT_MS:-5000}
+      ISSUER_DATABASE_HOST: issuer-postgres
+      ISSUER_DATABASE_PORT: "5432"
+      ISSUER_DATABASE_NAME: ${POSTGRES_DB:-license_issuer}
+      ISSUER_DATABASE_USER: ${POSTGRES_USER:-issuer}
+      ISSUER_DATABASE_PASSWORD_FILE: /run/secrets/issuer_database_password
+      ISSUER_SIGNING_PRIVATE_KEY_FILE: /run/secrets/license_signing_private_key
+    secrets: [issuer_database_password, license_signing_private_key]
+    depends_on: { issuer-postgres: { condition: service_healthy } }
+    expose: ["8787"]
+    ports:
+      - target: 8787
+        published: "${ISSUER_HOST_PORT:-8787}"
+        host_ip: "${ISSUER_BIND:-127.0.0.1}"
+        protocol: tcp
+    networks: [issuer-backend]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    read_only: true
+    tmpfs: [/tmp:size=16m]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 256m
+
+volumes:
+  issuer-postgres-data:
+
+secrets:
+  issuer_database_password:
+    file: ${SECRETS_DIR:-./secrets}/issuer_database_password
+  license_signing_private_key:
+    file: ${SECRETS_DIR:-./secrets}/license_signing_private_key
+
+networks:
+  issuer-backend:

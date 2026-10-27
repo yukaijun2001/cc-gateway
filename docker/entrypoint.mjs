@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+import { readFile } from "node:fs/promises";
+
+async function readSecret(name) {
+  const fromEnv = String(process.env[name] || "").trim();
+  if (fromEnv) return fromEnv;
+  const path = String(process.env[`${name}_FILE`] || `/run/secrets/${name.toLowerCase()}`).trim();
+  return (await readFile(path, "utf8")).trim();
+}
+
+async function setDatabaseUrl() {
+  if (process.env.DATABASE_URL || !process.env.POSTGRES_HOST) return;
+  const url = new URL("postgresql://localhost/");
+  url.hostname = String(process.env.POSTGRES_HOST || "postgres");
+  url.port = String(process.env.POSTGRES_PORT || "5432");
+  url.username = String(process.env.POSTGRES_USER || "claude_gateway");
+  url.password = await readSecret("POSTGRES_PASSWORD");
+  url.pathname = `/${encodeURIComponent(String(process.env.POSTGRES_DB || "claude_gateway"))}`;
+  process.env.DATABASE_URL = url.toString();
+}
+
+async function setRedisUrl() {
+  if (process.env.REDIS_URL || !process.env.REDIS_HOST) return;
+  const url = new URL("redis://localhost/");
+  url.hostname = String(process.env.REDIS_HOST || "redis");
+  url.port = String(process.env.REDIS_PORT || "6379");
+  url.password = await readSecret("REDIS_PASSWORD");
+  process.env.REDIS_URL = url.toString();
+}
+
+await setDatabaseUrl();
+await setRedisUrl();
+const command = process.argv.slice(2);
+if (!command.length) throw new Error("docker entrypoint needs a command");
+const { spawn } = await import("node:child_process");
+const child = spawn(command[0], command.slice(1), { stdio: "inherit", env: process.env });
+child.on("exit", (code, signal) => {
+  process.exitCode = signal === "SIGTERM" ? 143 : signal === "SIGINT" ? 130 : code ?? 1;
+});
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => child.kill(signal));

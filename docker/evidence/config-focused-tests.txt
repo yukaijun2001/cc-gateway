@@ -1,0 +1,33 @@
+✔ Kafka encryption readiness reflects mounted secrets, not stale flags or disabled SASL (9.92925ms)
+✔ license configuration validates, encrypts, preserves/clears secrets and overrides env as a whole (4.669958ms)
+✔ missing/wrong deployment encryption key cannot silently replace existing license credentials (0.691542ms)
+✔ license configuration CAS rejects a concurrent update without overwriting it (0.213083ms)
+✔ Kafka page uses real encryption readiness and refuses HTTP-200 failed publish as success (139.730834ms)
+✔ unconfigured license shows real counts, empty claims, actual runtime timestamps and supported formats (170.469625ms)
+✔ offline form unwraps a string JSON signed_license and consumes the flat success DTO (11.450916ms)
+✔ offline form rejects wrapper formats and object signed_license without sending (16.250208ms)
+✔ HTTP success with ok=false retains the input and surfaces normalized error, never success (9.003333ms)
+✔ online form prefills backend endpoint and sends URL plus authorization_code (9.956583ms)
+✔ online invalid URL is rejected and blank URL lets backend configured defaults apply (32.267709ms)
+✔ offline refresh re-verifies, online refresh renews, expired is distinct from invalid (24.016958ms)
+✔ failed reload cannot show success, successful reload refreshes runtime information (14.041875ms)
+✔ signature remains private and missing renewal credentials produce a persistent warning (13.874125ms)
+✔ failed renewal reloads the still-valid current status and displays the last refresh error (8.711041ms)
+✔ license verifier configuration is editable from the server and explicitly not an activation (7.969375ms)
+✔ license configuration saves real API fields, rereads canonical values and refreshes current status (15.931917ms)
+✔ blank license API key is preserved and explicit clear is independently sent (11.181333ms)
+✔ invalid license config and private key are refused before save (30.239083ms)
+✔ config API failures retain the draft, prevent fake saved success and support reread retry (13.817209ms)
+✔ config response masks credentials and rejects malformed objects without breaking license status (9.770667ms)
+✔ pending initialization is distinct from a valid or rejected license (4.900666ms)
+✔ saved configuration does not claim success when status revalidation fails (13.343667ms)
+✔ online renewal warning exposes endpoint binding and undecryptable credential causes (13.913666ms)
+✔ real HTTP license configuration, five-role ACL, encrypted persistence, restart and endpoint credential binding (1164.720417ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1336.301375

@@ -1,0 +1,454 @@
+name: ${COMPOSE_PROJECT_NAME:-claude-gateway}
+
+x-app-environment: &app-environment
+  NODE_ENV: production
+  APP_DEPLOYMENT: docker
+  APP_DEPLOYED_AT: ${APP_DEPLOYED_AT:-}
+  LICENSE_ENFORCEMENT_ENABLED: ${LICENSE_ENFORCEMENT_ENABLED:-true}
+  LICENSE_MODE: ${LICENSE_MODE:-online}
+  LICENSE_ISSUER: ${LICENSE_ISSUER:-}
+  LICENSE_AUDIENCE: ${LICENSE_AUDIENCE:-}
+  LICENSE_SERVER_URL: ${LICENSE_SERVER_URL:-}
+  LICENSE_TIMEOUT_MS: ${LICENSE_TIMEOUT_MS:-8000}
+  LICENSE_CLOCK_SKEW_SEC: ${LICENSE_CLOCK_SKEW_SEC:-60}
+  LICENSE_PUBLIC_KEY_FILE: /run/secrets/license_public_key
+  LICENSE_API_KEY_FILE: /run/secrets/license_api_key
+  HOST: 0.0.0.0
+  PORT: "3000"
+  DATA_FILE: /data/state.json
+  STORAGE_BACKEND: postgres
+  PERSISTENCE_BACKEND: postgres
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-claude_gateway}
+  POSTGRES_USER: ${POSTGRES_USER:-claude_gateway}
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+  POSTGRES_STATE_TABLE: backend_state
+  POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD_FILE: /run/secrets/redis_password
+  REDIS_KEY_PREFIX: "claude-console:"
+  OAUTH_TOKEN_ENCRYPTION_KEY_FILE: /run/secrets/oauth_token_encryption_key
+  ENABLE_DEVELOPMENT_ACCOUNTS: "true"
+  ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION: "true"
+  LOCAL_AUTH_METHODS: ${LOCAL_AUTH_METHODS:-password_login}
+  CORS_ORIGINS: ${PUBLIC_BASE_URL:-http://localhost}
+  CONSOLE_PUBLIC_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  TRUST_PROXY: "true"
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  HTTP_ACCESS_LOG: "true"
+  HTTP_ACCESS_LOG_FILE: /data/logs/http.ndjson
+  GATEWAY_WORKERS: "1"
+  ALERT_EVALUATION_ENABLED: ${ALERT_EVALUATION_ENABLED:-true}
+  ALERT_EVALUATION_INTERVAL_MS: ${ALERT_EVALUATION_INTERVAL_MS:-10000}
+  HOST_METRICS_ENABLED: "true"
+  HOST_METRICS_SCOPE: container
+  DOCKER_METRICS_ENABLED: "true"
+  DOCKER_METRICS_URL: http://docker-metrics-proxy:2375
+  ACCOUNT_RUNTIME_CONTROLLER_URL: http://account-runtime-controller:2376
+  ACCOUNT_RUNTIME_CONTROL_TOKEN_FILE: /run/secrets/account_runtime_control_token
+  ACCOUNT_RUNTIME_NETWORK: ${ACCOUNT_RUNTIME_NETWORK:-${COMPOSE_PROJECT_NAME:-claude-gateway}-account-runtime}
+  TLS_SIDECAR_HOST: 0.0.0.0
+  TLS_SIDECAR_PORT: "39090"
+  TLS_SIDECAR_PROBE_URL: http://tls-sidecar:39090/healthz
+  KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
+  KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+  KAFKA_REST_URL: ${KAFKA_REST_URL-http://redpanda:8082}
+  KAFKA_TOPIC: ${KAFKA_TOPIC:-claude-console.events}
+  KAFKA_TLS_ENABLED: ${KAFKA_TLS_ENABLED:-false}
+  KAFKA_SASL_ENABLED: ${KAFKA_SASL_ENABLED:-false}
+  KAFKA_SASL_MECHANISM: ${KAFKA_SASL_MECHANISM:-scram-sha-256}
+  KAFKA_SASL_USERNAME_FILE: /run/secrets/kafka_sasl_username
+  KAFKA_SASL_PASSWORD_FILE: /run/secrets/kafka_sasl_password
+  KAFKA_API_KEY_FILE: /run/secrets/kafka_api_key
+  KAFKA_REST_AUTH_MODE: ${KAFKA_REST_AUTH_MODE:-none}
+  KAFKA_ALLOW_INSECURE_REST: ${KAFKA_ALLOW_INSECURE_REST:-true}
+  KIBANA_URL: ${KIBANA_URL-http://kibana:5601}
+  KIBANA_USERNAME_FILE: /run/secrets/kibana_username
+  KIBANA_PASSWORD_FILE: /run/secrets/kibana_password
+  KIBANA_API_KEY_FILE: /run/secrets/kibana_api_key
+  KIBANA_BASE_PATH: /admin/kibana
+  KIBANA_UPSTREAM_BASE_PATH: ${KIBANA_UPSTREAM_BASE_PATH-/admin/kibana}
+  KIBANA_TIMEOUT_MS: "8000"
+  KIBANA_PROXY_URL: ${KIBANA_PROXY_URL:-}
+  ANTHROPIC_MESSAGES_URL: https://api.anthropic.com/v1/messages
+  CLAUDE_UPSTREAM_TRANSPORT: ${CLAUDE_UPSTREAM_TRANSPORT:-utls}
+  OAUTH_HTTP_TRANSPORT: ${OAUTH_HTTP_TRANSPORT:-curl}
+  UTLS_TRANSPORT_BIN: ${UTLS_TRANSPORT_BIN:-/usr/local/bin/gateway-utls}
+
+x-rotated-logging: &rotated-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        APP_COMMIT: ${APP_COMMIT:-}
+    image: claude-gateway:local
+    restart: unless-stopped
+    init: true
+    environment: *app-environment
+    secrets:
+      - postgres_password
+      - redis_password
+      - oauth_token_encryption_key
+      - license_public_key
+      - license_api_key
+      - kafka_sasl_username
+      - kafka_sasl_password
+      - kafka_api_key
+      - kibana_username
+      - kibana_password
+      - kibana_api_key
+      - account_runtime_control_token
+    expose: ["3000"]
+    volumes:
+      - gateway-data:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+      redpanda-init: { condition: service_completed_successfully }
+      elasticsearch: { condition: service_healthy }
+      kibana: { condition: service_healthy }
+      docker-metrics-proxy: { condition: service_started }
+    networks: [edge, backend, docker-metrics, account-runtime]
+    logging: *rotated-logging
+    mem_limit: 768m
+
+  tls-sidecar:
+    image: claude-gateway:local
+    command: ["node", "docker-entrypoint.mjs", "node", "sidecar/tls-sidecar.mjs"]
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      DATA_FILE: /data/state.json
+      STORAGE_BACKEND: postgres
+      PERSISTENCE_BACKEND: postgres
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-claude_gateway}
+      POSTGRES_USER: ${POSTGRES_USER:-claude_gateway}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_POOL_MAX: "3"
+      TLS_SIDECAR_HOST: 0.0.0.0
+      TLS_SIDECAR_PORT: "39090"
+    secrets: [postgres_password]
+    expose: ["39090"]
+    depends_on:
+      gateway: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:39090/fingerprint',{signal:AbortSignal.timeout(2500)}).then(async r=>process.exit(r.ok&&(await r.json()).profile?.config_yaml_present?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 15s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-claude_gateway}
+      POSTGRES_USER: ${POSTGRES_USER:-claude_gateway}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets: [postgres_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+      start_period: 10s
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 768m
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-ec", "exec redis-server --appendonly yes --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    environment:
+      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+    secrets: [redis_password]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" redis-cli ping 2>/dev/null | grep -q PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 192m
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.16
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp=1
+      - --memory=512M
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+      - --pandaproxy-addr=internal://0.0.0.0:8082
+      - --advertise-pandaproxy-addr=internal://redpanda:8082
+      - --rpc-addr=0.0.0.0:33145
+      - --advertise-rpc-addr=redpanda:33145
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health --api-urls 127.0.0.1:9644 | grep -Eq '^Healthy:[[:space:]]+true[[:space:]]*$'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 1g
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.16
+    entrypoint: ["/bin/sh", "/bootstrap/redpanda-init.sh"]
+    restart: "no"
+    environment:
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-claude-console.events}
+    volumes:
+      - ./scripts/redpanda-init.sh:/bootstrap/redpanda-init.sh:ro
+    depends_on:
+      redpanda: { condition: service_healthy }
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 128m
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      ES_JAVA_OPTS: ${ES_JAVA_OPTS:--Xms512m -Xmx512m}
+    volumes: [elasticsearch-data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+      start_period: 45s
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 1g
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    restart: unless-stopped
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      SERVER_BASEPATH: /admin/kibana
+      SERVER_REWRITEBASEPATH: "true"
+      SERVER_PUBLICBASEURL: ${PUBLIC_BASE_URL:-http://localhost}/admin/kibana
+      XPACK_SECURITY_ENABLED: "false"
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5601/admin/kibana/api/status >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 50
+      start_period: 60s
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 1g
+
+  docker-metrics-proxy:
+    image: claude-gateway:local
+    user: "0:0"
+    command: ["node", "/app/docker-services/docker-metrics-proxy.mjs"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      DOCKER_SOCKET_PATH: /var/run/docker.sock
+      DOCKER_METRICS_PROXY_HOST: 0.0.0.0
+      DOCKER_METRICS_PROXY_PORT: "2375"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    expose: ["2375"]
+    networks: [docker-metrics]
+    logging: *rotated-logging
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2375/_ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  account-runtime-controller:
+    image: claude-gateway:local
+    user: "0:0"
+    command: ["node", "/app/docker-services/account-runtime-controller.mjs"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ACCOUNT_RUNTIME_CONTROLLER_HOST: 0.0.0.0
+      ACCOUNT_RUNTIME_CONTROLLER_PORT: "2376"
+      ACCOUNT_RUNTIME_CONTROL_TOKEN_FILE: /run/secrets/account_runtime_control_token
+      ACCOUNT_RUNTIME_NETWORK: ${ACCOUNT_RUNTIME_NETWORK:-${COMPOSE_PROJECT_NAME:-claude-gateway}-account-runtime}
+      ACCOUNT_RUNTIME_NAMESPACE: ${COMPOSE_PROJECT_NAME:-claude-gateway}
+      ACCOUNT_RUNTIME_IMAGE: claude-gateway:local
+      CLAUDE_UPSTREAM_TRANSPORT: ${CLAUDE_UPSTREAM_TRANSPORT:-utls}
+      ANTHROPIC_MESSAGES_URL: https://api.anthropic.com/v1/messages
+      DOCKER_SOCKET_PATH: /var/run/docker.sock
+    secrets: [account_runtime_control_token]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    expose: ["2376"]
+    networks: [backend, account-runtime]
+    logging: *rotated-logging
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2376/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  log-indexer:
+    image: claude-gateway:local
+    command: ["node", "/app/docker-services/log-indexer.mjs"]
+    restart: unless-stopped
+    init: true
+    environment:
+      LOG_FILE: /source/logs/http.ndjson
+      CHECKPOINT_FILE: /data/checkpoint.json
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      KIBANA_URL: http://kibana:5601/admin/kibana
+      PORT: "18100"
+    volumes:
+      - gateway-data:/source:ro
+      - log-indexer-state:/data
+    depends_on:
+      gateway: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
+      kibana: { condition: service_healthy }
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18100/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-:80}
+    ports:
+      - "${HTTP_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${HTTPS_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      gateway: { condition: service_healthy }
+    networks: [edge]
+    logging: *rotated-logging
+    mem_limit: 128m
+
+  webhook-receiver:
+    image: claude-gateway:local
+    profiles: [test-tools]
+    user: "1000:1000"
+    command: ["node", "/app/docker-services/webhook-receiver.mjs"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      WEBHOOK_RECEIVER_HOST: 0.0.0.0
+      WEBHOOK_RECEIVER_PORT: "18081"
+      WEBHOOK_RECEIVER_FILE: /data/received.jsonl
+      WEBHOOK_RECEIVER_MAX_BODY_BYTES: "65536"
+    volumes:
+      - webhook-data:/data
+    expose: ["18081"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [backend]
+    logging: *rotated-logging
+    mem_limit: 128m
+
+volumes:
+  gateway-data:
+  postgres-data:
+  redis-data:
+  redpanda-data:
+  elasticsearch-data:
+  caddy-data:
+  caddy-config:
+  webhook-data:
+  log-indexer-state:
+
+secrets:
+  postgres_password:
+    file: ${SECRETS_DIR:-./secrets}/postgres_password
+  redis_password:
+    file: ${SECRETS_DIR:-./secrets}/redis_password
+  oauth_token_encryption_key:
+    file: ${SECRETS_DIR:-./secrets}/oauth_token_encryption_key
+  license_public_key:
+    file: ${SECRETS_DIR:-./secrets}/license_public_key
+  license_api_key:
+    file: ${SECRETS_DIR:-./secrets}/license_api_key
+  kafka_sasl_username:
+    file: ${SECRETS_DIR:-./secrets}/kafka_sasl_username
+  kafka_sasl_password:
+    file: ${SECRETS_DIR:-./secrets}/kafka_sasl_password
+  kafka_api_key:
+    file: ${SECRETS_DIR:-./secrets}/kafka_api_key
+  kibana_username:
+    file: ${SECRETS_DIR:-./secrets}/kibana_username
+  kibana_password:
+    file: ${SECRETS_DIR:-./secrets}/kibana_password
+  kibana_api_key:
+    file: ${SECRETS_DIR:-./secrets}/kibana_api_key
+  account_runtime_control_token:
+    file: ${SECRETS_DIR:-./secrets}/account_runtime_control_token
+
+networks:
+  edge:
+    driver: bridge
+  backend:
+    driver: bridge
+  docker-metrics:
+    driver: bridge
+    internal: true
+  account-runtime:
+    name: ${ACCOUNT_RUNTIME_NETWORK:-${COMPOSE_PROJECT_NAME:-claude-gateway}-account-runtime}
+    driver: bridge

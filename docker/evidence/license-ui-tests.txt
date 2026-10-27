@@ -1,0 +1,24 @@
+✔ unconfigured license shows real counts, empty claims, actual runtime timestamps and supported formats (62.809ms)
+✔ offline form unwraps a string JSON signed_license and consumes the flat success DTO (11.373ms)
+✔ offline form rejects wrapper formats and object signed_license without sending (15.583792ms)
+✔ HTTP success with ok=false retains the input and surfaces normalized error, never success (7.645041ms)
+✔ online form prefills backend endpoint and sends URL plus authorization_code (8.104ms)
+✔ online invalid URL is rejected and blank URL lets backend configured defaults apply (20.8065ms)
+✔ offline refresh re-verifies, online refresh renews, expired is distinct from invalid (24.475917ms)
+✔ failed reload cannot show success, successful reload refreshes runtime information (11.915166ms)
+✔ signature remains private and missing renewal credentials produce a persistent warning (8.21275ms)
+✔ failed renewal reloads the still-valid current status and displays the last refresh error (9.013834ms)
+✔ license verifier configuration is editable from the server and explicitly not an activation (6.878667ms)
+✔ license configuration saves real API fields, rereads canonical values and refreshes current status (12.012042ms)
+✔ blank license API key is preserved and explicit clear is independently sent (9.430459ms)
+✔ invalid license config and private key are refused before save (27.293834ms)
+✔ config API failures retain the draft, prevent fake saved success and support reread retry (12.864709ms)
+✔ config response masks credentials and rejects malformed objects without breaking license status (8.629708ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 331.035375

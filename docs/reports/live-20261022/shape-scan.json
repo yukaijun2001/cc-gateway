@@ -1,0 +1,408 @@
+[
+ {
+  "path": "/admin/oauth-accounts/pool-summary",
+  "live": {
+   "status": 200,
+   "keys": [
+    "can_view_pool_accounts",
+    "global",
+    "own",
+    "pool"
+   ],
+   "shape": {
+    "can_view_pool_accounts": "boolean",
+    "global": {
+     "available_accounts": "number",
+     "concurrent": "number",
+     "rpm": "number"
+    },
+    "own": {
+     "available_accounts": "number",
+     "concurrent": "number",
+     "rpm": "number"
+    },
+    "pool": {
+     "available_accounts": "number"
+    }
+   },
+   "bytes": 175
+  },
+  "local": {
+   "status": 200,
+   "keys": [
+    "accounts",
+    "available_accounts",
+    "capacity",
+    "concurrent",
+    "cooldown_accounts",
+    "generated_at",
+    "total_accounts",
+    "total_rows",
+    "totals"
+   ],
+   "shape": {
+    "accounts": "number",
+    "available_accounts": "number",
+    "capacity": "number",
+    "concurrent": "number",
+    "cooldown_accounts": "number",
+    "generated_at": "string",
+    "total_accounts": "number",
+    "total_rows": "number",
+    "totals": {
+     "cache_creation_input_tokens": "number",
+     "cache_read_input_tokens": "number",
+     "input_tokens": "number",
+     "output_tokens": "number",
+     "requests": "number"
+    }
+   },
+   "bytes": 282
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/oauth-accounts",
+  "live": {
+   "status": 200,
+   "keys": [
+    "account_policy_visible",
+    "accounts"
+   ],
+   "shape": {
+    "account_policy_visible": "boolean",
+    "accounts": [
+     "[]len177",
+     {
+      "account_type": "string",
+      "auth_kind": "string",
+      "can_manage": "boolean",
+      "canonical_identity": "{…}",
+      "cc_template_id": "string",
+      "cc_template_name": "string",
+      "cc_template_source": "string",
+      "cc_template_updated_at": "string",
+      "created_at": "string",
+      "disabled_at": "string",
+      "email": "string",
+      "expires_at": "string",
+      "failure_kind": "string",
+      "group_id": "string",
+      "group_ids": [
+       "[]len1",
+       "string"
+      ],
+      "group_name": "string",
+      "health_status": "string",
+      "id": "string",
+      "inference_backend": "string",
+      "last_error": "string",
+      "last_used_at": "string",
+      "limited_24h": "number",
+      "name": "string",
+      "next_recovery_at": "object",
+      "oauth_credential_kind": "string",
+      "ok_24h": "number",
+      "outbound_proxy_cooldown_until": "object",
+      "outbound_proxy_health_status": "object",
+      "outbound_proxy_id": "object",
+      "outbound_proxy_name": "object",
+      "outbound_proxy_record_id": "object",
+      "outbound_proxy_status": "object",
+      "owner_user_id": "string",
+      "provider": "string",
+      "proxy_block_reason": "object",
+      "proxy_generation": "string",
+      "recovery_attempts": "number",
+      "recovery_state": "string",
+      "req_24h": "number",
+      "stats": "{…}",
+      "status": "string",
+      "subscription_info": "{…}",
+      "token_revision": "string",
+      "total_cost": "string",
+      "total_requests": "string",
+      "total_tokens": "string",
+      "updated_at": "string",
+      "usage_windows": "{…}"
+     }
+    ]
+   },
+   "bytes": 495835
+  },
+  "local": {
+   "status": 200,
+   "keys": [
+    "accounts",
+    "pagination",
+    "summary"
+   ],
+   "shape": {
+    "accounts": [
+     "[]"
+    ],
+    "pagination": {
+     "from": "number",
+     "page": "number",
+     "page_size": "number",
+     "to": "number",
+     "total_pages": "number",
+     "total_rows": "number"
+    },
+    "summary": {
+     "active_accounts": "number",
+     "available_accounts": "number",
+     "concurrent": "number",
+     "cooldown_accounts": "number",
+     "daily_cost": "number",
+     "daily_req": "number",
+     "daily_tok": "number",
+     "rpm": "number",
+     "total_accounts": "number",
+     "total_rows": "number"
+    }
+   },
+   "bytes": 278
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/vendors",
+  "live": {
+   "status": 200,
+   "keys": [
+    "account_policy_manage",
+    "creation_summary",
+    "items"
+   ],
+   "shape": {
+    "account_policy_manage": {
+     "can_delegate": "boolean",
+     "ceiling": "string"
+    },
+    "creation_summary": {
+     "children_created": "number",
+     "parent_unknown": "number",
+     "self_created": "number",
+     "total_created": "number",
+     "unknown_current": "number"
+    },
+    "items": [
+     "[]len21",
+     {
+      "account_count": "number",
+      "account_policy_access": "object",
+      "account_policy_delegate": "boolean",
+      "can_view_pool_accounts": "boolean",
+      "cc_template_ids": [
+       "[]len1",
+       "string"
+      ],
+      "created_at": "string",
+      "creation_counts": "{…}",
+      "effective_account_policy_access": "string",
+      "email": "string",
+      "group_ids": [
+       "[]len1",
+       "string"
+      ],
+      "groups": [
+       "[]len1",
+       "{…}"
+      ],
+      "id": "string",
+      "parent_vendor_id": "string",
+      "parent_vendor_name": "string",
+      "policy_template_ids": [
+       "[]len1",
+       "string"
+      ],
+      "policy_templates": [
+       "[]len1",
+       "{…}"
+      ],
+      "proxy_count": "number",
+      "proxy_ids": [
+       "[]"
+      ],
+      "status": "string",
+      "username": "string",
+      "vendor_role": "string"
+     }
+    ]
+   },
+   "bytes": 20180
+  },
+  "local": {
+   "status": 403,
+   "keys": [
+    "error",
+    "message"
+   ],
+   "shape": {
+    "error": "string",
+    "message": "string"
+   },
+   "bytes": 70
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/tls-profiles",
+  "live": {
+   "status": 403,
+   "keys": [
+    "error"
+   ],
+   "shape": {
+    "error": "string"
+   },
+   "bytes": 33
+  },
+  "local": {
+   "status": 200,
+   "keys": [
+    "profiles"
+   ],
+   "shape": {
+    "profiles": [
+     "[]"
+    ]
+   },
+   "bytes": 15
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/groups",
+  "live": {
+   "status": 200,
+   "keys": [
+    "items"
+   ],
+   "shape": {
+    "items": [
+     "[]len1",
+     {
+      "account_count": "number",
+      "client_count": "number",
+      "color": "object",
+      "cost_multiplier": "string",
+      "created_at": "string",
+      "description": "object",
+      "id": "string",
+      "is_default": "boolean",
+      "name": "string",
+      "updated_at": "string",
+      "vendor_assignable": "boolean"
+     }
+    ]
+   },
+   "bytes": 290
+  },
+  "local": {
+   "status": 200,
+   "keys": [
+    "items"
+   ],
+   "shape": {
+    "items": [
+     "[]len1",
+     {
+      "color": "object",
+      "cost_multiplier": "string",
+      "created_at": "string",
+      "description": "object",
+      "id": "string",
+      "is_default": "boolean",
+      "name": "string",
+      "updated_at": "string",
+      "vendor_assignable": "boolean"
+     }
+    ]
+   },
+   "bytes": 255
+  },
+  "sameKeys": true
+ },
+ {
+  "path": "/admin/plans",
+  "live": {
+   "status": 403,
+   "keys": [
+    "error"
+   ],
+   "shape": {
+    "error": "string"
+   },
+   "bytes": 33
+  },
+  "local": {
+   "status": 404,
+   "keys": [
+    "error",
+    "feature",
+    "message"
+   ],
+   "shape": {
+    "error": "string",
+    "feature": "string",
+    "message": "string"
+   },
+   "bytes": 120
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/system/info",
+  "live": {
+   "status": 403,
+   "keys": [
+    "error"
+   ],
+   "shape": {
+    "error": "string"
+   },
+   "bytes": 33
+  },
+  "local": {
+   "status": 403,
+   "keys": [
+    "error",
+    "message"
+   ],
+   "shape": {
+    "error": "string",
+    "message": "string"
+   },
+   "bytes": 70
+  },
+  "sameKeys": false
+ },
+ {
+  "path": "/admin/users?limit=200",
+  "live": {
+   "status": 403,
+   "keys": [
+    "error"
+   ],
+   "shape": {
+    "error": "string"
+   },
+   "bytes": 33
+  },
+  "local": {
+   "status": 403,
+   "keys": [
+    "error",
+    "message"
+   ],
+   "shape": {
+    "error": "string",
+    "message": "string"
+   },
+   "bytes": 70
+  },
+  "sameKeys": false
+ }
+]

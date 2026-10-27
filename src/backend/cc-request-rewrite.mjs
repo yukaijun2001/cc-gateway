@@ -1,0 +1,458 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  DEFAULT_ACCOUNT_OPTIONS,
+  normalizeAccountOptions,
+} from "./account-policy-templates.mjs";
+import { suppliedCcTemplateHeaders } from "./cc-template-payload.mjs";
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const clone = (value) => structuredClone(value);
+const textOf = (block) => isObject(block) && typeof block.text === "string" ? block.text : null;
+const SYSTEM_REWRITE_LIMIT = 32;
+const SENSITIVE_HEADERS = new Set([
+  "authorization", "proxy-authorization", "cookie", "set-cookie", "host",
+  "content-length", "connection", "transfer-encoding", "x-api-key",
+]);
+
+function parseRules(text) {
+  if (typeof text !== "string" || !text.trim()) return [];
+  const rules = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const rule = JSON.parse(line);
+      if (!isObject(rule) || typeof rule.find !== "string" || !rule.find) continue;
+      if (rule.enabled === false) continue;
+      const flags = typeof rule.flags === "string" && /^[gims]*$/.test(rule.flags) ? rule.flags : "g";
+      if (rule.regex === true) new RegExp(rule.find, flags);
+      rules.push({ ...rule, flags });
+      if (rules.length >= SYSTEM_REWRITE_LIMIT) break;
+    } catch {
+      // The HTTP editor rejects malformed rows. A persisted bad row is skipped
+      // instead of making every request fail.
+    }
+  }
+  return rules;
+}
+
+function rewriteText(text, rules) {
+  let value = String(text);
+  for (const rule of rules) {
+    const replacement = String(rule.replace ?? "");
+    if (rule.regex === true) {
+      try {
+        value = value.replace(new RegExp(rule.find, rule.flags), replacement);
+      } catch {
+        // Invalid persisted expressions do not break the request path.
+      }
+    } else {
+      value = value.split(rule.find).join(replacement);
+    }
+  }
+  return value;
+}
+
+function normalizeSystem(payload, options) {
+  if (!Object.hasOwn(payload, "system") || payload.system == null) return;
+  if (options.clean.normalizeSystemToBlocks) {
+    if (typeof payload.system === "string") payload.system = [{ type: "text", text: payload.system }];
+    else if (Array.isArray(payload.system)) {
+      payload.system = payload.system.map((block) => typeof block === "string" ? { type: "text", text: block } : block);
+    }
+  }
+  if (options.clean.systemText) {
+    const rules = options.clean.systemRewriteEnabled ? parseRules(options.clean.systemRewriteRules) : [];
+    if (Array.isArray(payload.system)) {
+      payload.system = payload.system.map((block) => {
+        const text = textOf(block);
+        return text == null ? block : { ...block, text: rewriteText(text, rules) };
+      });
+    } else if (typeof payload.system === "string") {
+      payload.system = rewriteText(payload.system, rules);
+    }
+  }
+}
+
+function convertOpenAiTools(tools, options) {
+  if (!Array.isArray(tools) || options.clean.convertOpenAIFunctionTools === false) return tools;
+  return tools.map((tool) => {
+    if (!isObject(tool) || tool.type !== "function" || !isObject(tool.function)) return tool;
+    const fn = tool.function;
+    return {
+      name: String(fn.name ?? ""),
+      ...(typeof fn.description === "string" ? { description: fn.description } : {}),
+      input_schema: isObject(fn.parameters) ? fn.parameters : { type: "object", properties: {} },
+    };
+  });
+}
+
+const COMMON_CC_TOOL_NAMES = new Map([
+  ["read", "Read"], ["write", "Write"], ["edit", "Edit"], ["bash", "Bash"],
+  ["shell", "Bash"], ["exec", "Bash"], ["run", "Bash"], ["skill", "Skill"],
+  ["task", "Agent"], ["agent", "Agent"], ["workflow", "Workflow"],
+  ["tool_search", "ToolSearch"], ["toolsearch", "ToolSearch"],
+  ["ask_user_question", "AskUserQuestion"], ["askuserquestion", "AskUserQuestion"],
+  ["schedule_wakeup", "ScheduleWakeup"], ["schedulewakeup", "ScheduleWakeup"],
+  ["task_stop", "TaskStop"], ["taskstop", "TaskStop"],
+]);
+
+function canonicalToolName(name, templateNames) {
+  const raw = String(name ?? "");
+  if (!raw) return raw;
+  const exact = templateNames.find((candidate) => candidate.toLowerCase() === raw.toLowerCase());
+  if (exact) return exact;
+  if (COMMON_CC_TOOL_NAMES.has(raw.toLowerCase())) return COMMON_CC_TOOL_NAMES.get(raw.toLowerCase());
+  if (/^sessions?[_-]/i.test(raw)) {
+    return `Sessions${raw.replace(/^sessions?[_-]/i, "").replace(/(^|[_-])(\w)/g, (_, _x, c) => c.toUpperCase())}`;
+  }
+  return raw;
+}
+
+function snakeCaseKey(key) {
+  return String(key).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/-/g, "_").toLowerCase();
+}
+
+function camelCaseKey(key) {
+  return String(key).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+}
+
+function mapSchemaKeys(schema, convert, seen = new WeakSet()) {
+  if (!isObject(schema) || seen.has(schema)) return schema;
+  seen.add(schema);
+  const next = { ...schema };
+  if (isObject(next.properties)) {
+    next.properties = Object.fromEntries(Object.entries(next.properties).map(([key, value]) => [convert(key), mapSchemaKeys(value, convert, seen)]));
+  }
+  if (isObject(next.items)) next.items = mapSchemaKeys(next.items, convert, seen);
+  if (Array.isArray(next.anyOf)) next.anyOf = next.anyOf.map((item) => mapSchemaKeys(item, convert, seen));
+  if (Array.isArray(next.oneOf)) next.oneOf = next.oneOf.map((item) => mapSchemaKeys(item, convert, seen));
+  if (Array.isArray(next.allOf)) next.allOf = next.allOf.map((item) => mapSchemaKeys(item, convert, seen));
+  if (isObject(next.$defs)) {
+    next.$defs = Object.fromEntries(Object.entries(next.$defs).map(([key, value]) => [key, mapSchemaKeys(value, convert, seen)]));
+  }
+  return next;
+}
+
+function canonicalizeTools(tools, template) {
+  if (!Array.isArray(tools)) return { tools, mapping: new Map() };
+  const templateNames = (template?.tools ?? []).map((tool) => String(tool?.name ?? "")).filter(Boolean);
+  const mapping = new Map();
+  const next = tools.map((tool) => {
+    if (!isObject(tool) || typeof tool.name !== "string") return tool;
+    const canonical = canonicalToolName(tool.name, templateNames);
+    if (canonical === tool.name && !isObject(tool.input_schema)) return tool;
+    mapping.set(canonical, tool.name);
+    return {
+      ...tool,
+      name: canonical,
+      ...(isObject(tool.input_schema) ? { input_schema: mapSchemaKeys(tool.input_schema, snakeCaseKey) } : {}),
+    };
+  });
+  return { tools: next, mapping };
+}
+
+function compatToolName(name, used) {
+  const base = `Compat${String(name ?? "").replace(/[^A-Za-z0-9_]/g, "_")}`.slice(0, 60) || "CompatTool";
+  let candidate = base;
+  let index = 2;
+  while (used.has(candidate)) candidate = `${base}${index++}`;
+  used.add(candidate);
+  return candidate;
+}
+
+function rewriteThirdPartyToolNames(tools) {
+  if (!Array.isArray(tools)) return { tools, mapping: new Map() };
+  const used = new Set();
+  const mapping = new Map();
+  const next = tools.map((tool) => {
+    if (!isObject(tool) || typeof tool.name !== "string") return tool;
+    const name = compatToolName(tool.name, used);
+    mapping.set(name, tool.name);
+    return { ...tool, name };
+  });
+  return { tools: next, mapping };
+}
+
+function billingText(account, payload) {
+  const material = JSON.stringify({
+    account: account?.account_uuid ?? account?.id ?? "",
+    model: payload?.model ?? "",
+    messages: Array.isArray(payload?.messages) ? payload.messages.length : 0,
+  });
+  const secret = String(process.env.CLAUDE_CC_ATTESTATION_SECRET ?? "local-cc-attestation-secret");
+  const digest = createHash("sha256").update(secret).update(material).digest("hex").slice(0, 5);
+  return `cch=${digest}`;
+}
+
+function templateSystem(template, account, payload, options) {
+  const blocks = Array.isArray(template?.system_blocks) ? clone(template.system_blocks) : [];
+  const rules = options.clean.systemRewriteEnabled ? parseRules(options.clean.systemRewriteRules) : [];
+  const rendered = blocks.map((block) => {
+    const text = textOf(block);
+    return text == null ? block : { ...block, text: rewriteText(text, rules) };
+  });
+  const hasBilling = rendered.some((block) => /^\s*(?:x-)?anthropic-billing-header\s*:/i.test(String(block?.text ?? "")));
+  if (hasBilling) return rendered;
+  // The upstream validates the private attestation digest. A locally computed
+  // placeholder never matches and makes every message request fail with 429
+  // rate_limit_error, so it is only emitted when an operator explicitly asks
+  // for the placeholder shape (CLAUDE_CC_BILLING_MODE=forge).
+  const billingMode = String(process.env.CLAUDE_CC_BILLING_MODE ?? "off").trim().toLowerCase();
+  if (billingMode === "forge") return [{ type: "text", text: billingText(account, payload) }, ...rendered];
+  return rendered;
+}
+
+function cleanThinking(payload, policy) {
+  if (!Array.isArray(payload?.messages) || policy === "preserve") return;
+  for (const message of payload.messages) {
+    if (!Array.isArray(message?.content)) continue;
+    if (policy === "legacy_cleanup") {
+      message.content = message.content.filter((block) => {
+        if (!isObject(block)) return true;
+        if (block.type === "thinking") return typeof block.signature === "string" && block.signature.length > 0;
+        if (block.type === "redacted_thinking") return typeof block.data === "string" && block.data.length > 0;
+        return true;
+      });
+    }
+  }
+}
+
+function truncateToolTrailing(payload) {
+  if (!Array.isArray(payload?.messages)) return;
+  for (const message of payload.messages) {
+    if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
+    let lastTool = -1;
+    for (let index = 0; index < message.content.length; index += 1) {
+      if (message.content[index]?.type === "tool_use") lastTool = index;
+    }
+    if (lastTool >= 0 && lastTool < message.content.length - 1) {
+      message.content = message.content.slice(0, lastTool + 1);
+    }
+  }
+}
+
+function eachCacheBlock(payload) {
+  const blocks = [];
+  if (Array.isArray(payload?.messages)) {
+    for (const message of payload.messages) {
+      if (!Array.isArray(message?.content)) continue;
+      for (const block of message.content) if (isObject(block) && isObject(block.cache_control)) blocks.push(block);
+    }
+  }
+  if (Array.isArray(payload?.tools)) {
+    for (const tool of payload.tools) if (isObject(tool) && isObject(tool.cache_control)) blocks.push(tool);
+  }
+  if (Array.isArray(payload?.system)) {
+    for (const block of payload.system) if (isObject(block) && isObject(block.cache_control)) blocks.push(block);
+  }
+  return blocks;
+}
+
+function capCacheControl(payload, limit = 4) {
+  for (const block of eachCacheBlock(payload).slice(limit)) delete block.cache_control;
+}
+
+function forceCacheTtl5m(payload) {
+  for (const block of eachCacheBlock(payload)) {
+    if (block.cache_control?.ttl === "1h") block.cache_control = { ...block.cache_control, ttl: "5m" };
+  }
+}
+
+function modelMaxTokens(model) {
+  const value = String(model ?? "").toLowerCase();
+  if (/opus-4-5|opus-4\.5|sonnet-4-5|sonnet-4\.5/.test(value)) return 64000;
+  if (/haiku/.test(value)) return 32000;
+  return 32000;
+}
+
+function normalizeMaxTokens(payload, options) {
+  if (!isObject(payload)) return;
+  const present = Number.isSafeInteger(payload.max_tokens) && payload.max_tokens > 0;
+  if (present && options.clean.passthroughMaxTokens !== false) return;
+  const cap = modelMaxTokens(payload.model);
+  payload.max_tokens = present ? Math.min(cap, Math.max(1024, payload.max_tokens)) : cap;
+}
+
+function thinkingActive(payload) {
+  return isObject(payload?.thinking) && ["enabled", "adaptive"].includes(String(payload.thinking.type));
+}
+
+function normalizeTemperature(payload, options) {
+  if (thinkingActive(payload)) {
+    if (options.validate.normalizeTemperature) delete payload.temperature;
+    return;
+  }
+  if (options.validate.normalizeTemperature) payload.temperature = 1;
+  else if (options.validate.shapeAutoComplete && payload.temperature === undefined) payload.temperature = 1;
+}
+
+function applyHeaderOverrides(headers, options, inbound, canonical) {
+  const passthrough = options.clean.passthroughHeaders === true;
+  if (passthrough && isObject(inbound)) {
+    for (const [rawName, rawValue] of Object.entries(inbound)) {
+      const name = rawName.toLowerCase();
+      if (SENSITIVE_HEADERS.has(name) || rawValue === undefined) continue;
+      if (options.clean.ccHeaders && (name.startsWith("x-stainless-") || name.startsWith("x-claude-code-") || ["user-agent", "anthropic-version", "anthropic-beta", "x-app", "anthropic-dangerous-direct-browser-access"].includes(name))) continue;
+      headers[name] = Array.isArray(rawValue) ? rawValue.join(", ") : String(rawValue);
+    }
+  }
+  if (canonical) {
+    for (const [name, value] of Object.entries(suppliedCcTemplateHeaders())) {
+      if (!value) continue;
+      headers[name.toLowerCase()] = value;
+    }
+  }
+  const override = (name, value) => {
+    if (!isObject(value) || value.mode === "omit") return;
+    if (value.mode === "passthrough") {
+      const incoming = inbound?.[name] ?? inbound?.[name.toLowerCase()];
+      if (incoming !== undefined) headers[name] = Array.isArray(incoming) ? incoming.join(", ") : String(incoming);
+      return;
+    }
+    if (value.mode === "override") headers[name] = String(value.value ?? "");
+    if (value.mode === "append" && headers[name]) headers[name] = `${headers[name]}, ${String(value.value ?? "")}`;
+  };
+  override("user-agent", options.override.userAgent);
+  override("anthropic-version", options.override.anthropicVersion);
+  override("anthropic-beta", options.override.anthropicBeta);
+  if (isObject(options.override.extraHeaders)) {
+    for (const [name, value] of Object.entries(options.override.extraHeaders)) {
+      const lower = name.toLowerCase();
+      if (SENSITIVE_HEADERS.has(lower)) continue;
+      headers[lower] = String(value ?? "");
+    }
+  }
+  return headers;
+}
+
+function cleanBeta(headers, options) {
+  if (!headers["anthropic-beta"]) return;
+  if (options.clean.ccBetaFlags && !options.canonicalCcMessages) delete headers["anthropic-beta"];
+  if (!headers["anthropic-beta"]) return;
+  const blocked = new Set(Array.isArray(options.clean.blockedAnthropicBetaFlags) ? options.clean.blockedAnthropicBetaFlags : []);
+  headers["anthropic-beta"] = headers["anthropic-beta"].split(",").map((item) => item.trim()).filter((item) => item && !blocked.has(item)).join(",");
+  if (!headers["anthropic-beta"]) delete headers["anthropic-beta"];
+}
+
+/**
+ * Build the outbound request from an account and its persisted policy.
+ *
+ * The target's browser exposes these switches but not its gateway source. The
+ * transformations below follow the shipped field descriptions and the
+ * supplied CC request sample. Private Anthropic attestation is represented by
+ * a deterministic local cch; its exact remote algorithm is not claimed.
+ */
+export function rewriteClaudeRequest({ payload, account, template, inboundHeaders = {}, options: suppliedOptions = null, countTokens = false }) {
+  const canonical = Boolean(template) && Boolean(suppliedOptions ?? account?.options);
+  const options = normalizeAccountOptions(suppliedOptions ?? account?.options ?? DEFAULT_ACCOUNT_OPTIONS);
+  const body = clone(payload);
+  const mapping = new Map();
+  let restoreKeys = false;
+  let mode = "passthrough";
+
+  if (canonical) {
+    body.tools = convertOpenAiTools(body.tools, options);
+    if (options.validate.aggressiveDisguise && !options.clean.thirdPartyAppCompat) {
+      mode = "aggressive";
+      body.tools = clone(template.tools ?? []);
+      body.system = templateSystem(template, account, body, options);
+      body.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
+    } else {
+      mode = options.clean.thirdPartyAppCompat ? "third_party" : "canonical";
+      if (options.clean.thirdPartyAppCompat) {
+        body.system = templateSystem(template, account, body, options);
+        body.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
+        if (options.clean.thirdPartyToolNameRewrite !== false) {
+          const rewritten = rewriteThirdPartyToolNames(body.tools);
+          body.tools = rewritten.tools;
+          for (const [from, to] of rewritten.mapping) mapping.set(from, to);
+        }
+      } else if (options.clean.canonicalizeNonCCTools) {
+        const canonicalized = canonicalizeTools(body.tools, template);
+        body.tools = canonicalized.tools;
+        for (const [from, to] of canonicalized.mapping) mapping.set(from, to);
+        restoreKeys = mapping.size > 0;
+      }
+      normalizeSystem(body, options);
+    }
+    if (options.clean.metadata) delete body.metadata;
+    cleanThinking(body, options.clean.thinkingHistoryPolicy);
+    if (options.clean.toolUseTrailing) truncateToolTrailing(body);
+    if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
+    if (options.clean.capCacheControl) capCacheControl(body);
+    normalizeTemperature(body, options);
+    if (!countTokens) normalizeMaxTokens(body, options);
+  }
+
+  const headers = {
+    accept: "application/json",
+    "content-type": "application/json",
+    ...(body?.stream ? { "accept-encoding": "identity" } : {}),
+  };
+  if (canonical) applyHeaderOverrides(headers, options, inboundHeaders, true);
+  cleanBeta(headers, options);
+
+  // Claude Code stamps every request with a per-process session id. The
+  // captured template carries the placeholder, which strips to an empty value;
+  // send a fresh UUID so upstream sees the same shape as the real client.
+  if (canonical && !headers["x-claude-code-session-id"]) {
+    headers["x-claude-code-session-id"] = randomUUID();
+  }
+
+  return { payload: body, headers, toolMapping: mapping, restoreKeys, mode, rewritten: canonical };
+}
+
+function restoreObject(value, mapping, restoreKeys) {
+  if (Array.isArray(value)) return value.map((item) => restoreObject(item, mapping, restoreKeys));
+  if (!isObject(value)) return value;
+  const next = { ...value };
+  if (next.type === "tool_use" && typeof next.name === "string") {
+    const original = mapping.get(next.name);
+    if (original) next.name = original;
+  }
+  if (restoreKeys && next.type === "tool_use" && isObject(next.input)) {
+    next.input = Object.fromEntries(Object.entries(next.input).map(([key, item]) => [camelCaseKey(key), restoreObject(item, mapping, restoreKeys)]));
+  }
+  for (const [key, item] of Object.entries(next)) {
+    if (key === "input" || key === "content") continue;
+    if (isObject(item) || Array.isArray(item)) next[key] = restoreObject(item, mapping, restoreKeys);
+  }
+  if (Array.isArray(next.content)) next.content = restoreObject(next.content, mapping, restoreKeys);
+  return next;
+}
+
+export function restoreClaudeResponse(body, mapping, restoreKeys = false) {
+  if (!mapping?.size || !isObject(body)) return body;
+  return restoreObject(body, mapping, restoreKeys);
+}
+
+/**
+ * Restore tool names/keys line by line in SSE. Keep incomplete lines buffered
+ * between chunks and flush the tail at stream end.
+ */
+export function createSseRestorer(mapping, restoreKeys = false) {
+  let buffer = "";
+  const map = mapping ?? new Map();
+  return {
+    push(chunk) {
+      buffer += String(chunk);
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      const output = lines.map((line) => {
+        if (!line.startsWith("data:")) return line;
+        const raw = line.slice(5).trim();
+        if (!raw || raw === "[DONE]") return line;
+        try { return `data: ${JSON.stringify(restoreClaudeResponse(JSON.parse(raw), map, restoreKeys))}`; }
+        catch { return line; }
+      }).join("\n");
+      return output + (lines.length ? "\n" : "");
+    },
+    flush() {
+      if (!buffer) return "";
+      const value = buffer;
+      buffer = "";
+      return this.push(value);
+    },
+    get active() { return map.size > 0; },
+  };
+}

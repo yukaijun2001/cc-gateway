@@ -1,0 +1,23 @@
+TAP version 13
+PASS metrics real HTTP and PostgreSQL isolated-table persistence: success/nonstream, split SSE TTFT, metadata-only stream, 429, stream abort/error before+after content, no-account block, 1h/24h, invalid dates, process restart, latency excludes post-response DB/billing; no production data/Claude request
+# Subtest: real HTTP inference persists latency, content TTFT, errors and gateway rejections
+ok 1 - real HTTP inference persists latency, content TTFT, errors and gateway rejections
+  ---
+  duration_ms: 5360.894086
+  type: 'test'
+  ...
+# Subtest: metrics database failure returns 503 rather than fabricated zero statistics
+ok 2 - metrics database failure returns 503 rather than fabricated zero statistics
+  ---
+  duration_ms: 0.56675
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5363.999461

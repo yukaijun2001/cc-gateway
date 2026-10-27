@@ -1,0 +1,18 @@
+{
+  "kind": "cross-side",
+  "admin-desktop": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0,
+    "worstCell": null,
+    "similarityPct": 100
+  },
+  "auth-desktop": {
+    "meanAbsDiff": 0,
+    "worstCellDiff": 0.7,
+    "worstCell": [
+      51,
+      1
+    ],
+    "similarityPct": 100
+  }
+}

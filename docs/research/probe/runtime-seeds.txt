@@ -1,0 +1,2 @@
+http://47.252.8.139:38080/api/auth/methods
+http://47.252.8.139:38080/api/public/console-identifier

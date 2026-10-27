@@ -1,0 +1,14 @@
+[probe] target http://127.0.0.1:3000/admin-login (side UNSET)
+[probe] cdp port 28112 = slot 7 / audio-compare.cdp / side REBUILD [EXPLICIT]
+screenshot -> rebuild/docs/compare/admin-local-desktop.jpg (1280x800 jpeg q92, 27,912 base64 chars)
+
+=== console (0) ===
+=== page errors (2) ===
+[network] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+[network] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+=== request failures (2) ===
+HTTP 401 http://127.0.0.1:3000/api/auth/me
+HTTP 401 http://127.0.0.1:3000/api/auth/refresh
+=== external requests (0, FATAL) ===
+
+RESULT: 4 problems

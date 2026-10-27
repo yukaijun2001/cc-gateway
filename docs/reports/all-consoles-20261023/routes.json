@@ -1,0 +1,742 @@
+{
+  "schema": "target-client-route-tree/v1",
+  "evidence": "Route objects evaluated from the exact target bundle parts with inert JSX/router shims; route access below is client-guard logic, not backend authorization.",
+  "targetSha256": "4f88be2ed83ec3c143029551e3c3cf53237cef2fa66ffc816d86dadb074b4fa3",
+  "explicitRouteCount": 46,
+  "wildcardFallback": {
+    "path": "*",
+    "element": "Navigate",
+    "parentGuards": [
+      "kbe"
+    ],
+    "gate": null,
+    "redirect": "/",
+    "replace": true,
+    "coordinate": {
+      "part": "616-Mbe.js",
+      "partLine": 180,
+      "prettyLine": 89234
+    }
+  },
+  "routes": [
+    {
+      "path": "/auth",
+      "element": "dK",
+      "parentGuards": [
+        "Nbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 13,
+        "prettyLine": 89067
+      }
+    },
+    {
+      "path": "/auth/callback",
+      "element": "hK",
+      "parentGuards": [
+        "Nbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 16,
+        "prettyLine": 89070
+      }
+    },
+    {
+      "path": "/admin-login",
+      "element": "fK",
+      "parentGuards": [],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 20,
+        "prettyLine": 89074
+      }
+    },
+    {
+      "path": "/key-usage",
+      "element": "XK",
+      "parentGuards": [],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 23,
+        "prettyLine": 89077
+      }
+    },
+    {
+      "path": "/login",
+      "element": "Navigate",
+      "parentGuards": [],
+      "gate": null,
+      "redirect": "/auth?mode=password-login",
+      "replace": true,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 26,
+        "prettyLine": 89080
+      }
+    },
+    {
+      "path": "/register",
+      "element": "Navigate",
+      "parentGuards": [],
+      "gate": null,
+      "redirect": "/auth?mode=password-register",
+      "replace": true,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 32,
+        "prettyLine": 89086
+      }
+    },
+    {
+      "path": "/usage",
+      "element": "IK",
+      "parentGuards": [
+        "kbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 42,
+        "prettyLine": 89096
+      }
+    },
+    {
+      "path": "/",
+      "element": "uW",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 47,
+        "prettyLine": 89101
+      }
+    },
+    {
+      "path": "/logs",
+      "element": "xW",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 50,
+        "prettyLine": 89104
+      }
+    },
+    {
+      "path": "/clients",
+      "element": "EW",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 53,
+        "prettyLine": 89107
+      }
+    },
+    {
+      "path": "/billing",
+      "element": "$W",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 56,
+        "prettyLine": 89110
+      }
+    },
+    {
+      "path": "/plans",
+      "element": "JW",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 59,
+        "prettyLine": 89113
+      }
+    },
+    {
+      "path": "/checkout/:planId",
+      "element": "ZW",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 62,
+        "prettyLine": 89116
+      }
+    },
+    {
+      "path": "/checkout/result",
+      "element": "oJ",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 65,
+        "prettyLine": 89119
+      }
+    },
+    {
+      "path": "/settings",
+      "element": "hJ",
+      "parentGuards": [
+        "kbe",
+        "Pbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 68,
+        "prettyLine": 89122
+      }
+    },
+    {
+      "path": "/dev/kit",
+      "element": "QK",
+      "parentGuards": [
+        "kbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 72,
+        "prettyLine": 89126
+      }
+    },
+    {
+      "path": "/admin/account",
+      "element": "Navigate",
+      "parentGuards": [
+        "kbe",
+        "Obe"
+      ],
+      "gate": null,
+      "redirect": "/admin/accounts",
+      "replace": true,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 77,
+        "prettyLine": 89131
+      }
+    },
+    {
+      "path": "/admin/accounts",
+      "element": "Dee",
+      "parentGuards": [
+        "kbe",
+        "Obe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 83,
+        "prettyLine": 89137
+      }
+    },
+    {
+      "path": "/admin/proxies",
+      "element": "Kee",
+      "parentGuards": [
+        "kbe",
+        "Abe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 89,
+        "prettyLine": 89143
+      }
+    },
+    {
+      "path": "/admin/archived-accounts",
+      "element": "Lee",
+      "parentGuards": [
+        "kbe",
+        "Tbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 95,
+        "prettyLine": 89149
+      }
+    },
+    {
+      "path": "/admin/vendor-usage",
+      "element": "Sbe",
+      "parentGuards": [
+        "kbe",
+        "Tbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 98,
+        "prettyLine": 89152
+      }
+    },
+    {
+      "path": "/admin/vendors",
+      "element": "Bbe",
+      "parentGuards": [
+        "kbe",
+        "Dbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 104,
+        "prettyLine": 89158
+      }
+    },
+    {
+      "path": "/admin/vendors/:id",
+      "element": "bbe",
+      "parentGuards": [
+        "kbe",
+        "Dbe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 107,
+        "prettyLine": 89161
+      }
+    },
+    {
+      "path": "/admin/proxy-errors/:proxyId",
+      "element": "Wee",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 113,
+        "prettyLine": 89167
+      }
+    },
+    {
+      "path": "/admin",
+      "element": "_J",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 116,
+        "prettyLine": 89170
+      }
+    },
+    {
+      "path": "/admin/policy-templates",
+      "element": "ute",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 119,
+        "prettyLine": 89173
+      }
+    },
+    {
+      "path": "/admin/onboarding",
+      "element": "Ste",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 122,
+        "prettyLine": 89176
+      }
+    },
+    {
+      "path": "/admin/cc-disguise",
+      "element": "Ote",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 125,
+        "prettyLine": 89179
+      }
+    },
+    {
+      "path": "/admin/tls-profiles",
+      "element": "Mte",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 128,
+        "prettyLine": 89182
+      }
+    },
+    {
+      "path": "/admin/groups",
+      "element": "Rte",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 131,
+        "prettyLine": 89185
+      }
+    },
+    {
+      "path": "/admin/claude-openai-model-mappings",
+      "element": "$te",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 134,
+        "prettyLine": 89188
+      }
+    },
+    {
+      "path": "/admin/users",
+      "element": "Kte",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 137,
+        "prettyLine": 89191
+      }
+    },
+    {
+      "path": "/admin/plans",
+      "element": "Qte",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 140,
+        "prettyLine": 89194
+      }
+    },
+    {
+      "path": "/admin/campaigns",
+      "element": "tre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 143,
+        "prettyLine": 89197
+      }
+    },
+    {
+      "path": "/admin/logs",
+      "element": "bre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 146,
+        "prettyLine": 89200
+      }
+    },
+    {
+      "path": "/admin/log-export",
+      "element": "Pre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 149,
+        "prettyLine": 89203
+      }
+    },
+    {
+      "path": "/admin/moderation-logs",
+      "element": "Hre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 152,
+        "prettyLine": 89206
+      }
+    },
+    {
+      "path": "/admin/key-usage",
+      "element": "Gre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 155,
+        "prettyLine": 89209
+      }
+    },
+    {
+      "path": "/admin/metrics",
+      "element": "Kre",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 158,
+        "prettyLine": 89212
+      }
+    },
+    {
+      "path": "/admin/account-lifecycle",
+      "element": "ene",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 161,
+        "prettyLine": 89215
+      }
+    },
+    {
+      "path": "/admin/alerts",
+      "element": "hne",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 164,
+        "prettyLine": 89218
+      }
+    },
+    {
+      "path": "/admin/audit",
+      "element": "vne",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 167,
+        "prettyLine": 89221
+      }
+    },
+    {
+      "path": "/admin/system",
+      "element": "Kne",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 170,
+        "prettyLine": 89224
+      }
+    },
+    {
+      "path": "/admin/host-monitor",
+      "element": "cbe",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 173,
+        "prettyLine": 89227
+      }
+    },
+    {
+      "path": "/admin/kibana",
+      "element": "dbe",
+      "parentGuards": [
+        "kbe",
+        "Ebe"
+      ],
+      "gate": null,
+      "redirect": null,
+      "replace": false,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 176,
+        "prettyLine": 89230
+      }
+    },
+    {
+      "path": "*",
+      "element": "Navigate",
+      "parentGuards": [
+        "kbe"
+      ],
+      "gate": null,
+      "redirect": "/",
+      "replace": true,
+      "coordinate": {
+        "part": "616-Mbe.js",
+        "partLine": 180,
+        "prettyLine": 89234
+      }
+    }
+  ]
+}

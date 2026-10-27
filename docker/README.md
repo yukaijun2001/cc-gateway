@@ -1,0 +1,417 @@
+# Claude Gateway 容器部署
+
+本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
+
+这是一套单机 Compose 部署，不是数据库高可用集群。本文说明代码已实现的部署方式；**并不代表某台服务器已经通过全部业务验收**。每次实际部署按 [验收清单](ACCEPTANCE.md) 记录结果，外部代理、Webhook 和 Claude 上游调用另行验证。
+
+普通 curl 与自定义 TLS profile 的区别、uTLS 启用方式及本地抓包验证边界，见 [TLS 传输](TLS-TRANSPORT.md)。
+
+## 1. 服务器准备与一键部署
+
+建议 Linux 云服务器至少 4 vCPU、8 GiB 内存、40–60 GiB 可用磁盘；日志量较大时需更多空间。当前服务内存限额合计约 5.3 GiB，镜像构建、操作系统、Docker 还需要额外余量。日志、业务数据和镜像会继续占用磁盘。
+
+准备完整 `project/` 目录，不能只上传 `docker/`：镜像构建依赖 `src/`。测试 Webhook receiver 与其他适配器均在 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
+
+首次使用域名部署：
+
+```bash
+cd /opt/claude-gateway/project
+./docker_install.sh --domain console.example.com
+```
+
+先将域名 DNS 指向云服务器，并允许 80、443 入站。脚本生成 `PUBLIC_BASE_URL=https://console.example.com`、Caddy 域名配置和 Secure Cookie 设置。Caddy 自动申请证书需要 DNS 正确及可达的 ACME 验证端口；容器运行不等于公网证书签发已成功。
+
+仅使用服务器 IP 的 HTTP 部署：
+
+```bash
+./docker_install.sh --public-url http://203.0.113.10:8080
+```
+
+这会将宿主端口 8080 映射到 Caddy 的 80，且使用 HTTP Cookie。HTTP 会传输明文登录信息，适合受控网络测试；公网正式使用应优先使用域名 HTTPS。无需参数时默认 `http://localhost`、端口 80，部署到云上后应改为实际公网地址。
+
+使用独立配置文件：
+
+```bash
+./docker_install.sh --env-file /etc/claude-gateway/production.env \
+  --domain console.example.com
+```
+
+脚本行为：
+
+1. 不存在配置时复制 `docker/.env.example`；只有首次创建时才应用 `--domain` / `--public-url`。已有配置与参数不一致会报错并保留原文件，需手工编辑。每次成功构建后、执行 Compose 前，仅更新 `APP_DEPLOYED_AT` 部署时间元数据，不覆盖业务配置。
+2. 只生成缺失的 PostgreSQL 密码、Redis 密码和 OAuth 加密密钥；不重置已有内容、账号密码或数据卷。
+3. 缺少运行环境时，Ubuntu/Debian 使用 Docker 官方 apt 仓库，RHEL/CentOS/Rocky/Alma/Fedora 使用官方 dnf 仓库；macOS 优先 Homebrew 补齐 Docker、Compose、Buildx 和 Colima。macOS 需先具备 Homebrew。Linux 安装所需 root/sudo 权限由系统处理。
+4. 已可访问的 Docker daemon 不重启；缺少 daemon 才尝试启动 Docker 服务或 Colima。Colima 初次启动默认 4 CPU、8 GiB 内存、60 GiB 磁盘，可设置 `COLIMA_CPU`、`COLIMA_MEMORY`、`COLIMA_DISK`。
+5. 构建镜像，执行 Compose `up --wait`，默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
+6. 检查 Gateway 数据库/缓存 readiness、TLS profile，再执行真实部署验收程序。验收失败返回非零退出码并保留容器、卷和密钥供诊断。
+
+升级前先备份。替换源码后重跑相同命令即可；如果账号已经改密，使用：
+
+```bash
+./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
+```
+
+`--skip-verify` 保留容器健康、Gateway readiness 和 TLS profile 检查，但跳过默认密码登录及基础设施业务验收。被跳过的项目不得标记通过，需用当前账号补做验收。
+
+## 2. 结构、入口及内部服务
+
+```text
+project/
+├── docker_install.sh          # 稳定部署入口
+├── docker_uninstall.sh        # 稳定卸载入口
+├── src/                      # 原应用源码、生产依赖和构建输入
+└── docker/
+    ├── Dockerfile
+    ├── compose.yml
+    ├── Caddyfile
+    ├── .env.example
+    ├── .env                  # 首次部署生成，不提交
+    ├── secrets/              # 首次部署生成，不进入镜像
+    ├── scripts/              # 安装、卸载、环境引导及共享逻辑
+    ├── services/             # Docker 指标代理、日志索引器
+    ├── entrypoint.mjs
+    ├── verify-deployment.mjs
+    └── ACCEPTANCE.md
+```
+
+| 服务 | Compose 内部地址 | 用途 | 默认暴露到宿主机 |
+| --- | --- | --- | --- |
+| Caddy | `caddy:80` / `caddy:443` | HTTP/HTTPS 入口、反向代理 | 80、443，可修改 |
+| Gateway | `gateway:3000` | 全部前端、管理 API、Claude 数据面 | 否 |
+| PostgreSQL | `postgres:5432` | 业务状态的权威存储 | 否 |
+| Redis | `redis:6379` | 缓存与真实健康检查 | 否 |
+| Redpanda | `redpanda:9092` / `redpanda:8082` | Kafka 协议 / REST Proxy | 否 |
+| Redpanda 初始化 | 无监听端口 | 幂等创建本地 Kafka topic，成功后退出 | 否 |
+| Elasticsearch | `elasticsearch:9200` | HTTP 访问日志索引 | 否 |
+| Kibana | `kibana:5601/admin/kibana` | 管理员系统日志视图 | 否 |
+| TLS Sidecar | `tls-sidecar:39090` | 从 PostgreSQL 读取已保存 TLS profile | 否 |
+| Docker 指标代理 | `docker-metrics-proxy:2375` | 只允许容器清单及统计 GET 请求 | 否 |
+| 日志索引器 | `log-indexer:18100/healthz` | 实际访问 JSONL → Elasticsearch | 否 |
+| Webhook receiver（可选） | `webhook-receiver:18081` | 测试接收器，不是生产通知服务 | 否 |
+| 账号 runtime controller | `account-runtime-controller:2376` | 校验的账号级 worker 生命周期/推理代理；与 Docker metrics proxy 分别挂载 Docker socket | 否 |
+
+容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。只有 Caddy 需要公网入口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。
+
+## 3. 五个保留账号
+
+| 控制台 | 账号 | 初始密码 | 浏览器登录入口 |
+| --- | --- | --- | --- |
+| 平台管理员 | `admin@local.test` | `LocalAdmin@2026` | `/admin-login` |
+| 供应商管理员 | `vendor-admin@local.test` | `LocalVendorAdmin@2026` | `/admin-login` |
+| 普通供应商 | `vendor@local.test` | `LocalVendor@2026` | `/admin-login` |
+| 账号观察员 | `viewer@local.test` | `LocalViewer@2026` | `/auth` |
+| 普通用户 | `user@local.test` | `LocalUser@2026` | `/auth` |
+
+这五个账号是用户指定保留的本项目初始账号，不是目标站真实凭证。Compose 显式开启账号初始化及 `LOCAL_AUTH_METHODS=password_login`，让普通用户/观察员可以使用上述密码。账号仅在缺失且无标识冲突时初始化；再次启动不重置现有密码、角色、状态。初始密码应在公开部署后按需更改。
+
+普通供应商的父级为供应商管理员。账号初始化规则见 `docs/DEVELOPMENT-ACCOUNTS.md`；该文档中宿主机 `start.sh` 的验证码默认行为，与本 Compose 显式启用密码登录的设置不同。
+
+## 4. PostgreSQL、Redis 和数据保留
+
+应用配置 `STORAGE_BACKEND=postgres`。现有领域模型通过 PostgreSQL `backend_state` 表的单行 JSONB 保存，写操作使用事务和行锁；并不是每个领域分别拆成关系表。账号、会话哈希、配置、日志元数据、告警和其他业务状态都使用同一存储适配器。
+
+Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际业务缓存包含运行时指标快照（1 秒 TTL），readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+
+| 卷 | 内容 |
+| --- | --- |
+| `postgres-data` | PostgreSQL 数据 |
+| `redis-data` | Redis AOF 等持久文件 |
+| `redpanda-data` | Kafka 主题与消息 |
+| `elasticsearch-data` | HTTP 日志索引、Kibana 保存对象 |
+| `gateway-data` | Gateway 的访问日志文件等运行文件；**不是当前业务 JSON 主库** |
+| `log-indexer-state` | 日志消费 checkpoint |
+| `caddy-data` / `caddy-config` | Caddy 证书与运行配置 |
+| `webhook-data` | 可选测试 receiver 收到的消息 |
+
+卷名默认带 `claude-gateway_` 前缀；实际由 `COMPOSE_PROJECT_NAME` 决定。更换这个名字会使用另一组卷，表现为一个新实例，不能当作数据丢失后直接重新初始化。
+
+**旧 JSON 不会自动导入。** 本地 `src/.data/state.json`、历史日志及真实 Claude 账号不进入镜像。首次 PostgreSQL 部署是新数据库，加上默认目录、模板与五个账号；不会自动复制本机已有业务数据。若要迁移旧状态，先离线备份 JSON 和原 OAuth 加密密钥，做单独的状态迁移及核验；不要直接覆盖已运行的 PostgreSQL 状态行。
+
+OAuth、Webhook 和部分集成凭据依赖 `oauth_token_encryption_key` 解密。仅备份数据库而丢失这个密钥，无法恢复这些加密内容。密钥轮换必须配合数据重新加密，不能直接替换文件。
+
+授权验证通过 `LICENSE_MODE`、`LICENSE_ISSUER`、`LICENSE_AUDIENCE`、`LICENSE_SERVER_URL`、
+`LICENSE_TIMEOUT_MS`、`LICENSE_CLOCK_SKEW_SEC` 配置。授权方提供的验证公钥放入
+`license_public_key` secret，在线服务认证凭据放入 `license_api_key` secret；Gateway
+通过 `_FILE` 读取，不把原值写进 Compose 环境。安装只创建缺失的空文件，不覆盖已有值，
+不签发授权、不内置测试私钥，也不把未配置状态显示为有效授权。`license_api_key` 必须由发行方
+针对该 Gateway 的 customer、持久 `instanceId` 和 application 单独 provision，不得在多个客户
+部署间共享。填写后重建 Gateway 使环境/secret 重新读取，并在系统页激活真实授权。发行器部署
+及签发流程见 [Docker License Issuer](license-issuer/README.md)。
+运行信息字段、云部署授权材料、离线/在线协议及验收边界见 [系统与授权配置](SYSTEM-LICENSE.md)。
+
+## 5. Secrets 和公开访问设置
+
+默认 secrets 位于 `docker/secrets`；自定义 `SECRETS_DIR` 可放在所选 env 文件中，或通过导出环境变量覆盖。相对路径以 `docker/` 为基准；生产建议使用绝对专用目录。配置文件不会被 `source` 执行，路径/地址设置不能包含命令或变量展开。
+
+安装脚本将 secrets 专用目录设为 `0700`，单个文件设为 `0444`。原因是 Compose 的文件型 secret 实际绑定宿主文件，而 Gateway 使用 uid 1000；目录阻止其他宿主普通用户遍历，文件在容器中保持可读。Docker 管理员仍可读取 secrets。不要把 secrets 目录权限改成公开可遍历，也不要提交或打包这些文件进镜像。
+
+编辑可选 secret 时，先赋予所有者写权限、使用受控编辑器填写、不将值放入 shell 命令历史，然后恢复权限，例如：
+
+```bash
+chmod u+w docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
+${EDITOR:-vi} docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
+chmod 444 docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
+```
+
+之后重建应用容器或重跑部署脚本，使进程重新读取 secret。PostgreSQL 数据卷已经初始化后，修改 `postgres_password` 文件并不会自动执行数据库 `ALTER ROLE`；必须按数据库密码轮换流程同步修改。Redis 和其他服务同样应协调重启及客户端凭据，不能只改一侧。
+
+当前安全边界：
+
+- 默认 HTTP 配置不启用 TLS；`--domain` 创建 HTTPS 配置。已有 env 需同时检查 `PUBLIC_BASE_URL`、`CADDY_SITE_ADDRESS`、`COOKIE_SECURE`。
+- Gateway 的 3000 端口不发布到宿主机，`TRUST_PROXY=true` 只在经 Caddy 的部署边界使用。
+- Elasticsearch/Kibana 内部安全认证关闭，仅位于 Compose 网络；Kibana 通过 Gateway 的管理员认证反代访问。需要外部/多租户 ES 时应单独启用 TLS 与服务认证。
+- Redpanda 内部 broker 默认无 TLS/SASL，只允许 Compose 网络访问；连接外部 broker 必须配置对应认证。
+- Docker socket 只挂到专用指标代理和账号 runtime controller，Gateway 与账号 worker 不挂载。指标代理按方法、路径和已列出的容器 ID 做只读允许列表；runtime controller 经过内部认证，限制可创建的镜像、网络、资源和本项目 worker 命名空间。`:ro` mount **不等于** Docker API 自带只读权限；这两个服务都属于高权限可信组件，不能对外发布。
+- 当前是单节点且部分依赖必须健康后 Gateway 才启动；Kafka/Kibana 等服务启动失败会阻塞整栈部署，需要查看真实错误。
+
+## 6. 日志推送：内置或外部 Kafka
+
+默认使用内置 Redpanda REST Proxy：
+
+```dotenv
+KAFKA_ENABLED=true
+KAFKA_BROKERS=redpanda:9092
+KAFKA_REST_URL=http://redpanda:8082
+KAFKA_TOPIC=claude-console.events
+KAFKA_TLS_ENABLED=false
+KAFKA_SASL_ENABLED=false
+KAFKA_REST_AUTH_MODE=none
+KAFKA_ALLOW_INSECURE_REST=true
+```
+
+`KAFKA_TLS_ENABLED=false` 对应内部未启用 TLS 的 broker；`KAFKA_ALLOW_INSECURE_REST=true` 只用于内部 HTTP。若要改用内置原生 Kafka，将 `KAFKA_REST_URL=` 留空；其余 broker/TLS 设置保持对应关系。
+
+本地 REST Proxy 不会自动创建不存在的 topic。Compose 中的 `redpanda-init` 在 broker 健康后运行 `docker/scripts/redpanda-init.sh`：检查 `KAFKA_TOPIC`，缺失时创建 1 partition / 1 replica 的 topic，并再次读取确认。已有 topic 及消息保留，不删除、不重置。它是一次性任务，`Exited (0)` 为正常完成；Gateway 等待它成功退出才启动。初始化暂占最多 128 MiB 内存。
+
+Topic 名称需为 1–249 个 ASCII 字母、数字、点、下划线或短横线，不能是 `.`、`..` 或以短横线开头；未设置或空值使用默认名称。页面中修改 topic 不会自动运行初始化。在本地 broker 改用新 topic 时，先将 env 中的 `KAFKA_TOPIC` 改为同一值，再按第 10 节定义的 `dc` 执行 `dc run --rm redpanda-init`，确认成功后保存页面配置。该任务固定连接 `redpanda:9092`，**不会创建外部 Kafka 的 topic**。
+
+外部原生 Kafka 示例（替换为真实服务信息）：
+
+```dotenv
+KAFKA_ENABLED=true
+KAFKA_REST_URL=
+KAFKA_BROKERS=kafka-1.example.com:9093,kafka-2.example.com:9093
+KAFKA_TOPIC=claude-console.events
+KAFKA_TLS_ENABLED=true
+KAFKA_SASL_ENABLED=true
+KAFKA_SASL_MECHANISM=scram-sha-256
+KAFKA_ALLOW_INSECURE_REST=false
+```
+
+认证用户名/密码写入对应 `kafka_sasl_username`、`kafka_sasl_password` secret。broker 的 advertised listeners 必须从容器网络可达，目标 topic 需要存在或允许自动创建，账号需要写权限。私有 CA 环境还需要向容器配置受信任 CA，不能假定系统已信任或直接关闭证书验证。
+
+外部 REST Proxy 示例：
+
+```dotenv
+KAFKA_REST_URL=https://kafka-rest.example.com
+KAFKA_REST_AUTH_MODE=bearer
+KAFKA_ALLOW_INSECURE_REST=false
+```
+
+Bearer 凭据放 `kafka_api_key`。若用 `basic`，当前适配器使用配置中的 Kafka SASL 用户名/密码作为 Basic 凭据；这两端如果使用不同身份，需选择适合的认证方式或扩展独立 secret，不可混淆。`none` 不会自动复用 broker 的 SASL Basic 认证。
+
+**控制台保存过的配置优先于环境首次默认值。** 日志推送页面的配置写入 PostgreSQL 后，修改 env 不能覆盖已保存的 brokers、REST URL、topic、启停及 SASL 状态。已有实例应在“日志推送”页面修改、保存、刷新重新读取，再点击测试；失败结果不能自动覆盖既有配置。
+
+测试需要看到成功的 partition/offset 确认，不仅是 HTTP 200。例如 REST 返回 `error_code: 3`、`offset: -1` 代表 topic/partition 不存在，不能当作发送成功。还应使用 Kafka 客户端/消费端核对测试消息。切换到外部服务不会自动删除 Compose 内置 Redpanda 及其初始化任务，它们仍属于默认编排依赖。
+
+## 7. 告警中心：真实 Webhook
+
+使用平台管理员打开“告警中心 → 通知渠道”，填写实际可达的 Webhook URL、请求头、JSON 请求体模板并保存。带认证的 URL、请求头和模板在 PostgreSQL 中加密存储，列表不会返回原始秘密值。
+
+自定义模板可使用以下示例，前提是接收方接受此 JSON：
+
+```json
+{
+  "event_id": "{{event_id}}",
+  "event_type": "{{event_type}}",
+  "title": "{{alert_title}}",
+  "content": "{{alert_content}}",
+  "severity": "{{severity}}",
+  "url": "{{alert_url}}"
+}
+```
+
+然后点击渠道“测试”，同时核对投递记录的状态/HTTP 状态及真实接收方收到的 `event_id`。只有本地返回 2xx 不能证明第三方最终展示了通知。将渠道加入启用的告警规则，再测试触发、确认、恢复过程。
+
+后台默认每 10 秒评估规则，不依赖浏览器保持页面打开。失败投递会持久保存，现有实现提供显式“重试”操作，**不是无限自动重试队列**。网络超时、408/425/429/5xx 可重试；禁用渠道或规则应停止后续对应投递。更换已有 Webhook URL 时必须同时重新填写请求头与 body 模板，避免旧凭据被带到新地址。
+
+可选测试 receiver：
+
+```bash
+# 使用第 10 节定义的 dc 函数，保持相同项目/env。
+dc --profile test-tools up -d --wait webhook-receiver
+```
+
+控制台测试 URL 可填 `http://webhook-receiver:18081/test`，读取其 `/received` 对照接收记录。它使用应用镜像、uid/gid 1000、只读根文件系统和独立 `webhook-data` 卷；默认正文限制 64 KiB，超限返回 413。持久收据只保留时间、受限测试路径、正文长度/SHA-256，以及 `run_id`、`event_id`、`event_type` 测试标识；只允许 `content-type` 与 `x-observability-test` 两个受限 header，不保存 Authorization/Cookie/认证头、query 或完整请求体。`/received` 最多返回最近 1000 条收据，读取旧版记录时也会过滤敏感字段。
+
+它不对外发布，没有生产通知平台的认证/保留策略；不要把这个测试接收器当成真实通知服务，亦不要向其发送真实凭据进行演示。`test-tools` 默认不启用。旧版 root receiver 创建过的卷需要一次性权限迁移，见 [receiver 迁移说明](services/README.md#测试-webhook-receiver)。旧文件内容不会被自动清空或改写。
+
+## 8. 系统日志、Kibana 与指标范围
+
+默认日志路径：
+
+```text
+Gateway 实际 HTTP 请求
+  ├─ stdout → Docker 日志（每服务 10 MiB × 5 文件轮换）
+  └─ /data/logs/http.ndjson → log-indexer → Elasticsearch → Kibana
+```
+
+索引器读取允许字段，不包含请求体、Authorization、Cookie 或 URL 查询参数。它创建 `Claude Gateway 请求日志` 数据视图及 `claude-gateway-access-*` 每日索引，默认 ILM 保留 14 天。每条 bulk 均成功后才保存 checkpoint；失败则不前进，不会制造成功样本。详见 `services/README.md`。系统日志视图当前采集 **Gateway HTTP 访问日志**；其他进程/中间件 stdout/stderr 用 `dc logs` 查看，不应假定都已进入 Kibana。
+
+访问入口是 Gateway 的 `/admin/kibana` 页面与 `/admin/kibana/` 反代子树，只有平台管理员允许访问。内部 Kibana 使用 `/admin/kibana` base path。
+
+外部 Kibana 连接示例：
+
+```dotenv
+KIBANA_URL=https://kibana.example.com
+KIBANA_UPSTREAM_BASE_PATH=
+KIBANA_PROXY_URL=
+```
+
+Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 `kibana_api_key`，API key 优先。如果外部 Kibana 自身配置 base path，把它写入 `KIBANA_UPSTREAM_BASE_PATH`。以本应用 `/admin/kibana/` 子路径代理完整 UI 时，外部 Kibana 的 `server.basePath`、`server.rewriteBasePath` 与外部反代必须配套，否则 status API 成功仍可能出现资源路径/登录跳转问题，需实际打开浏览器核验。
+
+这些设置仅切换 Gateway 的 Kibana session/proxy 适配器。默认 `log-indexer` 仍写入内置 Elasticsearch，并向内置 Kibana创建数据视图，**不会自动将日志迁往外部集群**。如果要求外部 Kibana 查看本服务日志，需配置日志采集目标、认证、证书及数据视图；现有 indexer 仅适配内置无认证网络，不能靠修改一个 `KIBANA_URL` 宣称完成外部 ES 接入。
+
+“宿主机监控”在容器中明确标记 `scope=container`：CPU、内存等来自容器可见内核/虚拟机，网络/TCP 来自当前命名空间，磁盘容量来自挂载文件系统；每个容器的真实资源用量来自 Docker Engine stats。macOS Colima 显示的是 Linux VM，不是 macOS 物理宿主；未提供宿主 exporter 时不能声称采到了云主机全部硬件指标。系统不支持的值应显示缺失，不等于 0 用量。
+
+## 9. TLS 与 Claude 上游能力边界
+
+镜像内置 **claude-code 2.1.280** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
+
+通过测试端捕获的 ClientHello 已计算出 JA3 `1523504b38f0fae0d881d4b6554aac1b`。FoxIO 标准 JA4 是三段值 `t13d1713h1_5b57614c22b0_6a3d802a7139`；用户提供的四段值作为来源元数据保留，不能宣称与标准 JA4 算法输出相同。此证据验证本地 helper 实际握手，不代表 Anthropic 生产请求已成功。
+
+### 按账号独立 Docker runtime
+
+账号的 `inference_backend=docker` 时，请求经认证 Gateway → runtime controller → 账号专属 worker → Claude 上游；Native 账号不经过这些 worker。运行容器按 `COMPOSE_PROJECT_NAME` 命名空间隔离、只带 SHA-256 账号标识、只读根文件系统、没有宿主绑定挂载、移除全部 Linux capabilities，并提供独立 `/tmp` tmpfs。OAuth token 与绑定出口代理不放入容器环境/标签/日志，仅随单次内部推理请求传递；curl/uTLS 传输会使用请求级私有临时文件并在完成、失败或取消后删除，不应笼统宣称“从不写临时文件”。worker 缺失或 unhealthy 时请求明确失败，不静默回退 Native。安装升级和卸载只清理由本 Compose 命名空间标记的 worker。
+
+管理 API 可查询/启动/重启/停止/删除此 runtime、读取真实运行状态/重启计数及 worker stdout/stderr。交互式 PTY/REPL 不支持，会返回明确错误；该 runtime 是账号隔离的 HTTP 推理 worker，不等同完整 Claude Code CLI 会话容器。运行时网络是 Compose 项目专用 bridge network；Docker daemon 可达且安全策略允许创建容器是必要条件。
+
+已配置 controller 时，账号从 Docker 切换 Native、归档或删除会清理其 worker，停用会停止 worker；PATCH 和批量操作走同样的生命周期逻辑。有活动请求租约时拒绝破坏性操作（409），controller 清理失败时不会把数据库状态提前改为成功。未配置 controller 的 Native 部署仍可独立工作。这些边界有自动化回归；不代表已完成云上多实例并发或所有故障恢复场景验收。系统设置中的 `workers` 数字仍不是任意数量 Gateway 进程的编排器。
+
+### SMTP / 邮件通知
+
+平台管理员在系统设置中打开 SMTP 配置，保存后从数据库读取并用“测试邮件”执行真实 SMTP transaction。密码 AES-GCM 加密保存，读取接口只返回空 password 和是否已配置的标志，不返回密码或密文。密码首尾空白原样保留；空输入保留原密码，专用清除操作要求同时清空用户名。修改主机、端口或用户名时须重填密码或显式清除，避免把旧凭据发送到新目的地；密钥错误导致不可解密时拒绝无密码覆盖，不静默丢弃原密文。
+
+常见配置为 465 + 隐式 TLS，或 587 + 强制 STARTTLS；默认校验证书，测试标志不能关闭生产证书验证。若使用私有 CA，在 Gateway 挂载 PEM 后设置 `NODE_EXTRA_CA_CERTS` 并重建容器，不关闭校验。无数据库 SMTP 配置时可用 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASS_FILE`、`SMTP_FROM` 初始化读取；自定义 env/secret 挂载需通过 Compose override 显式加入，已有数据库配置优先。密码文件仅去除一个末尾换行，其他空白不变。
+
+邮件告警渠道与 Webhook 并存；OTP 在生产模式下必须有可用 SMTP，未配置或发送失败均返回失败。验收顺序为保存→刷新重读→测试邮件→接收平台核对→创建规则触发真实告警。生产 SMTP 地址、认证、发件域和收件地址由部署者配置；生产 Webhook 在告警中心填写实际接收地址和所需认证后执行测试，再核对接收平台。内置 receiver 或本地 SMTP sink 只验证实际传输，不冒充生产通知平台或邮箱入箱。
+
+本地回归已使用真实隐式 TLS/STARTTLS 连接验证凭据、证书拒绝、认证失败和强制 TLS 不可用时不发送 AUTH。实际供应商、SPF/DKIM/DMARC、生产收件箱和最终 Webhook 展示仍需真实凭据验收；SMTP 的 `accepted_by_smtp` 只表示服务器接受，不保证最终入箱。
+
+Docker 镜像包含 vendored Go modules，构建不要求构建阶段直连 Go module proxy。镜像按 Docker `TARGETARCH` 编译 TLS helper；发布前仍应按云服务器实际架构构建并启动验证。
+
+真实 Claude 请求还取决于导入账号/OAuth 凭据、出口代理、额度、上游网络及账号状态。容器部署不会自动携带本机真实账号，也不能凭中间件健康保证上游推理成功。账号池、用量/缓存等端到端数据需以真实请求结果另外验收。
+
+## 10. 常用运维命令
+
+系统页运行信息使用实际 `package.json` 版本、Node 版本、进程启动时间及 uptime。容器标记为
+`docker`，构建文件记录实际构建时间；安装脚本在应用部署时记录 UTC `APP_DEPLOYED_AT`。
+这三个时间分别代表镜像构建、部署应用、Node 进程启动，不互相冒充。Git 工作区会传入完整
+HEAD revision；源码归档缺少 Git 历史时 commit 保持空值，可通过明确的 `APP_COMMIT`
+填入对应完整 revision。native 或手工 Compose 未提供部署时间时显示空值，不生成虚构日期。
+
+以下命令在项目根目录的 **Bash 会话**中执行。macOS 默认 zsh 或其他 shell 请先运行 `bash`，再执行整段命令；`common.sh` 使用 Bash 数组，不能直接在 zsh 中 source。`dc` 保证继续使用同一 env、Compose 文件及 secrets 路径，并自动选择 `docker compose` 或 Homebrew 安装的 `docker-compose`。只 `source` 项目内的可信脚本，不会执行 env 文件。
+
+```bash
+source docker/scripts/common.sh
+ENV_FILE="$PWD/docker/.env"
+# 自定义部署时改成当时使用的绝对路径：
+# ENV_FILE=/etc/claude-gateway/production.env
+resolve_secrets_dir
+select_compose
+dc() { compose "$@"; }
+
+dc ps
+dc logs --tail=100 gateway tls-sidecar log-indexer
+dc logs --tail=100 postgres redis redpanda elasticsearch kibana
+dc logs --tail=100 redpanda-init
+dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deployment.mjs
+```
+
+`verify-deployment.mjs` 会登录五个初始账号、检查角色权限、写入并清理临时 PostgreSQL/Redis 标记、测试 Kafka ACK、Kibana 反代及菜单读取结构，并退出登录会话。它不替代逐控件浏览器测试、Webhook 真实接收、所有告警行为或 Claude 真实推理。
+
+常见故障：
+
+| 现象 | 核对方法 |
+| --- | --- |
+| `permission denied` 读取 secret | 检查专用目录 0700、文件 0444、文件非 symlink、`SECRETS_DIR` 与 Compose 一致；不要修改文件内容解决权限问题 |
+| PostgreSQL authentication failed | 已初始化卷的 DB 密码与 secret 是否一致；不要靠删除卷“修复” |
+| Kafka ACK 失败 | brokers / advertised listeners / TLS / SASL / topic ACL；检查页面持久化配置是否覆盖 env |
+| REST 返回 `error_code: 3` / `offset: -1` | 缺失 topic/partition；查看 `dc logs redpanda-init`，确认本地初始化成功及页面 topic 与 env 一致；外部 broker 需由对应服务预创建 topic |
+| Kibana 无法就绪 | ES 集群健康、内存、base path；查看 `dc logs elasticsearch kibana` |
+| Elasticsearch 提示 `vm.max_map_count` 过低 | 按 ES 启动日志要求调整服务器内核设置；常见最低值为 262144，修改前检查现有值，Colima 需在 VM 内调整 |
+| 日志页面空 | 发起实际 HTTP 请求后检查 indexer health、checkpoint、ES 文档及 Kibana 时间范围；无数据时不应生成伪造日志 |
+| Docker 指标不可用 | 宿主 `/var/run/docker.sock` 是否存在且代理可访问；rootless/custom socket 需修改对应挂载；macOS需检查 VM socket |
+| 改密后安装验收失败 | 默认凭据测试按设计失败；使用现有账号补验收或显式 `--skip-verify`，不要重置数据库 |
+| 域名 HTTPS 不可达 | DNS、公网80/443、服务器安全组、Caddy日志、证书；内部readyz不能代替公网验证 |
+
+## 11. 备份与还原
+
+备份最低组合是：**PostgreSQL dump + 同时点的 env 配置 + secrets（尤其 OAuth 加密密钥）**。按需备份 Elasticsearch、Kafka、Caddy 和访问日志卷。Redis 当前存缓存，可以重建，但仍应保留其配置/密码。备份文件含敏感业务数据，存入受控目录，离机备份需加密。
+
+定义上节 `dc` 后，逻辑备份 PostgreSQL（可在线生成一致快照）：
+
+```bash
+umask 077
+BACKUP_DIR="$PWD/backups/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+dc exec -T postgres sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  > "$BACKUP_DIR/postgres.dump"
+test -s "$BACKUP_DIR/postgres.dump"
+cp "$ENV_FILE" "$BACKUP_DIR/deployment.env"
+tar -C "$SECRETS_DIR" -czf "$BACKUP_DIR/secrets.tar.gz" .
+```
+
+备份完成还应在独立还原环境执行 `pg_restore --list` 和恢复演练，不能仅看文件大小。
+
+将 PostgreSQL dump 还原到**明确选定的目标部署**。以下 `--clean` 会删除该目标库中 dump 包含的现有对象；先停止应用写入并备份目标库，不能误对正在使用的唯一数据库执行：
+
+```bash
+dc stop gateway tls-sidecar log-indexer
+dc exec -T postgres sh -ec \
+  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-acl --exit-on-error' \
+  < /secure/backup/postgres.dump
+# 在重新启动之前，恢复与该 dump 匹配的 oauth_token_encryption_key。
+# 数据库登录密码需与目标 PostgreSQL 实际角色密码一致，不能盲目覆盖其 secret。
+dc up -d --wait --wait-timeout 900
+```
+
+还原后验证账号/角色、配置及加密凭据可读取；不要输出解密值。备份中账号已经改密时，不能直接使用默认密码测试证明恢复成功。
+
+完整迁移同一版本的所有卷时，先停整栈，再做离线卷备份，避免对正在写入的数据库文件直接打包。例如备份当前 PostgreSQL 卷（先定义 `dc`）：
+
+```bash
+POSTGRES_CONTAINER="$(dc ps -q postgres)"
+POSTGRES_VOLUME="$("${DOCKER_COMMAND[@]}" inspect "$POSTGRES_CONTAINER" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')"
+test -n "$POSTGRES_VOLUME"
+dc stop
+"${DOCKER_COMMAND[@]}" run --rm --user 0 \
+  --mount "type=volume,src=$POSTGRES_VOLUME,dst=/volume,readonly" \
+  --mount "type=bind,src=$BACKUP_DIR,dst=/backup" \
+  alpine:3.20 sh -ec 'tar -C /volume -czf /backup/postgres-volume.tar.gz .'
+dc up -d --wait --wait-timeout 900
+```
+
+同理可按真实挂载名备份其他卷。文件级恢复仅用于已停止、兼容版本的目标卷；大版本升级使用数据库/服务官方迁移工具，不能直接替换数据目录。macOS与Linux权限、架构不同也需还原演练。不要运行全局 `docker system prune --volumes` 作为项目卸载。
+
+## 12. 一键卸载
+
+保留所有数据和密钥的卸载：
+
+```bash
+./docker_uninstall.sh
+# 自定义部署时必须使用同一个配置文件：
+./docker_uninstall.sh --env-file /etc/claude-gateway/production.env
+```
+
+仅停止并删除当前 Compose 项目的容器/网络，保留卷和 secrets。再次运行安装脚本复用原数据。Docker Engine、其他项目、镜像和源码不删除。
+
+明确要删除本项目全部数据卷时：
+
+```bash
+./docker_uninstall.sh --purge
+# 交互输入 PURGE；自动化环境需显式：
+./docker_uninstall.sh --purge --yes
+```
+
+`--purge` 仍保留 env、secrets 和源码，避免加密密钥被意外连带删除。先完成并校验备份，再执行数据卷清理。

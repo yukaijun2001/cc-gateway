@@ -1,0 +1,225 @@
+{
+  "browser": {
+    "mode": "launch",
+    "executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "headless": true
+  },
+  "start_url": {
+    "url": "http://47.252.8.139:38080/admin-login"
+  },
+  "environment": {
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    }
+  },
+  "secrets": [
+    {
+      "secret_id": "target_password",
+      "environment_variable": "TASK_TARGET_PASSWORD"
+    },
+    {
+      "secret_id": "target_identifier",
+      "environment_variable": "TASK_TARGET_IDENTIFIER"
+    }
+  ],
+  "actions": [
+    {
+      "step_id": "identifier",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=text]"
+      },
+      "value": {
+        "source": "secret",
+        "secret_id": "target_identifier"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "password",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=password]"
+      },
+      "value": {
+        "source": "secret",
+        "secret_id": "target_password"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "login",
+      "action": "click",
+      "locator": {
+        "kind": "css",
+        "selector": "button[type=submit]"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "authenticated",
+      "action": "wait_for",
+      "locator": {
+        "kind": "role",
+        "role": "link",
+        "name": "用量统计"
+      },
+      "state": "visible",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "groups-ready-before-open",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "main select option[value=\"6836ac45-7d2a-49c2-b748-00bf70a7f204\"]"
+      },
+      "state": "attached",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "new-account",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "新建账号"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "credentials-step",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "下一步 →"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "import-mode",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "导入 RT / AT"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "display-name",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[placeholder=\"Main pool / Team A…\"]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "Contract inspection (unsaved)"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "unsent-refresh-token",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[placeholder=\"rt_…\"]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "unsent-contract-inspection-token"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "template-step",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "下一步 →"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "group-cc-step",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "下一步 →"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "group-cc-visible",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "[role=dialog] select"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-response-rendered",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "[role=dialog] select option[value=\"a85217db-1b22-47b2-83f4-4cb77f94c6ba\"]"
+      },
+      "state": "attached",
+      "timeout_ms": 20000
+    },
+    {
+      "step_id": "group-response-rendered",
+      "action": "wait_for",
+      "locator": {
+        "kind": "role",
+        "role": "checkbox",
+        "name": "wutong"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "responses-settle",
+      "action": "wait_for_timeout",
+      "duration_ms": 1800
+    }
+  ],
+  "capture": {
+    "after_each_step": [
+      "url",
+      "accessibility"
+    ],
+    "at_end": [
+      "url",
+      "accessibility",
+      "dom"
+    ],
+    "events": [
+      "network",
+      "page-errors"
+    ],
+    "network": {
+      "request_body": true,
+      "response_body": true,
+      "header_values": false
+    },
+    "limits": {
+      "max_events": 650,
+      "max_network_transactions": 100,
+      "max_network_body_bytes": 3000000,
+      "max_network_body_allocation_bytes": 14000000,
+      "max_total_event_allocation_bytes": 24000000
+    }
+  }
+}

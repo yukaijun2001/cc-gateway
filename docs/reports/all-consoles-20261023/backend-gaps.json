@@ -1,0 +1,919 @@
+{
+  "schema": "local-backend-target-client-gaps/v1",
+  "scope": "Static inspection of the active local server dispatch path plus the explicitly local contract test; no remote backend implementation or unobserved target write behavior is claimed.",
+  "disabledByProductScope": [],
+  "historicalProductScopeDisabledTuples": 36,
+  "billingContracts": [
+    {
+      "method": "GET",
+      "path": "/me/billing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "124-$W.js",
+          "line": 20331,
+          "partLine": 5,
+          "callSite": "call-784356-Q",
+          "pathExpression": "\"/me/billing\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/pending",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "126-qW.js",
+          "line": 20618,
+          "partLine": 4,
+          "callSite": "call-795817-Q",
+          "pathExpression": "\"/subscription/pending\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "129-JW.js",
+          "line": 20810,
+          "partLine": 5,
+          "callSite": "call-804578-Q",
+          "pathExpression": "\"/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "130-ZW.js",
+          "line": 20983,
+          "partLine": 16,
+          "callSite": "call-811324-Q",
+          "pathExpression": "\"/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "129-JW.js",
+          "line": 20810,
+          "partLine": 5,
+          "callSite": "call-804607-Q",
+          "pathExpression": "\"/subscription\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "130-ZW.js",
+          "line": 20978,
+          "partLine": 11,
+          "callSite": "call-811178-Q",
+          "pathExpression": "\"/subscription/preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/subscribe",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "130-ZW.js",
+          "line": 21001,
+          "partLine": 34,
+          "callSite": "call-811887-Q",
+          "pathExpression": "\"/subscription/subscribe\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/activate",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "138-oJ.js",
+          "line": 21442,
+          "partLine": 25,
+          "callSite": "call-829884-Q",
+          "pathExpression": "\"/subscription/activate\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/order/${encodeURIComponent(s)}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "138-oJ.js",
+          "line": 21473,
+          "partLine": 56,
+          "callSite": "call-830978-Q",
+          "pathExpression": "`/subscription/order/${encodeURIComponent(s)}`",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "138-oJ.js",
+          "line": 21502,
+          "partLine": 85,
+          "callSite": "call-831951-Q",
+          "pathExpression": "`/subscription/order/${encodeURIComponent(s)}`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54566,
+          "partLine": 12,
+          "callSite": "call-2315925-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "329-Wte.js",
+          "line": 55368,
+          "partLine": 5,
+          "callSite": "call-2351641-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        },
+        {
+          "part": "331-Yte.js",
+          "line": 56426,
+          "partLine": 10,
+          "callSite": "call-2393640-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/${e.id}/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54566,
+          "partLine": 12,
+          "callSite": "call-2315944-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/subscriptions/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54635,
+          "partLine": 81,
+          "callSite": "call-2318264-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions/preview`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${e.id}/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54657,
+          "partLine": 103,
+          "callSite": "call-2318860-Q",
+          "pathExpression": "`/admin/users/${e.id}/subscriptions`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/subscriptions/${E.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54676,
+          "partLine": 122,
+          "callSite": "call-2319392-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${E.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/subscriptions/${I.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "326-Gte.js",
+          "line": 54698,
+          "partLine": 144,
+          "callSite": "call-2320049-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${I.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${E}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55426,
+          "partLine": 63,
+          "callSite": "call-2353358-Q",
+          "pathExpression": "`/admin/plans/${E}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${o.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55451,
+          "partLine": 88,
+          "callSite": "call-2354606-Q",
+          "pathExpression": "`/admin/plans/${o.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/plans",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55454,
+          "partLine": 91,
+          "callSite": "call-2354730-Q",
+          "pathExpression": "\"/admin/plans\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55468,
+          "partLine": 105,
+          "callSite": "call-2355155-Q",
+          "pathExpression": "`/admin/plans/${S.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/plans/${S.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "329-Wte.js",
+          "line": 55477,
+          "partLine": 114,
+          "callSite": "call-2355409-Q",
+          "pathExpression": "`/admin/plans/${S.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/model-pricing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55867,
+          "partLine": 5,
+          "callSite": "call-2370202-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/invoices/model-pricing/${o.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55941,
+          "partLine": 79,
+          "callSite": "call-2372635-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${o.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/invoices/model-pricing",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55952,
+          "partLine": 90,
+          "callSite": "call-2373185-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/invoices/model-pricing/${P.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 55977,
+          "partLine": 115,
+          "callSite": "call-2374358-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${P.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/billing-evaluation-failures",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 56118,
+          "partLine": 256,
+          "callSite": "call-2379286-Q",
+          "pathExpression": "\"/admin/invoices/billing-evaluation-failures\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/invoices/model-pricing/preview",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "330-Jte.js",
+          "line": 56236,
+          "partLine": 374,
+          "callSite": "call-2384290-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing/preview\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/plans/subscriptions",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56426,
+          "partLine": 10,
+          "callSite": "call-2393607-Q",
+          "pathExpression": "\"/admin/plans/subscriptions\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/plans/subscriptions/grant",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56445,
+          "partLine": 29,
+          "callSite": "call-2394328-Q",
+          "pathExpression": "\"/admin/plans/subscriptions/grant\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/plans/subscriptions/${E.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56465,
+          "partLine": 49,
+          "callSite": "call-2394999-Q",
+          "pathExpression": "`/admin/plans/subscriptions/${E.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/${_.user_id}/balance/adjust",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "331-Yte.js",
+          "line": 56481,
+          "partLine": 65,
+          "callSite": "call-2395457-Q",
+          "pathExpression": "`/admin/users/${_.user_id}/balance/adjust`",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/campaigns",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56833,
+          "partLine": 4,
+          "callSite": "call-2407336-Q",
+          "pathExpression": "\"/admin/campaigns\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/campaigns/${S}/stats",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56852,
+          "partLine": 23,
+          "callSite": "call-2407931-Q",
+          "pathExpression": "`/admin/campaigns/${S}/stats`",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/campaigns/${m.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56917,
+          "partLine": 88,
+          "callSite": "call-2410036-Q",
+          "pathExpression": "`/admin/campaigns/${m.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/campaigns",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56923,
+          "partLine": 94,
+          "callSite": "call-2410275-Q",
+          "pathExpression": "\"/admin/campaigns\"",
+          "methodExpression": "\"POST\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/campaigns/${k.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "337-tre.js",
+          "line": 56939,
+          "partLine": 110,
+          "callSite": "call-2410783-Q",
+          "pathExpression": "`/admin/campaigns/${k.id}`",
+          "methodExpression": "\"DELETE\"",
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/invoices/model-pricing?source=license",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "371-kne.js",
+          "line": 63402,
+          "partLine": 9,
+          "callSite": "call-2673512-Q",
+          "pathExpression": "\"/admin/invoices/model-pricing?source=license\"",
+          "methodExpression": null,
+          "conditions": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/invoices/model-pricing/${h.id}",
+      "transport": "V-json",
+      "callSites": [
+        {
+          "part": "371-kne.js",
+          "line": 63461,
+          "partLine": 68,
+          "callSite": "call-2675322-Q",
+          "pathExpression": "`/admin/invoices/model-pricing/${h.id}`",
+          "methodExpression": "\"PATCH\"",
+          "conditions": []
+        }
+      ]
+    }
+  ],
+  "billingRecovery": {
+    "sources": [
+      "src/backend/billing-service.mjs",
+      "src/backend/billing-http.mjs",
+      "src/backend/billing-expression.mjs",
+      "src/backend/extended-api.mjs",
+      "src/backend/admin-domains.mjs",
+      "src/backend/router.mjs"
+    ],
+    "status": "Global product-scope disable removed; plan/subscription/billing methods and local persistence restored. The two formerly missing pricing endpoints now pass local HTTP contract checks. Local behavior is a reconstruction, not proof of private target backend implementation.",
+    "implementedContracts": [
+      {
+        "method": "GET",
+        "path": "/admin/invoices/billing-evaluation-failures",
+        "activeHttpStatus": 200,
+        "requiredClientFields": [
+          "failures"
+        ],
+        "source": "src/source/parts/330-Jte.js:256-318",
+        "implementation": "Latest 100 non-deleted records from the persistent billingFailures collection.",
+        "targetRuntimeVerified": false
+      },
+      {
+        "method": "POST",
+        "path": "/admin/invoices/model-pricing/preview",
+        "activeHttpStatus": 200,
+        "standaloneAdapterStatus": 200,
+        "requiredClientFields": [
+          "cost",
+          "tier"
+        ],
+        "source": "src/source/parts/330-Jte.js:328-386",
+        "implementation": "Restricted expression interpreter for the visible v1 language subset, MTok units and target form example.",
+        "verifiedExample": {
+          "cost": 0.21,
+          "tier": "standard"
+        },
+        "targetRuntimeVerified": false
+      }
+    ],
+    "localChoices": [
+      "Missing token counts default to zero; absent len is derived from p+cr+cc+cc1h.",
+      "Request whitelist variables also accept a request. prefix.",
+      "Finite numeric/type validation and expression complexity limits are local implementation choices.",
+      "Public /plans uses the observed public catalog DTO even for authenticated administrators."
+    ],
+    "gaps": [
+      "Gateway settlement does not yet produce billingFailures records.",
+      "Expression evaluation beyond the language visible in the shipped form and precise target error semantics remain unknown."
+    ],
+    "validation": {
+      "apiLog": "local-api-contract-20261024.log",
+      "backendLog": "local-backend-20261024.log",
+      "productionLog": "local-production-20261024.log",
+      "inventoryRows": 263,
+      "expectedStatusPassed": 262,
+      "expectedNegative": 1,
+      "failed": 0,
+      "fieldAndStateChecksPassed": 36,
+      "fieldAndStateChecksTotal": 36
+    }
+  },
+  "taskRecovery": {
+    "targetRuntimePrincipal": "vendor / vendor_role=admin",
+    "runtimeEvidence": [
+      "../../../../artifacts/target-console-audit-20261023-192520/task-contract-evidence.json",
+      "../../../../artifacts/target-console-audit-20261023-192520/task-contract-boundary-evidence.json",
+      "../../../../artifacts/target-console-audit-20261023-192520/task-cancel-evidence.json",
+      "../../../../artifacts/target-console-audit-20261023-192520/proxy-task-runtime-evidence.json"
+    ],
+    "reaFocusedEvidence": "ev_b8464d9962545cf6f41be01095258a3cc558b09eaab70a68e0830cc68f6a42a8",
+    "proxyTests": {
+      "implementation": "src/backend/proxy-test-runs.mjs",
+      "observed": [
+        "Initial latest is exactly {run:null}.",
+        "POST selected empty run is 202, succeeded, zero counters, requested_by username, started_at null, completed_at=created_at.",
+        "Own run GET returns run/items/items_total; completed cancel returns unchanged run.",
+        "Failed import returns imported/failed/errors/tested and does not insert a proxy."
+      ],
+      "reconstructed": [
+        "Persistent nonempty task/item storage and owner-scoped conflict.",
+        "Actual proxy connectivity, selected/all/active/bound selection, bounded concurrency, cancellation, startup recovery.",
+        "Two-second confirmation before disabling a failed proxy, as described by the original client."
+      ],
+      "gaps": [
+        "No nonempty target task/item DTO has been observed.",
+        "Target private quality-test upstream latency/upload endpoints and implementation remain unknown; nonempty quality tasks fail explicitly and do not invent measurements.",
+        "Import currently verifies connectivity only; target UI also promises latency and upload-quality checks."
+      ]
+    },
+    "vendorUsage": {
+      "implementation": "src/backend/vendor-usage-queries.mjs",
+      "observed": [
+        "Vendor/admin can create and read its own task; unknown task403 does not prohibit the feature.",
+        "POST202 queued with no result; 24h TTL; owner conflict409; cancel boolean.",
+        "Completed aggregates use string cost/tokens, numeric requests/model_usage, Shanghai buckets, page_size100."
+      ],
+      "reconstructed": [
+        "Aggregation from actual local logs/usage with trace deduplication, exact decimal addition, parent-child owner scope, pagination and local worker recovery."
+      ],
+      "gaps": [
+        "Private target aggregation implementation and other roles' full server ACL remain unobserved."
+      ]
+    },
+    "oauthDuplicateError": {
+      "source": [
+        "src/source/parts/046-l4.js:16-24",
+        "src/source/parts/276-fee.js:189-228"
+      ],
+      "implementation": "src/backend/extended-api.mjs",
+      "reconstructedContract": "Response overwrite_allowed/existing/replace_mode are top-level: a0 assigns the whole response to Ia.detail, and fee reads the flags directly. Removed the local extra detail nesting and corrected the integration harness to use the original wrapper semantics.",
+      "validation": "Original fee component opens its 确认替换 dialog and resubmits successfully against actual local HTTP.",
+      "targetRuntimeVerified": false
+    }
+  },
+  "policyTemplateRecovery": {
+    "implementation": [
+      "src/backend/account-policy-templates.mjs",
+      "src/backend/oauth-token-import.mjs",
+      "src/backend/extended-api.mjs"
+    ],
+    "sources": [
+      "src/source/parts/165-yV.js:1-16",
+      "src/source/parts/167-J4.js:41-55",
+      "src/source/parts/169-hx.js:241-302",
+      "src/source/parts/170-zd.js:1-80",
+      "src/source/parts/273-ree.js:1-13",
+      "src/source/parts/276-fee.js:257-291",
+      "src/source/parts/298-ute.js:14-48"
+    ],
+    "focusedReaEvidence": "ev_020cf267e51df393da9030de9da6e3edacd22c704da07fc4ec33fb304ee6f062",
+    "analysisScope": "8 selected files out of 619 inventoried, 611 unselected; static partial coverage, not recovered backend code.",
+    "observed": "The real vendor/admin account receives metadata-only default-template rows with account_policy_visible=false.",
+    "reconstructed": [
+      "Complete admin template DTO from the original Qr/La defaults and zd normalization; POST/PATCH use name/description/group_ids/policy/account_options.",
+      "Shared import seam resolves policy_template_id (or local default), applies policy/options/groups and preserves explicit overrides.",
+      "Captured metadata-only rows remain unchanged in storage by read projection; hidden vendors do not receive policy/rules/account_options.",
+      "Original ute and fee components run against actual HTTP, including persistence and no retroactive mutation on template edit/delete."
+    ],
+    "localChoices": [
+      "The target default template private policy/options could not be read; missing values use exact shipped client defaults.",
+      "Unknown selected template returns local 400 policy_template_not_found; exact target error DTO is unobserved.",
+      "Explicit policy fields override template values; explicit empty group_ids remains empty. The target backend precedence has not been runtime-verified."
+    ],
+    "remainingGaps": [
+      "Vendor/standard creation is visible in the original client but the current import seam still restricts it to admin or vendor/admin; target vendor/standard runtime ACL is unknown.",
+      "Other policy mutation ACL/error semantics outside the proven form flow still need target responses."
+    ],
+    "validation": [
+      "local-console-policy-20261024.log",
+      "browser/admin-policy-fixed-evidence.json",
+      "browser/template-editors-evidence.json"
+    ]
+  },
+  "ccTemplateRecovery": {
+    "observedSummarySource": "src/backend/target-catalog.mjs:TARGET_CC_DISGUISE_TEMPLATE",
+    "suppliedPayload": "src/fixtures/cc-2.1.280-template-11tools.json",
+    "suppliedSha256": "941d4098fee03cad38652b0ea64f8fd96ef7385bfd7cdb1ab8a898e1920a7d50",
+    "implementation": [
+      "src/backend/cc-template-payload.mjs",
+      "src/server.mjs:seedState",
+      "src/backend/extended-api.mjs:disguiseView/catalogApi"
+    ],
+    "sources": [
+      "src/source/parts/317-Ote.js:40-74,120-141,199-225,418-466",
+      "src/source/parts/273-ree.js:17-29",
+      "src/source/parts/276-fee.js:318-327,353-363,1363-1375"
+    ],
+    "changes": [
+      "Preserve the supplied 11 original tool schemas and 2 non-billing system blocks; filter only the billing-header block as described by the original editor.",
+      "Fill only untouched metadata seeds; preserve later manual template edits across restarts.",
+      "Add original bound_accounts DTO, calculate counts from actual arrays, include actual bound-account count in the admin list.",
+      "Clone with a fresh id/timestamps and source=cloned; previous id:undefined prevented insertion."
+    ],
+    "defaultBinding": {
+      "implementation": "src/backend/oauth-token-import.mjs:resolveCcTemplateId/importOAuthToken",
+      "sourceDerivedContract": "The original native fee selector omits cc_template_id for the deployment default. The original hint says creation saves the resolved template. Resolve omitted/empty/null selectors to the concrete default ID inside the insertion/replacement transaction; retain explicit IDs. Later default changes do not rebind existing accounts.",
+      "localChoices": [
+        "Unknown explicit IDs return local 400 cc_template_not_found; exact target error semantics have not been observed.",
+        "If no default exists, this seam saves null. The original native form prevents submission without a valid default or explicit template; other direct API behavior remains unobserved."
+      ],
+      "validation": "Original native vendor fee form through real local HTTP for default and explicit CC selection, preselected policy group, state-file persistence, default changes and template deletion/unbinding.",
+      "targetCreationRuntimeVerified": false
+    },
+    "targetFormRuntime": {
+      "evidence": "ev_0db67471962c8733b330de56509bca157f98faf25a9bfb99e2a2ef0afbf411e5",
+      "contractFile": "target-account-form-contract.json",
+      "scope": "Login/refresh only; all business requests read-only. Original native new-account step4 reached without submission.",
+      "observed": [
+        "Native new account step4 displays the default CC selection and a checked wutong group after dependencies load.",
+        "The groups API says wutong.is_default=false; the default policy template references that group. Do not change the group flag to explain the selection.",
+        "The original hint says the resolved CC template is saved at creation. No target creation was submitted, so persistence behavior is source-derived, not target-runtime verified.",
+        "Opening before groups load produces the original dropped-group warning; this is retained in target-account-form-group-race-evidence.json."
+      ],
+      "captureCompleteness": {
+        "status": "incomplete",
+        "equality_eligible": false,
+        "missing_sections": [
+          "events"
+        ],
+        "truncated_sections": []
+      },
+      "eventCoverage": {
+        "retained": 105,
+        "dropped": 0,
+        "omissions": {
+          "by_kind": [],
+          "network_transactions": [],
+          "network_transaction_range": null
+        },
+        "requests": 21,
+        "responses": 21,
+        "finished": 21,
+        "unfinishedRequestIds": [],
+        "unavailableResponseBodies": [
+          {
+            "transactionId": "request-3",
+            "url": "http://47.252.8.139:38080/assets/index-CSkK2mlg.js",
+            "reason": "body-allocation-limit",
+            "allocationLimitBytes": 14000000,
+            "observedAllocationBytes": 82212984
+          }
+        ]
+      }
+    },
+    "limitation": "The payload is the user-provided request sample, not an independently recovered target private system/default payload. No extra environment text or tool schema was synthesized.",
+    "remainingGaps": [
+      "ClaudeGateway.upstream forwards JSON.stringify(payload) without consuming cc_template_id, stored tools/system or account promptOverride/promptEnv options. Management/binding tests do not prove actual CC request rewriting.",
+      "Target per-request cc_version/cch attestation, placeholder substitution, inbound/profile UA rewriting and TLS transport semantics have not been recovered. The template description alone does not establish those private algorithms."
+    ],
+    "validation": [
+      "Original Ote component opens real HTTP detail, saves edits, clones, sets default and deletes/unbinds; fixture SHA and exact tool/system contents are asserted.",
+      "local-console-cc-binding-20261024.log",
+      "local-backend-cc-binding-20261024.log",
+      "local-api-cc-binding-20261024.log",
+      "local-source-cc-binding-20261024.log",
+      "local-fresh-cc-binding-20261024.log"
+    ]
+  },
+  "dependencyAndStubFamilies": [
+    {
+      "family": "CC-bound native upstream requests",
+      "source": "src/backend/claude-gateway.mjs:218-243,323",
+      "behavior": "Account/template management and binding are implemented, but upstream forwards the inbound payload without applying the stored CC template or request compatibility transformations. Private target rewriting/attestation behavior remains unobserved."
+    },
+    {
+      "family": "/admin/docker-console/:id/*",
+      "source": "src/backend/new-build-api.mjs:138",
+      "behavior": "Reads advertise available=false; session/container/terminal mutations return 503 dependency_unavailable."
+    },
+    {
+      "family": "/admin/claude-openai-model-mappings",
+      "source": "src/backend/new-build-api.mjs:168",
+      "behavior": "POST/PUT/PATCH/DELETE explicitly return 409 feature_unavailable."
+    },
+    {
+      "family": "/admin/oauth-accounts/api-key",
+      "source": "src/backend/extended-api.mjs:237",
+      "behavior": "Explicit 404 feature_disabled; original target creation form exposes this mode."
+    },
+    {
+      "family": "/admin/oauth-accounts/:id/reauthorize/:runId",
+      "source": "src/backend/new-build-api.mjs:247",
+      "behavior": "Run polling always rejects not_found because local deployment never starts that kind of run."
+    },
+    {
+      "family": "/admin/outbound-proxies/test-runs/:id (quality only)",
+      "source": "src/backend/proxy-test-runs.mjs",
+      "behavior": "Connectivity task lifecycle is implemented. Nonempty quality runs fail explicitly because target private speed-test endpoints are unknown; no invented throughput or quality marking."
+    },
+    {
+      "family": "/clients/:id/ips",
+      "source": "src/backend/new-build-api.mjs:262",
+      "behavior": "Always returns ips=[], total=0, recorded=false; no per-client source IP data collection."
+    },
+    {
+      "family": "/admin/alerts/channels/:id/test and /admin/alerts/deliveries/:id/retry",
+      "source": "src/backend/monitoring-api.mjs:667",
+      "behavior": "Delivery adapter not configured, creates failed local delivery records instead of actual delivery."
+    },
+    {
+      "family": "/admin/kibana/session",
+      "source": "src/backend/monitoring-api.mjs:849",
+      "behavior": "Not configured, null session_id; original client attempts to open Kibana session."
+    },
+    {
+      "family": "/admin/system/components",
+      "source": "src/backend/monitoring-api.mjs:852",
+      "behavior": "TLS/PostgreSQL/Redis statuses are fixed not_configured in this dispatch branch."
+    },
+    {
+      "family": "OAuth authorize/exchange/refresh/identity, Kafka producer and license verification",
+      "source": "src/backend/integrations.mjs:42",
+      "behavior": "Actual configurable adapter code exists, but unconfigured dependencies return not_configured; needs separate configured integration validation."
+    }
+  ],
+  "inactiveFallbackFiles": [
+    "src/backend/admin-domains.mjs and src/backend/router.mjs are imported by standalone backend tests, not by src/server.mjs. Their no-op branches are not evidence that the active HTTP server uses them."
+  ]
+}

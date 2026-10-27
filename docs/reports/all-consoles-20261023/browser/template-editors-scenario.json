@@ -1,0 +1,234 @@
+{
+  "browser": {
+    "mode": "launch",
+    "executable_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "headless": true
+  },
+  "start_url": {
+    "url": "http://127.0.0.1:3000/admin-login"
+  },
+  "environment": {
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    }
+  },
+  "actions": [
+    {
+      "step_id": "identifier",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=text]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "admin@local.test"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "password",
+      "action": "fill",
+      "locator": {
+        "kind": "css",
+        "selector": "input[type=password]"
+      },
+      "value": {
+        "source": "literal",
+        "value": "LocalAdmin@2026"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "login",
+      "action": "click",
+      "locator": {
+        "kind": "css",
+        "selector": "button[type=submit]"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "authenticated",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "aside nav a[href=\"/usage\"]"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "management-view",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "管理视角"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-page",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/policy-templates"
+      },
+      "wait_until": "load",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-ready",
+      "action": "wait_for",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "编辑"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-edit",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "编辑"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-dialog",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "[role=dialog]"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-expand-options",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "请求兼容参数 入站校验、请求清洗、身份覆盖、提示词环境、事件和计费补偿 展开设置"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "policy-close",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "取消"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-page",
+      "action": "goto",
+      "destination": {
+        "url": "http://127.0.0.1:3000/admin/cc-disguise"
+      },
+      "wait_until": "load",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-ready",
+      "action": "wait_for",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "编辑"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-edit",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "编辑"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-dialog",
+      "action": "wait_for",
+      "locator": {
+        "kind": "css",
+        "selector": "[role=dialog] textarea[rows=\"12\"]"
+      },
+      "state": "visible",
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-close",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "取消"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-new",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "新建模板"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-fill-system",
+      "action": "click",
+      "locator": {
+        "kind": "role",
+        "role": "button",
+        "name": "填充"
+      },
+      "timeout_ms": 15000
+    },
+    {
+      "step_id": "cc-system-settle",
+      "action": "wait_for_timeout",
+      "duration_ms": 400
+    }
+  ],
+  "capture": {
+    "after_each_step": [
+      "accessibility",
+      "url"
+    ],
+    "at_end": [
+      "accessibility",
+      "url"
+    ],
+    "events": [
+      "network",
+      "page-errors"
+    ],
+    "network": {
+      "request_body": false,
+      "response_body": false,
+      "header_values": false
+    },
+    "limits": {
+      "max_events": 800,
+      "max_network_transactions": 650,
+      "max_total_event_allocation_bytes": 7000000
+    }
+  }
+}

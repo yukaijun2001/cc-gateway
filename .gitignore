@@ -1,0 +1,12 @@
+.DS_Store
+docker/.env
+docker/.env.*
+!docker/.env.example
+docker/secrets/
+docker/secrets/**
+docker/secrets-*/
+docker/license-issuer/.env
+docker/license-issuer/secrets/
+src/.data/
+src/node_modules/
+docker/license-issuer/node_modules/

@@ -1,0 +1,18 @@
+
+> claude-console-rebuild@0.1.0 verify:runtime:docker
+> RUN_ACCOUNT_RUNTIME_DOCKER_TEST=1 node --test --test-concurrency=1 ../docker/tests/account-runtime-live.test.mjs ../docker/tests/account-runtime-inference-live.test.mjs ../docker/tests/account-runtime-management-live.test.mjs
+
+Verified isolated real Docker controller → account worker → uTLS → verified HTTPS: JSON, incremental SSE, count_tokens, usage/cache fidelity, 429, header isolation, negative inputs, truncated responses, end-to-end abort; wire JA3=1523504b38f0fae0d881d4b6554aac1b, standard JA4=t13d1713h1_5b57614c22b0_6a3d802a7139. No production Claude request made.
+✔ real Docker account inference forwards JSON/SSE/usage over verified uTLS and fails closed (2487.535833ms)
+Verified real Docker lifecycle, worker HTTP health, readonly/user=node/init=true, project namespace, actual stdout log, and immediate restart→stop exit codes 0,143,143,143. No external Claude inference performed.
+✔ real Docker account worker start/health/restart/stop/logs/remove is project-isolated (6722.773875ms)
+Verified real management handlers + JsonStore disk/reopen + isolated Docker: restart/healthy sessions/real logs, viewer denied, Native removes worker, archive removes worker, disabled stops worker and scheduler rejects it, unreachable controller preserves account data. No browser UI or production inference claimed.
+✔ management API persists Native/archive/disable only after real isolated Docker cleanup (22375.263542ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 31816.543625

@@ -1,0 +1,9 @@
+2026-10-26 Asia/Shanghai
+Default uninstall invoked on isolated Compose project claude-gateway-e2e only.
+Install re-run using docker/.env.verify; existing secrets and volumes retained.
+PASS persistence check: retained API/PostgreSQL values and Redis non-expiring value.
+PASS five unique account identities, IDs and role projections retained.
+PASS cleanup: only matching verification UUID markers removed.
+PASS pg_dump/pg_restore into a temporary PostgreSQL database; state and >=5 users restored; temporary DB removed.
+PASS real Redis metrics cache contains hostname/scope snapshot; measured TTL 996ms.
+PASS Kafka native produce acknowledged partition 0 offset 2; REST ACK and consumer offset 0 also verified.

@@ -1,0 +1,10 @@
+
+> claude-console-rebuild@0.1.0 verify:source
+> node verify-source.mjs
+
+source/parts: 618 parts, 3594926 bytes, 8b44a6d43b1ef0da8846e571989d74501854e7d156cc06b335c846135fec48a0
+readable/index-CSkK2mlg: 59 parts, 2132884 bytes, 4f88be2ed83ec3c143029551e3c3cf53237cef2fa66ffc816d86dadb074b4fa3
+public files: 29
+mirror non-bookkeeping files checked: 20
+active JS / mirror CSS hashes: assets/index-CSkK2mlg.js=8b44a6d43b1ef0da8846e571989d74501854e7d156cc06b335c846135fec48a0 assets/index-BLD2d4ik.css=3d85531106e6d034478bc46329e858ad405f23736f7e369f302e81c1e28bfe6c
+PASS - readable active source, archived minified slices, static assets, and local fonts verified

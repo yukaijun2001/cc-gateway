@@ -1,0 +1,9 @@
+=== sweep-routes  4 route(s) on http://127.0.0.1:3000 ===
+[sweep] cdp port 28161 = slot 7 / lane#16 / side MIRROR [EXPLICIT]; one browser for the whole sweep
+  ok   /admin-login  (5 allowed error(s))  (5 allowed failure(s))
+  ok   /admin/accounts  (3 allowed error(s))  (3 allowed failure(s))
+  ok   /admin/proxies
+  ok   /admin/vendor-usage
+  -> rebuild/docs/compare/sweep-vendor-standard-final.tsv
+
+PASS — 4/4 route(s) clean (23s, one browser).

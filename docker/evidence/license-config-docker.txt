@@ -1,0 +1,17 @@
+PASS Docker Kafka mounted-key readiness and encrypted PostgreSQL credential save/read
+PASS fresh production image truthfully reports missing license/verifier
+PASS HTTP save/readback and PostgreSQL encrypted persistence (no simulated database)
+PASS real container-to-container activation/renewal with cryptographically verified fixture responses
+PASS app restart, new container ID, PostgreSQL restart and signed status/renewal retention
+PASS lost encryption key is visible/non-destructive; restoring retained key recovers renewal
+PASS invalid-license preservation, settings bypass rejection and Linux image runtime metadata
+PASS owned containers/network/PostgreSQL test volume removed; existing deployment untouched
+✔ Docker license configuration survives restart/recreation with PostgreSQL and retained encryption key (7602.6855ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7670.709083

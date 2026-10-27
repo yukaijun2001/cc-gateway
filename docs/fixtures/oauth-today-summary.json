@@ -1,0 +1,13 @@
+{
+  "total_cost": 0,
+  "total_cost_7d": 0,
+  "total_cost_30d": 0,
+  "avg_multiplier": 1,
+  "request_count": 0,
+  "cache_hit_rate_upstream": null,
+  "cache_hit_rate_client": null,
+  "upstream_cache_read": 0,
+  "upstream_cache_write": 0,
+  "client_cache_read": 0,
+  "client_cache_write": 0
+}
