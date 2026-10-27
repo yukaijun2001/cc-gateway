@@ -9,7 +9,7 @@
 将项目复制到发行方服务器后，无需参数即可运行安装脚本。脚本通过两个独立的公网 IP 查询服务（`api.ipify.org` 和 `checkip.amazonaws.com`）探测公网 IPv4，并部署到 `http://DETECTED_PUBLIC_IP:8787`：
 
 ```bash
-cd /opt/claude-gateway/cc-gateway-project/docker/license-issuer
+cd /opt/cc-gateway-project/docker/license-issuer
 ./docker_install.sh
 ```
 

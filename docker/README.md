@@ -10,12 +10,12 @@
 
 建议 Linux 云服务器至少 4 vCPU、8 GiB 内存、40–60 GiB 可用磁盘；日志量较大时需更多空间。当前服务内存限额合计约 5.3 GiB，镜像构建、操作系统、Docker 还需要额外余量。日志、业务数据和镜像会继续占用磁盘。
 
-准备完整 `cc-gateway-project/` 目录，不能只上传 `docker/`：镜像构建依赖 `src/`。运行适配器位于 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
+Git 仓库根目录就是 `cc-gateway-project/`。部署时复制或克隆完整仓库到服务器，不能只上传 `docker/`：镜像构建依赖 `src/`。运行适配器位于 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
 
 默认使用自动探测到的公网 IPv4 进行 HTTP 部署：
 
 ```bash
-cd /opt/claude-gateway/cc-gateway-project
+cd /opt/cc-gateway-project
 ./docker_install.sh
 ```
 
@@ -57,7 +57,7 @@ cd /opt/claude-gateway/cc-gateway-project
 ## 2. 结构、入口及内部服务
 
 ```text
-cc-gateway-project/
+cc-gateway-project/             # Git 仓库根目录
 ├── docker_install.sh          # 稳定部署入口
 ├── docker_uninstall.sh        # 稳定卸载入口
 ├── src/                      # 原应用源码、生产依赖和构建输入

@@ -6,10 +6,10 @@
 
 主项目使用 Docker Compose 部署，包含 Gateway、PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch/Kibana、TLS sidecar 和监控适配器。授权签发器是独立服务，需另行部署，参见 [`docker/license-issuer/README.md`](docker/license-issuer/README.md)。
 
-将完整项目目录复制到 Linux 云服务器后运行：
+本仓库根目录就是 `cc-gateway-project/`，部署时复制或克隆整个仓库目录，不要只复制 `docker/` 子目录。以下示例假定仓库放在服务器的 `/opt/cc-gateway-project`：
 
 ```bash
-cd /opt/claude-gateway/cc-gateway-project
+cd /opt/cc-gateway-project
 ./docker_install.sh
 ```
 
