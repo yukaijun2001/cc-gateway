@@ -1,8 +1,0 @@
-
-> claude-console-rebuild@0.1.0 verify:navigation
-> node tests/frontend/all-console-navigation.test.mjs
-
-PASS target menu/title: five roles, admin user view, permission-granted viewer, OpenAI feature gate
-PASS target guard matrix: authentication, vendor home redirect, admin/vendor manager/account viewer boundaries
-PASS target route tree: 45 concrete/dynamic/redirect paths plus wildcard, every role menu resolves through its real guards
-PASS target admin-login submit contract and actual role-dependent redirect for five mock principals

@@ -1,5 +1,0 @@
-
-> claude-console-rebuild@0.1.0 verify:fresh
-> node build.mjs --check
-
-PASS: 618 source parts match /Users/yukaijun/claude-gateway/project/src/public/assets/index-CSkK2mlg.js (8b44a6d43b1ef0da8846e571989d74501854e7d156cc06b335c846135fec48a0)

@@ -1,9 +1,0 @@
-ROUTE	VERDICT	ERRORS	FAILURES	EXTERNAL	ALLOWED_EXTERNAL	ALLOWED_FAILURES	LIFECYCLE	EVAL
-/	ok	0	0			0		
-/admin-login	ok	0	0			0		
-/auth	ok	0	0			0		
-/login	ok	0	0			0		
-/register	ok	0	0			0		
-/key-usage	ok	0	0			0		
-/auth/callback	ok	0	0			0		
-/404	ok	0	0			0		

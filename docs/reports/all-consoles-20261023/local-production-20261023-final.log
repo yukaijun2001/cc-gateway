@@ -1,5 +1,0 @@
-
-> claude-console-rebuild@0.1.0 verify:production
-> node tests/http/production-smoke-test.mjs
-
-production smoke: PASS (health compatibility, readiness, redirect, strict route, persistent session, revocation, cleanup)
