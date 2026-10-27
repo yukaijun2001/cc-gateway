@@ -144,7 +144,7 @@ ${EDITOR:-vi} docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_passw
 chmod 444 docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
 ```
 
-之后重建应用容器或重跑部署脚本，使进程重新读取 secret。PostgreSQL 数据卷已经初始化后，修改 `postgres_password` 文件并不会自动执行数据库 `ALTER ROLE`；必须按数据库密码轮换流程同步修改。Redis 和其他服务同样应协调重启及客户端凭据，不能只改一侧。
+之后重建应用容器或重跑部署脚本，使进程重新读取 secret。PostgreSQL 数据卷已经初始化后，修改 `postgres_password` 文件本身不会由官方镜像自动执行数据库 `ALTER ROLE`。安装脚本会在启动 Gateway 前对数据库容器网络地址做真实密码查询；若确认是现有部署的密码不匹配，会通过本地 PostgreSQL 管理连接把**现有角色**同步到挂载 secret，并再次用 TCP 查询验证，绝不删除/重建卷。若角色、数据库不存在，或错误不是密码不匹配，脚本会停止并保留配置与数据，需由数据库管理员按轮换流程修复。Redis 和其他服务同样应协调重启及客户端凭据，不能只改一侧。
 
 当前安全边界：
 

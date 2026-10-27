@@ -161,6 +161,8 @@ write_secret_if_missing account_runtime_control_token
 
 bash "$SCRIPT_DIR/bootstrap-docker.sh"
 select_compose
+source "$SCRIPT_DIR/prepare-host.sh"
+prepare_host_kernel
 configure_http_entrypoint
 if ! "${COMPOSE_COMMAND[@]}" up --help | grep -q -- '--wait-timeout'; then
   die "Docker Compose is too old for health-gated deployment. Install a recent Compose v2+ (with --wait-timeout)."
@@ -175,6 +177,24 @@ if [[ -z "$source_revision" ]] && command -v git >/dev/null 2>&1; then
 fi
 [[ -z "$source_revision" || "$source_revision" =~ ^[a-fA-F0-9]{40}$ || "$source_revision" =~ ^[a-fA-F0-9]{64}$ ]] || die "APP_COMMIT must be a complete Git revision or empty."
 compose build --build-arg "APP_COMMIT=$source_revision" gateway
+# POSTGRES_PASSWORD_FILE only initializes new volumes. Check an existing
+# volume before starting application clients; pg_isready alone cannot verify
+# authentication. --no-deps intentionally starts only this project's database.
+log "Starting PostgreSQL and verifying the mounted database credential..."
+compose up -d --no-deps postgres
+postgres_ready=0
+for ((poll=0; poll<180; poll++)); do
+  # A new official Postgres volume briefly uses a Unix-socket-only temporary
+  # server during initdb. Probe the container-network address to avoid racing
+  # that phase before the credential helper performs its TCP query.
+  if compose exec -T --user postgres postgres sh -ec 'ready=1; for address in $(hostname -i); do case "$address" in 127.*|::1) continue;; esac; if pg_isready -h "$address" -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then ready=0; break; fi; done; test "$ready" = 0' >/dev/null 2>&1; then
+    postgres_ready=1
+    break
+  fi
+  sleep 1
+done
+[[ "$postgres_ready" == 1 ]] || die "PostgreSQL did not become ready within 180 seconds. Check its logs; the existing data volume was retained."
+compose exec -T --user postgres postgres sh /usr/local/bin/gateway-postgres-credentials --ensure
 # Per-account containers are stateless. Recreate them lazily from the new image
 # so upgrades cannot retain an obsolete worker/transport implementation.
 compose stop account-runtime-controller

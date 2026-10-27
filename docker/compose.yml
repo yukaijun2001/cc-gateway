@@ -166,10 +166,11 @@ services:
     secrets: [postgres_password]
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./scripts/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD", "sh", "/usr/local/bin/gateway-postgres-credentials", "--check"]
       interval: 5s
-      timeout: 4s
+      timeout: 8s
       retries: 30
       start_period: 10s
     networks: [backend]
