@@ -46,30 +46,15 @@ Go modules 已 vendor；构建 helper 不依赖实时下载 Go modules。Docker 
 - 用户 YAML 中扩展45未给 PSK modes，helper 使用 TLS 1.3 `psk_dhe_ke=1`；这是明确默认值，
   不是对缺失抓包字段的“已验证恢复”。
 
-## 已执行的验证
+## 部署验证与指纹口径
 
-在项目根目录：
+部署后先确认 Gateway、runtime controller 及账号 worker 使用相同的传输选择，且 helper
+路径存在。通过实际账号请求分别验证 JSON、增量 SSE、usage/cache 字段与取消行为；
+认证失败、证书失败、代理 407、限流及响应中途截断必须返回明确错误，不能冒充成功。
+默认部署检查仍由一键安装脚本执行，具体步骤见 [部署验收说明](ACCEPTANCE.md)。
 
-```sh
-node src/tests/backend/utls-fetch.test.mjs
-node src/tests/backend/curl-fetch.test.mjs
-node src/tests/backend/claude-gateway.test.mjs
-(cd docker/tls-transport && go test -v ./...)
-```
-
-`utls-fetch.test.mjs` 会编译实际 helper，通过本地可信 HTTPS fixture 和认证 CONNECT 代理
-测试 JSON、SSE、204、默认443、证书失败、代理407、ALPN拒绝、取消与临时凭据清理。
-同时对 uTLS 和 curl 实测 Content-Length 截断、chunked SSE 中途断连：已收到响应头也必须
-在读取 body 时报告失败，不能把子进程非零退出转换成成功 EOF。
-这是本地真实网络测试，不代表已经通过 Anthropic 生产端或生产出口代理验收。
-
-`docker/tests/account-runtime-inference-live.test.mjs` 还连续两次通过了隔离Docker环境的真实
-controller→账号worker→uTLS→临时可信CA HTTPS链路：JSON/增量SSE/count_tokens、usage/cache
-字段透传、429、请求头隔离、截断拒绝和取消，并在连接线上得到下表相同指纹。
-该HTTPS服务是显式本地fixture，不是Claude端点；测试token、usage数字不代表生产账号或实际模型用量。
-该测试已纳入 `npm --prefix src run verify:runtime:docker`，需要可用的验证Docker daemon。
-
-Go 测试捕获实际网络上的 ClientHello 并解析，得到：
+以下为历史本地 ClientHello 捕获的参考结果，不表示当前云主机或 Anthropic 生产端已经验收。
+云上应重新捕获实际连接并核对指纹；配置展示或健康检查不能替代抓包证据。
 
 | 项目 | 实测结果 |
 | --- | --- |
@@ -82,7 +67,7 @@ Go 测试捕获实际网络上的 ClientHello 并解析，得到：
 [FoxIO JA4 规范](https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md)
 定义三段：最后一段对扩展列表与签名算法列表一起 SHA-256，而不是分别散列成两段。
 输入原值保留为配置元数据，不能把它宣称为标准 JA4 的抓包匹配结果。
-测试输出的总捕获字节数是整条连接读取的字节数，不是 YAML 所称的 ClientHello
-1496字节长度；目前没有声称恢复随机字段、session ID 或整包逐字节一致。
+连接总捕获字节数不能当成 YAML 所称的 ClientHello 1496 字节长度；随机字段、session ID
+或整包逐字节一致也需另行验证。
 
-生产推理、额度与通知服务必须使用对应真实环境分别验收；TLS profile 与指纹匹配本身不保证 OAuth Token 有效或服务端接受请求。本轮真实账号 token refresh 返回 HTTP 403，未取得真实推理成功证据；出口代理按本轮要求不处理。
+生产推理、额度与通知服务必须使用对应真实环境分别验收；TLS profile 与指纹匹配本身不保证 OAuth Token 有效或服务端接受请求。

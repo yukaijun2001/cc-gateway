@@ -1,6 +1,6 @@
 /**
  * Contract runtime for endpoints first observed in the 2026-10-17 shipped
- * client (`mirror/_pretty/index-CSkK2mlg.js`, sha256 4f88be2e...).
+ * client (preserved as source/parts/ and rebuilt by build.mjs).
  *
  * Reads and configuration use local persistence. Proxy test tasks use actual
  * configured proxy transport; their workers are reconstructed from the target

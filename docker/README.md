@@ -10,35 +10,36 @@
 
 建议 Linux 云服务器至少 4 vCPU、8 GiB 内存、40–60 GiB 可用磁盘；日志量较大时需更多空间。当前服务内存限额合计约 5.3 GiB，镜像构建、操作系统、Docker 还需要额外余量。日志、业务数据和镜像会继续占用磁盘。
 
-准备完整 `project/` 目录，不能只上传 `docker/`：镜像构建依赖 `src/`。测试 Webhook receiver 与其他适配器均在 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
+准备完整 `cc-gateway-project/` 目录，不能只上传 `docker/`：镜像构建依赖 `src/`。运行适配器位于 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
 
-首次使用域名部署：
+默认使用自动探测到的公网 IPv4 进行 HTTP 部署：
 
 ```bash
-cd /opt/claude-gateway/project
-./docker_install.sh --domain console.example.com
+cd /opt/claude-gateway/cc-gateway-project
+./docker_install.sh
 ```
 
-先将域名 DNS 指向云服务器，并允许 80、443 入站。脚本生成 `PUBLIC_BASE_URL=https://console.example.com`、Caddy 域名配置和 Secure Cookie 设置。Caddy 自动申请证书需要 DNS 正确及可达的 ACME 验证端口；容器运行不等于公网证书签发已成功。
+首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认生成 `PUBLIC_BASE_URL=http://探测到的公网IP:18080`，Caddy 容器监听 80 并映射到宿主机 TCP `18080`。请在云安全组和服务器防火墙开放 TCP `18080`。访问地址为 `http://探测到的公网IP:18080`。
 
-仅使用服务器 IP 的 HTTP 部署：
+地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的 TCP `18080` 入站流量映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。
+
+若服务器禁止访问公网地址查询服务，可手动指定：
 
 ```bash
-./docker_install.sh --public-url http://203.0.113.10:8080
+./docker_install.sh --public-url http://公网IP:18080
 ```
 
-这会将宿主端口 8080 映射到 Caddy 的 80，且使用 HTTP Cookie。HTTP 会传输明文登录信息，适合受控网络测试；公网正式使用应优先使用域名 HTTPS。无需参数时默认 `http://localhost`、端口 80，部署到云上后应改为实际公网地址。
+安装脚本只在首次创建配置文件时应用自动探测结果或 `--public-url`。已有 `.env` 会保留其中的业务配置、地址和端口，不会因为再次运行安装脚本而自动改写；若要更改访问地址，请先备份并手动更新该文件。发行方托管的授权签发器使用独立端口和独立部署脚本，不受主项目 `18080` 端口设置影响。
 
-使用独立配置文件：
+使用独立配置文件（可选）：
 
 ```bash
-./docker_install.sh --env-file /etc/claude-gateway/production.env \
-  --domain console.example.com
+./docker_install.sh --env-file /etc/claude-gateway/production.env
 ```
 
 脚本行为：
 
-1. 不存在配置时复制 `docker/.env.example`；只有首次创建时才应用 `--domain` / `--public-url`。已有配置与参数不一致会报错并保留原文件，需手工编辑。每次成功构建后、执行 Compose 前，仅更新 `APP_DEPLOYED_AT` 部署时间元数据，不覆盖业务配置。
+1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并设为 HTTP 18080。显式 `--domain` / `--public-url` 仅初始化新配置。已有配置会保留，部署时只更新 `APP_DEPLOYED_AT` 元数据，不覆盖业务配置。
 2. 只生成缺失的 PostgreSQL 密码、Redis 密码和 OAuth 加密密钥；不重置已有内容、账号密码或数据卷。
 3. 缺少运行环境时，Ubuntu/Debian 使用 Docker 官方 apt 仓库，RHEL/CentOS/Rocky/Alma/Fedora 使用官方 dnf 仓库；macOS 优先 Homebrew 补齐 Docker、Compose、Buildx 和 Colima。macOS 需先具备 Homebrew。Linux 安装所需 root/sudo 权限由系统处理。
 4. 已可访问的 Docker daemon 不重启；缺少 daemon 才尝试启动 Docker 服务或 Colima。Colima 初次启动默认 4 CPU、8 GiB 内存、60 GiB 磁盘，可设置 `COLIMA_CPU`、`COLIMA_MEMORY`、`COLIMA_DISK`。
@@ -56,7 +57,7 @@ cd /opt/claude-gateway/project
 ## 2. 结构、入口及内部服务
 
 ```text
-project/
+cc-gateway-project/
 ├── docker_install.sh          # 稳定部署入口
 ├── docker_uninstall.sh        # 稳定卸载入口
 ├── src/                      # 原应用源码、生产依赖和构建输入
@@ -76,7 +77,7 @@ project/
 
 | 服务 | Compose 内部地址 | 用途 | 默认暴露到宿主机 |
 | --- | --- | --- | --- |
-| Caddy | `caddy:80` / `caddy:443` | HTTP/HTTPS 入口、反向代理 | 80、443，可修改 |
+| Caddy | `caddy:80` / `caddy:443` | HTTP/HTTPS 入口、反向代理 | 18080、443，可修改；默认 HTTP 使用 18080 |
 | Gateway | `gateway:3000` | 全部前端、管理 API、Claude 数据面 | 否 |
 | PostgreSQL | `postgres:5432` | 业务状态的权威存储 | 否 |
 | Redis | `redis:6379` | 缓存与真实健康检查 | 否 |
@@ -87,24 +88,15 @@ project/
 | TLS Sidecar | `tls-sidecar:39090` | 从 PostgreSQL 读取已保存 TLS profile | 否 |
 | Docker 指标代理 | `docker-metrics-proxy:2375` | 只允许容器清单及统计 GET 请求 | 否 |
 | 日志索引器 | `log-indexer:18100/healthz` | 实际访问 JSONL → Elasticsearch | 否 |
-| Webhook receiver（可选） | `webhook-receiver:18081` | 测试接收器，不是生产通知服务 | 否 |
 | 账号 runtime controller | `account-runtime-controller:2376` | 校验的账号级 worker 生命周期/推理代理；与 Docker metrics proxy 分别挂载 Docker socket | 否 |
 
 容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。只有 Caddy 需要公网入口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。
 
 ## 3. 五个保留账号
 
-| 控制台 | 账号 | 初始密码 | 浏览器登录入口 |
-| --- | --- | --- | --- |
-| 平台管理员 | `admin@local.test` | `LocalAdmin@2026` | `/admin-login` |
-| 供应商管理员 | `vendor-admin@local.test` | `LocalVendorAdmin@2026` | `/admin-login` |
-| 普通供应商 | `vendor@local.test` | `LocalVendor@2026` | `/admin-login` |
-| 账号观察员 | `viewer@local.test` | `LocalViewer@2026` | `/auth` |
-| 普通用户 | `user@local.test` | `LocalUser@2026` | `/auth` |
+五角色账号、初始密码和浏览器登录入口统一维护在 [初始化账号与登录入口](../docs/DEVELOPMENT-ACCOUNTS.md)，不在部署说明中重复列出。这些是本项目初始账号，不是目标站真实凭证。
 
-这五个账号是用户指定保留的本项目初始账号，不是目标站真实凭证。Compose 显式开启账号初始化及 `LOCAL_AUTH_METHODS=password_login`，让普通用户/观察员可以使用上述密码。账号仅在缺失且无标识冲突时初始化；再次启动不重置现有密码、角色、状态。初始密码应在公开部署后按需更改。
-
-普通供应商的父级为供应商管理员。账号初始化规则见 `docs/DEVELOPMENT-ACCOUNTS.md`；该文档中宿主机 `start.sh` 的验证码默认行为，与本 Compose 显式启用密码登录的设置不同。
+Compose 显式开启账号初始化及 `LOCAL_AUTH_METHODS=password_login`，让普通用户和观察员可以使用初始密码；这与宿主机 `start.sh` 的验证码默认行为不同。账号仅在缺失且无标识冲突时初始化，再次启动不重置现有密码、角色或状态。普通供应商的父级为供应商管理员。公开部署应按需修改初始密码。
 
 ## 4. PostgreSQL、Redis 和数据保留
 
@@ -121,7 +113,6 @@ Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是�
 | `gateway-data` | Gateway 的访问日志文件等运行文件；**不是当前业务 JSON 主库** |
 | `log-indexer-state` | 日志消费 checkpoint |
 | `caddy-data` / `caddy-config` | Caddy 证书与运行配置 |
-| `webhook-data` | 可选测试 receiver 收到的消息 |
 
 卷名默认带 `claude-gateway_` 前缀；实际由 `COMPOSE_PROJECT_NAME` 决定。更换这个名字会使用另一组卷，表现为一个新实例，不能当作数据丢失后直接重新初始化。
 
@@ -136,7 +127,7 @@ OAuth、Webhook 和部分集成凭据依赖 `oauth_token_encryption_key` 解密�
 不签发授权、不内置测试私钥，也不把未配置状态显示为有效授权。`license_api_key` 必须由发行方
 针对该 Gateway 的 customer、持久 `instanceId` 和 application 单独 provision，不得在多个客户
 部署间共享。填写后重建 Gateway 使环境/secret 重新读取，并在系统页激活真实授权。发行器部署
-及签发流程见 [Docker License Issuer](license-issuer/README.md)。
+及签发流程见 [独立授权签发服务](license-issuer/README.md)。
 运行信息字段、云部署授权材料、离线/在线协议及验收边界见 [系统与授权配置](SYSTEM-LICENSE.md)。
 
 ## 5. Secrets 和公开访问设置
@@ -235,17 +226,6 @@ Bearer 凭据放 `kafka_api_key`。若用 `basic`，当前适配器使用配置�
 
 后台默认每 10 秒评估规则，不依赖浏览器保持页面打开。失败投递会持久保存，现有实现提供显式“重试”操作，**不是无限自动重试队列**。网络超时、408/425/429/5xx 可重试；禁用渠道或规则应停止后续对应投递。更换已有 Webhook URL 时必须同时重新填写请求头与 body 模板，避免旧凭据被带到新地址。
 
-可选测试 receiver：
-
-```bash
-# 使用第 10 节定义的 dc 函数，保持相同项目/env。
-dc --profile test-tools up -d --wait webhook-receiver
-```
-
-控制台测试 URL 可填 `http://webhook-receiver:18081/test`，读取其 `/received` 对照接收记录。它使用应用镜像、uid/gid 1000、只读根文件系统和独立 `webhook-data` 卷；默认正文限制 64 KiB，超限返回 413。持久收据只保留时间、受限测试路径、正文长度/SHA-256，以及 `run_id`、`event_id`、`event_type` 测试标识；只允许 `content-type` 与 `x-observability-test` 两个受限 header，不保存 Authorization/Cookie/认证头、query 或完整请求体。`/received` 最多返回最近 1000 条收据，读取旧版记录时也会过滤敏感字段。
-
-它不对外发布，没有生产通知平台的认证/保留策略；不要把这个测试接收器当成真实通知服务，亦不要向其发送真实凭据进行演示。`test-tools` 默认不启用。旧版 root receiver 创建过的卷需要一次性权限迁移，见 [receiver 迁移说明](services/README.md#测试-webhook-receiver)。旧文件内容不会被自动清空或改写。
-
 ## 8. 系统日志、Kibana 与指标范围
 
 默认日志路径：
@@ -256,7 +236,45 @@ Gateway 实际 HTTP 请求
   └─ /data/logs/http.ndjson → log-indexer → Elasticsearch → Kibana
 ```
 
-索引器读取允许字段，不包含请求体、Authorization、Cookie 或 URL 查询参数。它创建 `Claude Gateway 请求日志` 数据视图及 `claude-gateway-access-*` 每日索引，默认 ILM 保留 14 天。每条 bulk 均成功后才保存 checkpoint；失败则不前进，不会制造成功样本。详见 `services/README.md`。系统日志视图当前采集 **Gateway HTTP 访问日志**；其他进程/中间件 stdout/stderr 用 `dc logs` 查看，不应假定都已进入 Kibana。
+索引器 `services/log-indexer.mjs` 读取允许字段，不包含请求体、Authorization、Cookie 或 URL 查询参数。它创建 `Claude Gateway 请求日志` 数据视图及 `claude-gateway-access-*` 每日索引。系统日志视图当前采集 **Gateway HTTP 访问日志**；其他进程和中间件的标准输出及错误输出用 `dc logs` 查看，不应假定都已进入 Kibana。
+
+### 日志索引器参数
+
+Gateway 设置 `HTTP_ACCESS_LOG_FILE=/data/logs/http.ndjson`。源日志默认每个文件 10 MiB，保留 5 个轮换文件，可通过 `HTTP_ACCESS_LOG_MAX_BYTES` 和 `HTTP_ACCESS_LOG_BACKUPS` 调整。写入队列最多 1 MiB；磁盘故障或队列溢出会输出明确错误，标准输出日志仍保留。
+
+| 环境变量 | 默认值 |
+| --- | --- |
+| `LOG_FILE` | `/source/logs/http.ndjson` |
+| `CHECKPOINT_FILE` | `/state/checkpoint.json` |
+| `ELASTICSEARCH_URL` | `http://elasticsearch:9200` |
+| `KIBANA_URL` | 空；本 Compose 设置为 `http://kibana:5601/admin/kibana` |
+| `LOG_INDEX_PREFIX` | `claude-gateway-access` |
+| `LOG_RETENTION_DAYS` | `14` |
+| `POLL_INTERVAL_MS` | `2000` |
+| `PORT` | `18100` |
+
+Gateway 数据卷以 `/source:ro` 挂载，检查点使用独立 `/state` 持久卷。索引器只读源文件；Compose 内部 Elasticsearch/Kibana 通过隔离网络访问。索引器本身不实现外部服务认证，应用的外部 Kibana 控制台代理另由适配器管理。
+
+### 检查点、健康检查与故障处理
+
+只有 Elasticsearch 批量写入的每条记录都确认成功，才原子保存检查点。文档 ID 根据文件 inode、出生时间、字节偏移和原始行计算；中断后重试覆盖同一文档，不重复累计。索引器处理数字后缀轮换文件和没有换行的正在写入记录；非法 JSON、文件截断、HTTP 失败或批量写入部分失败都会使健康检查失败，不跳过错误后声称成功。
+
+`GET /healthz` 仅在初始化成功、最近一次完整轮询成功且距今小于 60 秒时返回 200；失败或停滞返回 503。每次轮询检查 Elasticsearch 集群，状态为 `red` 时不算健康。ILM 按索引创建时间清理超过保留期的每日索引，默认保留 14 天。
+
+源文件也有保留上限。Elasticsearch 中断过久、积压超过源日志轮换窗口时，被删除的老文件无法恢复；应根据流量调整容量并监控索引器健康状态。
+
+### 日志链路核查
+
+使用第 10 节定义的 `dc` 命令：
+
+```bash
+dc ps
+dc logs --tail=100 log-indexer elasticsearch kibana
+```
+
+完成一次真实 Gateway 请求后，核对访问 JSONL、Elasticsearch 文档和 Kibana 数据视图中的同一条记录，包括时间、状态码及稳定文档 ID。重建索引器后应从持久检查点继续，不应重复累计文档。健康检查正常不代表历史日志已全部索引；若积压超过源文件轮换窗口，须记录无法恢复的范围。
+
+### Kibana 访问与监控范围
 
 访问入口是 Gateway 的 `/admin/kibana` 页面与 `/admin/kibana/` 反代子树，只有平台管理员允许访问。内部 Kibana 使用 `/admin/kibana` base path。
 
@@ -294,7 +312,7 @@ Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 
 
 常见配置为 465 + 隐式 TLS，或 587 + 强制 STARTTLS；默认校验证书，测试标志不能关闭生产证书验证。若使用私有 CA，在 Gateway 挂载 PEM 后设置 `NODE_EXTRA_CA_CERTS` 并重建容器，不关闭校验。无数据库 SMTP 配置时可用 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASS_FILE`、`SMTP_FROM` 初始化读取；自定义 env/secret 挂载需通过 Compose override 显式加入，已有数据库配置优先。密码文件仅去除一个末尾换行，其他空白不变。
 
-邮件告警渠道与 Webhook 并存；OTP 在生产模式下必须有可用 SMTP，未配置或发送失败均返回失败。验收顺序为保存→刷新重读→测试邮件→接收平台核对→创建规则触发真实告警。生产 SMTP 地址、认证、发件域和收件地址由部署者配置；生产 Webhook 在告警中心填写实际接收地址和所需认证后执行测试，再核对接收平台。内置 receiver 或本地 SMTP sink 只验证实际传输，不冒充生产通知平台或邮箱入箱。
+邮件告警渠道与 Webhook 并存；OTP 在生产模式下必须有可用 SMTP，未配置或发送失败均返回失败。验收顺序为保存→刷新重读→测试邮件→接收平台核对→创建规则触发真实告警。生产 SMTP 地址、认证、发件域和收件地址由部署者配置；生产 Webhook 在告警中心填写实际接收地址和所需认证后执行测试，再核对接收平台。必须在实际通知平台与收件箱确认结果，不能仅以发送接口成功判断最终送达。
 
 本地回归已使用真实隐式 TLS/STARTTLS 连接验证凭据、证书拒绝、认证失败和强制 TLS 不可用时不发送 AUTH。实际供应商、SPF/DKIM/DMARC、生产收件箱和最终 Webhook 展示仍需真实凭据验收；SMTP 的 `accepted_by_smtp` 只表示服务器接受，不保证最终入箱。
 

@@ -1,50 +1,66 @@
-# Claude Gateway Rebuild
+# Claude Gateway 项目
 
-## Container deployment
+这是 Claude Gateway 控制台项目。应用源码位于 `src/`，容器化部署文件位于 `docker/`。项目仅保留构建、运行和部署需要的文件及运维文档。
 
-The complete deployment lives in [`docker/`](docker/README.md), including
-PostgreSQL, Redis, Kafka-compatible Redpanda, Elasticsearch/Kibana, TLS sidecar,
-HTTP log indexing, read-only Docker metrics, and a Caddy HTTPS entry point.
+## Docker 部署
 
-```sh
-./docker_install.sh --domain console.example.com
-# Or: ./docker_install.sh --public-url http://SERVER_IP
+主项目使用 Docker Compose 部署，包含 Gateway、PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch/Kibana、TLS sidecar 和监控适配器。授权签发器是独立服务，需另行部署，参见 [`docker/license-issuer/README.md`](docker/license-issuer/README.md)。
+
+将完整项目目录复制到 Linux 云服务器后运行：
+
+```bash
+cd /opt/claude-gateway/cc-gateway-project
+./docker_install.sh
+```
+
+不传公网地址时，安装脚本会自动探测服务器的公网 IPv4，并使用 HTTP `18080` 端口。首次部署完成后，通过 `http://探测到的公网IP:18080` 访问控制台；请在云安全组及服务器防火墙开放 TCP `18080`。如果公网地址无法自动探测，可显式指定：
+
+```bash
+./docker_install.sh --public-url http://公网IP:18080
+```
+
+卸载服务但保留数据库卷和密钥：
+
+```bash
 ./docker_uninstall.sh
 ```
 
-Default uninstall retains database/data volumes and secrets. `--purge --yes`
-explicitly removes this project's data volumes. All five requested accounts
-are initialized on a fresh database; upgrades preserve existing passwords.
-Existing local JSON data is not automatically imported. See
-[`docker/VALIDATION.md`](docker/VALIDATION.md) for actual verification results
-and remaining dependencies; deployment does not imply every upstream business
-integration is configured.
+只有明确要删除本项目持久化数据时才使用 `./docker_uninstall.sh --purge --yes`。全新数据库会初始化项目约定的五个账号；升级时保留已有密码和角色。本地 JSON 数据不会自动导入 Docker PostgreSQL。部署说明见 [`docker/README.md`](docker/README.md)，账号入口见 [`docs/DEVELOPMENT-ACCOUNTS.md`](docs/DEVELOPMENT-ACCOUNTS.md)。
 
-Local reconstruction of the captured Claude Gateway console. The local app is
-in `src/`; the captured site remains in `mirror/` and is treated as read-only.
+## 本地运行
 
-## Run
-
-```sh
+```bash
 ./start.sh
 ./stop.sh
 ```
 
-The server defaults to `http://127.0.0.1:3000`. Set `PORT` or `HOST` when
-starting it to change the listener. Runtime state and logs are kept in
-`src/.data/`.
+本地开发服务器默认监听 `http://127.0.0.1:3000`。启动时可用 `HOST` 或 `PORT` 环境变量调整监听地址和端口。运行状态与日志保存在 `src/.data/`。
 
-## Layout
+## 项目结构
 
-- `src/`: frontend assets, backend implementation, build inputs, and tests.
-- `src/tests/`: backend, frontend, HTTP tests, and shared test support.
-- `mirror/`: active captured-site baseline; do not edit its contents.
-- `scripts/`: reusable rebuild and verification CLIs. Their root-level command
-  paths are kept stable; see `scripts/README.md`.
-- `docs/`: API contracts, architecture notes, comparisons, research notes, and
-  generated reports.
-- `archive/`: dated mirror, original source archives, and server snapshots.
+- `src/`：前端资源、后端实现、构建输入及内置 Claude Code 2.1.280 配置。
+- `docker/`：Compose 编排、Docker 镜像、部署脚本及运行服务。
+- `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
+- `infra/`：本地 `start.sh` 使用的中间件编排和 Webhook 接收服务。
+- `docs/`：五角色初始化账号与登录入口说明。
+- `docker_install.sh`、`docker_uninstall.sh`：云服务器部署和卸载入口。
+- `start.sh`、`stop.sh`：本地启动和停止入口。
 
-Run app checks from `src/` with `npm run verify:source`, `npm run verify:fresh`,
-`npm run verify:backend`, `npm run verify:console`, or `npm run verify:api`.
-See [docs/README.md](docs/README.md) for documentation and evidence entry points.
+## 构建检查
+
+```bash
+cd src
+npm ci
+npm run build
+npm run verify:fresh
+```
+
+`verify:fresh` 校验生成的前端产物与源码一致，不代表外部接口已通过实测。部署脚本保留健康和依赖检查；业务代理连接测试等运行功能也保留。不要删除 `src/fixtures/`、`src/source/`、真实环境配置、密钥或持久化数据卷。
+
+## 专项说明
+
+- [应用源码与本地维护](src/README.md)：前后端模块、构建规则、配置和本地备份。
+- [容器部署与运维](docker/README.md)：服务器安装、升级、中间件和数据卷备份。
+- [初始化账号与登录入口](docs/DEVELOPMENT-ACCOUNTS.md)：五角色账号及初始化规则。
+- [独立授权签发服务](docker/license-issuer/README.md)：授权服务的部署与签发操作。
+- [系统与授权配置](docker/SYSTEM-LICENSE.md)、[TLS 传输](docker/TLS-TRANSPORT.md)、[部署验收清单](docker/ACCEPTANCE.md)：相应专项配置与验收要求。

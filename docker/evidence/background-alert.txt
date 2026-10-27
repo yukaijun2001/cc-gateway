@@ -1,9 +1,0 @@
-2026-10-26 Asia/Shanghai
-Docker context: colima-gateway-verify
-Run: scheduler-f13d5b4c-2c0a-40e1-9679-b1246e7b3669
-PASS real background timer: empty-group available_accounts < 1 rule became firing.
-PASS PostgreSQL delivery persisted as sent with real HTTP success status.
-PASS webhook receiver correlation with the firing event_id.
-PASS ack persisted; two subsequent scheduler ticks did not duplicate delivery.
-PASS no GET rules/summary used to trigger evaluation.
-PASS only run-owned group/rule/channel/deliveries cleaned; session revoked.

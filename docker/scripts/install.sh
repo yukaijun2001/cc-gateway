@@ -13,14 +13,17 @@ Usage: ./docker_install.sh [options]
   --help            Show help without installing or starting anything.
 
 Examples:
+  ./docker_install.sh
   ./docker_install.sh --domain console.example.com
-  ./docker_install.sh --public-url http://203.0.113.10:8080
+  ./docker_install.sh --public-url http://203.0.113.10:18080
   ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
 
 Missing Docker prerequisites are installed with apt/dnf on supported Linux,
 or Homebrew + Colima on macOS. Existing business settings, secrets and volumes
 are preserved; APP_DEPLOYED_AT records each apply. --domain/--public-url only initialize a new env file. A custom
 SECRETS_DIR is read safely from the env file (or exported environment).
+On a new default install, public IPv4 is detected automatically and HTTP listens on host port 18080.
+Missing curl/Python 3 detection tools are installed with apt/dnf or Homebrew.
 HELP
 }
 
@@ -58,6 +61,46 @@ trap 'on_error "$LINENO"' ERR
 
 [[ -f "$COMPOSE_FILE" && -f "$DOCKER_DIR/.env.example" ]] || die "Deployment files are incomplete under $DOCKER_DIR."
 umask 077
+
+# A fresh default deployment needs a publicly reachable origin. Detect it
+# before creating .env or secrets; never substitute a private NIC address.
+PUBLIC_IP_SOURCE=""
+if [[ ! -e "$ENV_FILE" && -z "$PUBLIC_URL_OPTION" && -z "$DOMAIN_OPTION" ]]; then
+  bash "$SCRIPT_DIR/bootstrap-public-ip.sh"
+  command -v curl >/dev/null 2>&1 || die "curl is required to detect the public IPv4 address. Install curl or pass --public-url http://IP:18080. No configuration or secrets were changed."
+  command -v python3 >/dev/null 2>&1 || die "Python 3 is required to validate a detected public IPv4 address. Install Python 3 or pass --public-url http://IP:18080. No configuration or secrets were changed."
+  fetch_public_ipv4() {
+    local url="$1" value
+    value="$(curl -4fsS --connect-timeout 3 --max-time 6 "$url" 2>/dev/null)" || return 1
+    python3 -c 'import ipaddress,sys
+try:
+    address=ipaddress.ip_address(sys.argv[1].strip())
+    if address.version != 4 or not address.is_global: raise ValueError()
+except ValueError:
+    raise SystemExit(1)
+print(address.compressed)' "$value" 2>/dev/null
+  }
+  FIRST_IP="$(fetch_public_ipv4 https://api.ipify.org || true)"
+  SECOND_IP="$(fetch_public_ipv4 https://checkip.amazonaws.com || true)"
+  if [[ -n "$FIRST_IP" && -n "$SECOND_IP" && "$FIRST_IP" != "$SECOND_IP" ]]; then
+    die "Public IPv4 detection returned conflicting addresses ($FIRST_IP and $SECOND_IP). No .env or secrets were changed; retry or pass --public-url http://IP:18080."
+  elif [[ -n "$FIRST_IP" && -n "$SECOND_IP" ]]; then
+    DETECTED_IP="$FIRST_IP"
+    PUBLIC_IP_SOURCE="both public-IP reflectors agreed"
+  elif [[ -n "$FIRST_IP" ]]; then
+    DETECTED_IP="$FIRST_IP"
+    PUBLIC_IP_SOURCE="api.ipify.org (checkip.amazonaws.com unavailable)"
+  elif [[ -n "$SECOND_IP" ]]; then
+    DETECTED_IP="$SECOND_IP"
+    PUBLIC_IP_SOURCE="checkip.amazonaws.com (api.ipify.org unavailable)"
+  else
+    die "Could not detect a public IPv4 address from either reflector. No .env or secrets were changed; check outbound HTTPS or pass --public-url http://IP:18080."
+  fi
+  PUBLIC_URL_OPTION="http://${DETECTED_IP}:18080"
+  log "Detected public IPv4: $DETECTED_IP ($PUBLIC_IP_SOURCE)."
+fi
+[[ -z "$PUBLIC_URL_OPTION" ]] || validate_public_url "$PUBLIC_URL_OPTION"
+
 if [[ -f "$ENV_FILE" ]]; then
   if [[ -n "$PUBLIC_URL_OPTION" ]]; then
     existing_url="$(env_value PUBLIC_BASE_URL '')"
@@ -169,9 +212,10 @@ else
   fi
 fi
 
-base_url="$(env_value PUBLIC_BASE_URL http://localhost)"
+base_url="$(env_value PUBLIC_BASE_URL http://localhost:18080)"
 base_url="${base_url%/}"
 log "Deployment running: $base_url"
+[[ -z "$PUBLIC_IP_SOURCE" ]] || log "Public IP source: $PUBLIC_IP_SOURCE"
 log "Health: $base_url/healthz | Readiness: $base_url/readyz"
 log "Config: $ENV_FILE | Secrets: $SECRETS_DIR (contents retained on future runs)"
 log "Five console accounts are initialized only if absent; existing passwords/roles are never reset."
@@ -179,6 +223,6 @@ log "Account paths/passwords: $PROJECT_ROOT/docs/DEVELOPMENT-ACCOUNTS.md"
 if [[ "$(env_value CADDY_SITE_ADDRESS :80)" == :80 ]]; then
   log "HTTP deployment selected. For a new HTTPS setup, use --domain console.example.com with DNS and ports 80/443 configured."
 fi
-if [[ "$base_url" == http://localhost || "$base_url" == https://localhost ]]; then
-  log "PUBLIC_BASE_URL is still localhost. For cloud access, set the actual public origin in $ENV_FILE and rerun."
+if [[ "$base_url" == http://localhost || "$base_url" == http://localhost:* || "$base_url" == https://localhost || "$base_url" == https://localhost:* ]]; then
+  log "PUBLIC_BASE_URL is still localhost. For cloud access, back up $ENV_FILE and update PUBLIC_BASE_URL and the matching published port there; an existing configuration is not overwritten by --public-url."
 fi

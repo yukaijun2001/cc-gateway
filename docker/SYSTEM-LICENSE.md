@@ -237,25 +237,9 @@ Content-Type: application/json
 签发方实际服务、签名公钥和授权材料缺失时，生产验收仍必须标记阻塞；本地 fixture 测试不
 等同于生产授权。
 
-针对运行信息的本地回归命令：
-
-```bash
-node --test src/tests/backend/system-info.test.mjs src/tests/http/system-info-http.test.mjs \
-  docker/tests/build-info.test.mjs docker/tests/install-metadata.test.mjs
-```
-
-上述回归不代替 Docker 测试。构建镜像后，可在部署主机或等价 Linux Docker 环境运行：
-
-```bash
-docker build -t claude-gateway:local -f docker/Dockerfile .
-docker pull postgres:16-alpine
-RUN_LICENSE_CONFIG_DOCKER_TEST=1 node --test docker/tests/license-config-docker.test.mjs
-```
-
-该测试创建独立 PostgreSQL 容器/卷、Gateway 容器和测试签发服务；验证配置 API 保存、
-数据库加密、真实 HTTP 激活/续期、重启/销毁再建应用容器、数据库重启、加密密钥遗失与
-恢复、非法许可证不覆盖原授权，并清理本次资源。不读取生产凭据、不替换现有授权。
-测试签发服务只验证本项目 adapter 协议，不证明任意第三方生产服务兼容。
+部署后按 [部署验收说明](ACCEPTANCE.md) 核对真实容器运行信息，并在已备份的独立
+验收实例上完成在线激活、续期、容器重建、数据库重启与异常许可证拒绝检查。记录实际
+结果；不要在客户生产数据库上模拟密钥丢失、删除数据卷或替换现有授权。
 
 ### 防篡改边界
 
@@ -266,5 +250,5 @@ RUN_LICENSE_CONFIG_DOCKER_TEST=1 node --test docker/tests/license-config-docker.
 服务，或采用客户无法控制的可信执行/托管形态；不能靠藏私钥或把页面隐藏来提供不可破解
 保证。
 
-实际执行结果见 [VALIDATION.md](VALIDATION.md)。没有提供云主机时只能报告等价容器
-环境验证，不声称已在云主机或生产签发服务完成验收。
+验收结果应以当前部署环境的实际操作记录为准。没有在云主机或生产签发服务执行时，
+不得声称已完成相应环境的验收。

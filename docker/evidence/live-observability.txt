@@ -1,6 +1,0 @@
-PASS real alert channel persistence, webhook delivery and receiver evidence
-PASS unique real HTTP access event indexed once in Elasticsearch
-PASS authenticated Kibana data view exists and matches the indexed access logs
-PASS Docker Engine CPU/memory and sampled network rates (11 running containers)
-PASS temporary alert channel/deliveries removed and test session revoked
-PASS live observability verification (observability-29ff8946-7071-4ed7-97b4-d1c1d5b84d19); access/receiver evidence retained

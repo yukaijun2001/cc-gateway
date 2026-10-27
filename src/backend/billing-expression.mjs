@@ -6,7 +6,7 @@
  *
  * This parser implements that observed language subset without executing JS.
  * Grammar limits, default-zero tokens and request-prefix aliases are local
- * choices, documented in docs/reports/all-consoles-20261023/readme.md.
+ * implementation choices rather than recovered private server logic.
  */
 const TOKEN_NAMES = new Set(["p", "c", "cr", "cc", "cc1h", "len"]);
 const REQUEST_NAMES = new Set(["speed", "service_tier", "stream", "output_config.effort", "thinking.type"]);

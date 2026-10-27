@@ -557,8 +557,7 @@ async function oauthApi(ctx, p) {
     if (captured) { const { generated_at: _generatedAt, ...pool } = captured; return json(res, 200, pool); }
     // Shape is a hard client contract: the accounts page reads
     // `E.global.concurrent`, `E.pool.available_accounts`, `E.own.available_accounts`
-    // and `E.can_view_pool_accounts` (mirror/_pretty/index-CSkK2mlg.js:44723,
-    // 44873-45883).  A flat payload leaves `E.pool` undefined and unmounts every
+    // and `E.can_view_pool_accounts`. A flat payload leaves `E.pool` undefined and unmounts every
     // route that routes through /admin/accounts, so keep these keys exact.
     const visible = accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners));
     const nowMs = Date.now();

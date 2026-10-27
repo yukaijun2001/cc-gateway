@@ -485,7 +485,7 @@ export function usageWindowEntry(account, rows) {
 // --- Target account DTO ----------------------------------------------------
 // Key sets, value types and enum names below were captured from
 // GET /api/admin/oauth-accounts and /api/admin/oauth-accounts/{id} on
-// 2026-10-25 (see docs/fixtures/target-account-dto-20261025.json).  The live
+// 2026-10-25. The live
 // console renders exactly these shapes; local-only fields must not leak into
 // the response and every target field must be present.
 

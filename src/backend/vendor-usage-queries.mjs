@@ -1,6 +1,5 @@
 /**
  * Task contract consumed by source/parts/612-Sbe.js.
- * Runtime evidence: artifacts/target-console-audit-20261023-192520/task-*.json.
  * The local worker/persistence design is reconstructed; the DTO and observed
  * transitions come from target requests, not the private target backend source.
  */

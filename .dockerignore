@@ -7,10 +7,6 @@ src/.data
 src/.data/**
 src/node_modules
 src/node_modules/**
-src/tests
-src/tests/**
-src/readable
-src/readable/**
 src/.env
 src/.env.*
 src/.env.example

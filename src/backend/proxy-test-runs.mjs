@@ -1,7 +1,6 @@
 /**
  * Target contracts: source/parts/265-fT.js, 266-Vk.js, 268-Yk.js, 293-Uee.js.
- * Observed empty-run DTOs: artifacts/target-console-audit-20261023-192520/
- * task-contract{,-boundary}-evidence.json. Nonempty worker storage, recovery,
+ * Empty-run DTOs follow observed target responses. Nonempty worker storage, recovery,
  * and item metadata below are reconstructed from the client's consumers.
  * The target's private quality-test endpoints have not been recovered: never
  * report an invented upload speed or treat connectivity as a quality result.
