@@ -25,6 +25,7 @@ import { initializeDevelopmentAccounts } from "./backend/development-accounts.mj
 import { resumeProxyTestRuns } from "./backend/proxy-test-runs.mjs";
 import { startUsageRefreshScheduler } from "./backend/usage-refresh-scheduler.mjs";
 import { startAlertScheduler } from "./backend/alert-scheduler.mjs";
+import { startOnboardingWorker } from "./backend/onboarding-worker.mjs";
 import { TARGET_DEFAULT_POLICY, TARGET_GROUP, TARGET_PLAN } from "./backend/target-catalog.mjs";
 import { resolveClientIp } from "./backend/ip-allowlist.mjs";
 import { installBundledClientDefaults } from "./backend/bundled-client-defaults.mjs";
@@ -939,6 +940,11 @@ async function kibanaProxy(req, res, url) {
   res.writeHead(result.status, headers);
   if (req.method === "HEAD") res.end(); else res.end(result.body);
 }
+// Assigned during startup after persistence/cache hydration.  Keeping a
+// nullable binding lets /readyz safely report the brief pre-worker startup
+// window without triggering a temporal-dead-zone error if a probe arrives
+// immediately after listen().
+let onboardingWorker = null;
 const server = http.createServer(async (req, res) => {
   const startedAt = process.hrtime.bigint();
   applyHttpHeaders(req, res);
@@ -969,7 +975,22 @@ const server = http.createServer(async (req, res) => {
       } catch {
         return error(res, 503, "not_ready", "Service is not ready");
       }
-      return json(res, 200, { ok: true, status: "ready", mode: "offline-api", persistent: true });
+      // Keep the readiness endpoint useful to the Docker installer without
+      // exposing queue contents or credentials.  The onboarding worker is an
+      // in-process scheduler, so its liveness is part of Gateway readiness:
+      // an image can pass database probes while still silently omitting the
+      // automatic Session Key executor.
+      const onboardingWorkerStatus = onboardingWorker?.status?.() ?? { enabled: false, running: false };
+      const workerEnabled = onboardingWorkerStatus.enabled === true;
+      const workerRunning = onboardingWorkerStatus.running === true;
+      const workerReady = onboardingWorker !== null && (!workerEnabled || workerRunning);
+      return json(res, workerReady ? 200 : 503, {
+        ok: workerReady,
+        status: workerReady ? "ready" : "not_ready",
+        mode: "offline-api",
+        persistent: true,
+        onboarding_worker: { enabled: workerEnabled, running: workerRunning },
+      });
     }
     if (url.pathname === "/v1/messages" || url.pathname === "/api/v1/messages") return await claudeGateway.handle(req, res, { clientIp: clientIp(req) });
     if (url.pathname === "/v1/messages/count_tokens" || url.pathname === "/api/v1/messages/count_tokens") return await claudeGateway.handle(req, res, { countTokens: true, clientIp: clientIp(req) });
@@ -1020,5 +1041,10 @@ const usageRefresh = usageRefreshEnabled
     })
   : null;
 const alertScheduler = startAlertScheduler({ store, log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })) });
-const shutdown = () => { usageRefresh?.stop(); const alertsDrained = alertScheduler.stop(); server.close(async () => { await alertsDrained; await closeKafkaTransport().catch(() => undefined); await cache.close().catch(() => undefined); await store.close?.().catch?.(() => undefined); await accessLogSink.flush(); process.exit(0); }); };
+onboardingWorker = startOnboardingWorker({
+  store,
+  env: process.env,
+  log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", ...entry })),
+});
+const shutdown = () => { usageRefresh?.stop(); const alertsDrained = alertScheduler.stop(); const onboardingDrained = onboardingWorker.stop(); server.close(async () => { await alertsDrained; await onboardingDrained; await closeKafkaTransport().catch(() => undefined); await cache.close().catch(() => undefined); await store.close?.().catch?.(() => undefined); await accessLogSink.flush(); process.exit(0); }); };
 process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);

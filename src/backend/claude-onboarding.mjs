@@ -168,11 +168,14 @@ export async function resolveAccountProxy(store,input,index=0) {
  if(source?.mode==='existing')id=source.existing_ids?.[0];
  if(source?.mode==='assigned')id=source.assigned_ids?.[index];
  const auto=source?.mode==='auto'||input.outbound_proxy_mode==='auto';
- if(auto&&!(input.id&&id&&!source)){
+ // An explicitly prebound/assigned proxy must remain pinned, even when the
+ // account's eventual binding mode is auto. Re-select only unbound auto work.
+ if(auto&&!(id&&(['existing','assigned'].includes(source?.mode)||(input.id&&!source)))){
   const candidates=await availableProxies(store,{excludeIds:[source?.exclude_ids?.[index]].filter(Boolean),accountId:input.id});
   id=candidates.find(v=>v.id===source?.preferred_ids?.[index])?.id||candidates[index%candidates.length]?.id;
   if(!id)fail('proxy_unavailable','没有可用代理');
  }
+ if(!id&&input.outbound_proxy_mode==='manual')fail('proxy_unavailable','指定代理模式下必须选择代理');
  if(!id)return {outbound_proxy_mode:'direct',outbound_proxy_id:null,proxyUrl:undefined};
  const proxy=await store.get('outboundProxies',id);
  if(!proxy||proxy.deleted_at||proxy.status!=='active')fail('proxy_unavailable','所选代理已停用或不存在');
@@ -427,7 +430,7 @@ async function exchangeSessionKey(key,proxy) {
  return exchanged.token;
 }
 
-export async function importClaudeBatch({store,user,input,kind}) {
+export async function importClaudeBatch({store,user,input,kind,onboardingQueueId=null}) {
  const entries=kind==='session_key'?input.session_keys.map((key,i)=>({key,name:`${input.name_prefix||'claude-'}${i+1}`})):input.items;
  const results=[];
  for(const [index,entry] of entries.entries()){
@@ -450,10 +453,10 @@ export async function importClaudeBatch({store,user,input,kind}) {
     token={access_token:access};
    }
    const {proxyUrl,...proxyFields}=binding;
-   const imported=await importClaudeOAuthToken({store,user,input:{...Object.fromEntries(Object.entries(input).filter(([k])=>!['items','session_keys','proxy_source','expires_at','name_prefix'].includes(k))),...proxyFields,name:entry.name,access_token:token.access_token,refresh_token:token.refresh_token||'',...(token.expires_in?{expires_in:token.expires_in}:expiry?{expires_at:expiry}:{})}});
+   const imported=await importClaudeOAuthToken({store,user,onboardingQueueId,input:{...Object.fromEntries(Object.entries(input).filter(([k])=>!['items','session_keys','proxy_source','expires_at','name_prefix'].includes(k))),...proxyFields,name:entry.name,access_token:token.access_token,refresh_token:token.refresh_token||'',...(token.expires_in?{expires_in:token.expires_in}:expiry?{expires_at:expiry}:{})}});
    if(kind!=='session_key')await store.update('oauthAccounts',imported.account.id,v=>({...v,credential_kind:kind==='si_token'?'session_inference':'long_lived_access'}));
    results.push({index,ok:true,status:'imported',account_id:imported.account.id,name:imported.account.name,account:imported.account,proxy_id:binding.outbound_proxy_id});
-  } catch(cause){results.push({index,ok:false,status:cause.code==='account_already_exists'?'duplicate':'failed',duplicate:cause.code==='account_already_exists',error:cause instanceof OAuthTokenImportError?cause.message:'导入失败',code:cause.code||'import_failed',proxy_id:binding.outbound_proxy_id||null});}
+  } catch(cause){results.push({index,ok:false,status:cause.code==='account_already_exists'?'duplicate':'failed',duplicate:cause.code==='account_already_exists',...(cause.code==='account_already_exists'?{account_id:cause.detail?.existing?.id??null}:{}),error:cause instanceof OAuthTokenImportError?cause.message:'导入失败',code:cause.code||'import_failed',proxy_id:binding.outbound_proxy_id||null});}
  }
  const ok=results.filter(v=>v.ok).length,duplicate=results.filter(v=>v.duplicate).length;
  return {ok,success:ok,total:results.length,duplicate,failed:results.length-ok-duplicate,status:ok?'imported':'failed',results};

@@ -7,7 +7,8 @@
     "build": "node build.mjs",
     "verify:fresh": "node build.mjs --check",
     "start": "node server.mjs",
-    "start:sidecar": "node sidecar/tls-sidecar.mjs"
+    "start:sidecar": "node sidecar/tls-sidecar.mjs",
+    "test": "node --test test/**/*.test.mjs"
   },
   "engines": {
     "node": ">=20"

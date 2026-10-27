@@ -40,6 +40,10 @@ x-app-environment: &app-environment
   HTTP_ACCESS_LOG: "true"
   HTTP_ACCESS_LOG_FILE: /data/logs/http.ndjson
   GATEWAY_WORKERS: "1"
+  ONBOARDING_WORKER_ENABLED: ${ONBOARDING_WORKER_ENABLED:-true}
+  ONBOARDING_WORKER_INTERVAL_MS: ${ONBOARDING_WORKER_INTERVAL_MS:-5000}
+  ONBOARDING_WORKER_CONCURRENCY: ${ONBOARDING_WORKER_CONCURRENCY:-1}
+  ONBOARDING_WORKER_FIRST_DELAY_MS: ${ONBOARDING_WORKER_FIRST_DELAY_MS:-1000}
   ALERT_EVALUATION_ENABLED: ${ALERT_EVALUATION_ENABLED:-true}
   ALERT_EVALUATION_INTERVAL_MS: ${ALERT_EVALUATION_INTERVAL_MS:-10000}
   HOST_METRICS_ENABLED: "true"
@@ -93,6 +97,7 @@ services:
     image: claude-gateway:local
     restart: unless-stopped
     init: true
+    stop_grace_period: 120s
     environment: *app-environment
     secrets:
       - postgres_password

@@ -34,6 +34,32 @@ npm start
 
 `GET /healthz` 检查进程存活；`GET /readyz` 检查状态存储与配置的缓存连接。健康检查成功不代表外部服务已可用。
 
+### 自动上号执行器
+
+服务进程会在启动后运行 Session Key 队列执行器。它按启用的“自动上号规则”
+评估条件，从 `onboardingQueue` 原子领取 `pending` 项，使用队列项配置导入账号，
+并把结果写入 `imported`、`failed`、`duplicate` 或 `sk_invalid` 状态；执行记录可从
+管理接口的 `runs` 和 `queue-events` 读取。状态页的 `worker on/off` 来自执行器的
+实时状态，不是静态开关。
+
+默认配置如下，可通过环境变量调整：
+
+| 环境变量 | 默认值 | 说明 |
+| --- | ---: | --- |
+| `ONBOARDING_WORKER_ENABLED` | `true` | 设为 `false` 时保留规则和队列，但不消费任务 |
+| `ONBOARDING_WORKER_INTERVAL_MS` | `5000` | 轮询间隔（毫秒） |
+| `ONBOARDING_WORKER_CONCURRENCY` | `1` | 单进程并发领取数量 |
+| `ONBOARDING_WORKER_FIRST_DELAY_MS` | `1000` | 启动后首次轮询延迟 |
+
+Session Key 会在入队时使用 `OAUTH_TOKEN_ENCRYPTION_KEY` 加密保存；API 和日志只展示
+哈希提示，不返回原始凭据。旧版本已经入队的记录若只有 `session_key_hash` 而没有
+加密凭据，无法从哈希还原，需在控制台重新导入 SK。
+
+Docker 版默认只运行一个 Gateway 副本；不要直接把 Gateway 横向扩展到多个副本，
+除非先为规则调度增加共享租约，否则多个进程可能同时评估同一条规则。Worker 的
+优雅停止等待正在进行的导入，Docker 部署为此配置了 120 秒停止宽限期；异常退出后
+超过 15 分钟的 `running` 队列项会在下一轮自动恢复。
+
 ## 前端修改规则
 
 `source/parts/` 下的 618 份声明级片段依赖共享作用域和既定求值顺序，不是独立 ES 模块，不能单独加载或随意重排。`source/parts/slices.json` 记录顺序、连续偏移、字节数及 SHA-256；构建时逐项校验。

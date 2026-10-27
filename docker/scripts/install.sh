@@ -8,7 +8,7 @@ Usage: ./docker_install.sh [options]
   --env-file PATH    Deployment dotenv file (default: docker/.env).
   --public-url URL   On first configuration, use this HTTP public origin.
   --skip-verify      Skip default-account/Kafka/Kibana acceptance on upgrades
-                     after passwords changed. Health/readiness checks still run.
+                     after passwords changed. Health/readiness, Worker and TLS checks still run.
   --help            Show help without installing or starting anything.
 
 Examples:
@@ -508,9 +508,21 @@ rm -f "$apply_log"
 auto_configure_unified_license
 
 # This remains mandatory on upgrades, even when account-password checks skip.
-compose exec -T gateway node -e 'Promise.all([fetch("http://127.0.0.1:3000/readyz",{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok||(await r.json()).status!=="ready")throw Error("gateway_not_ready")}),fetch("http://tls-sidecar:39090/fingerprint",{signal:AbortSignal.timeout(5000)}).then(async r=>{const b=await r.json();if(!r.ok||!b.ok||!b.profile?.id)throw Error("tls_profile_unavailable")})]).catch(e=>{console.error(e.message);process.exitCode=1})'
+compose exec -T gateway node -e '
+const workerExpected = !["0","false","off","no","disabled"].includes(String(process.env.ONBOARDING_WORKER_ENABLED ?? "true").trim().toLowerCase());
+Promise.all([
+  fetch("http://127.0.0.1:3000/readyz",{signal:AbortSignal.timeout(5000)}).then(async r=>{
+    const body = await r.json().catch(() => null);
+    if (!r.ok || body?.status !== "ready") throw Error("gateway_not_ready");
+    const worker = body?.onboarding_worker;
+    if (!worker || worker.enabled !== workerExpected || (workerExpected && worker.running !== true) || (!workerExpected && worker.running === true)) {
+      throw Error(`onboarding_worker_not_ready (expected enabled=${workerExpected})`);
+    }
+  }),
+  fetch("http://tls-sidecar:39090/fingerprint",{signal:AbortSignal.timeout(5000)}).then(async r=>{const b=await r.json();if(!r.ok||!b.ok||!b.profile?.id)throw Error("tls_profile_unavailable")})
+]).catch(e=>{console.error(e.message);process.exitCode=1})'
 if [[ "$SKIP_VERIFY" == 1 ]]; then
-  log "Health/readiness/TLS profile checks passed. Default-account, Kafka and Kibana functional acceptance was skipped (--skip-verify); it is not marked passed."
+  log "Health/readiness, automatic onboarding Worker and TLS profile checks passed. Default-account, Kafka and Kibana functional acceptance was skipped (--skip-verify); it is not marked passed."
 else
   log "Checking all five account roles, PostgreSQL/Redis/TLS, real Kafka publish and Kibana..."
   if ! compose exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deployment.mjs; then

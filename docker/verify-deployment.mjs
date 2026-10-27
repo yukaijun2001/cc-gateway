@@ -18,6 +18,13 @@ function isObject(value) { return value !== null && typeof value === "object" &&
 function finite(value) { return typeof value === "number" && Number.isFinite(value); }
 function nonnegativeInteger(value) { return Number.isSafeInteger(value) && value >= 0; }
 function flag(value, fallback = true) { return value == null || value === "" ? fallback : String(value).toLowerCase() === "true"; }
+// Match onboarding-worker.mjs envFalse semantics: only explicit false-like
+// values disable the worker; common dotenv values such as "1" and "yes" are
+// enabled. Keep this separate from feature flags whose contract is strict true.
+function onboardingWorkerEnabled(value, fallback = true) {
+  return value == null || value === "" ? fallback
+    : !["0", "false", "off", "no", "disabled"].includes(String(value).trim().toLowerCase());
+}
 function validOffset(value) {
   if (typeof value === "number") return nonnegativeInteger(value);
   if (typeof value !== "string" || !/^\d+$/.test(value)) return false;
@@ -181,6 +188,16 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     check(licenseEnforced && licenseState.ok === true && licenseState.access.allowed === true && licenseState.access.blocked === false,
       "Enforced production deployment has no active license");
     passed(`active license gate (${licenseState.status})`);
+
+    stage = "Session Key onboarding worker";
+    const onboarding = await getJson("/api/admin/sk-onboarding/tasks", authorization);
+    const workerExpected = onboardingWorkerEnabled(env.ONBOARDING_WORKER_ENABLED, true);
+    check(typeof onboarding.automatic_worker_enabled === "boolean" && isObject(onboarding.worker), "Onboarding worker status response is malformed");
+    check(onboarding.automatic_worker_enabled === workerExpected, workerExpected
+      ? "Session Key onboarding worker is not running"
+      : "Session Key onboarding worker is unexpectedly enabled");
+    if (workerExpected) check(onboarding.worker.running === true && onboarding.worker.enabled === true, "Session Key onboarding worker did not report running");
+    passed(`Session Key onboarding worker (${workerExpected ? "enabled" : "disabled by configuration"})`);
 
     stage = "PostgreSQL and Redis write/read/cleanup";
     check(Boolean(env.DATABASE_URL), "DATABASE_URL is required for actual PostgreSQL verification");

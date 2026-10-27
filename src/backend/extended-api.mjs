@@ -13,6 +13,7 @@ import { BillingExpressionError, previewBillingExpression, recentBillingFailures
 import { policyTemplateView, templateInput } from "./account-policy-templates.mjs";
 import { TlsProfileInputError, tlsProfileInput, tlsProfileView } from "./tls-profiles.mjs";
 import { checkLicenseCapacity, assertLicenseCapacityInState } from "./license-service.mjs";
+import { onboardingWorkerStatus } from "./onboarding-worker.mjs";
 
 const now = () => new Date().toISOString();
 const hash = (value) => createHash("sha256").update(String(value ?? "")).digest("hex");
@@ -164,6 +165,40 @@ function vendorSafePatch(input, user, keys = []) {
 
 function make(collection, prefix, input = {}) {
   return withTimestamps({ id: makeId(prefix), ...input }, { create: true });
+}
+
+// Queue records contain an encrypted Session Key so the background worker can
+// process them after the request has completed.  The ciphertext is still a
+// credential-bearing secret and must never cross the admin API boundary.
+function publicOnboardingValue(value, depth = 0) {
+  if (depth > 8 || value === null || value === undefined) return value;
+  if (Array.isArray(value)) return value.map((item) => publicOnboardingValue(item, depth + 1));
+  if (typeof value !== "object") return value;
+  const out = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (["session_key_hash", "created_by_user_id"].includes(key)) continue;
+    if (/^(?:session[_-]?keys?|access[_-]?tokens?|refresh[_-]?tokens?|oauth[_-]?tokens?|authorization|password|secrets?|credentials?)(?:_enc)?$/i.test(key)) continue;
+    out[key] = publicOnboardingValue(child, depth + 1);
+  }
+  return out;
+}
+
+function publicOnboardingQueueItem(row) {
+  return publicOnboardingValue(row);
+}
+
+// Queue rows are durable snapshots.  A later rule edit must not silently
+// change the behaviour of keys that were already accepted into the queue.
+// Keep only execution/configuration fields; credentials are rejected before
+// this helper is called and are never copied into the snapshot.
+function onboardingTaskSnapshot(task) {
+  if (!task || typeof task !== "object") return {};
+  const fields = [
+    "name_prefix", "proxy_mode", "manual_proxy_id", "test_proxies_before_run",
+    "cc_template_id", "group_ids", "account_policy", "account_options",
+    "policy", "options", "assigned_proxy_id",
+  ];
+  return Object.fromEntries(fields.filter((key) => Object.hasOwn(task, key)).map((key) => [key, structuredClone(task[key])]));
 }
 
 /**
@@ -1444,16 +1479,200 @@ async function onboardingApi(ctx, p) {
   if (!p.startsWith("/admin/sk-onboarding")) return false;
   if (!isAdmin(u)) return error(res, 403, "forbidden");
   const tail = p.slice("/admin/sk-onboarding".length).split("/").filter(Boolean).map(decodeURIComponent);
-  if (tail[0] === "queue" && tail.length === 1 && req.method === "GET") { let rows = await store.collection("onboardingQueue"); const statuses = String(url.searchParams.get("status") ?? "").split(",").filter(Boolean); if (statuses.length) rows = rows.filter((x) => statuses.includes(x.status)); const q = String(url.searchParams.get("q") ?? "").toLowerCase(); if (q) rows = rows.filter((x) => JSON.stringify(x).toLowerCase().includes(q)); const page = Math.max(1, Number(url.searchParams.get("page") || 1)); const size = Math.min(100, Math.max(1, Number(url.searchParams.get("page_size") || 100))); const allStatuses = ["pending", "running", "imported", "failed", "duplicate", "proxy_failed", "quota_blocked", "sk_invalid", "reauth_required", "paused"]; const status_counts = Object.fromEntries(allStatuses.map((status) => [status, rows.filter((x) => x.status === status).length])); return json(res, 200, { items: rows.slice((page - 1) * size, page * size), total: rows.length, total_pages: Math.ceil(rows.length / size), page, page_size: size, status_counts }); }
-  if (tail[0] === "queue" && tail.length === 1 && req.method === "POST") { const b = await readJson(req); const keys = Array.isArray(b.session_keys) ? b.session_keys : []; const existing = await store.collection("onboardingQueue"); let inserted = 0, duplicate = 0, invalid = 0; for (const key of keys) { const clean = String(key ?? "").trim(); if (!clean) { invalid++; continue; } const digest = hash(clean); if (existing.some((x) => x.session_key_hash === digest)) { duplicate++; continue; } const item = make("onboardingQueue", "queue_", { status: "pending", session_key_hash: digest, session_key_hint: `${clean.slice(0, 4)}…${clean.slice(-4)}`, task_id: b.task_id ?? null, task_name: null, config: {}, attempt_count: 0, last_error: null, bound_proxy_id: null, bound_proxy_display: null }); await store.insert("onboardingQueue", item); inserted++; } return json(res, 201, { inserted, duplicate, invalid }); }
-  if (tail[0] === "queue" && tail[1] === "retry" && req.method === "POST") { const b = await readJson(req); let retried = 0; for (const id of ids(b, "ids")) { const item = await store.get("onboardingQueue", id); if (item && item.status !== "running") { await store.update("onboardingQueue", id, (x) => ({ ...x, status: "pending", attempt_count: Number(x.attempt_count || 0) + 1, last_error: null, updated_at: now() })); retried++; } } return json(res, 200, { retried, queued: retried, proxy_failed: 0 }); }
-  if (tail[0] === "queue" && tail[1] === "delete" && req.method === "POST") { const b = await readJson(req); let deleted = 0, not_deleted = 0; for (const id of ids(b, "ids")) { const item = await store.get("onboardingQueue", id); if (!item || item.status === "running") { not_deleted++; continue; } await store.remove("onboardingQueue", id); deleted++; } return json(res, 200, { deleted, not_deleted }); }
-  if (tail[0] === "queue" && tail[1] && tail[2] === "prebind" && req.method === "POST") { const item = await store.get("onboardingQueue", tail[1]); if (!item) return error(res, 404, "not_found"); const proxy = (await store.collection("outboundProxies")).find((x) => x.status === "active" && !x.deleted_at); const next = await store.update("onboardingQueue", item.id, (x) => ({ ...x, status: proxy ? "pending" : "proxy_failed", bound_proxy_id: proxy?.id ?? null, bound_proxy_display: proxy?.name ?? proxy?.url ?? null, last_error: proxy ? null : "没有可用代理", updated_at: now() })); return json(res, 200, { item: next }); }
-  if (tail[0] === "queue" && tail[1] && tail[2] === "config" && req.method === "PATCH") { const b = await readJson(req); const item = await store.get("onboardingQueue", tail[1]); if (!item) return error(res, 404, "not_found"); return json(res, 200, { item: await store.update("onboardingQueue", item.id, (x) => ({ ...x, config: b, updated_at: now() })) }); }
-  if (tail[0] === "queue" && tail[1] && req.method === "DELETE") { const item = await store.get("onboardingQueue", tail[1]); if (!item) return error(res, 404, "not_found"); if (item.status === "running") return error(res, 409, "running_item"); await store.remove("onboardingQueue", item.id); return json(res, 200, { ok: true, id: item.id }); }
-  if (tail[0] === "tasks" && tail.length === 1 && req.method === "GET") return json(res, 200, { items: await store.collection("onboardingTasks"), automatic_worker_enabled: false });
-  if (tail[0] === "tasks" && tail.length === 1 && req.method === "POST") { const b = await readJson(req); const task = make("onboardingTasks", "task_", { name: b.name ?? "自动上号规则", enabled: b.enabled !== false, ...b }); await store.insert("onboardingTasks", task); return json(res, 201, task); }
-  if (tail[0] === "tasks" && tail[1] && req.method === "PATCH") { const b = await readJson(req); const task = await store.get("onboardingTasks", tail[1]); if (!task) return error(res, 404, "not_found"); return json(res, 200, await store.update("onboardingTasks", task.id, (x) => ({ ...x, ...b, id: x.id, updated_at: now() }))); }
+  // Queue mutations below run inside the store transaction.  In particular,
+  // retry/prebind must not race a worker claim and accidentally reset a row
+  // that is already running.  Keep the proxy selection logic local to this
+  // API so it evaluates the same health and account-capacity constraints as
+  // the regular proxy picker while still using the transaction snapshot.
+  const queueProxy = (state, { preferredId = null, excludeIds = [], strictPreferred = false } = {}) => {
+    const limit = Math.max(0, Number((state.settings || []).find((row) => row.key === "outbound_proxy_max_accounts_per_proxy")?.value) || 0);
+    const excluded = new Set(excludeIds.filter(Boolean));
+    const boundCount = (id) => state.oauthAccounts.filter((account) => !account.deleted_at && account.status !== "archived" && account.outbound_proxy_id === id).length;
+    const usable = (proxy) => proxy && !proxy.deleted_at && proxy.status === "active" && proxy.health_status !== "unhealthy" && !excluded.has(proxy.id) && (!limit || boundCount(proxy.id) < limit);
+    const preferred = preferredId ? state.outboundProxies.find((proxy) => proxy.id === preferredId) : null;
+    if (usable(preferred)) return preferred;
+    if (strictPreferred && preferredId) return null;
+    return state.outboundProxies.find(usable) || null;
+  };
+  const proxyDisplay = (proxy) => proxy ? (proxy.name || proxy.url || proxy.id) : null;
+  const queueConfigFields = new Set([
+    "name_prefix", "proxy_mode", "manual_proxy_id", "assigned_proxy_id", "test_proxies_before_run",
+    "cc_template_id", "group_ids", "account_policy", "account_options", "policy", "options",
+  ]);
+  const sanitizeQueueConfig = (body) => {
+    const patch = Object.fromEntries(Object.entries(body || {}).filter(([key]) => queueConfigFields.has(key)));
+    rejectCredentialMutation(patch);
+    return patch;
+  };
+  if (tail[0] === "queue" && tail.length === 1 && req.method === "GET") { let rows = await store.collection("onboardingQueue"); const statuses = String(url.searchParams.get("status") ?? "").split(",").filter(Boolean); if (statuses.length) rows = rows.filter((x) => statuses.includes(x.status)); const q = String(url.searchParams.get("q") ?? "").toLowerCase(); if (q) rows = rows.filter((x) => JSON.stringify(publicOnboardingQueueItem(x)).toLowerCase().includes(q)); const page = Math.max(1, Number(url.searchParams.get("page") || 1)); const size = Math.min(100, Math.max(1, Number(url.searchParams.get("page_size") || 100))); const allStatuses = ["pending", "running", "imported", "failed", "duplicate", "proxy_failed", "quota_blocked", "sk_invalid", "reauth_required", "paused"]; const status_counts = Object.fromEntries(allStatuses.map((status) => [status, rows.filter((x) => x.status === status).length])); return json(res, 200, { items: rows.slice((page - 1) * size, page * size).map(publicOnboardingQueueItem), total: rows.length, total_pages: Math.ceil(rows.length / size), page, page_size: size, status_counts }); }
+  if (tail[0] === "queue" && tail.length === 1 && req.method === "POST") {
+    const b = await readJson(req);
+    const keys = Array.isArray(b.session_keys) ? b.session_keys : [];
+    const existing = await store.collection("onboardingQueue");
+    const seen = new Set(existing.map((row) => row.session_key_hash).filter(Boolean));
+    let inserted = 0, duplicate = 0, invalid = 0;
+    const taskId = b.task_id == null || b.task_id === "" ? null : String(b.task_id);
+    const task = taskId ? await store.get("onboardingTasks", taskId) : null;
+    if (taskId && !task) return error(res, 400, "task_not_found", "自动上号规则不存在");
+    // Unassociated rows are intentionally manual queue entries.  They remain
+    // pending until an operator saves a configuration/associates a rule; the
+    // worker never guesses a proxy, group or account policy for them.
+    const taskSnapshot = onboardingTaskSnapshot(task);
+    const prepared = [];
+    for (const key of keys) {
+      const clean = String(key ?? "").trim();
+      if (!clean || clean.length > 16384 || /[\s;\r\n]/.test(clean)) { invalid++; continue; }
+      const digest = hash(clean);
+      if (seen.has(digest)) { duplicate++; continue; }
+      // The queue must retain the credential for a later worker tick, but it
+      // is never returned by the API or written to logs in plaintext.
+      const encrypted = sealSecret(clean);
+      if (!encrypted) return error(res, 503, "token_encryption_not_configured", "OAuth 凭据加密尚未配置");
+      const item = make("onboardingQueue", "queue_", {
+        status: "pending", session_key_enc: encrypted, session_key_hash: digest,
+        session_key_hint: `${clean.slice(0, 4)}…${clean.slice(-4)}`,
+        task_id: taskId, task_name: task?.name ?? null, created_by_user_id: u?.id ?? null,
+        config: taskSnapshot, attempt_count: 0, last_error: null, bound_proxy_id: null,
+        bound_proxy_display: null,
+      });
+      prepared.push(item);
+      seen.add(digest);
+    }
+    if (prepared.length) await store.transact((state) => {
+      const hashes = new Set(state.onboardingQueue.map((row) => row.session_key_hash).filter(Boolean));
+      for (const item of prepared) {
+        if (hashes.has(item.session_key_hash)) { duplicate++; continue; }
+        state.onboardingQueue.push(structuredClone(item));
+        hashes.add(item.session_key_hash);
+        inserted++;
+      }
+    });
+    return json(res, 201, { inserted, duplicate, invalid });
+  }
+  if (tail[0] === "queue" && tail[1] === "retry" && req.method === "POST") {
+    const b = await readJson(req);
+    const retryable = new Set(["failed", "sk_invalid", "proxy_failed", "quota_blocked", "reauth_required", "paused"]);
+    const rebind = b?.rebind_proxy === true;
+    let retried = 0, proxyFailed = 0, skipped = 0;
+    await store.transact((state) => {
+      for (const id of ids(b, "ids")) {
+        const item = state.onboardingQueue.find((row) => row.id === id);
+        // The claim operation owns attempt_count. A retry merely returns an
+        // eligible terminal row to pending and must never double-count it.
+        if (!item || !retryable.has(item.status) || item.status === "running") { skipped++; continue; }
+        const config = item.config && typeof item.config === "object" ? item.config : {};
+        const proxyMode = config.proxy_mode ?? (item.bound_proxy_id ? "auto" : "direct");
+        if (rebind && proxyMode !== "direct") {
+          const next = queueProxy(state, { excludeIds: [item.bound_proxy_id, config.manual_proxy_id, config.assigned_proxy_id] });
+          if (!next) {
+            item.status = "proxy_failed";
+            item.last_error = "没有可用的新代理";
+            // Do not leave a stale binding behind: a later retry without the
+            // rebind flag must not accidentally reuse the unhealthy/at-capacity
+            // proxy that this operation deliberately excluded.
+            item.bound_proxy_id = null;
+            item.bound_proxy_display = null;
+            item.config = { ...config, assigned_proxy_id: null };
+            item.updated_at = now();
+            proxyFailed++;
+            continue;
+          }
+          item.bound_proxy_id = next.id;
+          item.bound_proxy_display = proxyDisplay(next);
+          item.config = { ...config, proxy_mode: "auto", assigned_proxy_id: next.id };
+        }
+        item.status = "pending";
+        item.last_error = null;
+        item.completed_at = null;
+        item.updated_at = now();
+        retried++;
+      }
+    });
+    return json(res, 200, { retried, queued: retried, proxy_failed: proxyFailed, skipped });
+  }
+  if (tail[0] === "queue" && tail[1] === "delete" && req.method === "POST") {
+    const b = await readJson(req); let deleted = 0, not_deleted = 0;
+    await store.transact((state) => {
+      const requested = new Set(ids(b, "ids"));
+      const seen = new Set();
+      const keep = [];
+      for (const item of state.onboardingQueue) {
+        if (!requested.has(item.id)) { keep.push(item); continue; }
+        seen.add(item.id);
+        if (item.status === "running") { keep.push(item); not_deleted++; } else deleted++;
+      }
+      state.onboardingQueue = keep;
+      not_deleted += [...requested].filter((id) => !seen.has(id)).length;
+    });
+    return json(res, 200, { deleted, not_deleted });
+  }
+  if (tail[0] === "queue" && tail[1] && tail[2] === "prebind" && req.method === "POST") {
+    const id = tail[1];
+    const next = await store.transact((state) => {
+      const item = state.onboardingQueue.find((row) => row.id === id);
+      if (!item) return null;
+      if (item.status === "running") return { conflict: true, item };
+      if (["imported", "duplicate"].includes(item.status)) return { item };
+      const config = item.config && typeof item.config === "object" ? item.config : {};
+      const mode = config.proxy_mode ?? "direct";
+      if (mode === "direct") {
+        Object.assign(item, { status: "pending", bound_proxy_id: null, bound_proxy_display: null, last_error: null, updated_at: now() });
+        return { item };
+      }
+      const preferred = mode === "manual" ? config.manual_proxy_id : item.bound_proxy_id ?? config.assigned_proxy_id;
+      const proxy = mode === "manual" && !preferred
+        ? null
+        : queueProxy(state, { preferredId: preferred, strictPreferred: mode === "manual" });
+      Object.assign(item, {
+        status: proxy ? "pending" : "proxy_failed",
+        bound_proxy_id: proxy?.id ?? null,
+        bound_proxy_display: proxyDisplay(proxy),
+        last_error: proxy ? null : "没有可用代理",
+        updated_at: now(),
+      });
+      return { item };
+    });
+    if (!next) return error(res, 404, "not_found");
+    if (next.conflict) return error(res, 409, "running_item");
+    return json(res, 200, { item: publicOnboardingQueueItem(next.item) });
+  }
+  if (tail[0] === "queue" && tail[1] && tail[2] === "config" && req.method === "PATCH") {
+    const b = await readJson(req);
+    const patch = sanitizeQueueConfig(b);
+    const next = await store.transact((state) => {
+      const item = state.onboardingQueue.find((row) => row.id === tail[1]);
+      if (!item) return null;
+      if (item.status === "running") return { conflict: true, item };
+      item.config = { ...(item.config && typeof item.config === "object" ? item.config : {}), ...structuredClone(patch) };
+      if (item.config.proxy_mode === "direct") {
+        item.bound_proxy_id = null;
+        item.bound_proxy_display = null;
+        item.config.assigned_proxy_id = null;
+      }
+      if (!item.task_id && Object.keys(item.config).length) item.task_name = item.task_name || "手动配置队列项";
+      item.updated_at = now();
+      return { item };
+    });
+    if (!next) return error(res, 404, "not_found");
+    if (next.conflict) return error(res, 409, "running_item");
+    return json(res, 200, { item: publicOnboardingQueueItem(next.item) });
+  }
+  if (tail[0] === "queue" && tail[1] && req.method === "DELETE") {
+    const next = await store.transact((state) => {
+      const index = state.onboardingQueue.findIndex((row) => row.id === tail[1]);
+      if (index < 0) return null;
+      const item = state.onboardingQueue[index];
+      if (item.status === "running") return { conflict: true };
+      state.onboardingQueue.splice(index, 1);
+      return { item };
+    });
+    if (!next) return error(res, 404, "not_found");
+    if (next.conflict) return error(res, 409, "running_item");
+    return json(res, 200, { ok: true, id: tail[1] });
+  }
+  if (tail[0] === "tasks" && tail.length === 1 && req.method === "GET") return json(res, 200, { items: (await store.collection("onboardingTasks")).map(publicOnboardingValue), automatic_worker_enabled: onboardingWorkerStatus().enabled === true && onboardingWorkerStatus().running === true, worker: onboardingWorkerStatus() });
+  if (tail[0] === "tasks" && tail.length === 1 && req.method === "POST") { const b = await readJson(req); rejectCredentialMutation(b); const task = make("onboardingTasks", "task_", { name: b.name ?? "自动上号规则", enabled: b.enabled !== false, ...b }); await store.insert("onboardingTasks", task); return json(res, 201, publicOnboardingValue(task)); }
+  if (tail[0] === "tasks" && tail[1] && req.method === "PATCH") { const b = await readJson(req); rejectCredentialMutation(b); const task = await store.get("onboardingTasks", tail[1]); if (!task) return error(res, 404, "not_found"); return json(res, 200, publicOnboardingValue(await store.update("onboardingTasks", task.id, (x) => ({ ...x, ...b, id: x.id, updated_at: now() })))); }
   if (tail[0] === "tasks" && tail[1] && req.method === "DELETE") { const task = await store.get("onboardingTasks", tail[1]); if (!task) return error(res, 404, "not_found"); await store.remove("onboardingTasks", task.id); return json(res, 200, { ok: true, id: task.id }); }
   if (tail[0] === "runs" && req.method === "GET") return json(res, 200, { items: await store.collection("onboardingRuns") });
   if (tail[0] === "queue-events" && req.method === "GET") return json(res, 200, { items: await store.collection("onboardingEvents") });

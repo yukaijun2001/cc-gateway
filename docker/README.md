@@ -52,7 +52,7 @@ cd /opt/cc-gateway-project
 ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
 ```
 
-`--skip-verify` 保留容器健康、Gateway readiness 和 TLS profile 检查，但跳过默认密码登录及基础设施业务验收。被跳过的项目不得标记通过，需用当前账号补做验收。
+`--skip-verify` 保留容器健康、Gateway readiness、自动上号 Worker 运行状态和 TLS profile 检查，但跳过默认密码登录及 Kafka/Kibana 等基础设施业务验收。Worker 必须按 `ONBOARDING_WORKER_ENABLED` 配置报告一致状态；默认启用时要求实际 running。被跳过的项目不得标记通过，需用当前账号补做验收。
 
 ## 2. 结构、入口及内部服务
 
@@ -232,6 +232,38 @@ Bearer 凭据放 `kafka_api_key`。若用 `basic`，当前适配器使用配置�
 然后点击渠道“测试”，同时核对投递记录的状态/HTTP 状态及真实接收方收到的 `event_id`。只有本地返回 2xx 不能证明第三方最终展示了通知。将渠道加入启用的告警规则，再测试触发、确认、恢复过程。
 
 后台默认每 10 秒评估规则，不依赖浏览器保持页面打开。失败投递会持久保存，现有实现提供显式“重试”操作，**不是无限自动重试队列**。网络超时、408/425/429/5xx 可重试；禁用渠道或规则应停止后续对应投递。更换已有 Webhook URL 时必须同时重新填写请求头与 body 模板，避免旧凭据被带到新地址。
+
+### Session Key 自动上号 Worker
+
+Gateway 容器内置自动上号执行器，启动后独立轮询 `onboardingQueue`，按启用规则的
+账号数/RPM/并发条件领取待处理 SK，应用规则中的分组、策略、请求兼容参数和代理，
+再调用现有 Claude onboarding 导入流程。页面显示的 `worker on` 只有在执行器真实
+运行时才会出现；停用执行器只会暂停消费，不会删除规则或队列。
+
+Compose 默认启用，以下变量可在 `docker/.env` 覆盖：
+
+```dotenv
+ONBOARDING_WORKER_ENABLED=true
+ONBOARDING_WORKER_INTERVAL_MS=5000
+ONBOARDING_WORKER_CONCURRENCY=1
+ONBOARDING_WORKER_FIRST_DELAY_MS=1000
+```
+
+修改后重建 Gateway 使进程读取新环境：
+
+```bash
+dc up -d --build gateway
+dc logs --tail=100 gateway | grep -i onboarding
+```
+
+安装器会把这四个变量从持久化 `docker/.env` 明确传给 Compose，外部 Shell 中同名
+变量不会覆盖已保存的部署配置。安装完成后的 readiness 检查会验证 Gateway 内置自动上号 Worker 的实时启用/运行状态；
+`--skip-verify` 只跳过完整业务验收，仍会执行 Gateway readiness、Worker 与 TLS 检查。
+
+SK 在入队时以部署的 `oauth_token_encryption_key` 加密保存，接口和日志不会返回原文。
+升级前已经入队、但仅保存 `session_key_hash` 的历史项无法恢复原 SK；请在控制台重新
+导入这些项。上游 Claude、代理、账号额度或凭据失败会保留为失败状态，不会伪造导入成功。
+Docker 版按单 Gateway 副本设计；扩展多个副本前需要增加跨实例规则租约。
 
 ## 8. 系统日志、Kibana 与指标范围
 

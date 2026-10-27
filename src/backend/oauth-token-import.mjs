@@ -188,7 +188,7 @@ function concurrency(value) {
  * Persistence is one transaction: concurrent submissions cannot duplicate a
  * token. The raw token exists only in this call and the upstream request.
  */
-export async function importClaudeOAuthToken({ store, user, input = {}, env = process.env, clock = () => Date.now() }) {
+export async function importClaudeOAuthToken({ store, user, input = {}, env = process.env, clock = () => Date.now(), onboardingQueueId = null }) {
   const canImport = user?.role === "admin" || (user?.role === "vendor" && user?.vendor_role === "admin");
   if (!canImport) fail(user ? 403 : 401, user ? "forbidden" : "unauthorized", "Administrator role required to import Claude OAuth tokens");
   const capacity = await checkLicenseCapacity(store, "accounts", 0);
@@ -243,6 +243,7 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
     provider: normalizeClaudeProvider(provider),
     auth_kind: "oauth",
     import_source: "operator_oauth_token",
+    ...(onboardingQueueId ? { onboarding_queue_id: onboardingQueueId } : {}),
     import_status: "imported",
     imported_at: new Date(at).toISOString(),
     owner_user_id: input.owner_user_id ?? (user?.role === "vendor" ? user.id : null),
@@ -274,6 +275,22 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
   }, { create: true });
   let overwritten = false;
   const account = await store.transact((state) => {
+    // This identifier is passed only by the in-process worker, not read from
+    // request metadata. Commit the account and queue result together so a
+    // crash after import cannot mint another OAuth credential on retry.
+    const completeQueue = (account) => {
+      if (onboardingQueueId) {
+        const queueItem = state.onboardingQueue.find((row) => row.id === onboardingQueueId);
+        if (queueItem) Object.assign(queueItem, {
+          status: "imported", account_id: account.id, last_error: null,
+          completed_at: new Date(clock()).toISOString(), updated_at: new Date(clock()).toISOString(),
+          result: { status: "imported", account_id: account.id },
+        });
+      }
+      return structuredClone(account);
+    };
+    const priorQueueImport = onboardingQueueId ? state.oauthAccounts.find((row) => row.onboarding_queue_id === onboardingQueueId) : null;
+    if (priorQueueImport) return completeQueue(priorQueueImport);
     imported.cc_template_id = resolveCcTemplateId(state, input);
     const existing = state.oauthAccounts.find((item) => !item.deleted_at && isClaudeProvider(item.provider ?? CLAUDE_PROVIDER) && ((accessFingerprint && item.access_token_fingerprint === accessFingerprint) || (refreshFingerprint && item.refresh_token_fingerprint === refreshFingerprint)));
     if (existing && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 OAuth Token 已导入", {overwrite_allowed:true,existing:{id:existing.id,name:existing.name},replace_mode:"restore"});
@@ -283,11 +300,11 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
       const replacement = { ...existing, ...imported, ...(input.replace_outbound_proxy === true ? {} : {outbound_proxy_mode:existing.outbound_proxy_mode,outbound_proxy_id:existing.outbound_proxy_id}), id: existing.id, created_at: existing.created_at, owner_user_id: existing.owner_user_id, usage:existing.usage, stats:existing.stats, claude_utilization:existing.claude_utilization, status: existing.status, updated_at: new Date(clock()).toISOString() };
       if(input.replace_outbound_proxy === true) Object.assign(replacement, validateProxyBinding(state, replacement));
       state.oauthAccounts[state.oauthAccounts.findIndex((item) => item.id === existing.id)] = replacement;
-      return structuredClone(replacement);
+      return completeQueue(replacement);
     }
     Object.assign(imported, validateProxyBinding(state, imported));
     state.oauthAccounts.push(imported);
-    return structuredClone(imported);
+    return completeQueue(imported);
   });
   return { ok: true, imported: true, overwritten, status: "imported", account: publicOAuthAccount(account), policy: account.policy ?? null, usage: account.usage ?? null, probe };
 }
