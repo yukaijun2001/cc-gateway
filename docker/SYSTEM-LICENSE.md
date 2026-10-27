@@ -27,28 +27,36 @@ metadata 仅报告能直接测量或有明确构建记录的事实。
 
 ## 云服务器授权准备
 
-发行方单独运行 Docker License Issuer；客户 Gateway 镜像不包含 issuer 私钥或可签发授权
-的能力。Docker 客户部署在 `NODE_ENV=production` 时强制在线授权与业务门禁。未激活时，
-平台管理员登录和授权恢复入口仍可用，受保护业务 API 返回 HTTP **402**。生产环境不允许
-通过 `LICENSE_ENFORCEMENT_ENABLED=false` 关闭门禁，也不允许导入离线 JWS。
+统一部署会在同一 Compose 项目中运行隔离的 Docker License Issuer；客户 Gateway 镜像不包含 issuer 私钥或可签发授权
+的能力，但部署该 Compose 的主机仍然持有 Issuer 私钥和签发数据库。这个模式用于单机/单客户
+开箱部署：安装器先启动 Issuer，再自动为 Gateway 的持久实例创建绑定凭证和一次性激活码并
+完成在线激活。若要让发行方独立控制签发根，应改用 `docker/license-issuer/` 的独立部署，
+不要把发行方私钥放入客户 Gateway 主机。Docker 客户部署在 `NODE_ENV=production` 时强制在线
+授权与业务门禁。未激活时，平台管理员登录和授权恢复入口仍可用，受保护业务 API 返回 HTTP
+**402**。生产环境不允许通过 `LICENSE_ENFORCEMENT_ENABLED=false` 关闭门禁，也不允许导入离线 JWS。
 
-### 生产信任根由发行方预配置
+### 外部签发模式的生产信任根
 
-客户 Gateway 的 PEM 验证公钥、issuer、audience、在线服务 URL、API key、超时及时间容差
-均由部署方通过环境变量和 Docker secrets 提供，不由客户管理控制台设置。Compose 使用
-`LICENSE_PUBLIC_KEY_FILE` / `LICENSE_API_KEY_FILE` 读取 `license_public_key` 和
-`license_api_key`。安装脚本只创建缺失的空 secret 文件，不会凭空产生发行方配置。
-生产模式中：
+本节适用于发行方独立托管 Issuer 的生产部署。客户 Gateway 的 PEM 验证公钥、issuer、
+audience、在线服务 URL、API key、超时及时间容差均由部署方通过环境变量和 Docker secrets
+提供，不由客户管理控制台设置。Compose 使用 `LICENSE_PUBLIC_KEY_FILE` /
+`LICENSE_API_KEY_FILE` 读取 `license_public_key` 和 `license_api_key`。根目录一键安装的
+统一模式会从本地 bundled Issuer 自动生成这些材料；独立模式安装脚本只创建缺失的空 secret
+文件，不会凭空产生发行方配置。
+在两种生产模式中：
 
 - `GET /api/admin/license/config` 返回 `source: "environment"`、`locked: true` 的有效
   信任根视图；尝试通过 `PUT`/`PATCH` 更新必须返回 `403 license_config_locked`。
 - 通用 settings API 也不能修改信任根。PostgreSQL 里遗留的
   `monitoring_license_config` 在生产模式不覆盖 env/secrets。
-- 必须把真实值写入客户 Gateway 的 `.env` 和同一 `SECRETS_DIR` 下 secret 文件后，重建
-  Gateway 容器使其重新读取配置。不要将 API key 放在命令参数、shell history 或日志中。
+- **独立签发模式：**必须把发行方提供的真实值写入客户 Gateway 的 `.env` 和同一
+  `SECRETS_DIR` 下 secret 文件后，重建 Gateway 容器使其重新读取配置。不要将 API key 放在
+  命令参数、shell history 或日志中。**统一一键部署模式：**安装器会从同一 Compose 中的 issuer
+  自动导出验证公钥并生成实例凭证，无需人工复制这些值；自动激活仍需能以平台管理员账号登录。
 - `license_public_key` 是 issuer 的 PEM **验证公钥**。`license_api_key` 是 Gateway 调用
-  issuer 激活、续期及状态接口使用的 Bearer 凭证，必须由发行方按 customer、Gateway 持久
-  instance ID 和 application 单独创建，禁止多个客户实例共享。
+  issuer 激活、续期及状态接口使用的 Bearer 凭证，必须按 customer、Gateway 持久 instance ID
+  和 application 单独创建，禁止多个客户实例共享。统一部署由安装器在本地 issuer 中创建；
+  独立签发模式由发行方人工创建。
 - 发行方的 `license_signing_private_key` 只能保存在 issuer；绝不交付到客户机器、容器、
   数据库、镜像或源码。
 
@@ -68,14 +76,14 @@ LICENSE_CLOCK_SKEW_SEC=60
 时钟同步。超时单位为毫秒。客户的配置接口保留作为开发/测试能力，不适用于锁定信任根的
 生产部署。
 
-### 先读取持久 instanceId，再申请激活码
+### 先读取持久 instanceId，再申请激活码（独立签发模式）
 
 在 Gateway 初始化完成后，以平台管理员登录，读取 `GET /api/admin/license/status` 的
 `instanceId`。该 ID 首次写入 Gateway PostgreSQL 的 `license_instance_identity` setting，
 不是 Docker 容器 ID。保留同一 PostgreSQL volume 即保持绑定；改用全新数据库时会生成新 ID，
 应先向发行方为新 ID 重新 provision 实例凭证并申请新激活码。
 
-发行方在其 issuer Compose 目录先创建该实例专属的 API 凭证：
+在独立签发模式中，发行方在其 issuer Compose 目录先创建该实例专属的 API 凭证：
 
 ```bash
 docker compose --env-file .env exec issuer node issuer.mjs provision-client \\
@@ -106,6 +114,12 @@ docker compose --env-file .env exec issuer node issuer.mjs create-code \\
 Gateway 会检查签名、公钥、issuer、audience、应用和实例绑定，然后通过 issuer 状态接口确认
 许可证仍处于 active。以上任一检查失败都不会激活成功。生产信任根不能在页面修改；变更
 issuer、公钥或 API key 需要经发行方/部署运维正式发布并重建容器。
+
+统一一键部署不需要执行上述两条 `provision-client` / `create-code` 命令：
+`docker_install.sh` 会在 Issuer 健康、Gateway 已生成实例 ID 后自动执行等价流程，并在同一
+次运行中完成在线激活。重复运行会复用已有 API 凭证和有效许可证；只有缺失或未激活时才
+会继续执行初始化。若自动激活因管理员已改密而失败，应设置当前的
+`ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 后重跑，不要删除数据库卷。
 
 ## 离线导入（仅开发/测试）
 
@@ -171,7 +185,7 @@ flowchart LR
   PG --> VERIFY[每次读取重新验签]
   VERIFY --> STATUS[真实授权状态]
   ENV[发行方设置 env 与 secrets] --> API
-  API --> ISSUER[独立 Docker License Issuer]
+  API --> ISSUER[同 Compose 的隔离 License Issuer / 独立托管 Issuer]
   ISSUER --> VERIFY
   RECREATE[Gateway 容器重建] --> ENV
   RECREATE --> PG
@@ -196,7 +210,7 @@ Gateway/数据库重启后绑定仍有效、错误/过期/撤销/实例不匹配
 有效授权返回 `enforcement: "enforced"` 和 `access.allowed: true`。无授权、签名无效、过期、
 撤销、应用/实例不匹配或在线状态接口不可达时，受保护业务 API 返回 HTTP **402**；系统授权
 状态读取和激活/续期恢复路径保持可访问。生产授权配置 GET 只读，PUT/PATCH 为 **403**。
-本项目授权签发服务按发行方部署的 HTTP IP:PORT 访问，示例 `http://203.0.113.10:8787`。发行方
+独立签发模式下，本项目授权签发服务按发行方部署的 HTTP IP:PORT 访问，示例 `http://203.0.113.10:8787`。发行方
 服务器需开放对应 TCP 端口；Gateway 的 `LICENSE_ISSUER` 与 `LICENSE_SERVER_URL` 必须指向该地址，
 且 issuer 值与 JWS 的 `iss` 完全相同。若改 IP 或端口，需同步修改 Gateway 配置并重建容器。
 该 HTTP 连接不加密传输中的 Bearer API 凭证；应在云防火墙/安全组限制该 TCP 端口只允许客户

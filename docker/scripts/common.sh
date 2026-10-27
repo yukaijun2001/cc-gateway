@@ -82,6 +82,14 @@ compose() {
     "HTTP_PORT=$(env_value HTTP_PORT 18080)"
     "HTTP_BIND_ADDRESS=$(env_value HTTP_BIND_ADDRESS 0.0.0.0)"
     "COOKIE_SECURE=$(env_value COOKIE_SECURE false)"
+    "ISSUER_SECRETS_DIR=${ISSUER_SECRETS_DIR:-$(env_value ISSUER_SECRETS_DIR ./license-issuer/secrets)}"
+    "ISSUER_HOST_PORT=$(env_value ISSUER_HOST_PORT 8787)"
+    "ISSUER_BIND=$(env_value ISSUER_BIND 0.0.0.0)"
+    "ISSUER_ISSUER=$(env_value ISSUER_ISSUER http://127.0.0.1:8787)"
+    "ISSUER_AUDIENCE=$(env_value ISSUER_AUDIENCE claude-gateway)"
+    "ISSUER_LICENSE_PATH=$(env_value ISSUER_LICENSE_PATH /v1/license)"
+    "ISSUER_POSTGRES_DB=$(env_value ISSUER_POSTGRES_DB license_issuer)"
+    "ISSUER_POSTGRES_USER=$(env_value ISSUER_POSTGRES_USER issuer)"
     "COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME claude-gateway)}")
   if [[ "${COMPOSE_COMMAND[0]}" == sudo ]]; then
     sudo env "${entry_env[@]}" "${COMPOSE_COMMAND[@]:1}" --project-directory "$DOCKER_DIR" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
@@ -121,7 +129,7 @@ configure_http_entrypoint() {
 diagnostics() {
   [[ "$COMPOSE_READY" == 1 && -f "$ENV_FILE" ]] || return 0
   compose ps >&2 || true
-  compose logs --tail=60 gateway tls-sidecar postgres redis redpanda elasticsearch kibana >&2 || true
+  compose logs --tail=60 gateway tls-sidecar postgres redis redpanda elasticsearch kibana issuer-postgres issuer >&2 || true
 }
 
 resolve_secrets_dir() {

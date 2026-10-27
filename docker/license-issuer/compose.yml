@@ -48,7 +48,9 @@ services:
         published: "${ISSUER_HOST_PORT:-8787}"
         host_ip: "${ISSUER_BIND:-127.0.0.1}"
         protocol: tcp
-    networks: [issuer-backend]
+    # Keep the issuer on the private DB network and a separate non-internal
+    # network so Docker actually publishes its HTTP port to the host.
+    networks: [issuer-backend, issuer-public]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -73,3 +75,5 @@ secrets:
 
 networks:
   issuer-backend:
+    internal: true
+  issuer-public:

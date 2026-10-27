@@ -19,9 +19,9 @@ cd /opt/cc-gateway-project
 ./docker_install.sh
 ```
 
-本项目控制台入口仅使用 HTTP，Caddy 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`；若已被宿主机进程或其他 Docker 项目占用，会顺延选择后续可用端口并同步更新 `PUBLIC_BASE_URL`。安装结束时会输出实际 URL，请在云安全组和服务器防火墙开放该端口。
+本项目控制台入口仅使用 HTTP，Caddy 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。授权签发服务现在与主项目使用同一份 Compose 编排：安装器先启动内部 `issuer-postgres`/`issuer`，再启动 Gateway，自动为该 Gateway 的持久 instance ID provision 专属 API Key、创建一次性激活码并完成在线激活。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`，授权服务优先发布 `8787`；若已被宿主机进程或其他 Docker 项目占用，会分别顺延选择后续可用端口并同步更新公网 issuer 身份。安装结束时会输出实际控制台 URL 和授权服务 URL，请在云安全组和服务器防火墙开放这两个端口。
 
-地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。
+地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。统一授权首次激活使用 `ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD`（默认本项目平台管理员初始凭据）；若该管理员已改密，请在执行安装时通过环境变量提供当前凭据。密码不会写入日志或镜像；正式部署后应修改初始管理员密码并重新运行安装。
 
 若服务器禁止访问公网地址查询服务，可手动指定：
 
@@ -29,7 +29,7 @@ cd /opt/cc-gateway-project
 ./docker_install.sh --public-url http://公网IP:18080
 ```
 
-`--public-url` 仅接受 `http://` 地址。已有 `.env` 的业务配置、secrets 和数据卷会保留；每次部署会校验 HTTP 端口，如果不可用则自动更新 `HTTP_PORT` 与 URL，并在改写前保留权限为 `0600` 的配置备份。旧配置中的 Caddy HTTPS 入口项会移除，控制台 Cookie 会设置为非 Secure 以匹配纯 HTTP。发行方托管的授权签发器使用独立端口和独立部署脚本，不受主项目端口设置影响。
+`--public-url` 仅接受 `http://` 地址。已有 `.env` 的业务配置、secrets 和数据卷会保留；每次部署会校验 HTTP 端口，如果不可用则自动更新 `HTTP_PORT` 与 URL，并在改写前保留权限为 `0600` 的配置备份。旧配置中的 Caddy HTTPS 入口项会移除，控制台 Cookie 会设置为非 Secure 以匹配纯 HTTP。统一编排中的授权签发器使用独立端口和数据库卷；签名私钥只挂载给 issuer，Gateway 只获得验证公钥和实例 API Key。
 
 使用独立配置文件（可选）：
 
@@ -39,11 +39,11 @@ cd /opt/cc-gateway-project
 
 脚本行为：
 
-1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并优先使用 HTTP 18080。显式 `--public-url` 仅初始化新配置。已有配置保留业务设置；仅 HTTP 入口配置在升级时会按需对齐，部署时更新 `APP_DEPLOYED_AT` 元数据。
+1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并优先使用 HTTP 18080，授权签发服务使用另一个内部数据库、签名密钥和默认 8787 端口。显式 `--public-url` 仅初始化新配置。已有配置保留业务设置；仅 HTTP 入口配置在升级时会按需对齐，部署时更新 `APP_DEPLOYED_AT` 元数据。
 2. 只生成缺失的 PostgreSQL 密码、Redis 密码和 OAuth 加密密钥；不重置已有内容、账号密码或数据卷。
 3. 缺少运行环境时，Ubuntu/Debian 使用 Docker 官方 apt 仓库，RHEL/CentOS/Rocky/Alma/Fedora 使用官方 dnf 仓库；macOS 优先 Homebrew 补齐 Docker、Compose、Buildx 和 Colima。macOS 需先具备 Homebrew。Linux 安装所需 root/sudo 权限由系统处理。
 4. 已可访问的 Docker daemon 不重启；缺少 daemon 才尝试启动 Docker 服务或 Colima。Colima 初次启动默认 4 CPU、8 GiB 内存、60 GiB 磁盘，可设置 `COLIMA_CPU`、`COLIMA_MEMORY`、`COLIMA_DISK`。
-5. 构建镜像，执行 Compose `up --wait`，默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
+5. 构建 Gateway 与授权签发镜像，先执行 issuer `up --wait`，再执行完整 Compose `up --wait`。Gateway 健康后，安装器自动读取 instance ID、调用内部 issuer 创建绑定凭证和一次性激活码、重建 Gateway 并验证 `access.allowed=true`。默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
 6. 检查 Gateway 数据库/缓存 readiness、TLS profile，再执行真实部署验收程序。验收失败返回非零退出码并保留容器、卷和密钥供诊断。
 
 升级前先备份。替换源码后重跑相同命令即可；如果账号已经改密，使用：
@@ -79,6 +79,8 @@ cc-gateway-project/             # Git 仓库根目录
 | --- | --- | --- | --- |
 | Caddy | `caddy:80` | HTTP 入口、反向代理 | 优先 18080；冲突时自动选择可用端口 |
 | Gateway | `gateway:3000` | 全部前端、管理 API、Claude 数据面 | 否 |
+| License Issuer | `issuer:8787` | 当前 Compose 的在线签发、激活和撤销状态 | 优先 8787；冲突时自动选择可用端口 |
+| Issuer PostgreSQL | `issuer-postgres:5432` | 授权凭证、激活码和许可证状态 | 否 |
 | PostgreSQL | `postgres:5432` | 业务状态的权威存储 | 否 |
 | Redis | `redis:6379` | 缓存与真实健康检查 | 否 |
 | Redpanda | `redpanda:9092` / `redpanda:8082` | Kafka 协议 / REST Proxy | 否 |
@@ -90,7 +92,7 @@ cc-gateway-project/             # Git 仓库根目录
 | 日志索引器 | `log-indexer:18100/healthz` | 实际访问 JSONL → Elasticsearch | 否 |
 | 账号 runtime controller | `account-runtime-controller:2376` | 校验的账号级 worker 生命周期/推理代理；与 Docker metrics proxy 分别挂载 Docker socket | 否 |
 
-容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。只有 Caddy 需要公网入口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。
+容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。Caddy 和统一部署的 License Issuer 使用 HTTP 宿主机端口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。Issuer 同时加入私有 `issuer-backend` 网络（供 Gateway 调用）和非 internal 的 `issuer-public` 网络（让 Docker 的宿主机端口发布真正可达）。
 
 ## 3. 五个保留账号
 
@@ -120,15 +122,20 @@ Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是�
 
 OAuth、Webhook 和部分集成凭据依赖 `oauth_token_encryption_key` 解密。仅备份数据库而丢失这个密钥，无法恢复这些加密内容。密钥轮换必须配合数据重新加密，不能直接替换文件。
 
-授权验证通过 `LICENSE_MODE`、`LICENSE_ISSUER`、`LICENSE_AUDIENCE`、`LICENSE_SERVER_URL`、
-`LICENSE_TIMEOUT_MS`、`LICENSE_CLOCK_SKEW_SEC` 配置。授权方提供的验证公钥放入
-`license_public_key` secret，在线服务认证凭据放入 `license_api_key` secret；Gateway
-通过 `_FILE` 读取，不把原值写进 Compose 环境。安装只创建缺失的空文件，不覆盖已有值，
-不签发授权、不内置测试私钥，也不把未配置状态显示为有效授权。`license_api_key` 必须由发行方
-针对该 Gateway 的 customer、持久 `instanceId` 和 application 单独 provision，不得在多个客户
-部署间共享。填写后重建 Gateway 使环境/secret 重新读取，并在系统页激活真实授权。发行器部署
-及签发流程见 [独立授权签发服务](license-issuer/README.md)。
-运行信息字段、云部署授权材料、离线/在线协议及验收边界见 [系统与授权配置](SYSTEM-LICENSE.md)。
+默认一键部署会把主项目和 License Issuer 一起安装在同一个 Compose 项目中，但使用独立的
+签发数据库卷、私钥 secret 和容器。安装器先启动 Issuer，再启动 Gateway；Gateway 健康后，
+自动读取持久 `instanceId`、创建绑定到该实例的 API 凭证及一次性激活码，随后通过在线接口
+激活，并检查 `access.allowed=true`。验证公钥、实例 API 凭证及 issuer 地址由安装器写入本机
+配置/secret；Gateway 通过 `_FILE` 读取 API 凭证，签名私钥只挂载给 Issuer。已存在且有效的
+授权及凭证在重复部署时保留。首次自动激活使用 `.env` 中的 `ISSUER_BOOTSTRAP_ADMIN_ID` 和
+`ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 登录 Gateway；如果平台管理员已改密，部署自动激活需要
+使用当前账号密码完成初始化，不能假定默认值仍可用。
+
+此一体化模式适合单服务器开箱部署，不是独立于客户控制的商业授权签发平台：部署主机的
+管理员控制 Issuer 私钥、数据库和应用容器，因此可自行控制这台服务器上的签发服务。若需由
+发行方集中管理多个客户的授权，应单独托管 Issuer，并按 [授权签发服务说明](license-issuer/README.md)
+进行人工 provision；该独立签发模式不由根目录的一键安装器自动配置。运行信息、授权协议和
+能力边界见 [系统与授权配置](SYSTEM-LICENSE.md)。
 
 ## 5. Secrets 和公开访问设置
 

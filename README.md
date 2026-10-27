@@ -4,7 +4,7 @@
 
 ## Docker 部署
 
-主项目使用 Docker Compose 部署，包含 Gateway、PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch/Kibana、TLS sidecar 和监控适配器。授权签发器是独立服务，需另行部署，参见 [`docker/license-issuer/README.md`](docker/license-issuer/README.md)。
+主项目使用 Docker Compose 部署，包含 Gateway、内置授权签发器及其独立数据库、PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch/Kibana、TLS sidecar 和监控适配器。根目录一键安装会先启动授权签发器，再启动 Gateway，并自动绑定当前实例完成在线授权。若需要由发行方单独托管授权签发器，仍可使用 [`docker/license-issuer/README.md`](docker/license-issuer/README.md) 的独立部署方式。
 
 本仓库根目录就是 `cc-gateway-project/`，部署时复制或克隆整个仓库目录，不要只复制 `docker/` 子目录。以下示例假定仓库放在服务器的 `/opt/cc-gateway-project`：
 
