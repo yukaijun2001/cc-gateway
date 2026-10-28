@@ -42976,7 +42976,9 @@ function fee({
                         provider: B,
                         oauth_flow: re === "setup_token" ? "setup_token" : "login",
                         name: le || null,
-                        inference_backend: je,
+                        ...i ? {
+                            inference_backend: je
+                        } : {},
                         ...o ? {} : {
                             options: Yt
                         },

@@ -15,7 +15,7 @@ const FAKE_ACCESS_TOKEN = "fixture-access-token-never-real";
 const FAKE_REFRESH_TOKEN = "fixture-refresh-token-never-real";
 const INPUT = { name: "OAuth fixture account", provider: "anthropic", inference_backend: "docker", outbound_proxy_mode: "direct" };
 
-async function call(store, action, payload) {
+async function call(store, action, payload, user = { id: "oauth-fixture-admin", role: "admin" }) {
   let status;
   let body;
   const req = { method: "POST", headers: {} };
@@ -23,7 +23,7 @@ async function call(store, action, payload) {
   const handled = await handleExtendedAdminApi({
     req, res, store,
     url: new URL(`http://127.0.0.1/api/admin/oauth-accounts/${action}`),
-    u: { id: "oauth-fixture-admin", role: "admin" },
+    u: user,
     readJson: async () => payload,
     json: (_res, nextStatus, value) => { status = nextStatus; body = structuredClone(value); return true; },
     error: (_res, nextStatus, code, message = code) => { status = nextStatus; body = { error: code, message }; return true; },
@@ -100,6 +100,19 @@ async function authorize(f) {
 function exchange(store, state) {
   return call(store, "exchange", { ...INPUT, code: `${FAKE_CODE}#${state}`, pending_state: state });
 }
+
+test("vendor auth-url omits the non-editable inference backend", { concurrency: false }, async (t) => {
+  const f = await fixture(t);
+  const vendor = { id: "oauth-fixture-vendor", role: "vendor", vendor_role: "standard", status: "active" };
+  const rejected = await call(f.store, "auth-url", { provider: "anthropic", oauth_flow: "login", inference_backend: "native" }, vendor);
+  assert.equal(rejected.status, 400);
+  assert.equal(rejected.body.error, "inference_backend is not editable by vendors");
+  const accepted = await call(f.store, "auth-url", { provider: "anthropic", oauth_flow: "login", outbound_proxy_mode: "direct" }, vendor);
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  assert.match(accepted.body.url, /^http:\/\/127\.0\.0\.1:\d+\/authorize\?/);
+  const pending = (await f.store.collection("oauthStates")).find((row) => row.state === accepted.body.state);
+  assert.equal(pending.owner_user_id, vendor.id);
+});
 
 test("OAuth account creation HTTP contract", { concurrency: false }, async (t) => {
   await t.test("auth-url and exchange persist one encrypted Docker account and consume state once", async (t) => {
