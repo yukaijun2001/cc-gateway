@@ -10,11 +10,13 @@ Usage: ./docker_uninstall.sh [--env-file PATH] [--purge [--yes]]
   --yes            Confirm volume destruction (only valid with --purge).
   --help           Show help without changing anything.
 
-Default uninstall stops/removes this project's containers and networks, while
-retaining PostgreSQL/Redis/Kafka/Elasticsearch volumes, env files and secrets.
+Default uninstall stops/removes this project's containers, networks and the
+two images built for it (claude-gateway:local, claude-license-issuer:local).
+PostgreSQL/Redis/Kafka/Elasticsearch volumes, env files and secrets are retained,
+as are shared database/runtime images used by other projects.
 Even --purge preserves env files, secret files, source code and Docker Engine.
-Other Docker projects/volumes/images are never pruned. Reinstall with the same
---env-file to reuse retained data. CONFIRM_PURGE=yes also confirms --purge.
+Other Docker projects, volumes and images are never pruned. Reinstall with the
+same --env-file to reuse retained data. CONFIRM_PURGE=yes also confirms --purge.
 HELP
 }
 
@@ -44,11 +46,13 @@ if [[ "$PURGE" == 1 ]]; then
   compose stop account-runtime-controller
   remove_account_runtime_workers
   compose --profile '*' down --remove-orphans --volumes || die "Uninstall failed; inspect Compose status before retrying."
-  log "Project containers/networks/data volumes were removed. Configuration and encryption keys were retained at $ENV_FILE and $SECRETS_DIR."
+  remove_project_images
+  log "Project containers/networks/data volumes and project-built images were removed. Shared images, configuration and encryption keys were retained at $ENV_FILE and $SECRETS_DIR."
 else
   compose stop account-runtime-controller
   remove_account_runtime_workers
   compose --profile '*' down --remove-orphans || die "Uninstall failed; inspect Compose status before retrying."
-  log "Project containers/networks were removed. Data volumes, configuration and secret contents were retained."
-  log "Reinstall with the same --env-file to resume. Use --purge only when intentionally deleting stored data."
+  remove_project_images
+  log "Project containers/networks and project-built images were removed. Data volumes, shared images, configuration and secret contents were retained."
+  log "Reinstall with the same --env-file to rebuild the application images and resume. Use --purge only when intentionally deleting stored data."
 fi

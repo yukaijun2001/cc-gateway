@@ -41,7 +41,7 @@ env_value() {
 }
 
 # Workers are created outside Compose. Remove only this project's explicitly
-# labelled, stateless inference containers; never prune images or volumes.
+# labelled, stateless inference containers; never prune volumes or unrelated images.
 remove_account_runtime_workers() {
   local namespace id
   namespace="${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME claude-gateway)}"
@@ -54,6 +54,21 @@ remove_account_runtime_workers() {
     "${DOCKER_COMMAND[@]}" stop --time 15 "$id" >/dev/null || die "Cannot stop account worker $id."
     "${DOCKER_COMMAND[@]}" rm "$id" >/dev/null || die "Cannot remove account worker $id."
   done <<< "$workers"
+}
+
+
+remove_project_images() {
+  # Remove only images built by this deployment. Shared database, queue, search,
+  # proxy and base images may belong to another project on the same Docker host.
+  local image id
+  for image in claude-gateway:local claude-license-issuer:local; do
+    [[ "$image" =~ ^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "Invalid project image reference."
+    while IFS= read -r id; do
+      [[ -n "$id" ]] || continue
+      [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]] || die "Invalid Docker image identifier."
+      "${DOCKER_COMMAND[@]}" image rm "$id" >/dev/null || die "Cannot remove project image $image."
+    done < <("${DOCKER_COMMAND[@]}" image ls --no-trunc --filter "reference=$image" --format '{{.ID}}')
+  done
 }
 
 select_compose() {

@@ -19,7 +19,7 @@ cd /opt/cc-gateway-project
 ./docker_install.sh --public-url http://公网IP:18080
 ```
 
-卸载服务但保留数据库卷和密钥：
+卸载服务并删除本项目构建的镜像，同时保留数据库卷、配置和密钥：
 
 ```bash
 ./docker_uninstall.sh

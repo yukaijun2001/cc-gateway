@@ -510,7 +510,7 @@ dc up -d --wait --wait-timeout 900
 ./docker_uninstall.sh --env-file /etc/claude-gateway/production.env
 ```
 
-仅停止并删除当前 Compose 项目的容器/网络，保留卷和 secrets。再次运行安装脚本复用原数据。Docker Engine、其他项目、镜像和源码不删除。
+停止并删除当前 Compose 项目的容器、网络，以及本项目构建的 `claude-gateway:local` 和 `claude-license-issuer:local` 镜像；保留数据卷、env、secrets、源码和 Postgres/Redis/Kafka/Elasticsearch 等共享基础镜像。再次运行安装脚本会重建应用镜像并复用原数据。Docker Engine 和其他项目不删除。
 
 明确要删除本项目全部数据卷时：
 
