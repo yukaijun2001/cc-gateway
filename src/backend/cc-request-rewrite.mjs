@@ -3,7 +3,7 @@ import {
   DEFAULT_ACCOUNT_OPTIONS,
   normalizeAccountOptions,
 } from "./account-policy-templates.mjs";
-import { suppliedCcTemplateHeaders } from "./cc-template-payload.mjs";
+import { ccTemplateHeaders } from "./cc-template-payload.mjs";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const clone = (value) => structuredClone(value);
@@ -286,7 +286,7 @@ function normalizeTemperature(payload, options) {
   else if (options.validate.shapeAutoComplete && payload.temperature === undefined) payload.temperature = 1;
 }
 
-function applyHeaderOverrides(headers, options, inbound, canonical) {
+function applyHeaderOverrides(headers, options, inbound, canonical, template) {
   const passthrough = options.clean.passthroughHeaders === true;
   if (passthrough && isObject(inbound)) {
     for (const [rawName, rawValue] of Object.entries(inbound)) {
@@ -297,7 +297,7 @@ function applyHeaderOverrides(headers, options, inbound, canonical) {
     }
   }
   if (canonical) {
-    for (const [name, value] of Object.entries(suppliedCcTemplateHeaders())) {
+    for (const [name, value] of Object.entries(ccTemplateHeaders(template))) {
       if (!value) continue;
       headers[name.toLowerCase()] = value;
     }
@@ -389,7 +389,7 @@ export function rewriteClaudeRequest({ payload, account, template, inboundHeader
     "content-type": "application/json",
     ...(body?.stream ? { "accept-encoding": "identity" } : {}),
   };
-  if (canonical) applyHeaderOverrides(headers, options, inboundHeaders, true);
+  if (canonical) applyHeaderOverrides(headers, options, inboundHeaders, true, template);
   cleanBeta(headers, options);
 
   // Claude Code stamps every request with a per-process session id. The

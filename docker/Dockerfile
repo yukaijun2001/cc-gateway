@@ -34,7 +34,7 @@ COPY --from=build --chown=node:node /app/server.mjs ./server.mjs
 COPY --from=build --chown=node:node /app/backend ./backend
 COPY --from=build --chown=node:node /app/sidecar ./sidecar
 COPY --from=build --chown=node:node /app/public ./public
-COPY --from=build --chown=node:node /app/fixtures/cc-2.1.280-template-11tools.json /app/fixtures/claude-code-2.1.280-tls-fingerprint.yaml ./fixtures/
+COPY --from=build --chown=node:node /app/fixtures/cc-2.1.280-template-11tools.json /app/fixtures/claude-code-2.1.280-tls-fingerprint.yaml /app/fixtures/cliproxyapi-claude-code-2.1.280-template.json /app/fixtures/cliproxyapi-claude-code-2.1.220-tls-fingerprint.yaml /app/fixtures/cliproxyapi-oauth-compact-tls-fingerprint.yaml ./fixtures/
 COPY --chown=node:node docker/entrypoint.mjs ./docker-entrypoint.mjs
 COPY --chown=node:node docker/verify-deployment.mjs ./docker-verify-deployment.mjs
 COPY --chown=node:node docker/services ./docker-services

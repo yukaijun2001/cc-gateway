@@ -1,0 +1,39 @@
+{
+  "template_name": "cliproxyapi-claude-code-cli-2.1.280",
+  "profile_label": "CLIProxyAPI",
+  "fingerprint_profile": "claude-code-cli",
+  "source": "CLIProxyAPI internal/runtime/executor/helps/claude_device_profile.go and claude_executor_request.go",
+  "client": {
+    "name": "claude-code",
+    "version": "2.1.280",
+    "entrypoint": "cli"
+  },
+  "request": {
+    "headers": {
+      "User-Agent": "claude-cli/2.1.280 (external, cli)",
+      "X-App": "cli",
+      "Anthropic-Version": "2023-06-01",
+      "Anthropic-Dangerous-Direct-Browser-Access": "true",
+      "X-Stainless-Lang": "js",
+      "X-Stainless-Package-Version": "0.112.1",
+      "X-Stainless-Runtime": "node",
+      "X-Stainless-Runtime-Version": "v26.3.0",
+      "X-Stainless-OS": "MacOS",
+      "X-Stainless-Arch": "arm64",
+      "X-Stainless-Retry-Count": "0",
+      "X-Stainless-Timeout": "600",
+      "Accept": "application/json",
+      "Accept-Encoding": "gzip, deflate, br, zstd",
+      "Connection": "keep-alive"
+    },
+    "body": {
+      "tools": [],
+      "system": [
+        {
+          "type": "text",
+          "text": "You are Claude Code, Anthropic's official CLI for Claude."
+        }
+      ]
+    }
+  }
+}

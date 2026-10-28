@@ -4,6 +4,8 @@ import { parseTlsProfileYaml, tlsProfileYamlFor, mergeTlsProfileYaml } from "../
 
 export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE_ID = "tls_supplied_claude_code_2_1_280_darwin_arm64";
 export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE_REVISION = 1;
+export const CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE_ID = "tls_cliproxyapi_claude_code_cli_2_1_220";
+export const CLIPROXYAPI_OAUTH_TLS_PROFILE_ID = "tls_cliproxyapi_oauth_compact";
 
 export const TLS_PROFILE_ARRAY_FIELDS = Object.freeze([
   "cipher_suites",
@@ -231,4 +233,100 @@ export function installSuppliedClaudeCodeTlsProfile(state, {
 // Fail fast if the stored editor arrays ever drift from the supplied JA3.
 if (ja3ForProfile(SUPPLIED_CLAUDE_CODE_TLS_PROFILE) !== SUPPLIED_CLAUDE_CODE_TLS_PROFILE.ja3) {
   throw new Error("Supplied Claude Code TLS profile does not match its JA3 hash");
+}
+
+function bundledTlsProfile(id, name, description, fixture, ja3, fields) {
+  const yaml = readFileSync(new URL(`../fixtures/${fixture}`, import.meta.url), "utf8");
+  return Object.freeze({
+    id,
+    name,
+    description,
+    source: "cliproxyapi",
+    profile_label: "CLIProxyAPI",
+    source_fixture: `fixtures/${fixture}`,
+    config_yaml: yaml,
+    seed_revision: 1,
+    enable_grease: false,
+    is_default: false,
+    is_builtin: true,
+    ja3,
+    ja3_string: ja3StringForProfile(fields),
+    ...fields,
+  });
+}
+
+const sharedCipherSuites = Object.freeze([4865, 4866, 4867, 49195, 49199, 49196, 49200, 52393, 52392, 49161, 49171, 49162, 49172, 156, 157, 47, 53]);
+const sharedSignatures = Object.freeze([1027, 2052, 1025, 1283, 2053, 1281, 2054, 1537, 513]);
+
+export const CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE = bundledTlsProfile(
+  CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE_ID,
+  "CLIProxyAPI · claude-code-cli 2.1.220",
+  "CLIProxyAPI 推理 ClientHello：HTTP/1.1、ALPN http/1.1、X25519、padding。标签 CLIProxyAPI。",
+  "cliproxyapi-claude-code-2.1.220-tls-fingerprint.yaml",
+  "d871d02cecbde59abbf8f4806134addf",
+  {
+    cipher_suites: sharedCipherSuites,
+    curves: Object.freeze([29, 23, 24]),
+    point_formats: Object.freeze([0]),
+    signature_algorithms: sharedSignatures,
+    alpn_protocols: Object.freeze(["http/1.1"]),
+    supported_versions: Object.freeze([772, 771]),
+    key_share_groups: Object.freeze([29]),
+    psk_modes: Object.freeze([1]),
+    extensions: Object.freeze([0, 23, 65281, 10, 11, 35, 16, 5, 13, 18, 51, 45, 43, 21]),
+  },
+);
+
+export const CLIPROXYAPI_OAUTH_TLS_PROFILE = bundledTlsProfile(
+  CLIPROXYAPI_OAUTH_TLS_PROFILE_ID,
+  "CLIProxyAPI · OAuth compact",
+  "CLIProxyAPI OAuth 控制面 ClientHello：无 ALPN，HTTP/1.1。仅上号/刷新使用。标签 CLIProxyAPI。",
+  "cliproxyapi-oauth-compact-tls-fingerprint.yaml",
+  "203503b7023848ab87b9836c336b8e81",
+  {
+    cipher_suites: sharedCipherSuites,
+    curves: Object.freeze([29, 23, 24]),
+    point_formats: Object.freeze([0]),
+    signature_algorithms: sharedSignatures,
+    alpn_protocols: Object.freeze([]),
+    supported_versions: Object.freeze([772, 771]),
+    key_share_groups: Object.freeze([29]),
+    psk_modes: Object.freeze([1]),
+    extensions: Object.freeze([0, 23, 65281, 10, 11, 35, 13, 51, 45, 43]),
+  },
+);
+
+function installNamedTlsProfile(state, profile, timestamp) {
+  const existing = state.tlsProfiles.find((row) => row.id === profile.id);
+  if (existing) {
+    if (typeof existing.config_yaml !== "string" || !existing.config_yaml.trim()) existing.config_yaml = profile.config_yaml;
+    existing.profile_label = "CLIProxyAPI";
+    existing.is_builtin = true;
+    return existing;
+  }
+  const row = { ...structuredClone(profile), created_at: timestamp, updated_at: timestamp };
+  state.tlsProfiles.push(row);
+  return row;
+}
+
+export function installCliproxyApiTlsProfiles(state, { templateId, timestamp = new Date().toISOString() } = {}) {
+  if (!state || typeof state !== "object") throw new TypeError("state is required");
+  if (!Array.isArray(state.tlsProfiles)) state.tlsProfiles = [];
+  const inference = installNamedTlsProfile(state, CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE, timestamp);
+  const oauth = installNamedTlsProfile(state, CLIPROXYAPI_OAUTH_TLS_PROFILE, timestamp);
+  const template = templateId && Array.isArray(state.disguiseTemplates)
+    ? state.disguiseTemplates.find((row) => row.id === templateId)
+    : null;
+  if (template && !template.tls_profile_id) {
+    template.tls_profile_id = inference.id;
+    template.updated_at = timestamp;
+  }
+  return { inference, oauth };
+}
+
+if (ja3ForProfile(CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE) !== CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE.ja3) {
+  throw new Error("CLIProxyAPI Claude Code TLS profile does not match its JA3 hash");
+}
+if (ja3ForProfile(CLIPROXYAPI_OAUTH_TLS_PROFILE) !== CLIPROXYAPI_OAUTH_TLS_PROFILE.ja3) {
+  throw new Error("CLIProxyAPI OAuth TLS profile does not match its JA3 hash");
 }

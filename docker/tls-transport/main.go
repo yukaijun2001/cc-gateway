@@ -125,6 +125,8 @@ func makeSpec(p profile, serverName string) *utls.ClientHelloSpec {
 			extensions = append(extensions, &utls.ALPNExtension{AlpnProtocols: alpn})
 		case 18:
 			extensions = append(extensions, &utls.SCTExtension{})
+		case 21:
+			extensions = append(extensions, &utls.UtlsPaddingExtension{GetPaddingLen: utls.BoringPaddingStyle})
 		case 23:
 			extensions = append(extensions, &utls.ExtendedMasterSecretExtension{})
 		case 35:

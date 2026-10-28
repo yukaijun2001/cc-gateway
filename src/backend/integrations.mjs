@@ -4,6 +4,7 @@ import { transportRequest } from "./proxy-transport.mjs";
 import { getSecret } from "./secrets.mjs";
 import { getKafkaRuntimeConfig, isKafkaRuntimeInitialized, recordKafkaDrop, recordKafkaPublish } from "./kafka-runtime.mjs";
 import { curlFetch, utlsFetch } from "./curl-fetch.mjs";
+import { CLIPROXYAPI_OAUTH_TLS_PROFILE, SUPPLIED_CLAUDE_CODE_TLS_PROFILE } from "./tls-profiles.mjs";
 
 /** Native fetch based upstream adapters.  Every adapter is opt-in: missing
  * endpoint/credentials returns a structured not_configured result rather than
@@ -217,6 +218,16 @@ export function claudeOAuthTlsProfile() {
   return CLAUDE_OAUTH_UTLS_PROFILE;
 }
 
+function oauthTransportProfile(fingerprint) {
+  return fingerprint === "cliproxyapi" ? CLIPROXYAPI_OAUTH_TLS_PROFILE : SUPPLIED_CLAUDE_CODE_TLS_PROFILE;
+}
+
+export function oauthFingerprintForTemplate(template) {
+  const label = String(template?.profile_label || template?.config?.profile_label || "").trim();
+  const profile = String(template?.fingerprint_profile || template?.config?.fingerprint_profile || "").trim();
+  return label === "CLIProxyAPI" || profile === "claude-code-cli" ? "cliproxyapi" : "project";
+}
+
 // OAuth uses an actual HTTPS transport too. Keep local HTTP fixtures on the
 // native adapter; for HTTPS use curl by default, matching the established
 // account onboarding transport. This does not claim the inference TLS profile
@@ -232,14 +243,18 @@ export function oauthRequestOptions(url, options = {}, timeoutMs = 8000) {
   const headerOrder = isControlPlaneGet
     ? ["Accept", "Content-Type", "Authorization", "Cache-Control", "User-Agent", "Accept-Encoding", "Host", "Connection"]
     : ["Accept", "Content-Type", "User-Agent", "Content-Length", "Accept-Encoding", "Host", "Connection"];
+  const fingerprint = options.oauthFingerprint || "project";
   if (transport === "utls" && https) {
     return {
       timeoutMs,
       fetchImpl: options.fetchImpl || utlsFetch,
-      // The compact HelloCustom has no ALPN, so the helper must send an
-      // HTTP/1.1 request. Its per-request proxy URL is still passed through
-      // the normal options object and never put in process arguments.
-      fetchOptions: { tlsProfile: options.tlsProfile || claudeOAuthTlsProfile(env), allowConnectionHeader: true, httpVersion: "1.1", decodeResponse: true, headerOrder },
+      fetchOptions: {
+        tlsProfile: options.tlsProfile || oauthTransportProfile(fingerprint),
+        allowConnectionHeader: true,
+        httpVersion: "1.1",
+        decodeResponse: true,
+        headerOrder,
+      },
     };
   }
   if (transport === "curl" && https) {

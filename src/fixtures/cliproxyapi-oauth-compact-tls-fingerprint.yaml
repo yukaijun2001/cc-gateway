@@ -1,0 +1,71 @@
+name: "CLIProxyAPI · OAuth compact"
+description: "CLIProxyAPI Claude OAuth control-plane ClientHello (no ALPN, HTTP/1.1)"
+profile_label: CLIProxyAPI
+fingerprint_profile: oauth-compact
+client:
+  name: axios
+  version: "1.15.2"
+  runtime: Node
+  tls_library: OpenSSL
+fingerprint:
+  ja3_string: "771,4865-4866-4867-49195-49199-49196-49200-52393-52392-49161-49171-49162-49172-156-157-47-53,0-23-65281-10-11-35-13-51-45-43,29-23-24,0"
+client_hello:
+  supported_versions:
+    - 772
+    - 771
+  alpn: []
+  grease: false
+cipher_suites:
+  - 4865
+  - 4866
+  - 4867
+  - 49195
+  - 49199
+  - 49196
+  - 49200
+  - 52393
+  - 52392
+  - 49161
+  - 49171
+  - 49162
+  - 49172
+  - 156
+  - 157
+  - 47
+  - 53
+curves:
+  - 29
+  - 23
+  - 24
+point_formats:
+  - 0
+signature_algorithms:
+  - 1027
+  - 2052
+  - 1025
+  - 1283
+  - 2053
+  - 1281
+  - 2054
+  - 1537
+  - 513
+alpn_protocols: []
+supported_versions:
+  - 772
+  - 771
+key_share_groups:
+  - 29
+psk_modes:
+  - 1
+extensions:
+  - 0
+  - 23
+  - 65281
+  - 10
+  - 11
+  - 35
+  - 13
+  - 51
+  - 45
+  - 43
+enable_grease: false

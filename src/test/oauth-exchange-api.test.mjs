@@ -22,6 +22,7 @@ test("OAuth uTLS transport selects compact HTTP/1.1 profile", async () => {
     code: "fixture-code",
     codeVerifier: "fixture-verifier",
     state: "fixture-state",
+    oauthFingerprint: "cliproxyapi",
     env: {
       OAUTH_HTTP_TRANSPORT: "utls",
       OAUTH_LOGIN_TOKEN_ENDPOINT: "https://oauth-fixture.invalid/token",
@@ -35,7 +36,7 @@ test("OAuth uTLS transport selects compact HTTP/1.1 profile", async () => {
     },
   });
   assert.equal(result.ok, true);
-  assert.equal(captured.tlsProfile, claudeOAuthTlsProfile());
+  assert.deepEqual({cipher_suites:captured.tlsProfile.cipher_suites,extensions:captured.tlsProfile.extensions,curves:captured.tlsProfile.curves,point_formats:captured.tlsProfile.point_formats,signature_algorithms:captured.tlsProfile.signature_algorithms,alpn_protocols:captured.tlsProfile.alpn_protocols,supported_versions:captured.tlsProfile.supported_versions,key_share_groups:captured.tlsProfile.key_share_groups,psk_modes:captured.tlsProfile.psk_modes}, claudeOAuthTlsProfile());
   assert.deepEqual(captured.tlsProfile.alpn_protocols, []);
   assert.equal(captured.decodeResponse, true);
   assert.equal(captured.httpVersion, "1.1");

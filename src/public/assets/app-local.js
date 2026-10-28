@@ -28719,7 +28719,8 @@ function $V(e, t, r) {
 }
 
 function gy(e, t) {
-    const r = [...e.is_default ? ["默认"] : [], e.name, Rk(e.source).label, `${e.tools_count??0} 工具`];
+    const label = e.profile_label || e.config?.profile_label || (e.source === "cliproxyapi" ? "CLIProxyAPI" : "");
+    const r = [...label ? [label] : [], ...e.is_default ? ["默认"] : [], e.name, Rk(e.source).label, `${e.tools_count??0} 工具`];
     return t && e.id === t && r.push("当前"), r.join(" · ")
 }
 const HV = ["http", "https", "socks4", "socks4a", "socks5", "socks5h"];

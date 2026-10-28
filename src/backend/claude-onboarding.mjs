@@ -1,7 +1,7 @@
 import {consoleSubscription} from './console-data.mjs';
 import { availableProxies, proxyBindingLimit } from "./outbound-proxies.mjs";
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
-import { createPkcePair, oauthAuthorizeUrl, oauthConfig, oauthExchange, oauthRefresh, openSecret, sealSecret, requestJson, oauthRequestOptions, claudeOAuthControlPlaneHeaders } from './integrations.mjs';
+import { createPkcePair, oauthAuthorizeUrl, oauthConfig, oauthExchange, oauthFingerprintForTemplate, oauthRefresh, openSecret, sealSecret, requestJson, oauthRequestOptions, claudeOAuthControlPlaneHeaders } from './integrations.mjs';
 import { importClaudeOAuthToken, OAuthTokenImportError, rejectCredentialMutation } from './oauth-token-import.mjs';
 import { makeId, publicOAuthAccount, withTimestamps, isClaudeProvider } from './schema.mjs';
 import { proxyConnectionUrl } from './proxy-transport.mjs';
@@ -31,7 +31,7 @@ function profileIdentity(body) {
  };
 }
 
-async function fetchClaudeIdentity({accessToken,proxyUrl}) {
+async function fetchClaudeIdentity({accessToken,proxyUrl,oauthFingerprint='project'}) {
  if(!accessToken)return null;
  const endpoint=process.env.OAUTH_USERINFO_URL||process.env.OAUTH_USERINFO_ENDPOINT||'https://api.anthropic.com/api/oauth/profile';
  try {
@@ -39,11 +39,11 @@ async function fetchClaudeIdentity({accessToken,proxyUrl}) {
   // roles lookup is advisory, but issuing it here keeps the login sequence
   // compatible with the native client and gives upstream the same companion
   // request pattern after token exchange.
-  const oauthTransport=oauthRequestOptions(endpoint,{env:process.env,proxyUrl,method:'GET'},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
+  const oauthTransport=oauthRequestOptions(endpoint,{env:process.env,proxyUrl,method:'GET',oauthFingerprint},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
   const result=await requestJson(endpoint,{headers:claudeOAuthControlPlaneHeaders(accessToken),method:'GET',proxyUrl},oauthTransport);
   const rolesEndpoint=process.env.OAUTH_ROLES_URL||process.env.OAUTH_CLAUDE_CLI_ROLES_URL||'https://api.anthropic.com/api/oauth/claude_cli/roles';
   if(rolesEndpoint&&rolesEndpoint!==endpoint){
-   const rolesTransport=oauthRequestOptions(rolesEndpoint,{env:process.env,proxyUrl,method:'GET'},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
+   const rolesTransport=oauthRequestOptions(rolesEndpoint,{env:process.env,proxyUrl,method:'GET',oauthFingerprint},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
    await requestJson(rolesEndpoint,{headers:claudeOAuthControlPlaneHeaders(accessToken),method:'GET',proxyUrl},rolesTransport);
   }
   return result.response?.ok?profileIdentity(result.body):null;
@@ -236,6 +236,9 @@ function oauthExchangeFailure(exchanged) {
 }
 
 export async function exchangeClaudeAuthorization({store,user,input,account=null}) {
+ const selectedTemplateId=String(input.cc_template_id||account?.cc_template_id||'').trim();
+ const selectedTemplate=selectedTemplateId?await store.get('disguiseTemplates',selectedTemplateId):null;
+ const oauthFingerprint=oauthFingerprintForTemplate(selectedTemplate);
  let code=String(input.code||input.authorization_code||'').trim(), state=String(input.pending_state||input.state||'').trim();
  try {const url=new URL(code);code=url.searchParams.get('code')||'';const callbackState=url.searchParams.get('state');if(state&&callbackState&&state!==callbackState)fail('oauth_state_invalid','授权状态不匹配');state=callbackState||state;}catch(cause){if(cause instanceof OAuthTokenImportError)throw cause;}
  if(code.includes('#')) {const [raw,callbackState]=code.split('#');if(state&&callbackState!==state)fail('oauth_state_invalid','授权状态不匹配');code=raw;state=callbackState;}
@@ -257,11 +260,11 @@ export async function exchangeClaudeAuthorization({store,user,input,account=null
   if(!codeVerifier)fail('oauth_verifier_unavailable','授权校验信息无法解密，可能是服务重启或更新后加密密钥发生变化；请确认所有服务使用同一持久化密钥，再重新生成授权链接',409);
   const proxy=await resolveAccountProxy(store,{...(account||{}),...input});
   const flow=pending.oauth_flow==='setup_token'?'setup_token':'login';
-  const exchanged=await oauthExchange({code,state,codeVerifier,redirectUri:pending.redirect_uri||undefined,proxyUrl:proxy.proxyUrl,oauthFlow:flow,...flow==='setup_token'?{expiresIn:31536000}:{}});
+  const exchanged=await oauthExchange({code,state,codeVerifier,redirectUri:pending.redirect_uri||undefined,proxyUrl:proxy.proxyUrl,oauthFlow:flow,oauthFingerprint,...flow==='setup_token'?{expiresIn:31536000}:{}});
   if(!exchanged.ok)throw oauthExchangeFailure(exchanged);
   tokenExchangeCompleted=true;
   await store.update('oauthStates',pending.id,row=>({...row,claimed_at:null,consumed_at:time()}));
-  const identity=flow==='login'?await fetchClaudeIdentity({accessToken:exchanged.token.access_token,proxyUrl:proxy.proxyUrl}):null;
+  const identity=flow==='login'?await fetchClaudeIdentity({accessToken:exchanged.token.access_token,proxyUrl:proxy.proxyUrl,oauthFingerprint}):null;
   if(account){
    assertSameIdentity(account,identity);
    const token=exchanged.token;

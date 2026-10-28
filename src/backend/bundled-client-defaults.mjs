@@ -1,6 +1,7 @@
 import { suppliedCcTemplatePayload } from "./cc-template-payload.mjs";
-import { TARGET_CC_DISGUISE_TEMPLATE } from "./target-catalog.mjs";
-import { installSuppliedClaudeCodeTlsProfile } from "./tls-profiles.mjs";
+import { cliproxyApiCcTemplatePayload } from "./cc-template-payload.mjs";
+import { CLIPROXYAPI_CC_DISGUISE_TEMPLATE, TARGET_CC_DISGUISE_TEMPLATE } from "./target-catalog.mjs";
+import { installCliproxyApiTlsProfiles, installSuppliedClaudeCodeTlsProfile } from "./tls-profiles.mjs";
 
 /**
  * Install the project-shipped Claude Code 2.1.280 CC template and TLS profile.
@@ -50,5 +51,30 @@ export function installBundledClientDefaults(state, { timestamp = new Date().toI
     template.updated_at = timestamp;
   }
 
-  return { template, tlsProfile: tls.profile, templateInserted: inserted, tlsProfileInserted: tls.installed };
+  let cliproxy = state.disguiseTemplates.find((row) => row.id === CLIPROXYAPI_CC_DISGUISE_TEMPLATE.id);
+  const cliproxyInserted = !cliproxy;
+  if (cliproxyInserted) {
+    cliproxy = {
+      ...structuredClone(CLIPROXYAPI_CC_DISGUISE_TEMPLATE),
+      ...cliproxyApiCcTemplatePayload(),
+      is_default: false,
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+    state.disguiseTemplates.push(cliproxy);
+  } else if (!cliproxy.config?.headers) {
+    Object.assign(cliproxy, cliproxyApiCcTemplatePayload(), { is_default: false });
+  }
+  const cliproxyTls = installCliproxyApiTlsProfiles(state, { templateId: cliproxy.id, timestamp });
+
+  return {
+    template,
+    tlsProfile: tls.profile,
+    templateInserted: inserted,
+    tlsProfileInserted: tls.installed,
+    cliproxyTemplate: cliproxy,
+    cliproxyTemplateInserted: cliproxyInserted,
+    cliproxyTlsProfile: cliproxyTls.inference,
+    cliproxyOauthTlsProfile: cliproxyTls.oauth,
+  };
 }

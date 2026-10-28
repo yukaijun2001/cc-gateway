@@ -56,3 +56,18 @@ export const TARGET_CC_DISGUISE_TEMPLATE = Object.freeze({
   system_blocks_count: 2,
   tls_profile_id: null,
 });
+
+export const CLIPROXYAPI_CC_DISGUISE_TEMPLATE = Object.freeze({
+  id: "c1a0c1a0-2800-4220-8c11-c11c0de280c1",
+  name: "CLIProxyAPI · claude-code-cli 2.1.280",
+  description: "CLIProxyAPI 内置 Claude Code CLI 指纹标签。请求头对齐 claude-cli/2.1.280、X-App=cli、Anthropic SDK 0.112.1；推理 TLS 使用 CLIProxyAPI 的 HTTP/1.1 ClientHello。上号时可选择此标签，不会替换项目原有默认模板。",
+  source: "cliproxyapi",
+  source_ua: "claude-cli/2.1.280 (external, cli)",
+  profile_label: "CLIProxyAPI",
+  fingerprint_profile: "claude-code-cli",
+  learned_at: null,
+  is_default: false,
+  tools_count: 0,
+  system_blocks_count: 1,
+  tls_profile_id: null,
+});
