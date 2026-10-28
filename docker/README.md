@@ -265,6 +265,41 @@ SK 在入队时以部署的 `oauth_token_encryption_key` 加密保存，接口�
 导入这些项。上游 Claude、代理、账号额度或凭据失败会保留为失败状态，不会伪造导入成功。
 Docker 版按单 Gateway 副本设计；扩展多个副本前需要增加跨实例规则租约。
 
+### 手动新建账号的 OAuth 交换
+
+账号池通过授权链接和 `code#state` 新建账号时，由 Gateway 直接完成 OAuth Token
+交换；此流程不依赖 SK 自动上号 Worker。Docker 默认使用 `OAUTH_HTTP_TRANSPORT=curl`，
+请求超时为 `OAUTH_TIMEOUT_MS=8000`。这两项及可选 OAuth 地址配置在所选部署 env
+文件中修改，重建 Gateway 后生效；仅编辑 env 或重启旧容器不会重新应用容器环境。
+
+`OAUTH_AUTHORIZE_URL`、`OAUTH_TOKEN_ENDPOINT`、`OAUTH_USERINFO_URL`、
+`OAUTH_CLIENT_ID`、`OAUTH_REDIRECT_URI`、`OAUTH_SCOPES` 默认留空，使用程序内置的
+Claude 配置。`OAUTH_LOGIN_*` / `OAUTH_SETUP_TOKEN_*` 的对应覆写优先于通用值；
+`TOKEN_URL` 为 `TOKEN_ENDPOINT` 的兼容别名。不要把控制台公网 URL 当成 OAuth
+callback，也不要把通用 OIDC 的 `openid profile email` 示例填入 Claude scopes。
+升级前检查此前手工添加但未传入容器的 OAuth 配置：现在这些覆写会实际生效。
+出口代理仍通过账号页面的代理绑定选择，不需要设置影响内部服务连接的全局代理变量。
+
+更新源码后，在**云服务器的项目目录**使用原部署配置执行：
+
+```bash
+./docker_install.sh --skip-verify
+# 使用自定义部署文件时改为：
+# ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
+```
+
+此命令会重建并更新部署，可能短暂中断请求；保留已有数据库卷、业务配置和 secrets。
+`--skip-verify` 仅跳过依赖默认账号密码的完整业务验收，仍检查 readiness、Worker 和 TLS。
+不要先卸载、删除卷或更换 `oauth_token_encryption_key`。更新后重新生成授权链接，完成
+授权后提交对应的最新 `code#state`；旧授权码不能重复使用。
+
+交换失败时，页面显示分类后的中文原因，响应保留 `code` 和 `upstream_status`：
+400 要检查授权码有效性、PKCE 与 callback 配置，403 要核对上游拒绝及所选出口，
+429 等待限流恢复，5xx 为上游异常；网络异常/超时没有上游 HTTP 状态。
+`oauth_verifier_unavailable` 表示已保存的 PKCE 无法解密，先确认挂载的是原加密密钥，
+再重新生成链接。不要通过刷新密钥处理该错误，已有账号凭据也依赖同一密钥。
+升级和本地测试通过不能证明云端真实 OAuth 授权成功，仍需以云端实际创建结果验收。
+
 ## 8. 系统日志、Kibana 与指标范围
 
 默认日志路径：

@@ -1,0 +1,252 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { handleExtendedAdminApi } from "../backend/extended-api.mjs";
+import { openSecret, sealSecret } from "../backend/integrations.mjs";
+import { JsonStore } from "../backend/store.mjs";
+
+const TEST_KEY = "oauth-exchange-api-fixture-encryption-key";
+const FAKE_CODE = "fixture-authorization-code-never-real";
+const FAKE_ACCESS_TOKEN = "fixture-access-token-never-real";
+const FAKE_REFRESH_TOKEN = "fixture-refresh-token-never-real";
+const INPUT = { name: "OAuth fixture account", provider: "anthropic", inference_backend: "docker", outbound_proxy_mode: "direct" };
+
+async function call(store, action, payload) {
+  let status;
+  let body;
+  const req = { method: "POST", headers: {} };
+  const res = { req };
+  const handled = await handleExtendedAdminApi({
+    req, res, store,
+    url: new URL(`http://127.0.0.1/api/admin/oauth-accounts/${action}`),
+    u: { id: "oauth-fixture-admin", role: "admin" },
+    readJson: async () => payload,
+    json: (_res, nextStatus, value) => { status = nextStatus; body = structuredClone(value); return true; },
+    error: (_res, nextStatus, code, message = code) => { status = nextStatus; body = { error: code, message }; return true; },
+    text: () => { throw new Error("Unexpected non-JSON OAuth response"); },
+  });
+  assert.equal(handled, true);
+  return { status, body };
+}
+
+async function fixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), "oauth-exchange-api-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const requests = [];
+  let tokenResponse = () => ({ status: 200, body: { access_token: FAKE_ACCESS_TOKEN, refresh_token: FAKE_REFRESH_TOKEN, expires_in: 3600 } });
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const payload = raw ? JSON.parse(raw) : null;
+    requests.push({ method: req.method, path: req.url, payload });
+    const response = req.url === "/token"
+      ? tokenResponse(payload)
+      : req.url === "/profile"
+        ? { status: 200, body: { email: "fixture@example.test", account_uuid: "fixture-account-uuid", organization_uuid: "fixture-organization-uuid" } }
+        : { status: 404, body: { error: "unexpected_fixture_route" } };
+    if (response.disconnect) { res.destroy(); return; }
+    if (response.hang) return;
+    res.writeHead(response.status, { "content-type": response.text === undefined ? "application/json" : "text/html" });
+    res.end(response.text ?? JSON.stringify(response.body));
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  }));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  // Pin every upstream used by this login flow to this local fixture. Tests
+  // neither load deployment .env files nor contact a real OAuth service.
+  const env = {
+    NODE_ENV: "test", LICENSE_ENFORCEMENT_ENABLED: "false", LICENSE_ENFORCEMENT: "false",
+    SECRET_FILES_DIR: join(directory, "unused-secrets"),
+    OAUTH_TOKEN_ENCRYPTION_KEY: TEST_KEY, OAUTH_CLIENT_ID: "fixture-public-client", OAUTH_CLIENT_SECRET: "", OAUTH_CLIENT_SECRET_FILE: "",
+    OAUTH_LOGIN_AUTHORIZE_URL: `${origin}/authorize`, OAUTH_LOGIN_TOKEN_ENDPOINT: `${origin}/token`,
+    OAUTH_LOGIN_TOKEN_URL: `${origin}/token`, OAUTH_LOGIN_REDIRECT_URI: `${origin}/callback`,
+    OAUTH_SETUP_TOKEN_AUTHORIZE_URL: `${origin}/authorize`, OAUTH_SETUP_TOKEN_TOKEN_ENDPOINT: `${origin}/token`,
+    OAUTH_SETUP_TOKEN_TOKEN_URL: `${origin}/token`, OAUTH_SETUP_TOKEN_REDIRECT_URI: `${origin}/callback`,
+    OAUTH_LOGIN_SCOPES: "user:inference user:profile", OAUTH_SETUP_TOKEN_SCOPES: "user:inference",
+    OAUTH_USERINFO_URL: `${origin}/profile`, OAUTH_USERINFO_ENDPOINT: `${origin}/profile`,
+    OAUTH_HTTP_TRANSPORT: "fetch", OAUTH_TIMEOUT_MS: "2000",
+  };
+  const previous = new Map(Object.keys(env).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, env);
+  t.after(() => { for (const [name, value] of previous) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  const filePath = join(directory, "store.json");
+  const store = await new JsonStore(filePath).init();
+  return { store, filePath, requests, origin, setTokenResponse(value) { tokenResponse = value; } };
+}
+
+async function authorize(f) {
+  const result = await call(f.store, "auth-url", { ...INPUT, oauth_flow: "login" });
+  assert.equal(result.status, 200);
+  const authorizationUrl = new URL(result.body.url);
+  assert.equal(authorizationUrl.origin, f.origin);
+  assert.equal(authorizationUrl.searchParams.get("state"), result.body.state);
+  assert.equal(authorizationUrl.searchParams.get("code_challenge_method"), "S256");
+  const pending = (await f.store.collection("oauthStates")).find((row) => row.state === result.body.state);
+  assert.ok(pending);
+  assert.match(pending.code_verifier, /^v1\./);
+  const verifier = openSecret(pending.code_verifier);
+  assert.ok(verifier);
+  assert.equal(authorizationUrl.searchParams.get("code_challenge"), createHash("sha256").update(verifier).digest("base64url"));
+  return { state: result.body.state, pending, verifier };
+}
+
+function exchange(store, state) {
+  return call(store, "exchange", { ...INPUT, code: `${FAKE_CODE}#${state}`, pending_state: state });
+}
+
+test("OAuth account creation HTTP contract", { concurrency: false }, async (t) => {
+  await t.test("auth-url and exchange persist one encrypted Docker account and consume state once", async (t) => {
+    const f = await fixture(t);
+    const authorization = await authorize(f);
+    const result = await exchange(f.store, authorization.state);
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    const tokenRequests = f.requests.filter((request) => request.path === "/token");
+    assert.equal(tokenRequests.length, 1);
+    assert.deepEqual(tokenRequests[0].payload, {
+      grant_type: "authorization_code", code: FAKE_CODE, redirect_uri: `${f.origin}/callback`,
+      client_id: "fixture-public-client", code_verifier: authorization.verifier, state: authorization.state,
+    });
+    const persisted = await new JsonStore(f.filePath).init();
+    const accounts = await persisted.collection("oauthAccounts");
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].id, result.body.id);
+    assert.equal(accounts[0].name, INPUT.name);
+    assert.equal(accounts[0].inference_backend, "docker");
+    assert.equal(accounts[0].email, "fixture@example.test");
+    assert.equal(openSecret(accounts[0].access_token_enc), FAKE_ACCESS_TOKEN);
+    assert.equal(openSecret(accounts[0].refresh_token_enc), FAKE_REFRESH_TOKEN);
+    const pending = await persisted.get("oauthStates", authorization.pending.id);
+    assert.ok(pending.consumed_at);
+    assert.equal(pending.claimed_at, null);
+    assert.ok(!JSON.stringify(result.body).includes(FAKE_ACCESS_TOKEN));
+    assert.ok(!JSON.stringify(result.body).includes(FAKE_REFRESH_TOKEN));
+    const replay = await exchange(f.store, authorization.state);
+    assert.equal(replay.status, 400);
+    assert.equal(f.requests.filter((request) => request.path === "/token").length, 1);
+    assert.equal((await f.store.collection("oauthAccounts")).length, 1);
+  });
+
+  const failures = [
+    { status: 400, upstreamError: "invalid_grant", message: /授权码|授权链接|重新授权/ },
+    { status: 403, upstreamError: "access_denied", message: /拒绝|访问|地区|代理|IP/i },
+    { status: 429, upstreamError: "rate_limit_error", message: /频繁|限流|限速|稍后/ },
+    { status: 500, upstreamError: "server_error", message: /上游|服务|稍后/ },
+    { status: 503, upstreamError: "temporarily_unavailable", message: /上游|服务|稍后/ },
+  ];
+  for (const failure of failures) {
+    await t.test(`upstream ${failure.status} returns safe Chinese diagnostics and releases the state claim${failure.status === 503 ? "; same-state retry succeeds exactly once" : ""}`, async (t) => {
+      const f = await fixture(t);
+      const authorization = await authorize(f);
+      f.setTokenResponse((payload) => ({ status: failure.status, body: {
+        error: failure.upstreamError,
+        error_description: `Do not return upstream credentials: ${FAKE_CODE} ${FAKE_ACCESS_TOKEN} ${FAKE_REFRESH_TOKEN}`,
+        access_token: FAKE_ACCESS_TOKEN, refresh_token: FAKE_REFRESH_TOKEN,
+        request: { code: payload.code, state: payload.state, code_verifier: payload.code_verifier },
+      } }));
+      const result = await exchange(f.store, authorization.state);
+      assert.equal(result.status, 502);
+      assert.equal(result.body.error, "Token exchange failed");
+      assert.equal(result.body.code, "oauth_exchange_failed");
+      assert.equal(result.body.upstream_status, failure.status);
+      assert.match(result.body.message, /[\u4e00-\u9fff]/);
+      assert.match(result.body.message, failure.message);
+      const serialized = JSON.stringify(result.body);
+      for (const secret of [FAKE_CODE, FAKE_ACCESS_TOKEN, FAKE_REFRESH_TOKEN, authorization.verifier, authorization.state]) {
+        assert.ok(!serialized.includes(secret), "An upstream credential or OAuth state leaked into the API response");
+      }
+      assert.ok(!serialized.includes("Do not return upstream credentials"));
+      assert.equal(f.requests.filter((request) => request.path === "/token").length, 1);
+      assert.equal((await f.store.collection("oauthAccounts")).length, 0);
+      const pending = await f.store.get("oauthStates", authorization.pending.id);
+      assert.equal(pending.claimed_at, null);
+      assert.equal(pending.consumed_at, null);
+      if (failure.status === 503) {
+        f.setTokenResponse(() => ({ status: 200, body: { access_token: FAKE_ACCESS_TOKEN, refresh_token: FAKE_REFRESH_TOKEN, expires_in: 3600 } }));
+        const retry = await exchange(f.store, authorization.state);
+        assert.equal(retry.status, 201);
+        const consumed = await f.store.get("oauthStates", authorization.pending.id);
+        assert.ok(consumed.consumed_at);
+        assert.equal(consumed.claimed_at, null);
+        assert.equal((await exchange(f.store, authorization.state)).status, 400);
+        assert.equal(f.requests.filter((request) => request.path === "/token").length, 2);
+        assert.equal((await f.store.collection("oauthAccounts")).length, 1);
+        assert.equal((await f.store.get("oauthStates", authorization.pending.id)).consumed_at, consumed.consumed_at);
+      }
+    });
+  }
+
+  await t.test("unknown upstream error strings and raw HTML never echo into API diagnostics", async (t) => {
+    const f = await fixture(t);
+    const authorization = await authorize(f);
+    const echo = `unknown-upstream-echo ${FAKE_CODE} ${FAKE_ACCESS_TOKEN} ${FAKE_REFRESH_TOKEN} ${authorization.verifier} ${authorization.state}`;
+    for (const response of [
+      { status: 418, body: { error: echo, message: echo } },
+      { status: 502, text: `<html><body>${echo}</body></html>` },
+    ]) {
+      f.setTokenResponse(() => response);
+      const result = await exchange(f.store, authorization.state);
+      assert.equal(result.status, 502);
+      assert.equal(result.body.error, "Token exchange failed");
+      assert.equal(result.body.code, "oauth_exchange_failed");
+      assert.equal(result.body.upstream_status, response.status);
+      assert.match(result.body.message, /[\u4e00-\u9fff]/);
+      assert.equal(result.body.upstream_error, undefined);
+      const serialized = JSON.stringify(result.body);
+      for (const fragment of [...echo.split(" "), "<html>", "<body>"]) assert.ok(!serialized.includes(fragment));
+      const pending = await f.store.get("oauthStates", authorization.pending.id);
+      assert.equal(pending.claimed_at, null);
+      assert.equal(pending.consumed_at, null);
+    }
+    assert.equal((await f.store.collection("oauthAccounts")).length, 0);
+    assert.equal(f.requests.filter((request) => request.path === "/token").length, 2);
+  });
+
+  await t.test("an undecryptable PKCE verifier is rejected before any upstream request and releases the claim", async (t) => {
+    const f = await fixture(t);
+    const authorization = await authorize(f);
+    const unreadable = sealSecret(authorization.verifier, { env: { OAUTH_TOKEN_ENCRYPTION_KEY: "different-fixture-encryption-key" } });
+    assert.equal(openSecret(unreadable), null);
+    await f.store.update("oauthStates", authorization.pending.id, (row) => ({ ...row, code_verifier: unreadable }));
+    const result = await exchange(f.store, authorization.state);
+    assert.equal(result.body.code, "oauth_verifier_unavailable");
+    assert.ok(result.status >= 400 && result.status < 600);
+    assert.match(result.body.message, /[\u4e00-\u9fff]/);
+    assert.equal(f.requests.length, 0);
+    assert.equal((await f.store.collection("oauthAccounts")).length, 0);
+    const pending = await f.store.get("oauthStates", authorization.pending.id);
+    assert.equal(pending.claimed_at, null);
+    assert.equal(pending.consumed_at, null);
+  });
+
+  for (const failure of [
+    { code: "oauth_timeout", response: { hang: true }, message: /超时/ },
+    { code: "oauth_network_error", response: { disconnect: true }, message: /网络|连接|代理|DNS/i },
+  ]) {
+    await t.test(`${failure.code} is classified safely and releases the authorization claim`, async (t) => {
+      const f = await fixture(t);
+      const authorization = await authorize(f);
+      f.setTokenResponse(() => failure.response);
+      if (failure.response.hang) process.env.OAUTH_TIMEOUT_MS = "100";
+      const result = await exchange(f.store, authorization.state);
+      assert.ok([502, 504].includes(result.status));
+      assert.equal(result.body.code, failure.code);
+      assert.equal(result.body.upstream_status, null);
+      assert.match(result.body.message, failure.message);
+      const serialized = JSON.stringify(result.body);
+      for (const secret of [FAKE_CODE, authorization.verifier, authorization.state]) {
+        assert.ok(!serialized.includes(secret), "Network errors must not disclose authorization request data");
+      }
+      assert.equal((await f.store.collection("oauthAccounts")).length, 0);
+      const pending = await f.store.get("oauthStates", authorization.pending.id);
+      assert.equal(pending.claimed_at, null);
+      assert.equal(pending.consumed_at, null);
+    });
+  }
+});

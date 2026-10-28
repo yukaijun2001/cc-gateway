@@ -204,6 +204,27 @@ async function releaseOAuthClaim(store,id) {
  } catch {}
 }
 
+// Only return known error identifiers and our own messages. Upstream JSON/HTML
+// may echo the authorization code, PKCE verifier or tokens and must not be
+// exposed by the API, worker results or logs.
+function oauthExchangeFailure(exchanged) {
+ const status=Number.isInteger(exchanged.http_status)?exchanged.http_status:null;
+ const rawError=typeof exchanged.body?.error==='string'?exchanged.body.error:exchanged.body?.error?.type;
+ const knownErrors=new Set(['invalid_grant','invalid_request','invalid_client','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','rate_limit_error','server_error','temporarily_unavailable']);
+ const upstreamError=knownErrors.has(rawError)?rawError:null;
+ let message='OAuth Token 交换失败，请重新生成授权链接后重试';
+ if(exchanged.code==='oauth_timeout')message='连接 OAuth 服务超时，请检查服务器网络或所选代理后重试；若授权码已使用，请重新生成授权链接';
+ else if(exchanged.code==='oauth_network_error')message='无法连接 OAuth 服务，请检查服务器网络、DNS 或所选代理后重试；若授权码已使用，请重新生成授权链接';
+ else if(exchanged.code==='oauth_invalid_response')message='OAuth 服务未返回有效的 Access Token，请检查 Token 端点配置并重新授权';
+ else if(status===429)message='OAuth 请求过于频繁，上游已限流，请稍后重新授权';
+ else if(status>=500)message=`OAuth 上游服务暂时不可用（HTTP ${status}），请稍后重试`;
+ else if(status===403)message='OAuth 上游拒绝访问（HTTP 403），请检查云服务器出口 IP、地区可用性及所选代理';
+ else if(status===401||['invalid_client','unauthorized_client'].includes(upstreamError))message='OAuth 客户端认证失败，请检查客户端 ID 及 Token 端点配置后重新授权';
+ else if(status===400||upstreamError==='invalid_grant')message='OAuth 授权码或授权参数无效，可能已过期、已使用或与当前授权链接不匹配；请使用最新生成的链接重新授权';
+ else if(status)message=`OAuth Token 交换失败（HTTP ${status}），请检查端点配置并重新授权`;
+ return new OAuthTokenImportError(exchanged.code==='oauth_timeout'?504:502,exchanged.code||'oauth_exchange_failed',message,{upstream_status:status,...upstreamError?{upstream_error:upstreamError}:{}});
+}
+
 export async function exchangeClaudeAuthorization({store,user,input,account=null}) {
  let code=String(input.code||input.authorization_code||'').trim(), state=String(input.pending_state||input.state||'').trim();
  try {const url=new URL(code);code=url.searchParams.get('code')||'';const callbackState=url.searchParams.get('state');if(state&&callbackState&&state!==callbackState)fail('oauth_state_invalid','授权状态不匹配');state=callbackState||state;}catch(cause){if(cause instanceof OAuthTokenImportError)throw cause;}
@@ -222,13 +243,12 @@ export async function exchangeClaudeAuthorization({store,user,input,account=null
  });
  let tokenExchangeCompleted=false;
  try {
+  const codeVerifier=openSecret(pending.code_verifier);
+  if(!codeVerifier)fail('oauth_verifier_unavailable','授权校验信息无法解密，可能是服务重启或更新后加密密钥发生变化；请确认所有服务使用同一持久化密钥，再重新生成授权链接',409);
   const proxy=await resolveAccountProxy(store,{...(account||{}),...input});
   const flow=pending.oauth_flow==='setup_token'?'setup_token':'login';
-  const exchanged=await oauthExchange({code,state,codeVerifier:openSecret(pending.code_verifier),redirectUri:pending.redirect_uri||undefined,proxyUrl:proxy.proxyUrl,oauthFlow:flow,...flow==='setup_token'?{expiresIn:31536000}:{}});
-  // The target answers an upstream rejection with
-  // 502 {"error":"Token exchange failed","detail":<upstream JSON>}; carry the
-  // upstream body through so the HTTP layer can reproduce it verbatim.
-  if(!exchanged.ok)throw new OAuthTokenImportError(502,exchanged.code||'oauth_exchange_failed','换取 OAuth Token 失败，请重新生成授权链接',{upstream_body:exchanged.body??null});
+  const exchanged=await oauthExchange({code,state,codeVerifier,redirectUri:pending.redirect_uri||undefined,proxyUrl:proxy.proxyUrl,oauthFlow:flow,...flow==='setup_token'?{expiresIn:31536000}:{}});
+  if(!exchanged.ok)throw oauthExchangeFailure(exchanged);
   tokenExchangeCompleted=true;
   await store.update('oauthStates',pending.id,row=>({...row,claimed_at:null,consumed_at:time()}));
   const identity=flow==='login'?await fetchClaudeIdentity({accessToken:exchanged.token.access_token,proxyUrl:proxy.proxyUrl}):null;

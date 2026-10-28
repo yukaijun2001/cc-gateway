@@ -55,7 +55,8 @@ export async function requestJson(url, options = {}, { timeoutMs = 5000, fetchIm
     try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 2000) }; }
     return { response, body };
   } catch (cause) {
-    return { response: null, body: null, error: cause?.name === "AbortError" ? "upstream_timeout" : (cause?.message || "upstream_request_failed") };
+    const timedOut = ["AbortError", "TimeoutError"].includes(cause?.name) || cause?.message === "upstream_timeout";
+    return { response: null, body: null, error: timedOut ? "upstream_timeout" : (cause?.message || "upstream_request_failed") };
   }
 }
 
@@ -177,6 +178,15 @@ function oauthRequestOptions(url, options, timeoutMs) {
   return { timeoutMs, fetchImpl: options.fetchImpl || (transport === "curl" && new URL(url).protocol === "https:" ? curlFetch : null) };
 }
 
+function oauthTransportFailure(result) {
+  const timedOut = result.error === "upstream_timeout";
+  return {
+    ok: false, status: "upstream_error", code: timedOut ? "oauth_timeout" : "oauth_network_error",
+    http_status: null, error: timedOut ? "upstream_timeout" : "upstream_request_failed",
+    message: timedOut ? "连接 OAuth 服务超时，请检查服务器网络或所选代理后重试" : "无法连接 OAuth 服务，请检查服务器网络、DNS 或所选代理后重试",
+  };
+}
+
 export async function oauthExchange(params = {}) {
   const flow = normalizeOAuthFlow(params.oauthFlow || params.flow);
   const cfg = oauthConfig(params.provider || "anthropic", flow, { env: params.env });
@@ -196,7 +206,7 @@ export async function oauthExchange(params = {}) {
     }),
     proxyUrl: params.proxyUrl,
   }, oauthRequestOptions(cfg.tokenUrl, params, cfg.timeoutMs));
-  if (result.error) return { ...notConfigured("OAuth token endpoint unavailable"), error: result.error };
+  if (result.error) return oauthTransportFailure(result);
   if (!result.response?.ok) return { ok: false, status: "upstream_error", code: "oauth_exchange_failed", http_status: result.response?.status ?? null, body: result.body, error: result.body?.error || result.body?.message || "oauth_exchange_failed" };
   const body = result.body && typeof result.body === "object" ? result.body : {};
   if (!body.access_token) return { ok: false, status: "upstream_error", code: "oauth_invalid_response", error: "access_token_missing" };
@@ -219,7 +229,7 @@ export async function oauthRefresh(refreshToken, options = {}) {
     }),
     proxyUrl: options.proxyUrl,
   }, oauthRequestOptions(cfg.tokenUrl, options, cfg.timeoutMs));
-  if (result.error) return { ...notConfigured("OAuth token endpoint unavailable"), error: result.error };
+  if (result.error) return oauthTransportFailure(result);
   if (!result.response?.ok) return { ok: false, status: "upstream_error", code: "oauth_refresh_failed", http_status: result.response?.status ?? null, body: result.body, error: result.body?.error || result.body?.message || "oauth_refresh_failed" };
   const body = result.body && typeof result.body === "object" ? result.body : {};
   if (!body.access_token) return { ok: false, status: "upstream_error", code: "oauth_invalid_response", error: "access_token_missing" };

@@ -645,7 +645,8 @@ async function oauthApi(ctx, p) {
     //   5. pending_state 缺失/空白            -> 400 pending_state_required + 中文 message
     //   6. code 内 state ≠ pending_state      -> 409 oauth_state_mismatch + 中文 message
     //   7. state 不在库/已过期/已用           -> 400 state expired or unknown; restart authorization
-    //   8. 全部合法但上游拒绝                 -> 502 {"error":"Token exchange failed","detail":<上游 JSON>}
+    //   8. 全部合法但上游拒绝                 -> 502，保留旧 error，返回安全的中文 message/code/upstream_status
+    // 不回传上游原始 JSON/HTML：错误正文可能包含授权码或 Token。
     // 目标站完全不校验 provider / inference_backend / name / group_ids 之外的字段。
     if (isVendor(u) && Object.hasOwn(b, "owner_user_id")) return json(res, 400, { error: "owner_user_id is not accepted from vendors" });
     if (isVendor(u)) {
@@ -667,7 +668,7 @@ async function oauthApi(ctx, p) {
       if (cause instanceof OAuthTokenImportError) {
         if (cause.code === "oauth_state_invalid") return json(res, 400, { error: "state expired or unknown; restart authorization" });
         if (cause.code === "oauth_exchange_failed") {
-          return json(res, 502, { error: "Token exchange failed", detail: cause.detail?.upstream_body ?? null });
+          return json(res, 502, { error: "Token exchange failed", code: cause.code, message: cause.message, upstream_status: cause.detail?.upstream_status ?? null, ...(cause.detail?.upstream_error ? { upstream_error: cause.detail.upstream_error } : {}) });
         }
       }
       throw cause;
@@ -1799,7 +1800,7 @@ export async function handleExtendedAdminApi(ctx) {
     if (cause instanceof TlsProfileInputError) return ctx.error(ctx.res, cause.status, cause.code, cause.message);
     // a0() (source/parts/046-l4.js) puts the WHOLE response in Ia.detail;
     // fee() reads overwrite_allowed/existing/replace_mode directly from it.
-    if (cause instanceof OAuthTokenImportError) return ctx.json(ctx.res, cause.status, {error:cause.code,message:cause.message,...cause.detail||{}});
+    if (cause instanceof OAuthTokenImportError) return ctx.json(ctx.res, cause.status, {error:cause.code,code:cause.code,message:cause.message,...cause.detail||{}});
     throw cause;
   }
   return false;
