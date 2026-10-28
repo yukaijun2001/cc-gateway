@@ -6,6 +6,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"compress/flate"
+	"compress/gzip"
+	"compress/lzw"
+	"compress/zlib"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -18,9 +23,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/andybalholm/brotli"
 
 	utls "github.com/refraction-networking/utls"
 	xproxy "golang.org/x/net/proxy"
@@ -30,9 +38,11 @@ type requestConfig struct {
 	URL             string            `json:"url"`
 	Method          string            `json:"method"`
 	Headers         map[string]string `json:"headers"`
+	HeaderOrder     []string          `json:"header_order"`
 	ProxyURL        string            `json:"proxy_url"`
 	TLS             profile           `json:"tls"`
 	InsecureForTest bool              `json:"insecure_skip_verify_for_test"`
+	DecodeResponse  bool              `json:"decode_response"`
 	CAPEMFile       string            `json:"ca_pem_file"`
 	TimeoutMS       int               `json:"timeout_ms"`
 }
@@ -48,6 +58,8 @@ type profile struct {
 	KeyShareGroups      []uint16 `json:"key_share_groups"`
 	PSKModes            []uint8  `json:"psk_modes"`
 }
+
+const maxDecodedOAuthResponseBytes = 8 * 1024 * 1024
 
 func fail(message string) {
 	// Keep this machine-readable and generic; URLs, headers and credentials are
@@ -262,6 +274,147 @@ func writeHTTPResponse(w io.Writer, response *http.Response) error {
 	return nil
 }
 
+// decodeResponseBody mirrors the native OAuth client behaviour: control-plane
+// requests advertise gzip/deflate/br but callers receive decoded JSON. The
+// helper owns the wire response, so decode before forwarding to Node and strip
+// stale encoding/length headers.
+func decodeResponseBody(response *http.Response) error {
+	if response.Body == nil {
+		return nil
+	}
+	encoded, err := io.ReadAll(io.LimitReader(response.Body, maxDecodedOAuthResponseBytes+1))
+	if err != nil {
+		return errors.New("upstream_response_read_failed")
+	}
+	if len(encoded) > maxDecodedOAuthResponseBytes {
+		return errors.New("upstream_response_too_large")
+	}
+	encodings := strings.Split(response.Header.Get("Content-Encoding"), ",")
+	for index := len(encodings) - 1; index >= 0; index-- {
+		encoding := strings.ToLower(strings.TrimSpace(encodings[index]))
+		if encoding == "" || encoding == "identity" {
+			continue
+		}
+		var reader io.ReadCloser
+		switch encoding {
+		case "br":
+			reader = io.NopCloser(brotli.NewReader(bytes.NewReader(encoded)))
+		case "gzip":
+			gzipReader, err := gzip.NewReader(bytes.NewReader(encoded))
+			if err != nil {
+				return errors.New("upstream_response_decode_failed")
+			}
+			reader = gzipReader
+		case "deflate":
+			zlibReader, err := zlib.NewReader(bytes.NewReader(encoded))
+			if err == nil {
+				reader = zlibReader
+			} else {
+				reader = flate.NewReader(bytes.NewReader(encoded))
+			}
+		case "compress":
+			reader = lzw.NewReader(bytes.NewReader(encoded), lzw.MSB, 8)
+		default:
+			return errors.New("upstream_response_encoding_unsupported")
+		}
+		decoded, err := io.ReadAll(io.LimitReader(reader, maxDecodedOAuthResponseBytes+1))
+		closeErr := reader.Close()
+		if err != nil || closeErr != nil {
+			return errors.New("upstream_response_decode_failed")
+		}
+		if len(decoded) > maxDecodedOAuthResponseBytes {
+			return errors.New("upstream_response_too_large")
+		}
+		encoded = decoded
+	}
+	_ = response.Body.Close()
+	response.Body = io.NopCloser(bytes.NewReader(encoded))
+	response.Header.Del("Content-Encoding")
+	response.Header.Del("Content-Length")
+	response.ContentLength = int64(len(encoded))
+	return nil
+}
+
+// writeOrderedRequest writes a bounded HTTP/1.1 request using the observed
+// Claude OAuth header ordering instead of Go's default lexical map order.
+func writeOrderedRequest(w io.Writer, method string, target *url.URL, headers http.Header, body []byte, order []string) error {
+	if target == nil || target.Scheme != "https" || target.Host == "" || strings.ContainsAny(method, " \t\r\n") {
+		return errors.New("request_invalid")
+	}
+	if _, err := fmt.Fprintf(w, "%s %s HTTP/1.1\r\n", method, target.RequestURI()); err != nil {
+		return errors.New("upstream_request_failed")
+	}
+	seen := make(map[string]bool, len(order))
+	writeHeader := func(name, value string) error {
+		if strings.ContainsAny(name, ":\r\n\x00") || strings.ContainsAny(value, "\r\n\x00") {
+			return errors.New("request_header_invalid")
+		}
+		if _, err := fmt.Fprintf(w, "%s: %s\r\n", name, value); err != nil {
+			return errors.New("upstream_request_failed")
+		}
+		return nil
+	}
+	for _, name := range order {
+		lower := strings.ToLower(name)
+		switch lower {
+		case "host":
+			if err := writeHeader("Host", target.Host); err != nil {
+				return err
+			}
+			seen[lower] = true
+		case "content-length":
+			if len(body) > 0 {
+				if err := writeHeader("Content-Length", strconv.Itoa(len(body))); err != nil {
+					return err
+				}
+			}
+			seen[lower] = true
+		default:
+			canonical := http.CanonicalHeaderKey(name)
+			if canonical == "" {
+				return errors.New("request_header_invalid")
+			}
+			for _, value := range headers.Values(canonical) {
+				if err := writeHeader(name, value); err != nil {
+					return err
+				}
+			}
+			seen[strings.ToLower(canonical)] = true
+		}
+	}
+	keys := make([]string, 0, len(headers))
+	for key := range headers {
+		if !seen[strings.ToLower(key)] {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		for _, value := range headers.Values(key) {
+			if err := writeHeader(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	if !seen["host"] {
+		if err := writeHeader("Host", target.Host); err != nil {
+			return err
+		}
+	}
+	if len(body) > 0 && !seen["content-length"] {
+		if err := writeHeader("Content-Length", strconv.Itoa(len(body))); err != nil {
+			return err
+		}
+	}
+	if _, err := io.WriteString(w, "\r\n"); err != nil {
+		return errors.New("upstream_request_failed")
+	}
+	if _, err := w.Write(body); err != nil {
+		return errors.New("upstream_request_failed")
+	}
+	return nil
+}
+
 func run() error {
 	configPath := ""
 	for i := 1; i < len(os.Args); i++ {
@@ -336,19 +489,31 @@ func run() error {
 	for key, value := range cfg.Headers {
 		headers.Set(key, value)
 	}
-	request := &http.Request{Method: cfg.Method, URL: target, Host: target.Host, Header: headers, Body: io.NopCloser(strings.NewReader(string(body))), ContentLength: int64(len(body))}
-	if len(body) == 0 {
-		request.Body = nil
-		request.ContentLength = 0
+	if len(cfg.HeaderOrder) > 0 {
+		if err := writeOrderedRequest(tlsConn, cfg.Method, target, headers, body, cfg.HeaderOrder); err != nil {
+			return err
+		}
+	} else {
+		request := &http.Request{Method: cfg.Method, URL: target, Host: target.Host, Header: headers, Body: io.NopCloser(strings.NewReader(string(body))), ContentLength: int64(len(body))}
+		if len(body) == 0 {
+			request.Body = nil
+			request.ContentLength = 0
+		}
+		if err := request.Write(tlsConn); err != nil {
+			return errors.New("upstream_request_failed")
+		}
 	}
-	if err := request.Write(tlsConn); err != nil {
-		return errors.New("upstream_request_failed")
-	}
-	response, err := http.ReadResponse(bufio.NewReader(tlsConn), request)
+	responseRequest := &http.Request{Method: cfg.Method}
+	response, err := http.ReadResponse(bufio.NewReader(tlsConn), responseRequest)
 	if err != nil {
 		return errors.New("upstream_response_failed")
 	}
 	defer response.Body.Close()
+	if cfg.DecodeResponse {
+		if err := decodeResponseBody(response); err != nil {
+			return err
+		}
+	}
 	if err := writeHTTPResponse(os.Stdout, response); err != nil {
 		// A partial payload must terminate the helper with a nonzero code so
 		// the Node stream consumer cannot mistake a truncated response for EOF.

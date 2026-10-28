@@ -3,7 +3,7 @@ import { Kafka, logLevel } from "kafkajs";
 import { transportRequest } from "./proxy-transport.mjs";
 import { getSecret } from "./secrets.mjs";
 import { getKafkaRuntimeConfig, isKafkaRuntimeInitialized, recordKafkaDrop, recordKafkaPublish } from "./kafka-runtime.mjs";
-import { curlFetch } from "./curl-fetch.mjs";
+import { curlFetch, utlsFetch } from "./curl-fetch.mjs";
 
 /** Native fetch based upstream adapters.  Every adapter is opt-in: missing
  * endpoint/credentials returns a structured not_configured result rather than
@@ -45,10 +45,10 @@ export function notConfigured(message, details = {}) {
   return { ok: false, status: "not_configured", code: "upstream_not_configured", offline: true, message, ...details };
 }
 
-export async function requestJson(url, options = {}, { timeoutMs = 5000, fetchImpl = null } = {}) {
+export async function requestJson(url, options = {}, { timeoutMs = 5000, fetchImpl = null, fetchOptions = {} } = {}) {
   try {
     const response = fetchImpl
-      ? await fetchImpl(url, { ...options, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
+      ? await fetchImpl(url, { ...options, ...fetchOptions, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
       : await transportRequest(url, options, timeoutMs);
     const text = await response.text();
     let body = null;
@@ -63,9 +63,12 @@ export async function requestJson(url, options = {}, { timeoutMs = 5000, fetchIm
 const CLAUDE_OAUTH_DEFAULTS = Object.freeze({
   login: Object.freeze({
     authorizeUrl: "https://claude.ai/oauth/authorize",
-    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
-    redirectUri: "https://console.anthropic.com/oauth/code/callback",
-    scopes: "user:inference user:profile user:sessions:claude_code user:mcp_servers user:file_upload",
+    // Match the Claude Code/CLIProxyAPI control-plane flow.  The console
+    // endpoint accepts the browser flow intermittently, but Cloudflare can
+    // classify the same request as a generic rate-limit before OAuth sees it.
+    tokenUrl: "https://platform.claude.com/v1/oauth/token",
+    redirectUri: "http://localhost:54545/callback",
+    scopes: "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload",
   }),
   setup_token: Object.freeze({
     authorizeUrl: "https://claude.com/cai/oauth/authorize",
@@ -167,15 +170,89 @@ function tokenRequestJson(params = {}) {
   ));
 }
 
+// Claude Code's OAuth client uses an Axios-shaped control-plane request.  In
+// addition to matching the native client, these headers prevent the generic
+// curl fingerprint from being classified as a Cloudflare bot/rate-limit
+// request before the authorization code is validated.
+export function claudeOAuthHeaders(extra = {}) {
+  return {
+    accept: "application/json, text/plain, */*",
+    "content-type": "application/json",
+    "user-agent": "axios/1.15.2",
+    "accept-encoding": "gzip, compress, deflate, br",
+    connection: "close",
+    ...extra,
+  };
+}
+
+// The native CLI performs two advisory control-plane lookups immediately
+// after a successful login.  Keep their URL configurable for fixtures and
+// deployments while defaulting to the first-party endpoint.
+export function claudeOAuthControlPlaneHeaders(accessToken = "") {
+  return claudeOAuthHeaders({
+    ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+    "cache-control": "no-cache",
+  });
+}
+
+// CLIProxyAPI uses a deliberately compact HelloCustom for Claude's OAuth
+// control plane.  In particular it omits ALPN, so the HTTP request is plain
+// HTTP/1.1 rather than an HTTP/2 negotiation.  This profile is only used by
+// the optional OAuth uTLS transport; the inference profile remains selected
+// per account by ClaudeGateway.
+const CLAUDE_OAUTH_UTLS_PROFILE = Object.freeze({
+  cipher_suites: Object.freeze([4865, 4866, 4867, 49195, 49199, 49196, 49200, 52393, 52392, 49161, 49171, 49162, 49172, 156, 157, 47, 53]),
+  extensions: Object.freeze([0, 23, 65281, 10, 11, 35, 13, 51, 45, 43]),
+  curves: Object.freeze([29, 23, 24]),
+  point_formats: Object.freeze([0]),
+  signature_algorithms: Object.freeze([1027, 2052, 1025, 1283, 2053, 1281, 2054, 1537, 513]),
+  // No ALPN extension is emitted because extension 16 is intentionally absent.
+  alpn_protocols: Object.freeze([]),
+  supported_versions: Object.freeze([772, 771]),
+  key_share_groups: Object.freeze([29]),
+  psk_modes: Object.freeze([1]),
+});
+
+export function claudeOAuthTlsProfile() {
+  return CLAUDE_OAUTH_UTLS_PROFILE;
+}
+
 // OAuth uses an actual HTTPS transport too. Keep local HTTP fixtures on the
 // native adapter; for HTTPS use curl by default, matching the established
 // account onboarding transport. This does not claim the inference TLS profile
 // applies to OAuth. Operators may explicitly select the native Node adapter.
-function oauthRequestOptions(url, options, timeoutMs) {
+export function oauthRequestOptions(url, options = {}, timeoutMs = 8000) {
   const env = options.env || process.env;
   const transport = String(env.OAUTH_HTTP_TRANSPORT || "curl").trim().toLowerCase();
-  if (!["curl", "fetch"].includes(transport)) throw new Error("oauth_transport_invalid");
-  return { timeoutMs, fetchImpl: options.fetchImpl || (transport === "curl" && new URL(url).protocol === "https:" ? curlFetch : null) };
+  if (!["curl", "fetch", "utls"].includes(transport)) throw new Error("oauth_transport_invalid");
+  const https = new URL(url).protocol === "https:";
+  const method = String(options.method || "POST").toUpperCase();
+  const requestTarget = new URL(url).pathname;
+  const isControlPlaneGet = method === "GET" && ["/api/oauth/profile", "/api/oauth/claude_cli/roles"].includes(requestTarget);
+  const headerOrder = isControlPlaneGet
+    ? ["Accept", "Content-Type", "Authorization", "Cache-Control", "User-Agent", "Accept-Encoding", "Host", "Connection"]
+    : ["Accept", "Content-Type", "User-Agent", "Content-Length", "Accept-Encoding", "Host", "Connection"];
+  if (transport === "utls" && https) {
+    return {
+      timeoutMs,
+      fetchImpl: options.fetchImpl || utlsFetch,
+      // The compact HelloCustom has no ALPN, so the helper must send an
+      // HTTP/1.1 request. Its per-request proxy URL is still passed through
+      // the normal options object and never put in process arguments.
+      fetchOptions: { tlsProfile: options.tlsProfile || claudeOAuthTlsProfile(env), allowConnectionHeader: true, httpVersion: "1.1", decodeResponse: true, headerOrder },
+    };
+  }
+  if (transport === "curl" && https) {
+    return {
+      timeoutMs,
+      fetchImpl: options.fetchImpl || curlFetch,
+      // curl defaults to HTTP/2 in this project. OAuth's native Axios client
+      // is HTTP/1.1 with an explicit Connection: close, so preserve that
+      // shape even when the optional uTLS helper is unavailable.
+      fetchOptions: { httpVersion: "1.1", allowConnectionHeader: true, compressed: true },
+    };
+  }
+  return { timeoutMs, fetchImpl: options.fetchImpl || null };
 }
 
 function oauthTransportFailure(result) {
@@ -193,7 +270,7 @@ export async function oauthExchange(params = {}) {
   if (!cfg.tokenUrl || !cfg.clientId || !cfg.redirectUri) return notConfigured("OAuth token adapter is not configured");
   const result = await requestJson(cfg.tokenUrl, {
     method: "POST",
-    headers: { accept: "application/json", "content-type": "application/json" },
+    headers: claudeOAuthHeaders(),
     body: tokenRequestJson({
       grant_type: "authorization_code",
       code: params.code,
@@ -219,7 +296,7 @@ export async function oauthRefresh(refreshToken, options = {}) {
   if (!cfg.tokenUrl || !cfg.clientId || !refreshToken) return notConfigured("OAuth refresh adapter is not configured");
   const result = await requestJson(cfg.tokenUrl, {
     method: "POST",
-    headers: { accept: "application/json", "content-type": "application/json" },
+    headers: claudeOAuthHeaders(),
     body: tokenRequestJson({
       grant_type: "refresh_token",
       refresh_token: refreshToken,

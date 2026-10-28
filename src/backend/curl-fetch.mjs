@@ -27,7 +27,7 @@ function curlConfigString(value) {
  * the subprocess exits. The caller only supplies a proxy for this request;
  * environment proxy settings remain curl's fallback for unbound accounts.
  */
-async function privateCurlConfig(proxyUrl, headers) {
+async function privateCurlConfig(proxyUrl, headers, { allowConnectionHeader = false } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "gateway-curl-proxy-"));
   const filename = path.join(directory, "curl.conf");
   try {
@@ -47,7 +47,7 @@ async function privateCurlConfig(proxyUrl, headers) {
     }
     for (const [name, rawValue] of Object.entries(headers || {})) {
       if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(name)) throw new Error("upstream_header_invalid");
-      if (SKIPPED_HEADERS.has(name.toLowerCase())) continue;
+      if (SKIPPED_HEADERS.has(name.toLowerCase()) && !(allowConnectionHeader && name.toLowerCase() === "connection")) continue;
       for (const value of Array.isArray(rawValue) ? rawValue : [rawValue]) {
         if (value === undefined || value === null) continue;
         if (/[\r\n\0]/.test(String(value))) throw new Error("upstream_header_invalid");
@@ -92,15 +92,16 @@ function parseHead(buffer) {
 }
 
 export async function curlFetch(url, options = {}) {
-  const { proxyUrl, ...requestOptions } = options;
+  const { proxyUrl, httpVersion, compressed = false, allowConnectionHeader = false, ...requestOptions } = options;
   const method = String(requestOptions.method || "GET").toUpperCase();
   const timeoutMs = Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000;
-  const proxyConfig = await privateCurlConfig(proxyUrl, requestOptions.headers);
+  const proxyConfig = await privateCurlConfig(proxyUrl, requestOptions.headers, { allowConnectionHeader });
   const args = [
     "-sS",
     "-N",
     "-i",
-    "--http2",
+    ...(String(httpVersion || "2").toLowerCase() === "1.1" ? ["--http1.1"] : ["--http2"]),
+    ...(compressed ? ["--compressed"] : []),
     "-X", method,
     "--max-time", String(Math.max(1, Math.ceil(timeoutMs / 1000))),
     "--config", proxyConfig.filename,
@@ -210,7 +211,7 @@ async function privateUtlsConfig(value) {
  * back as a web Response for the gateway's existing JSON/SSE handling.
  */
 export async function utlsFetch(url, options = {}) {
-  const { proxyUrl, tlsProfile, signal, ...requestOptions } = options;
+  const { proxyUrl, tlsProfile, signal, decodeResponse = false, headerOrder = [], ...requestOptions } = options;
   if (!tlsProfile || typeof tlsProfile !== "object") throw new Error("tls_profile_not_configured");
   const headers = {};
   for (const [name, value] of Object.entries(requestOptions.headers || {})) {
@@ -224,6 +225,8 @@ export async function utlsFetch(url, options = {}) {
     headers,
     proxy_url: proxyUrl || "",
     timeout_ms: timeoutMs,
+    decode_response: Boolean(decodeResponse),
+    header_order: Array.isArray(headerOrder) ? headerOrder.map(String) : [],
     ca_pem_file: process.env.UTLS_CA_PEM_FILE || "",
     tls: {
       cipher_suites: tlsProfile.cipher_suites || [],

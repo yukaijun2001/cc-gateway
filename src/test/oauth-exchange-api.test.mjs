@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleExtendedAdminApi } from "../backend/extended-api.mjs";
-import { openSecret, sealSecret } from "../backend/integrations.mjs";
+import { claudeOAuthTlsProfile, oauthExchange, openSecret, sealSecret } from "../backend/integrations.mjs";
 import { JsonStore } from "../backend/store.mjs";
 
 const TEST_KEY = "oauth-exchange-api-fixture-encryption-key";
@@ -14,6 +14,63 @@ const FAKE_CODE = "fixture-authorization-code-never-real";
 const FAKE_ACCESS_TOKEN = "fixture-access-token-never-real";
 const FAKE_REFRESH_TOKEN = "fixture-refresh-token-never-real";
 const INPUT = { name: "OAuth fixture account", provider: "anthropic", inference_backend: "docker", outbound_proxy_mode: "direct" };
+
+test("OAuth uTLS transport selects compact HTTP/1.1 profile", async () => {
+  let captured;
+  const result = await oauthExchange({
+    provider: "anthropic",
+    code: "fixture-code",
+    codeVerifier: "fixture-verifier",
+    state: "fixture-state",
+    env: {
+      OAUTH_HTTP_TRANSPORT: "utls",
+      OAUTH_LOGIN_TOKEN_ENDPOINT: "https://oauth-fixture.invalid/token",
+      OAUTH_LOGIN_REDIRECT_URI: "http://localhost:54545/callback",
+      OAUTH_CLIENT_ID: "fixture-client",
+      OAUTH_TIMEOUT_MS: "1000",
+    },
+    fetchImpl: async (_url, options) => {
+      captured = options;
+      return new Response(JSON.stringify({ access_token: "fixture-token" }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(captured.tlsProfile, claudeOAuthTlsProfile());
+  assert.deepEqual(captured.tlsProfile.alpn_protocols, []);
+  assert.equal(captured.decodeResponse, true);
+  assert.equal(captured.httpVersion, "1.1");
+  assert.equal(captured.allowConnectionHeader, true);
+  assert.ok(!captured.tlsProfile.extensions.includes(16));
+  assert.deepEqual(captured.tlsProfile.supported_versions, [772, 771]);
+  assert.deepEqual(captured.headerOrder, ["Accept", "Content-Type", "User-Agent", "Content-Length", "Accept-Encoding", "Host", "Connection"]);
+  assert.equal(captured.headers["user-agent"], "axios/1.15.2");
+  assert.equal(captured.headers["accept-encoding"], "gzip, compress, deflate, br");
+  assert.equal(captured.headers.connection, "close");
+});
+
+test("OAuth curl fallback pins HTTP/1.1 and enables compressed-body decoding", async () => {
+  let captured;
+  const result = await oauthExchange({
+    provider: "anthropic", code: "fixture-code", codeVerifier: "fixture-verifier", state: "fixture-state",
+    env: {
+      OAUTH_HTTP_TRANSPORT: "curl",
+      OAUTH_LOGIN_TOKEN_ENDPOINT: "https://oauth-fixture.invalid/token",
+      OAUTH_LOGIN_REDIRECT_URI: "http://localhost:54545/callback",
+      OAUTH_CLIENT_ID: "fixture-client",
+      OAUTH_TIMEOUT_MS: "1000",
+    },
+    fetchImpl: async (_url, options) => {
+      captured = options;
+      return new Response(JSON.stringify({ access_token: "fixture-token" }), { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(captured.httpVersion, "1.1");
+  assert.equal(captured.allowConnectionHeader, true);
+  assert.equal(captured.compressed, true);
+  assert.equal(captured.headers["user-agent"], "axios/1.15.2");
+  assert.equal(captured.headers.connection, "close");
+});
 
 async function call(store, action, payload, user = { id: "oauth-fixture-admin", role: "admin" }) {
   let status;
@@ -47,6 +104,8 @@ async function fixture(t) {
       ? tokenResponse(payload)
       : req.url === "/profile"
         ? { status: 200, body: { email: "fixture@example.test", account_uuid: "fixture-account-uuid", organization_uuid: "fixture-organization-uuid" } }
+        : req.url === "/roles"
+          ? { status: 200, body: { roles: [] } }
         : { status: 404, body: { error: "unexpected_fixture_route" } };
     if (response.disconnect) { res.destroy(); return; }
     if (response.hang) return;
@@ -71,6 +130,7 @@ async function fixture(t) {
     OAUTH_SETUP_TOKEN_TOKEN_URL: `${origin}/token`, OAUTH_SETUP_TOKEN_REDIRECT_URI: `${origin}/callback`,
     OAUTH_LOGIN_SCOPES: "user:inference user:profile", OAUTH_SETUP_TOKEN_SCOPES: "user:inference",
     OAUTH_USERINFO_URL: `${origin}/profile`, OAUTH_USERINFO_ENDPOINT: `${origin}/profile`,
+    OAUTH_ROLES_URL: `${origin}/roles`, OAUTH_CLAUDE_CLI_ROLES_URL: `${origin}/roles`,
     OAUTH_HTTP_TRANSPORT: "fetch", OAUTH_TIMEOUT_MS: "2000",
   };
   const previous = new Map(Object.keys(env).map((name) => [name, process.env[name]]));
@@ -126,6 +186,9 @@ test("OAuth account creation HTTP contract", { concurrency: false }, async (t) =
       grant_type: "authorization_code", code: FAKE_CODE, redirect_uri: `${f.origin}/callback`,
       client_id: "fixture-public-client", code_verifier: authorization.verifier, state: authorization.state,
     });
+    const profile = f.requests.find((request) => request.path === "/profile");
+    const roles = f.requests.find((request) => request.path === "/roles");
+    assert.ok(profile && roles, "successful exchange should issue advisory profile and roles lookups");
     const persisted = await new JsonStore(f.filePath).init();
     const accounts = await persisted.collection("oauthAccounts");
     assert.equal(accounts.length, 1);

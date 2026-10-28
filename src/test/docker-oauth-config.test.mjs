@@ -7,10 +7,11 @@ import { oauthConfig } from "../backend/integrations.mjs";
 const root = new URL("../../", import.meta.url);
 const compose = yaml.load(readFileSync(new URL("docker/compose.yml", root), "utf8"));
 const appEnvironment = compose.services.gateway.environment;
+const commonScript = readFileSync(new URL("docker/scripts/common.sh", root), "utf8");
 const cleanEnvironment = { SECRET_FILES_DIR: "/nonexistent/oauth-config-test-secrets" };
 const optionalKeys = [
   "OAUTH_AUTHORIZE_URL", "OAUTH_TOKEN_ENDPOINT", "OAUTH_TOKEN_URL",
-  "OAUTH_USERINFO_URL", "OAUTH_USERINFO_ENDPOINT", "OAUTH_CLIENT_ID",
+  "OAUTH_USERINFO_URL", "OAUTH_USERINFO_ENDPOINT", "OAUTH_ROLES_URL", "OAUTH_CLAUDE_CLI_ROLES_URL", "OAUTH_CLIENT_ID",
   "OAUTH_REDIRECT_URI", "OAUTH_SCOPES",
   ...["LOGIN", "SETUP_TOKEN"].flatMap((flow) =>
     ["AUTHORIZE_URL", "TOKEN_ENDPOINT", "TOKEN_URL", "REDIRECT_URI", "SCOPES"].map((key) => `OAUTH_${flow}_${key}`)),
@@ -58,10 +59,16 @@ test("Docker forwards OAuth timeout and endpoint overrides into the real adapter
 
 test("blank Docker overrides preserve both OAuth flows and the existing transport default", () => {
   const env = containerOAuthEnvironment();
-  assert.equal(env.OAUTH_HTTP_TRANSPORT, "curl");
+  assert.equal(env.OAUTH_HTTP_TRANSPORT, "utls");
   for (const flow of ["login", "setup_token"]) {
     assert.deepEqual(oauthConfig("anthropic", flow, { env }), oauthConfig("anthropic", flow, { env: cleanEnvironment }));
   }
+});
+
+test("installer pins OAuth transport and timeout from its persisted env file", () => {
+  assert.match(commonScript, /OAUTH_HTTP_TRANSPORT=\$\(env_value OAUTH_HTTP_TRANSPORT utls\)/);
+  assert.match(commonScript, /OAUTH_TIMEOUT_MS=\$\(env_value OAUTH_TIMEOUT_MS 8000\)/);
+  assert.equal(String(appEnvironment.OAUTH_HTTP_TRANSPORT), "${OAUTH_HTTP_TRANSPORT:-utls}");
 });
 
 test("host and Docker templates do not replace Claude callbacks or scopes with generic OIDC examples", () => {

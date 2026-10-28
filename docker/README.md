@@ -268,9 +268,13 @@ Docker 版按单 Gateway 副本设计；扩展多个副本前需要增加跨实�
 ### 手动新建账号的 OAuth 交换
 
 账号池通过授权链接和 `code#state` 新建账号时，由 Gateway 直接完成 OAuth Token
-交换；此流程不依赖 SK 自动上号 Worker。Docker 默认使用 `OAUTH_HTTP_TRANSPORT=curl`，
-请求超时为 `OAUTH_TIMEOUT_MS=8000`。这两项及可选 OAuth 地址配置在所选部署 env
-文件中修改，重建 Gateway 后生效；仅编辑 env 或重启旧容器不会重新应用容器环境。
+交换；此流程不依赖 SK 自动上号 Worker。Docker 默认 `OAUTH_HTTP_TRANSPORT=utls`，
+Token、profile 与 roles 请求使用镜像内置 `gateway-utls` helper 和 CLIProxyAPI 对齐的
+紧凑 ClientHello（无 ALPN，HTTP/1.1）。如果需要回退普通 curl，可设置
+`OAUTH_HTTP_TRANSPORT=curl`；此模式也固定 HTTP/1.1 并发送 `Connection: close`，不跟随
+通用 curl 默认改为 HTTP/2。
+请求超时为 `OAUTH_TIMEOUT_MS=8000`。这两项及可选 OAuth 地址配置在所选部署 env 文件中
+修改，重建 Gateway 后生效；仅编辑 env 或重启旧容器不会重新应用容器环境。
 
 `OAUTH_AUTHORIZE_URL`、`OAUTH_TOKEN_ENDPOINT`、`OAUTH_USERINFO_URL`、
 `OAUTH_CLIENT_ID`、`OAUTH_REDIRECT_URI`、`OAUTH_SCOPES` 默认留空，使用程序内置的

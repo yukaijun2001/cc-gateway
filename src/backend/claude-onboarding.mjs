@@ -1,7 +1,7 @@
 import {consoleSubscription} from './console-data.mjs';
 import { availableProxies, proxyBindingLimit } from "./outbound-proxies.mjs";
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
-import { createPkcePair, oauthAuthorizeUrl, oauthConfig, oauthExchange, oauthRefresh, openSecret, sealSecret, requestJson } from './integrations.mjs';
+import { createPkcePair, oauthAuthorizeUrl, oauthConfig, oauthExchange, oauthRefresh, openSecret, sealSecret, requestJson, oauthRequestOptions, claudeOAuthControlPlaneHeaders } from './integrations.mjs';
 import { importClaudeOAuthToken, OAuthTokenImportError, rejectCredentialMutation } from './oauth-token-import.mjs';
 import { makeId, publicOAuthAccount, withTimestamps, isClaudeProvider } from './schema.mjs';
 import { proxyConnectionUrl } from './proxy-transport.mjs';
@@ -35,7 +35,17 @@ async function fetchClaudeIdentity({accessToken,proxyUrl}) {
  if(!accessToken)return null;
  const endpoint=process.env.OAUTH_USERINFO_URL||process.env.OAUTH_USERINFO_ENDPOINT||'https://api.anthropic.com/api/oauth/profile';
  try {
-  const result=await requestJson(endpoint,{headers:{accept:'application/json',authorization:`Bearer ${accessToken}`,'anthropic-beta':'oauth-2025-04-20'},proxyUrl});
+  // Match CLIProxyAPI/Claude Code's Axios-shaped control-plane request. The
+  // roles lookup is advisory, but issuing it here keeps the login sequence
+  // compatible with the native client and gives upstream the same companion
+  // request pattern after token exchange.
+  const oauthTransport=oauthRequestOptions(endpoint,{env:process.env,proxyUrl,method:'GET'},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
+  const result=await requestJson(endpoint,{headers:claudeOAuthControlPlaneHeaders(accessToken),method:'GET',proxyUrl},oauthTransport);
+  const rolesEndpoint=process.env.OAUTH_ROLES_URL||process.env.OAUTH_CLAUDE_CLI_ROLES_URL||'https://api.anthropic.com/api/oauth/claude_cli/roles';
+  if(rolesEndpoint&&rolesEndpoint!==endpoint){
+   const rolesTransport=oauthRequestOptions(rolesEndpoint,{env:process.env,proxyUrl,method:'GET'},Number(process.env.OAUTH_TIMEOUT_MS)||8000);
+   await requestJson(rolesEndpoint,{headers:claudeOAuthControlPlaneHeaders(accessToken),method:'GET',proxyUrl},rolesTransport);
+  }
   return result.response?.ok?profileIdentity(result.body):null;
  } catch { return null; }
 }
