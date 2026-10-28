@@ -295,10 +295,24 @@ callback，也不要把通用 OIDC 的 `openid profile email` 示例填入 Claud
 
 交换失败时，页面显示分类后的中文原因，响应保留 `code` 和 `upstream_status`：
 400 要检查授权码有效性、PKCE 与 callback 配置，403 要核对上游拒绝及所选出口，
-429 等待限流恢复，5xx 为上游异常；网络异常/超时没有上游 HTTP 状态。
+429 表示 OAuth Token 端点返回请求受限，可能与服务端限速或出口访问策略有关，
+不代表账号额度耗尽；请稍后重试并核对出口。5xx 为上游异常；网络异常/超时没有上游 HTTP 状态。
 `oauth_verifier_unavailable` 表示已保存的 PKCE 无法解密，先确认挂载的是原加密密钥，
 再重新生成链接。不要通过刷新密钥处理该错误，已有账号凭据也依赖同一密钥。
 升级和本地测试通过不能证明云端真实 OAuth 授权成功，仍需以云端实际创建结果验收。
+
+## 总代理与系统监控
+
+Docker 部署默认 `ENABLE_DEVELOPMENT_ACCOUNTS=true`，首次启动会写入六个本地控制台账号。总代理是其中独立的一档，不是超管切换出来的视图：
+
+| 控制台 | 账号 | 初始密码 | 登录后 |
+| --- | --- | --- | --- |
+| 总代理控制台 | `vendor-agent@local.test` | `LocalVendorAgent@2026` | `/admin-login` → `/admin/vendors` |
+
+已有数据卷里如果这个邮箱被占用，种子不会覆盖原账号。部署验收 `docker/verify-deployment.mjs` 会用这组初始密码登录并核对 `vendor_role=agent`；改过密码后要用当前密码验收。
+
+`GET /api/admin/system-monitor/cache` 和 `GET /api/admin/system-monitor/network` 随镜像提供。`SYSTEM_MONITOR_ENABLED` 默认 `false`，网络页保持目标站未启用文案，不会编造 TCP 采样。
+
 
 ## 8. 系统日志、Kibana 与指标范围
 

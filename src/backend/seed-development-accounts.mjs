@@ -8,7 +8,7 @@ const DEFAULT_DATA_FILE = fileURLToPath(new URL("../.data/state.json", import.me
 const args = process.argv.slice(2);
 
 function usage() {
-  process.stdout.write(`初始化本地五种控制台测试账号（不操作目标网站）。
+  process.stdout.write(`初始化本地六种控制台测试账号（不操作目标网站）。
 
 用法：
   ENABLE_DEVELOPMENT_ACCOUNTS=true node backend/seed-development-accounts.mjs [--data-file /绝对路径/state.json] [--json]
@@ -46,7 +46,7 @@ async function main() {
       process.stdout.write(`本地测试账号：${result.enabled ? "已启用" : "未启用"} (${result.reason})\n`);
       process.stdout.write(`创建 ${result.created}；已有 ${result.existing}；冲突 ${result.conflicts}；依赖未满足 ${result.blocked}\n`);
       for (const account of result.accounts) {
-        const changed = account.status === "existing" && (!account.password_matches || !account.role_matches || !account.parent_matches || !account.identifier_matches || !account.login_kind_enabled);
+        const changed = account.status === "existing" && (!account.password_matches || !account.role_matches || !account.parent_matches || !account.agent_matches || !account.identifier_matches || !account.login_kind_enabled);
         process.stdout.write(`${account.status}\t${account.identifier}\t${account.label}${changed ? "（现有配置已变化，保留未覆盖）" : ""}\n`);
       }
     }

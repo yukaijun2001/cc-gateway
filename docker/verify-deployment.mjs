@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const ACCOUNTS = Object.freeze([
   { id: "admin@local.test", password: "LocalAdmin@2026", path: "/api/auth/admin-login", role: "admin" },
+  { id: "vendor-agent@local.test", password: "LocalVendorAgent@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "agent" },
   { id: "vendor-admin@local.test", password: "LocalVendorAdmin@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "admin" },
   { id: "vendor@local.test", password: "LocalVendor@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "standard" },
   { id: "viewer@local.test", password: "LocalViewer@2026", path: "/api/auth/login", role: "account_viewer" },

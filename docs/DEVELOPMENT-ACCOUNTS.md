@@ -7,16 +7,17 @@
 | 控制台 | 账号 | 初始密码 | 身份 | 密码登录接口 |
 | --- | --- | --- | --- | --- |
 | 管理员控制台 | `admin@local.test` | `LocalAdmin@2026` | `role=admin` | `POST /api/auth/admin-login` |
+| 总代理控制台 | `vendor-agent@local.test` | `LocalVendorAgent@2026` | `role=vendor, vendor_role=agent` | `POST /api/auth/admin-login` |
 | 供应商管理员控制台 | `vendor-admin@local.test` | `LocalVendorAdmin@2026` | `role=vendor, vendor_role=admin` | `POST /api/auth/admin-login` |
 | 供应商控制台 | `vendor@local.test` | `LocalVendor@2026` | `role=vendor, vendor_role=standard` | `POST /api/auth/admin-login` |
 | 账号观察员控制台 | `viewer@local.test` | `LocalViewer@2026` | `role=account_viewer` | `POST /api/auth/login` |
 | 用户控制台 | `user@local.test` | `LocalUser@2026` | `role=user` | `POST /api/auth/login` |
 
-- 前三个角色使用后台登录入口 `/admin-login`。管理员初始路径 `/admin`；两种供应商初始路径 `/admin/accounts`。
+- 管理员、总代理、两种供应商使用后台登录入口 `/admin-login`。管理员初始路径 `/admin`；总代理初始路径 `/admin/vendors`；两种供应商初始路径 `/admin/accounts`。
 - 观察员、用户走 `/auth` 的用户登录流程。目标站 `GET /api/auth/methods` 实测返回 `{"methods":["magic_code"]}`，`start.sh` 默认与之一致：只开邮箱验证码，`/auth` 只有一个邮箱输入框、没有方式切换条。本地没有邮件投递，验证码会写入 `src/.data/server.log`（`[dev-auth] verification code for ...`），用它完成 `/api/auth/verify-code`。
 - 需要表里的本地密码凭据时，显式覆盖：`LOCAL_AUTH_METHODS=magic_code,password_login ./start.sh`。此时 `/auth` 才会出现「验证码 / 密码登录」两个标签，这是本地测试开关，不是目标站行为。
 - 观察员的导航是用户菜单加“观察 / 账号池”，不是又一套管理端；可观察的账号池路径为 `/admin/accounts`。
-- `vendor@local.test` 的 `parent_vendor_id` 指向 `vendor-admin@local.test`；本地供应商管理列表能找到这个直属子账号。
+- `vendor-admin@local.test` 和 `vendor@local.test` 的 `agent_id` 指向 `vendor-agent@local.test`。`vendor@local.test` 的 `parent_vendor_id` 指向 `vendor-admin@local.test`；总代理名册只看到这两个供应商，供应商管理员列表能找到这个直属子账号。
 - 本地初始化账号存在，不代表已验证目标网站其他角色的真实账号、后端权限或全部业务效果。
 
 ## 初始化
@@ -43,7 +44,7 @@ ENABLE_DEVELOPMENT_ACCOUNTS=true node backend/seed-development-accounts.mjs \
 
 1. 密码使用现有 `hashPassword()`，以带随机 salt 的 scrypt 哈希存储。不持久化明文密码；CLI 和初始化返回值不输出密码或哈希。
 2. 登录身份保存在 `users`。当前供应商 HTTP 接口另用 `vendors` 读模型，所以两种供应商同时写入两处，保持相同 ID、父级、初始哈希；不是创建重复登录账号。
-3. 五个账号使用独立的 `local_test_*` ID 和 `development_account_profile` 标记，与目标快照账号分开。
+3. 六个账号使用独立的 `local_test_*` ID 和 `development_account_profile` 标记，与目标快照账号分开。
 4. 用户名和邮箱冲突按大小写不敏感且跨字段检查。遇到已占用标识或 ID，跳过该测试账号；**不改真实账号、不借用其 ID、不重置其密码、不升级其角色**。CLI 遇冲突或父级依赖失败，以退出码 `2` 结束。
 5. 重复运行保留已有测试账号的密码、角色、状态、用户名和权限。若它们已被手动修改，返回 `password_matches` / `role_matches` 等核验字段；不会强行“修复”成初始值。所以表中的密码只保证对新建且未改密的测试账号有效。
 6. 供应商管理员创建失败、身份变化或停用时，不创建挂到错误父级的普通供应商。缺失的供应商读模型可从仍正确的本地登录身份补建；反过来，只有供应商读模型而没有登录身份时，不自动恢复被删掉的登录账号和初始密码。

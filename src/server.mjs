@@ -234,7 +234,7 @@ const SUPPLIER_ADMIN_SEGMENTS = new Set([
 // of these receives the generic "Admin access required" instead of the
 // supplier-specific denial; the split was captured on 2026-10-25.
 const PLATFORM_ADMIN_ONLY = [
-  /^\/admin\/(?:settings|system|users|plans|subscriptions|campaigns|alerts|invoices|license|log-export|network-quality|sk-onboarding|clients|docker-console|tls-profiles|claude-openai-model-mappings|proxy-error-events|metrics|key-usage|host-metrics|host-monitor|kibana|policy-templates|onboarding|moderation-logs|cc-disguise|account-lifecycle|request-logs|proxy-errors|account|accounts|openai-accounts|model-mappings|features|audit|audit-logs|logs|requests|usage|usage-stats|overview|wallets|proxies)(?:\/|$)/,
+  /^\/admin\/(?:settings|system|system-monitor|users|plans|subscriptions|campaigns|alerts|invoices|license|log-export|network-quality|sk-onboarding|clients|docker-console|tls-profiles|claude-openai-model-mappings|proxy-error-events|metrics|key-usage|host-metrics|host-monitor|kibana|policy-templates|onboarding|moderation-logs|cc-disguise|account-lifecycle|request-logs|proxy-errors|account|accounts|openai-accounts|model-mappings|features|audit|audit-logs|logs|requests|usage|usage-stats|overview|wallets|proxies)(?:\/|$)/,
 ];
 
 // Returns `true` when the route is allowed, otherwise the exact 403 message the
@@ -261,7 +261,10 @@ function adminRouteAllowed(user, pathname, method) {
   // with the target's exact 403/404 split instead of a blanket denial.
   if (segment === "outbound-proxies") return true;
   if (segment === "vendor-usage") return true;
-  if (segment === "vendors") return user.vendor_role === "admin";
+  // The supplier console has three operator roles: vendor administrators and
+  // vendor agents (总代理) share the supplier vendor roster; agents only see
+  // their own members (enforced inside extended-api).
+  if (segment === "vendors") return ["admin", "agent"].includes(user.vendor_role);
   return vendorCatalogRead(pathname, method) || "Not available for vendor accounts";
 }
 function cookieSuffix() { return `Path=/; HttpOnly; SameSite=Lax${COOKIE_SECURE ? "; Secure" : ""}`; }

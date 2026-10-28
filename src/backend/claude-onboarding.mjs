@@ -216,7 +216,7 @@ function oauthExchangeFailure(exchanged) {
  if(exchanged.code==='oauth_timeout')message='连接 OAuth 服务超时，请检查服务器网络或所选代理后重试；若授权码已使用，请重新生成授权链接';
  else if(exchanged.code==='oauth_network_error')message='无法连接 OAuth 服务，请检查服务器网络、DNS 或所选代理后重试；若授权码已使用，请重新生成授权链接';
  else if(exchanged.code==='oauth_invalid_response')message='OAuth 服务未返回有效的 Access Token，请检查 Token 端点配置并重新授权';
- else if(status===429)message='OAuth 请求过于频繁，上游已限流，请稍后重新授权';
+ else if(status===429)message='OAuth Token 端点返回 HTTP 429（请求受限），可能与服务端限速或出口访问策略有关，不代表账号额度耗尽；请稍后重试并核对出口';
  else if(status>=500)message=`OAuth 上游服务暂时不可用（HTTP ${status}），请稍后重试`;
  else if(status===403)message='OAuth 上游拒绝访问（HTTP 403），请检查云服务器出口 IP、地区可用性及所选代理';
  else if(status===401||['invalid_client','unauthorized_client'].includes(upstreamError))message='OAuth 客户端认证失败，请检查客户端 ID 及 Token 端点配置后重新授权';

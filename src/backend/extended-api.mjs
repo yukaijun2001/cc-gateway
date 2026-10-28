@@ -8,7 +8,7 @@ import { hashPassword } from "./service.mjs";
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from "./oauth-token-import.mjs";
 import { createPkcePair, oauthAuthorizeUrl, oauthExchange, oauthIdentity, oauthRefresh, sealSecret, requestJson } from "./integrations.mjs";
 import { vendorOwnerIds } from "./vendor-scope.mjs";
-import { createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from "./vendor-identities.mjs";
+import { assignVendorsToAgent, createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from "./vendor-identities.mjs";
 import { BillingExpressionError, previewBillingExpression, recentBillingFailures } from "./billing-expression.mjs";
 import { policyTemplateView, templateInput } from "./account-policy-templates.mjs";
 import { TlsProfileInputError, tlsProfileInput, tlsProfileView } from "./tls-profiles.mjs";
@@ -1200,9 +1200,17 @@ async function vendorApi(ctx, p) {
       model_usage_generated_at: now(),
     });
   }
-  if (!isAdmin(u) && !(u?.role === "vendor" && u.vendor_role === "admin")) return error(res, 403, "forbidden");
+  if (!isAdmin(u) && !(u?.role === "vendor" && ["admin", "agent"].includes(u.vendor_role))) return error(res, 403, "forbidden");
   const tail = p.slice("/admin/vendors".length).split("/").filter(Boolean).map(decodeURIComponent);
   const vendors = await store.collection("vendors");
+  // Target route: POST /admin/vendors/agent-assignment
+  // Must run before the id pattern check, which would reject the literal segment.
+  if (tail.length === 1 && tail[0] === "agent-assignment" && req.method === "POST") {
+    const b = await readJson(req);
+    const result = await assignVendorsToAgent(store, { actor: u, vendorIds: b?.vendor_ids, agentId: b?.agent_id ?? null });
+    if (result?.error) return vendorIdentityError(ctx, result);
+    return json(res, 200, result);
+  }
   const allAccounts = await store.collection("oauthAccounts");
   const activeAccounts = allAccounts.filter((x) => !x.deleted_at);
   const allProxies = (await store.collection("outboundProxies")).filter((x) => !x.deleted_at);
@@ -1244,6 +1252,9 @@ async function vendorApi(ctx, p) {
         .filter(Boolean)
         .map((g) => ({ id: g.id, name: g.name ?? "", vendor_assignable: g.vendor_assignable !== false })),
       id: vendor.id,
+      agent_id: vendor.agent_id ?? null,
+      agent_name: vendors.find((v) => v.id === vendor.agent_id)?.username || null,
+      agent_member_count: vendors.filter((v) => !v.deleted_at && v.agent_id === vendor.id).length,
       parent_vendor_id: vendor.parent_vendor_id ?? null,
       parent_vendor_name: vendors.find((v) => v.id === vendor.parent_vendor_id)?.username || null,
       policy_template_ids: policyTemplateIds,
@@ -1298,7 +1309,11 @@ async function vendorApi(ctx, p) {
     return detail;
   };
   if (!tail.length && req.method === "GET") {
-    const visibleVendors = isAdmin(u) ? vendors : vendors.filter(x => x.parent_vendor_id === u.id && (x.vendor_role || "standard") === "standard");
+    const visibleVendors = isAdmin(u)
+      ? vendors
+      : u?.vendor_role === "agent"
+        ? vendors.filter((x) => x.agent_id === u.id)
+        : vendors.filter(x => x.parent_vendor_id === u.id && (x.vendor_role || "standard") === "standard");
     const includeUsage = url.searchParams.get("include_usage") === "true";
     // The target emits two stable read models: the first list has creation and
     // ownership counts only, while the follow-up include_usage request adds
@@ -1351,7 +1366,7 @@ async function vendorApi(ctx, p) {
     if (!["details", "summary"].includes(kind)) return json(res, 400, { error: "kind must be 'details' or 'summary'" });
     const requested = Array.isArray(body.vendor_ids) ? body.vendor_ids.map(String) : [];
     if (!requested.length) return json(res, 400, { error: "vendor_ids are required" });
-    const scoped = vendors.filter((x) => !x.deleted_at && requested.includes(x.id) && (isAdmin(u) || (x.parent_vendor_id === u.id && (x.vendor_role || "standard") === "standard")));
+    const scoped = vendors.filter((x) => !x.deleted_at && requested.includes(x.id) && (isAdmin(u) || (u?.vendor_role === "agent" ? x.agent_id === u.id : x.parent_vendor_id === u.id && (x.vendor_role || "standard") === "standard")));
     const usageRows = await consoleUsageRows(store);
     const accountOwner = new Map(activeAccounts.map((row) => [row.id, row.owner_user_id]));
     const usable = (row) => row.status === "active" && !row.deleted_at && !["unhealthy", "revoked", "identity_verification_required", "token_error", "failed"].includes(String(row.health_status ?? "healthy"));
@@ -1436,7 +1451,10 @@ async function vendorApi(ctx, p) {
   //   PATCH/DELETE/POST password     -> 404 Vendor not found
   // The detail read uses the same "not in my visible roster" wording as a
   // malformed id, while the writers keep the explicit not-found message.
-  if (!item || (!isAdmin(u) && (item.parent_vendor_id !== u.id || (item.vendor_role || "standard") !== "standard"))) {
+  const reachable = isAdmin(u) || (u?.vendor_role === "agent"
+    ? item?.agent_id === u.id
+    : item?.parent_vendor_id === u.id && (item?.vendor_role || "standard") === "standard");
+  if (!item || !reachable) {
     if (req.method === "GET" || req.method === "HEAD") return json(res, 400, { error: "invalid vendor id" });
     return json(res, 404, { error: "Vendor not found" });
   }
@@ -1461,7 +1479,7 @@ async function vendorApi(ctx, p) {
   }
   if (tail.length === 1 && req.method === "PATCH") {
     const b = await readJson(req);
-    const allowed = ["email", "status", "vendor_role", "parent_vendor_id", "can_view_pool_accounts", "account_policy_access", "account_policy_delegate", "group_ids", "cc_template_ids", "policy_template_ids", "proxy_ids", "proxy_assign_once"];
+    const allowed = ["email", "status", "vendor_role", "parent_vendor_id", "agent_id", "can_view_pool_accounts", "account_policy_access", "account_policy_delegate", "group_ids", "cc_template_ids", "policy_template_ids", "proxy_ids", "proxy_assign_once", "apply_status_to_members"];
     const patch = Object.fromEntries(Object.entries(b).filter(([key]) => allowed.includes(key)));
     const result = await updateVendorIdentity(store, { id: item.id, actor: u, patch });
     if (result?.error) return vendorIdentityError(ctx, result);

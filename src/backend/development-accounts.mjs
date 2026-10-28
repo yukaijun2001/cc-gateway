@@ -11,15 +11,21 @@ export const DEVELOPMENT_ACCOUNT_PROFILES = Object.freeze([
     login_path: "/admin-login", console_path: "/admin",
   },
   {
+    key: "vendor-agent", id: "local_test_vendor_agent", label: "总代理控制台",
+    identifier: "vendor-agent@local.test", password: "LocalVendorAgent@2026",
+    role: "vendor", vendor_role: "agent", login_kind: "admin",
+    login_path: "/admin-login", console_path: "/admin/vendors",
+  },
+  {
     key: "vendor-admin", id: "local_test_vendor_admin", label: "供应商管理员控制台",
     identifier: "vendor-admin@local.test", password: "LocalVendorAdmin@2026",
-    role: "vendor", vendor_role: "admin", login_kind: "admin",
+    role: "vendor", vendor_role: "admin", agent_profile: "vendor-agent", login_kind: "admin",
     login_path: "/admin-login", console_path: "/admin/accounts",
   },
   {
     key: "vendor", id: "local_test_vendor", label: "供应商控制台",
     identifier: "vendor@local.test", password: "LocalVendor@2026",
-    role: "vendor", vendor_role: "standard", parent_profile: "vendor-admin", login_kind: "admin",
+    role: "vendor", vendor_role: "standard", parent_profile: "vendor-admin", agent_profile: "vendor-agent", login_kind: "admin",
     login_path: "/admin-login", console_path: "/admin/accounts",
   },
   {
@@ -94,6 +100,10 @@ function expectedParentId(profile) {
   return profile.parent_profile ? PROFILES_BY_KEY.get(profile.parent_profile).id : null;
 }
 
+function expectedAgentId(profile) {
+  return profile.agent_profile ? PROFILES_BY_KEY.get(profile.agent_profile).id : null;
+}
+
 async function existingResult(profile, user) {
   return {
     ...baseResult(profile),
@@ -104,8 +114,10 @@ async function existingResult(profile, user) {
     actual_vendor_role: user.vendor_role ?? null,
     actual_status: user.status ?? null,
     parent_vendor_id: user.parent_vendor_id ?? null,
+    agent_id: user.agent_id ?? null,
     role_matches: user.role === profile.role && (user.vendor_role ?? null) === profile.vendor_role,
     parent_matches: (user.parent_vendor_id ?? null) === expectedParentId(profile),
+    agent_matches: (user.agent_id ?? null) === expectedAgentId(profile),
     identifier_matches: identityMatches(user, profile.identifier),
     password_matches: await verifyPassword(profile.password, user.password_hash),
     login_kind_enabled: Array.isArray(user.login_kinds) && user.login_kinds.includes(profile.login_kind),
@@ -114,7 +126,7 @@ async function existingResult(profile, user) {
 }
 
 /**
- * Add the five target-defined console roles to an explicitly enabled local
+ * Add the six target-defined console roles to an explicitly enabled local
  * store. This only creates missing fixture records; existing users, passwords,
  * permissions, roles and status are never reconciled or reset.
  *
@@ -150,7 +162,7 @@ export async function initializeDevelopmentAccounts(store, { env = process.env }
         // Reconstructing a missing local read model is additive, not a reset.
         // Do not do it if the identity/role/parent was subsequently changed.
         if (profile.role === "vendor" && !vendorProjection
-            && result.role_matches && result.parent_matches && result.identifier_matches) {
+            && result.role_matches && result.parent_matches && result.agent_matches && result.identifier_matches) {
           state.vendors.push(structuredClone(existing));
           result.vendor_projection_created = true;
         }
@@ -175,6 +187,15 @@ export async function initializeDevelopmentAccounts(store, { env = process.env }
           continue;
         }
       }
+      if (profile.agent_profile) {
+        const agent = state.users.find((record) => ownsProfile(record, PROFILES_BY_KEY.get(profile.agent_profile)));
+        const agentReady = agent && agent.role === "vendor" && agent.vendor_role === "agent"
+          && agent.status === "active" && identityMatches(agent, PROFILES_BY_KEY.get(profile.agent_profile).identifier);
+        if (!agentReady) {
+          accounts.push({ ...baseResult(profile), status: "blocked", reason: "vendor_agent_unavailable" });
+          continue;
+        }
+      }
 
       const user = defaultUser({
         id: profile.id,
@@ -183,6 +204,7 @@ export async function initializeDevelopmentAccounts(store, { env = process.env }
         role: profile.role,
         vendor_role: profile.vendor_role,
         parent_vendor_id: expectedParentId(profile),
+        agent_id: expectedAgentId(profile),
         login_kinds: [profile.login_kind],
         password_hash: await hashPassword(profile.password),
         development_account_profile: profile.key,

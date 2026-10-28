@@ -157,6 +157,9 @@ test("OAuth account creation HTTP contract", { concurrency: false }, async (t) =
       assert.equal(result.body.upstream_status, failure.status);
       assert.match(result.body.message, /[\u4e00-\u9fff]/);
       assert.match(result.body.message, failure.message);
+      if (failure.status === 429) {
+        assert.equal(result.body.message, "OAuth Token 端点返回 HTTP 429（请求受限），可能与服务端限速或出口访问策略有关，不代表账号额度耗尽；请稍后重试并核对出口");
+      }
       const serialized = JSON.stringify(result.body);
       for (const secret of [FAKE_CODE, FAKE_ACCESS_TOKEN, FAKE_REFRESH_TOKEN, authorization.verifier, authorization.state]) {
         assert.ok(!serialized.includes(secret), "An upstream credential or OAuth state leaked into the API response");

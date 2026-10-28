@@ -14058,8 +14058,12 @@ function Eu(e) {
     return si(e) && (e == null ? void 0 : e.vendor_role) === "admin"
 }
 
+function isVendorAgent(e) {
+    return si(e) && (e == null ? void 0 : e.vendor_role) === "agent"
+}
+
 function wk(e) {
-    return (e == null ? void 0 : e.role) === "admin" || Eu(e)
+    return (e == null ? void 0 : e.role) === "admin" || Eu(e) || isVendorAgent(e)
 }
 
 function K9(e) {
@@ -14219,6 +14223,9 @@ const pA = [{
             label: "宿主机监控",
             path: "/admin/host-monitor"
         }, {
+            label: "系统监控",
+            path: "/admin/system-monitor"
+        }, {
             label: "系统日志",
             path: "/admin/kibana"
         }]
@@ -14261,17 +14268,17 @@ function eK(e, t) {
 }
 
 function tK(e, t, r = {}) {
-    return yl(e) && t === "admin" ? eK(Q9, r) : Eu(e) ? xA.map(s => s.title === "运营" ? {
+    return yl(e) && t === "admin" ? eK(Q9, r) : Eu(e) || isVendorAgent(e) ? xA.map(s => s.title === "运营" ? {
         ...s,
         items: [...s.items, {
-            label: "子账号管理",
+            label: isVendorAgent(e) ? "下属供应商管理" : "子账号管理",
             path: "/admin/vendors"
         }]
     } : s) : si(e) ? xA : !yl(e) && fy(e) ? [...pA, Z9] : pA
 }
 
 function rK(e, t) {
-    return yl(e) && t === "admin" ? "管理员控制台" : Eu(e) ? "供应商管理员控制台" : si(e) ? "供应商控制台" : !yl(e) && fy(e) ? "账号观察员控制台" : "用户控制台"
+    return yl(e) && t === "admin" ? "管理员控制台" : isVendorAgent(e) ? "总代理控制台" : Eu(e) ? "供应商管理员控制台" : si(e) ? "供应商控制台" : !yl(e) && fy(e) ? "账号观察员控制台" : "用户控制台"
 }
 
 function nK() {
@@ -15509,21 +15516,25 @@ function ij(e) {
 }
 
 function my(e) {
-    return e === "admin" ? "供应商管理员" : "普通供应商"
+    return e === "agent" ? "总代理" : e === "admin" ? "供应商管理员" : "普通供应商"
 }
 
 function xK(e) {
     return e ? `上级：${e}` : "无上级"
 }
 
+function vendorOwnershipLine(e) {
+    return e.vendor_role === "agent" ? `名下 ${e.agent_member_count ?? 0} 个供应商` : e.agent_name ? `归属：${e.agent_name}` : "未归属总代理"
+}
+
 function py(e) {
-    const t = e.vendor_role === "admin" || e.vendor_role === "standard" ? e.vendor_role : void 0;
+    const t = e.vendor_role === "admin" || e.vendor_role === "standard" || e.vendor_role === "agent" ? e.vendor_role : void 0;
     return {
         value: e.id,
         label: e.status && e.status !== "active" ? `${e.username}（已停用）` : e.username,
         hint: e.email ?? void 0,
         identity: t ? my(t) : void 0,
-        parent: t ? xK(e.parent_vendor_name) : void 0
+        parent: t === "agent" ? "无上级" : t ? xK(e.parent_vendor_name) : void 0
     }
 }
 
@@ -15532,7 +15543,7 @@ function gK(e) {
 }
 
 function vK(e) {
-    return [e.username, e.email ?? "", my(e.vendor_role), e.parent_vendor_name ? `上级：${e.parent_vendor_name}` : "无上级", gK(e.status)].join(" ").toLowerCase()
+    return [e.username, e.email ?? "", my(e.vendor_role), e.parent_vendor_name ? `上级：${e.parent_vendor_name}` : "无上级", e.agent_name ? `归属：${e.agent_name}` : "", gK(e.status)].join(" ").toLowerCase()
 }
 
 function BK(e, t) {
@@ -87236,9 +87247,9 @@ function hbe(e) {
 }
 
 function DI(e) {
-    const t = e.actor === "vendor_admin" ? "跟随我的权限" : e.hasParent ? "跟随上级供应商" : "跟随全局默认",
+    const t = e.actor === "vendor_admin" || e.actor === "agent" && !e.hasParent ? "跟随我的权限" : e.hasParent ? "跟随上级供应商" : "跟随全局默认",
         r = e.ceiling ? vB.indexOf(e.ceiling) : vB.length - 1,
-        s = e.actor === "vendor_admin" ? vB.filter((a, o) => o <= r) : vB,
+        s = e.actor === "admin" ? vB : vB.filter((a, o) => o <= r),
         i = [{
             value: "inherit",
             label: t
@@ -87255,11 +87266,14 @@ function DI(e) {
 function OI(e) {
     var r;
     const t = e.choice === "inherit" ? null : e.choice;
-    return e.actor === "vendor_admin" ? (r = e.manage) != null && r.can_delegate ? {
+    return e.actor !== "admin" ? (r = e.manage) != null && r.can_delegate ? e.actor === "agent" && e.vendorRole === "admin" ? {
+        account_policy_access: t,
+        account_policy_delegate: e.delegate
+    } : {
         account_policy_access: t
     } : {} : {
         account_policy_access: t,
-        account_policy_delegate: e.vendorRole === "admin" && e.delegate
+        account_policy_delegate: (e.vendorRole === "admin" || e.vendorRole === "agent") && e.delegate
     }
 }
 
@@ -87282,7 +87296,6 @@ const Op = 50;
 function Yo(e, t) {
     return e instanceof Error ? e.message : t
 }
-
 function pbe({
     toast: e,
     onClose: t
@@ -87362,8 +87375,14 @@ function _be() {
         s = p.useMemo(() => Nk(t.toString()), [t]),
         i = Or(ce => ce.user),
         a = Eu(i),
+        ag = isVendorAgent(i),
+        vendorPlatform = a || ag,
         [o, u] = p.useState("standard"),
         [d, h] = p.useState(""),
+        [assignAgentId, setAssignAgentId] = p.useState(""),
+        [applyToMembers, setApplyToMembers] = p.useState(!1),
+        [assignOpen, setAssignOpen] = p.useState(!1),
+        [ownerFilter, setOwnerFilter] = p.useState(""),
         [m, x] = p.useState([]),
         [g, B] = p.useState(null),
         [_, b] = p.useState(),
@@ -87456,7 +87475,7 @@ function _be() {
             }
         }, []),
         di = p.useCallback(async () => {
-            if (a) {
+            if (vendorPlatform) {
                 pn(!1);
                 return
             }
@@ -87474,7 +87493,7 @@ function _be() {
             } finally {
                 pn(!1)
             }
-        }, [a]);
+        }, [vendorPlatform]);
     p.useEffect(() => {
         Ps(), di()
     }, [Ps, di]), p.useEffect(() => {
@@ -87488,11 +87507,11 @@ function _be() {
     }, [P]);
 
     function Zr() {
-        u("standard"), h(""), L(null), pe(""), wt(""), it(""), xt("active"), ht(!0), Fr([]), br(Yr.filter(ce => ce.is_default).map(ce => ce.id)), gr([]), W("create")
+        u("standard"), h(""), setAssignAgentId(""), setApplyToMembers(!1), L(null), pe(""), wt(""), it(""), xt("active"), ht(!0), Fr([]), br(Yr.filter(ce => ce.is_default).map(ce => ce.id)), gr([]), W("create")
     }
 
     function Pr(ce) {
-        u(ce.vendor_role ?? "standard"), h(ce.parent_vendor_id ?? ""), L(ce), wt(ce.email ?? ""), xt(ce.status), ht(ce.can_view_pool_accounts === !0), Wt(hbe(ce.account_policy_access)), rt(ce.account_policy_delegate === !0), Fr(Array.isArray(ce.policy_template_ids) ? [...ce.policy_template_ids] : []), br(Array.isArray(ce.cc_template_ids) ? [...ce.cc_template_ids] : []), gr(Array.isArray(ce.group_ids) ? [...ce.group_ids] : []), W("edit")
+        u(ce.vendor_role ?? "standard"), h(ce.parent_vendor_id ?? ""), setAssignAgentId(ce.agent_id ?? ""), setApplyToMembers(!1), L(ce), wt(ce.email ?? ""), xt(ce.status), ht(ce.can_view_pool_accounts === !0), Wt(hbe(ce.account_policy_access)), rt(ce.account_policy_delegate === !0), Fr(Array.isArray(ce.policy_template_ids) ? [...ce.policy_template_ids] : []), br(Array.isArray(ce.cc_template_ids) ? [...ce.cc_template_ids] : []), gr(Array.isArray(ce.group_ids) ? [...ce.group_ids] : []), W("edit")
     }
 
     function Nr(ce) {
@@ -87591,16 +87610,21 @@ function _be() {
                         username: q.trim(),
                         email: ke.trim(),
                         password: kt,
-                        ...a ? {} : {
+                        ...vendorPlatform ? ag ? {
+                            vendor_role: o === "admin" ? "admin" : "standard"
+                        } : {} : {
                             vendor_role: o,
-                            parent_vendor_id: o === "admin" ? null : d || null,
+                            parent_vendor_id: o === "standard" && d || null,
+                            ...o !== "agent" && (o === "admin" || !d) ? {
+                                agent_id: assignAgentId || null
+                            } : {},
                             policy_template_ids: Xn,
                             cc_template_ids: on,
                             group_ids: cr,
                             can_view_pool_accounts: Hr
                         },
                         ...OI({
-                            actor: a ? "vendor_admin" : "admin",
+                            actor: ag ? "agent" : a ? "vendor_admin" : "admin",
                             choice: zt,
                             delegate: Ne,
                             vendorRole: o,
@@ -87608,23 +87632,31 @@ function _be() {
                         })
                     })
                 }), Y({
-                    message: a ? "子账号已创建，已复制当前可用的资源授权" : "供应商已创建；可在列表中点击“分配代理”授权",
+                    message: vendorPlatform ? `${ag ? "下属供应商" : "子账号"}已创建，已复制当前可用的资源授权` : "供应商已创建；可在列表中点击“分配代理”授权",
                     tone: "ok"
                 })) : V === "edit" && X ? (await Q(`/admin/vendors/${X.id}`, {
                     method: "PATCH",
                     body: JSON.stringify({
                         email: ke.trim(),
                         status: Cn,
-                        ...a ? {} : {
+                        ...vendorPlatform ? ag ? {
+                            vendor_role: o === "admin" ? "admin" : "standard"
+                        } : {} : {
                             vendor_role: o,
-                            parent_vendor_id: o === "admin" ? null : d || null,
+                            parent_vendor_id: o === "standard" && d || null,
+                            ...o !== "agent" && (o === "admin" || !d) ? {
+                                agent_id: assignAgentId || null
+                            } : {},
                             policy_template_ids: Xn,
                             cc_template_ids: on,
                             group_ids: cr,
                             can_view_pool_accounts: Hr
                         },
+                        ...!vendorPlatform && (X == null ? void 0 : X.vendor_role) === "agent" && applyToMembers && Cn !== X.status ? {
+                            apply_status_to_members: !0
+                        } : {},
                         ...OI({
-                            actor: a ? "vendor_admin" : "admin",
+                            actor: ag ? "agent" : a ? "vendor_admin" : "admin",
                             choice: zt,
                             delegate: Ne,
                             vendorRole: o,
@@ -87653,6 +87685,30 @@ function _be() {
             }
         }
     }
+    async function assignSelectedToAgent() {
+        if (H.length === 0) return;
+        I(!0);
+        try {
+            const ce = await Q("/admin/vendors/agent-assignment", {
+                method: "POST",
+                body: JSON.stringify({
+                    vendor_ids: H,
+                    agent_id: assignAgentId || null
+                })
+            });
+            Y({
+                message: `已调整 ${ce.changed} 个供应商的归属，${ce.children_followed} 个子供应商随上级一起调整`,
+                tone: "ok"
+            }), setAssignOpen(!1), await Ps()
+        } catch (ce) {
+            Y({
+                message: Yo(ce, "调整归属失败"),
+                tone: "err"
+            })
+        } finally {
+            I(!1)
+        }
+    }
     async function ea(ce) {
         if (window.confirm(`确认删除供应商“${ce.username}”？
 
@@ -87675,10 +87731,10 @@ function _be() {
             }
         }
     }
-    const ki = V === "create" ? a ? "新建子账号" : "新建供应商" : V === "edit" ? `编辑 ${(X==null?void 0:X.username)??""}` : `重置 ${(X==null?void 0:X.username)??""} 的密码`,
+    const ki = V === "create" ? ag ? "新建下属供应商" : a ? "新建子账号" : "新建供应商" : V === "edit" ? `编辑 ${(X==null?void 0:X.username)??""}` : `重置 ${(X==null?void 0:X.username)??""} 的密码`,
         gs = kr.map(ce => ce.id),
         ta = mbe(Ar, gs),
-        Vs = p.useMemo(() => yK(m, Et, ne), [m, Et, ne]),
+        Vs = p.useMemo(() => yK(m, Et, ne).filter(ce => !ownerFilter || (ownerFilter === "none" ? !ce.agent_id && ce.vendor_role !== "agent" : ce.agent_id === ownerFilter || ce.id === ownerFilter)), [m, Et, ne, ownerFilter]),
         Gt = p.useMemo(() => wK(Vs, ue, Me), [Vs, ue, Me]),
         Dn = p.useMemo(() => Ek({
             q: Et,
@@ -87688,6 +87744,15 @@ function _be() {
             selected: H
         }), [Et, ne, Gt.page, Gt.pageSize, H]),
         Ni = gf.filter(ce => !sj.includes(ce));
+    const ownerAgentLabel = p.useMemo(() => {
+        if (ag) return i && i.username ? i.username : "不归属总代理";
+        if (o === "standard" && d) {
+            const ce = m.find(Ot => Ot.id === d);
+            return ce && ce.agent_name ? ce.agent_name : "不归属总代理";
+        }
+        const ce = m.find(Ot => Ot.id === assignAgentId);
+        return ce ? ce.username : "不归属总代理";
+    }, [ag, i, o, d, assignAgentId, m]);
     p.useEffect(() => {
         const ce = Dn.startsWith("?") ? Dn.slice(1) : Dn;
         t.toString() !== ce && r(ce, {
@@ -87756,10 +87821,10 @@ function _be() {
             children: [n.jsxs("div", {
                 children: [n.jsx("h1", {
                     className: "font-serif text-[26px] text-[var(--ink)]",
-                    children: a ? "子账号管理" : "供应商管理"
+                    children: ag ? "下属供应商管理" : a ? "子账号管理" : "供应商管理"
                 }), n.jsxs("p", {
                     className: "mt-1 text-[13px] text-[var(--mute)]",
-                    children: [a ? "管理直属普通供应商；下方统计仅汇总子账号，含自身的总用量请查看用量统计" : "管理供应商身份、上下级关系及资源授权", " · ", Et.trim() || ne !== "all" ? `筛选 ${Vs.length} / 全部 ${m.length}` : `共 ${m.length} 个`, O ? " · 金额加载中" : ""]
+                    children: [ag ? "管理归属你的供应商管理员、独立供应商及其子供应商；身份、上级和归属由平台管理员调整，下方统计只汇总下属" : a ? "管理直属普通供应商；下方统计仅汇总子账号，含自身的总用量请查看用量统计" : "管理供应商身份、上下级关系、归属总代理及资源授权", " · ", Et.trim() || ne !== "all" ? `筛选 ${Vs.length} / 全部 ${m.length}` : `共 ${m.length} 个`, O ? " · 金额加载中" : ""]
                 })]
             }), n.jsxs("div", {
                 className: "flex flex-wrap gap-2",
@@ -87772,10 +87837,17 @@ function _be() {
                     disabled: H.length === 0,
                     onClick: () => _e(!0),
                     children: ["批量导出", H.length ? ` · ${H.length}` : ""]
+                }), !vendorPlatform && n.jsxs(F, {
+                    variant: "default",
+                    disabled: H.length === 0,
+                    onClick: () => {
+                        setAssignAgentId(""), setAssignOpen(!0)
+                    },
+                    children: ["更改归属", H.length ? ` · ${H.length}` : ""]
                 }), n.jsx(F, {
                     variant: "primary",
                     onClick: Zr,
-                    children: a ? "新建子账号" : "新建供应商"
+                    children: ag ? "新建下属供应商" : a ? "新建子账号" : "新建供应商"
                 })]
             })]
         }), n.jsxs("div", {
@@ -87783,7 +87855,7 @@ function _be() {
             children: [n.jsx("p", {
                 className: "text-[12px]",
                 children: "累计创建包含已归档账号，按首次创建时的供应商和母账号归属统计；转移或删除子账号不改变历史数量。"
-            }), a && n.jsxs(n.Fragment, {
+            }), vendorPlatform && n.jsxs(n.Fragment, {
                 children: [n.jsx("p", {
                     className: "text-[12px] text-[var(--mute)]",
                     children: "我的累计创建"
@@ -87828,7 +87900,7 @@ function _be() {
                     },
                     placeholder: "用户名 / 邮箱 / 身份 / 上级…"
                 })
-            }), !a && n.jsx(te, {
+            }), !vendorPlatform && n.jsx(te, {
                 label: "身份",
                 children: n.jsxs(nt, {
                     "aria-label": "筛选供应商身份",
@@ -87840,12 +87912,34 @@ function _be() {
                         value: "all",
                         children: "全部"
                     }), n.jsx("option", {
+                        value: "agent",
+                        children: "总代理"
+                    }), n.jsx("option", {
                         value: "admin",
                         children: "供应商管理员"
                     }), n.jsx("option", {
                         value: "standard",
                         children: "普通供应商"
                     })]
+                })
+            }), !vendorPlatform && n.jsx(te, {
+                label: "归属",
+                children: n.jsxs(nt, {
+                    "aria-label": "筛选归属总代理",
+                    value: ownerFilter,
+                    onChange: ce => {
+                        setOwnerFilter(ce.target.value), ye(1)
+                    },
+                    children: [n.jsx("option", {
+                        value: "",
+                        children: "全部归属"
+                    }), n.jsx("option", {
+                        value: "none",
+                        children: "未归属总代理"
+                    }), m.filter(ce => ce.vendor_role === "agent").map(ce => n.jsx("option", {
+                        value: ce.id,
+                        children: ce.username
+                    }, ce.id))]
                 })
             }), n.jsx(te, {
                 label: "每页",
@@ -87977,6 +88071,9 @@ function _be() {
                                 children: [my(ce.vendor_role), n.jsx("div", {
                                     className: "text-[11px] text-[var(--ink-3)]",
                                     children: ce.parent_vendor_name ? `上级：${ce.parent_vendor_name}` : "无上级"
+                                    }), (!vendorPlatform || ce.vendor_role === "agent") && n.jsx("div", {
+                                    className: "text-[11px] text-[var(--ink-3)]",
+                                    children: vendorOwnershipLine(ce)
                                 })]
                             }), ar("email") && n.jsx("td", {
                                 className: "px-3 py-3 font-mono text-[var(--ink-2)]",
@@ -88040,7 +88137,7 @@ function _be() {
                                         disabled: P,
                                         onClick: () => e(_4(ce.id, Dn)),
                                         children: "查看用量"
-                                    }), !a && n.jsx(F, {
+                                    }), !vendorPlatform && n.jsx(F, {
                                         size: "sm",
                                         variant: "ghost",
                                         disabled: P,
@@ -88204,6 +88301,45 @@ function _be() {
                 })]
             })
         }), n.jsx(ir, {
+            open: assignOpen,
+            title: "更改归属总代理",
+            onClose: () => {
+                P || setAssignOpen(!1)
+            },
+            footer: n.jsxs(n.Fragment, {
+                children: [n.jsx(F, {
+                    variant: "ghost",
+                    disabled: P,
+                    onClick: () => setAssignOpen(!1),
+                    children: "取消"
+                }), n.jsx(F, {
+                    variant: "primary",
+                    disabled: P,
+                    onClick: () => void assignSelectedToAgent(),
+                    children: P ? "保存中…" : "确认调整"
+                })]
+            }),
+            children: n.jsxs("div", {
+                className: "space-y-4",
+                children: [n.jsxs("p", {
+                    className: "text-[13px] text-[var(--ink-2)]",
+                    children: ["已选 ", H.length, " 个供应商。供应商管理员的子供应商会一起调整；子供应商和总代理不能单独调整归属，选中它们时整批不会保存。"]
+                }), n.jsx(te, {
+                    label: "归属总代理",
+                    children: n.jsxs(nt, {
+                        value: assignAgentId,
+                        onChange: ce => setAssignAgentId(ce.target.value),
+                        children: [n.jsx("option", {
+                            value: "",
+                            children: "移出总代理（不归属）"
+                        }), m.filter(ce => ce.vendor_role === "agent" && ce.status === "active").map(ce => n.jsx("option", {
+                            value: ce.id,
+                            children: ce.username
+                        }, ce.id))]
+                    })
+                })]
+            })
+        }), n.jsx(ir, {
             open: V !== null,
             title: ki,
             onClose: wn,
@@ -88287,18 +88423,25 @@ function _be() {
                                 children: "停用"
                             })]
                         })
+                    }), !vendorPlatform && (X == null ? void 0 : X.vendor_role) === "agent" && Cn !== X.status && n.jsx(te, {
+                        label: "名下供应商",
+                        hint: `名下共 ${X.agent_member_count ?? 0} 个供应商（含子供应商）。不勾选时只${Cn === "suspended" ? "停用" : "启用"}总代理自己，名下供应商照常工作。`,
+                        children: n.jsx(bt, {
+                            label: `同时${Cn === "suspended" ? "停用" : "启用"}名下全部供应商`,
+                            checked: applyToMembers,
+                            onChange: ce => setApplyToMembers(ce.target.checked)
+                        })
                     })]
                 }), a && V === "create" && n.jsx("p", {
                     className: "text-[12px] text-[var(--ink-3)]",
                     children: "子账号身份为普通供应商。创建时复制你当前可用的分组、策略模板、CC 模板及代理授权；后续授权由平台管理员调整。子账号只能查看和管理自己上的号，不能创建下级。"
-                }), !a && (V === "create" || V === "edit") && n.jsxs(n.Fragment, {
+                }), ag && V === "create" && n.jsxs(n.Fragment, {
                     children: [n.jsx(te, {
                         label: "供应商身份",
+                        hint: "新建的供应商自动归属你。供应商管理员可以再建自己的子供应商。",
                         children: n.jsxs(nt, {
-                            value: o,
-                            onChange: ce => {
-                                u(ce.target.value), h("")
-                            },
+                            value: o === "admin" ? "admin" : "standard",
+                            onChange: ce => u(ce.target.value),
                             children: [n.jsx("option", {
                                 value: "standard",
                                 children: "普通供应商"
@@ -88307,7 +88450,51 @@ function _be() {
                                 children: "供应商管理员"
                             })]
                         })
-                    }), o === "standard" && n.jsx(te, {
+                    }), n.jsx("p", {
+                        className: "text-[12px] text-[var(--ink-3)]",
+                        children: "创建时复制你当前可用的分组、策略模板、CC 模板及代理授权；后续授权、身份和归属由平台管理员调整。"
+                    })]
+                }), !a && !ag && (V === "create" || V === "edit") && n.jsxs(n.Fragment, {
+                    children: [n.jsx(te, {
+                        label: "供应商身份",
+                        children: n.jsxs(nt, {
+                            value: o,
+                            onChange: ce => {
+                                u(ce.target.value), h(""), ce.target.value === "agent" && setAssignAgentId("")
+                            },
+                            children: [n.jsx("option", {
+                                value: "standard",
+                                children: "普通供应商"
+                            }), n.jsx("option", {
+                                value: "admin",
+                                children: "供应商管理员"
+                            }), n.jsx("option", {
+                                value: "agent",
+                                children: "总代理"
+                            })]
+                        })
+                    }), o !== "agent" && (o === "standard" && d ? n.jsx(te, {
+                            label: "归属总代理",
+                            hint: "子供应商跟随上级的归属；要调整请修改它的供应商管理员。",
+                            children: n.jsx(ge, {
+                                value: ownerAgentLabel,
+                                disabled: !0
+                            })
+                        }) : n.jsx(te, {
+                            label: "归属总代理",
+                            hint: o === "admin" ? "可选；改归属时他的子供应商会一起过去。总代理可以查看并管理名下全部供应商。" : "可选；总代理可以查看并管理名下全部供应商。",
+                            children: n.jsxs(nt, {
+                                value: assignAgentId,
+                                onChange: ce => setAssignAgentId(ce.target.value),
+                                children: [n.jsx("option", {
+                                    value: "",
+                                    children: "不归属总代理"
+                                }), m.filter(ce => ce.vendor_role === "agent" && (ce.status === "active" || ce.id === assignAgentId)).map(ce => n.jsxs("option", {
+                                    value: ce.id,
+                                    children: [ce.username, ce.status !== "active" ? "（已停用）" : ""]
+                                }, ce.id))]
+                            })
+                    })), o === "standard" && n.jsx(te, {
                         label: "上级供应商",
                         hint: "可选；上级可以查看该供应商的账号与用量，并管理其登录信息和状态",
                         children: n.jsxs(nt, {
@@ -88321,7 +88508,7 @@ function _be() {
                                 children: ce.username
                             }, ce.id))]
                         })
-                    }), n.jsx(te, {
+                        }), n.jsx(te, {
                         label: "账号池可见范围",
                         hint: "勾选后可查看全平台可用账号、总池 RPM 和总池并发；不勾选只看自己的。供应商管理员即使不勾选也能看子账号的可用账号。",
                         children: n.jsx(bt, {
@@ -88343,35 +88530,39 @@ function _be() {
                                 children: ce.label
                             }, ce.value))
                         })
-                    }), o === "admin" && n.jsx(te, {
-                        label: "子供应商权限",
-                        hint: "勾选后，他可以给自己的子供应商单独设置账号策略权限（不能超过他自己的档位）；不勾选时子供应商跟随他或由平台管理员设置。",
+                        }), (o === "admin" || o === "agent") && n.jsx(te, {
+                            label: o === "agent" ? "下属权限" : "子供应商权限",
+                            hint: o === "agent" ? "勾选后，他可以给名下供应商设置账号策略权限（不能超过他自己的档位），并能把这项授权下放给名下的供应商管理员。" : "勾选后，他可以给自己的子供应商单独设置账号策略权限（不能超过他自己的档位）；不勾选时子供应商跟随他或由平台管理员设置。",
                         children: n.jsx(bt, {
-                            label: "允许他给子供应商配置账号策略权限",
+                                label: o === "agent" ? "允许他给名下供应商配置账号策略权限" : "允许他给子供应商配置账号策略权限",
                             checked: Ne,
                             onChange: ce => rt(ce.target.checked)
                         })
                     })]
-                }), a && (V === "create" || V === "edit") && (jt != null && jt.can_delegate ? n.jsx(te, {
+                }), vendorPlatform && (V === "create" || V === "edit") && (jt != null && jt.can_delegate ? n.jsxs(te, {
                     label: "账号策略权限",
                     hint: `不能超过你自己的权限（${BB(jt.ceiling)}）。${V==="edit"&&(X!=null&&X.effective_account_policy_access)?`当前实际：${BB(X.effective_account_policy_access)}`:""}`,
-                    children: n.jsx(nt, {
+                    children: [n.jsx(nt, {
                         value: zt,
                         onChange: ce => Wt(ce.target.value),
                         children: DI({
-                            actor: "vendor_admin",
-                            hasParent: !0,
+                            actor: ag ? "agent" : "vendor_admin",
+                            hasParent: ag ? !!(X && X.parent_vendor_id) : !0,
                             ceiling: jt.ceiling,
                             current: V === "edit" ? zt : void 0
                         }).map(ce => n.jsx("option", {
                             value: ce.value,
                             children: ce.label
                         }, ce.value))
-                    })
+                    }), ag && o === "admin" && n.jsx(bt, {
+                        label: "允许他给子供应商配置账号策略权限",
+                        checked: Ne,
+                        onChange: ce => rt(ce.target.checked)
+                    })]
                 }) : V === "edit" && (X != null && X.effective_account_policy_access) ? n.jsxs("p", {
                     className: "text-[12px] text-[var(--ink-3)]",
                     children: ["账号策略权限：", BB(X.effective_account_policy_access), "（由平台管理员配置）"]
-                }) : null), !a && (V === "create" || V === "edit") && n.jsxs("div", {
+                }) : null), !a && !ag && (V === "create" || V === "edit") && n.jsxs("div", {
                     className: "grid gap-4 border-t border-[var(--rule)] pt-4 sm:grid-cols-2",
                     children: [Be && n.jsxs("div", {
                         className: "flex items-center justify-between gap-3 rounded border border-[var(--err)] bg-[var(--err-weak)] px-3 py-2 text-[11px] text-[var(--err)] sm:col-span-2",
@@ -89498,6 +89689,9 @@ function Mbe() {
                             path: "/admin/host-monitor",
                             element: n.jsx(cbe, {})
                         }), n.jsx(Lt, {
+                            path: "/admin/system-monitor",
+                            element: n.jsx(SysMonPage, {})
+                        }), n.jsx(Lt, {
                             path: "/admin/kibana",
                             element: n.jsx(dbe, {})
                         })]
@@ -89514,6 +89708,768 @@ function Mbe() {
     })
 }
 
+
+const SM_CACHE_RANGES = [{
+    value: "1",
+    label: "1小时"
+}, {
+    value: "3",
+    label: "3小时"
+}, {
+    value: "6",
+    label: "6小时"
+}, {
+    value: "12",
+    label: "12小时"
+}, {
+    value: "24",
+    label: "24小时"
+}], SM_BUCKET_LABELS = {
+    first: "会话首条",
+    lt5m: "< 5 分钟",
+    "5-10m": "5–10 分钟",
+    "10-30m": "10–30 分钟",
+    "30-60m": "30–60 分钟",
+    gt60m: "> 60 分钟"
+}, SM_STALE_BUCKETS = new Set(["5-10m", "10-30m", "30-60m", "gt60m"]);
+
+function smRatio(e) {
+    return e == null || !Number.isFinite(e) ? "—" : `${(e * 100).toFixed(1)}%`
+}
+
+function smCount(e) {
+    return e.toLocaleString()
+}
+
+function smTokens(e) {
+    return e >= 1e9 ? `${(e / 1e9).toFixed(2)}B` : e >= 1e6 ? `${(e / 1e6).toFixed(2)}M` : e >= 1e3 ? `${(e / 1e3).toFixed(1)}K` : String(e)
+}
+
+function smMoney(e) {
+    return `$${e.toFixed(2)}`
+}
+
+const smMono = (e = "") => `font-mono text-[11px] tabular-nums ${e}`,
+    SmCacheColumns = [{
+        key: "bucket",
+        header: "距上次请求",
+        render: e => n.jsx("span", {
+            className: "text-[12px]",
+            children: SM_BUCKET_LABELS[e.bucket]
+        })
+    }, {
+        key: "requests",
+        header: "请求数",
+        render: e => n.jsx("span", {
+            className: smMono(),
+            children: smCount(e.requests)
+        }),
+        className: "text-right"
+    }, {
+        key: "misses",
+        header: "完全未命中",
+        render: e => n.jsx("span", {
+            className: smMono(),
+            children: smCount(e.fullMisses)
+        }),
+        className: "text-right"
+    }, {
+        key: "missRate",
+        header: "未命中率",
+        render: e => n.jsx("span", {
+            className: smMono(SM_STALE_BUCKETS.has(e.bucket) && (e.fullMissRate ?? 0) >= .5 ? "text-[var(--err)]" : ""),
+            children: smRatio(e.fullMissRate)
+        }),
+        className: "text-right"
+    }, {
+        key: "readPct",
+        header: "缓存读取占比",
+        render: e => n.jsx("span", {
+            className: smMono(),
+            children: smRatio(e.readPct)
+        }),
+        className: "text-right"
+    }, {
+        key: "write1h",
+        header: "1h 写入占比",
+        render: e => n.jsx("span", {
+            className: smMono(),
+            children: smRatio(e.write1hShare)
+        }),
+        className: "text-right"
+    }];
+
+function smTopColumns(e) {
+    return [{
+        key: "name",
+        header: e,
+        render: t => n.jsxs("div", {
+            className: "flex flex-col",
+            children: [n.jsx("span", {
+                className: "text-[12px]",
+                children: t.name ?? "（已删除）"
+            }), n.jsx("span", {
+                className: "font-mono text-[10px] text-[var(--ink-3)]",
+                children: t.id
+            })]
+        })
+    }, {
+        key: "requests",
+        header: "请求数",
+        render: t => n.jsx("span", {
+            className: smMono(),
+            children: smCount(t.requests)
+        }),
+        className: "text-right"
+    }, {
+        key: "misses",
+        header: "≥5m 未命中",
+        render: t => n.jsx("span", {
+            className: smMono(),
+            children: smCount(t.staleMissRequests)
+        }),
+        className: "text-right"
+    }, {
+        key: "write",
+        header: "浪费写入 tokens",
+        render: t => n.jsx("span", {
+            className: smMono(),
+            children: smTokens(t.staleMissWriteTokens)
+        }),
+        className: "text-right"
+    }, {
+        key: "cost",
+        header: "未命中 cost",
+        render: t => n.jsx("span", {
+            className: smMono(),
+            children: smMoney(t.staleMissCost)
+        }),
+        className: "text-right"
+    }]
+}
+
+const SmTopClientColumns = smTopColumns("客户端"),
+    SmTopAccountColumns = smTopColumns("账号"),
+    SmCacheSeries = [{
+        key: "stale",
+        label: "间隔≥5m 未命中率",
+        color: "var(--err)"
+    }, {
+        key: "fresh",
+        label: "间隔<5m 未命中率",
+        color: "var(--ok)"
+    }, {
+        key: "write1h",
+        label: "1h 写入占比",
+        color: "var(--info)"
+    }];
+
+function SmCachePanel() {
+    const [e, t] = p.useState("3"), [r, s] = p.useState(null), [a, i] = p.useState(null);
+    p.useEffect(() => {
+        let m = !1;
+        return Q(`/admin/system-monitor/cache?hours=${e}`).then(x => {
+            m || (s(x), i(null))
+        }).catch(x => {
+            m || i((x == null ? void 0 : x.message) ?? "加载失败")
+        }), () => {
+            m = !0
+        }
+    }, [e]);
+    const o = !a && (r == null ? void 0 : r.hours) !== Number(e),
+        u = p.useMemo(() => ((r == null ? void 0 : r.buckets) ?? []).map(m => ({
+            ...m,
+            id: m.bucket
+        })), [r]),
+        d = p.useMemo(() => ((r == null ? void 0 : r.hourly) ?? []).map(m => {
+            const x = {
+                t: new Date(m.hour).getTime()
+            };
+            return m.staleMissRate != null && (x.stale = m.staleMissRate * 100), m.freshMissRate != null && (x.fresh = m.freshMissRate * 100), m.write1hShare != null && (x.write1h = m.write1hShare * 100), x
+        }), [r]),
+        h = r == null ? void 0 : r.waste;
+    return n.jsxs("section", {
+        className: "space-y-4",
+        children: [n.jsxs("div", {
+            className: "flex items-start justify-between gap-4 flex-wrap",
+            children: [n.jsx("p", {
+                className: "text-[12px] text-[var(--ink-3)] max-w-[760px]",
+                children: "按同一出站会话内距上一次请求的间隔分桶。「完全未命中」指上游缓存读取为 0 且有缓存写入。 间隔≥5 分钟的完全未命中通常是 5m TTL 过期所致。"
+            }), n.jsxs("div", {
+                className: "flex items-center gap-2 shrink-0",
+                children: [n.jsx("span", {
+                    className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]",
+                    children: "范围"
+                }), n.jsx(_r, {
+                    value: e,
+                    onChange: t,
+                    options: SM_CACHE_RANGES
+                })]
+            })]
+        }), a && n.jsx("div", {
+            className: "border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]",
+            children: a
+        }), o && n.jsx("div", {
+            className: "text-[13px] text-[var(--mute)]",
+            children: "Loading…"
+        }), h && n.jsx(qn, {
+            cols: 4,
+            items: [{
+                label: "≥5m 完全未命中",
+                value: smCount(h.staleMissRequests),
+                sub: `近 ${r.hours} 小时请求数`,
+                tone: h.staleMissRequests > 0 ? "warn" : ""
+            }, {
+                label: "浪费写入 tokens",
+                value: smTokens(h.staleMissWriteTokens),
+                sub: `占全部写入 ${smRatio(h.totalWriteTokens > 0 ? h.staleMissWriteTokens / h.totalWriteTokens : null)}`
+            }, {
+                label: "未命中 cost",
+                value: smMoney(h.staleMissCost),
+                sub: `占全部 cost ${smRatio(h.totalCost > 0 ? h.staleMissCost / h.totalCost : null)}`,
+                tone: h.totalCost > 0 && h.staleMissCost / h.totalCost >= .1 ? "err" : ""
+            }, {
+                label: "窗口总 cost",
+                value: smMoney(h.totalCost),
+                sub: `总写入 ${smTokens(h.totalWriteTokens)} tokens`
+            }]
+        }), u.length > 0 && n.jsx("section", {
+            className: "border border-[var(--rule)] bg-[var(--surface)]",
+            children: n.jsx(Sr, {
+                rows: u,
+                columns: SmCacheColumns,
+                emptyLabel: "窗口内没有带会话的请求"
+            })
+        }), d.length > 0 && n.jsxs("section", {
+            className: "border border-[var(--rule)] bg-[var(--surface)] p-3.5",
+            children: [n.jsx("h3", {
+                className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2",
+                children: "每小时未命中率"
+            }), n.jsx(as, {
+                data: d,
+                seriesDefs: SmCacheSeries,
+                formatY: m => `${m.toFixed(0)}%`,
+                formatValue: m => `${m.toFixed(1)}%`
+            })]
+        }), r && n.jsxs("div", {
+            className: "grid grid-cols-1 lg:grid-cols-2 gap-4",
+            children: [n.jsxs("section", {
+                className: "border border-[var(--rule)] bg-[var(--surface)]",
+                children: [n.jsx("h3", {
+                    className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] px-3.5 pt-3",
+                    children: "Top 客户端（按未命中 cost）"
+                }), n.jsx(Sr, {
+                    rows: r.topClients,
+                    columns: SmTopClientColumns,
+                    emptyLabel: "没有数据"
+                })]
+            }), n.jsxs("section", {
+                className: "border border-[var(--rule)] bg-[var(--surface)]",
+                children: [n.jsx("h3", {
+                    className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] px-3.5 pt-3",
+                    children: "Top 账号（按未命中 cost）"
+                }), n.jsx(Sr, {
+                    rows: r.topAccounts,
+                    columns: SmTopAccountColumns,
+                    emptyLabel: "没有数据"
+                })]
+            })]
+        })]
+    })
+}
+
+const SM_NETWORK_WINDOWS = [{
+    value: "60",
+    label: "1小时"
+}, {
+    value: "360",
+    label: "6小时"
+}, {
+    value: "1440",
+    label: "24小时"
+}], SM_NETWORK_REFRESH_MS = 15e3, SM_MAX_PROBE_SERIES = 8, SM_SERIES_COLORS = ["var(--ok)", "var(--info)", "var(--warn)", "var(--err)", "var(--primary)", "var(--ink-2)", "var(--ink-3)", "var(--mute)"];
+
+function smMs(e) {
+    return e == null || !Number.isFinite(e) ? "—" : e >= 100 ? `${e.toFixed(0)} ms` : `${e.toFixed(1)} ms`
+}
+
+function smPercent(e, t = 2) {
+    return e == null || !Number.isFinite(e) ? "—" : `${(e * 100).toFixed(t)}%`
+}
+
+function smBits(e) {
+    return e == null || !Number.isFinite(e) ? "—" : e >= 1e9 ? `${(e / 1e9).toFixed(2)} Gbps` : e >= 1e6 ? `${(e / 1e6).toFixed(1)} Mbps` : e >= 1e3 ? `${(e / 1e3).toFixed(0)} Kbps` : `${e.toFixed(0)} bps`
+}
+
+function smClock(e) {
+    return new Date(e).toLocaleTimeString()
+}
+
+function smDuration(e) {
+    return e >= 6e4 ? `${Math.round(e / 6e4)} 分钟` : `${Math.round(e / 1e3)} 秒`
+}
+
+const smMonoCell = "font-mono text-[11px] tabular-nums";
+
+function smPeerColumns(e) {
+    const t = [{
+        key: "peer",
+        header: "对端",
+        render: r => n.jsx("span", {
+            className: "font-mono text-[11px] break-all",
+            children: r.peer
+        })
+    }];
+    return e && t.push({
+        key: "egress",
+        header: "出口",
+        render: r => n.jsx(he, {
+            tone: r.egress === "direct" ? "ok" : "warn",
+            children: r.egress === "unmatched" ? "未识别代理" : r.egress ?? "—"
+        })
+    }), t.push({
+        key: "conns",
+        header: "连接",
+        render: r => n.jsx("span", {
+            className: smMonoCell,
+            children: r.connections
+        }),
+        className: "text-right"
+    }, {
+        key: "srtt",
+        header: "srtt p50 / p95",
+        render: r => n.jsxs("span", {
+            className: smMonoCell,
+            children: [smMs(r.srttP50Ms), " / ", smMs(r.srttP95Ms)]
+        }),
+        className: "text-right"
+    }, {
+        key: "minrtt",
+        header: "minrtt p50",
+        render: r => n.jsx("span", {
+            className: smMonoCell,
+            children: smMs(r.minRttP50Ms)
+        }),
+        className: "text-right"
+    }, {
+        key: "retrans",
+        header: "重传率",
+        render: r => n.jsx("span", {
+            className: `${smMonoCell} ${(r.retransRate ?? 0) >= .01 ? "text-[var(--err)]" : ""}`,
+            children: smPercent(r.retransRate)
+        }),
+        className: "text-right"
+    }, {
+        key: "rate",
+        header: "delivery p50（非受限 / 全部）",
+        render: r => n.jsxs("span", {
+            className: smMonoCell,
+            children: [smBits(r.deliveryRateP50Bps), " / ", smBits(r.deliveryRateAllP50Bps)]
+        }),
+        className: "text-right"
+    }), t
+}
+
+const SmPeerColumns = smPeerColumns(!1),
+    SmPeerEgressColumns = smPeerColumns(!0);
+
+function smPeerStats(e) {
+    return [{
+        label: "连接数",
+        value: String(e.connections),
+        sub: `app_limited ${e.appLimitedConnections}`
+    }, {
+        label: "srtt p50 / p95",
+        value: smMs(e.srttP50Ms),
+        sub: `p95 ${smMs(e.srttP95Ms)} · max ${smMs(e.srttMaxMs)}`
+    }, {
+        label: "minrtt p50",
+        value: smMs(e.minRttP50Ms),
+        sub: "链路物理下限"
+    }, {
+        label: "重传率",
+        value: smPercent(e.retransRate),
+        sub: "Σbytes_retrans / Σbytes_sent",
+        tone: (e.retransRate ?? 0) >= .01 ? "err" : (e.retransRate ?? 0) > .002 ? "warn" : ""
+    }, {
+        label: "delivery p50",
+        value: smBits(e.deliveryRateP50Bps),
+        sub: `含 app_limited ${smBits(e.deliveryRateAllP50Bps)}`
+    }]
+}
+
+const SmRttSeries = [{
+    key: "p50",
+    label: "srtt p50",
+    color: "var(--info)"
+}, {
+    key: "p95",
+    label: "srtt p95",
+    color: "var(--warn)"
+}, {
+    key: "min",
+    label: "minrtt p50",
+    color: "var(--ok)"
+}], SmRetransSeries = [{
+    key: "retrans",
+    label: "重传率",
+    color: "var(--err)"
+}], SmRateSeries = [{
+    key: "rate",
+    label: "非 app_limited p50",
+    color: "var(--ok)"
+}, {
+    key: "rateAll",
+    label: "全部 p50",
+    color: "var(--ink-3)"
+}];
+
+function smBuildSeries(e, t) {
+    const r = [], s = [], a = [];
+    for (const i of e) {
+        const o = t(i),
+            u = {
+                t: i.t
+            },
+            d = {
+                t: i.t
+            },
+            h = {
+                t: i.t
+            };
+        (o == null ? void 0 : o.srttP50Ms) != null && (u.p50 = o.srttP50Ms), (o == null ? void 0 : o.srttP95Ms) != null && (u.p95 = o.srttP95Ms), (o == null ? void 0 : o.minRttP50Ms) != null && (u.min = o.minRttP50Ms), (o == null ? void 0 : o.retransRate) != null && (d.retrans = o.retransRate * 100), (o == null ? void 0 : o.deliveryRateP50Bps) != null && (h.rate = o.deliveryRateP50Bps / 1e6), (o == null ? void 0 : o.deliveryRateAllP50Bps) != null && (h.rateAll = o.deliveryRateAllP50Bps / 1e6), r.push(u), s.push(d), a.push(h)
+    }
+    return {
+        rtt: r,
+        retrans: s,
+        rate: a
+    }
+}
+
+function SmCard({
+    title: e,
+    children: t
+}) {
+    return n.jsxs("section", {
+        className: "border border-[var(--rule)] bg-[var(--surface)] p-3.5",
+        children: [n.jsx("h3", {
+            className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2",
+            children: e
+        }), t]
+    })
+}
+
+function SmNote({
+    children: e,
+    tone: t = "mute"
+}) {
+    return n.jsx("div", {
+        className: `border bg-[var(--surface)] px-3 py-2 text-[12px] ${t === "err" ? "border-[var(--err)] text-[var(--err)]" : "border-[var(--rule)] text-[var(--ink-3)]"}`,
+        children: e
+    })
+}
+
+function SmTcpSection({
+    title: e,
+    note: t,
+    view: r,
+    series: s,
+    pick: a,
+    columns: i
+}) {
+    const o = p.useMemo(() => smBuildSeries(s, a), [s, a]),
+        u = p.useMemo(() => r != null && r.available ? r.peers.map(d => ({
+            ...d,
+            id: d.peer
+        })) : [], [r]);
+    return n.jsxs("section", {
+        className: "space-y-3",
+        children: [n.jsxs("div", {
+            className: "flex items-baseline justify-between gap-4",
+            children: [n.jsx("h2", {
+                className: "font-serif text-[18px] text-[var(--ink)]",
+                children: e
+            }), (r == null ? void 0 : r.available) && n.jsxs("span", {
+                className: "font-mono text-[10px] text-[var(--ink-3)]",
+                children: ["采样于 ", smClock(r.sampledAtMs)]
+            })]
+        }), n.jsx("p", {
+            className: "text-[12px] text-[var(--ink-3)]",
+            children: t
+        }), !r && n.jsx(SmNote, {
+            children: "尚无采样数据，等待首轮采样完成。"
+        }), (r == null ? void 0 : r.available) === !1 && n.jsxs(SmNote, {
+            tone: "err",
+            children: ["不可用：", r.reason]
+        }), (r == null ? void 0 : r.available) && n.jsx(qn, {
+            cols: 5,
+            items: smPeerStats(r.overall)
+        }), s.length > 0 && n.jsxs("div", {
+            className: "grid grid-cols-1 lg:grid-cols-3 gap-4",
+            children: [n.jsx(SmCard, {
+                title: "RTT",
+                children: n.jsx(as, {
+                    data: o.rtt,
+                    seriesDefs: SmRttSeries,
+                    formatY: d => `${d.toFixed(0)}ms`,
+                    formatValue: smMs
+                })
+            }), n.jsx(SmCard, {
+                title: "重传率",
+                children: n.jsx(as, {
+                    data: o.retrans,
+                    seriesDefs: SmRetransSeries,
+                    formatY: d => `${d.toFixed(2)}%`,
+                    formatValue: d => `${d.toFixed(2)}%`
+                })
+            }), n.jsx(SmCard, {
+                title: "delivery_rate p50",
+                children: n.jsx(as, {
+                    data: o.rate,
+                    seriesDefs: SmRateSeries,
+                    formatY: d => `${d.toFixed(0)}M`,
+                    formatValue: d => smBits(d * 1e6)
+                })
+            })]
+        }), u.length > 0 && n.jsx("section", {
+            className: "border border-[var(--rule)] bg-[var(--surface)]",
+            children: n.jsx(Sr, {
+                rows: u,
+                columns: i,
+                emptyLabel: "没有连接"
+            })
+        })]
+    })
+}
+
+const SmProbeColumns = [{
+    key: "egress",
+    header: "出口",
+    render: e => n.jsx("span", {
+        className: "text-[12px]",
+        children: e.egressLabel
+    })
+}, {
+    key: "status",
+    header: "结果",
+    render: e => e.ok ? n.jsxs(he, {
+        tone: "ok",
+        children: ["HTTP ", e.httpStatus]
+    }) : n.jsx(he, {
+        tone: "err",
+        children: "失败"
+    })
+}, {
+    key: "dns",
+    header: "DNS",
+    render: e => n.jsx("span", {
+        className: smMonoCell,
+        children: smMs(e.dnsMs)
+    }),
+    className: "text-right"
+}, {
+    key: "connect",
+    header: "TCP 建连",
+    render: e => n.jsx("span", {
+        className: smMonoCell,
+        children: smMs(e.connectMs)
+    }),
+    className: "text-right"
+}, {
+    key: "tls",
+    header: "TLS",
+    render: e => n.jsx("span", {
+        className: smMonoCell,
+        children: smMs(e.tlsMs)
+    }),
+    className: "text-right"
+}, {
+    key: "ttfb",
+    header: "首字节",
+    render: e => n.jsx("span", {
+        className: smMonoCell,
+        children: smMs(e.ttfbMs)
+    }),
+    className: "text-right"
+}, {
+    key: "total",
+    header: "总耗时",
+    render: e => n.jsx("span", {
+        className: smMonoCell,
+        children: smMs(e.totalMs)
+    }),
+    className: "text-right"
+}, {
+    key: "error",
+    header: "错误",
+    render: e => n.jsx("span", {
+        className: "text-[11px] text-[var(--err)] break-all",
+        children: e.error ?? ""
+    })
+}];
+
+function SmProbeSection({
+    data: e
+}) {
+    const t = p.useMemo(() => e.probes.map(a => ({
+            ...a,
+            id: a.egressId
+        })), [e]),
+        r = p.useMemo(() => e.probes.slice(0, SM_MAX_PROBE_SERIES).map((a, i) => ({
+            key: a.egressId,
+            label: a.egressLabel,
+            color: SM_SERIES_COLORS[i % SM_SERIES_COLORS.length]
+        })), [e]),
+        s = p.useMemo(() => e.probeSeries.map(a => {
+            const i = {
+                t: a.t
+            };
+            for (const o of a.results) o.totalMs != null && (i[o.egressId] = o.totalMs);
+            return i
+        }), [e]);
+    return n.jsxs("section", {
+        className: "space-y-3",
+        children: [n.jsxs("div", {
+            className: "flex items-baseline justify-between gap-4",
+            children: [n.jsx("h2", {
+                className: "font-serif text-[18px] text-[var(--ink)]",
+                children: "主动探测"
+            }), n.jsxs("span", {
+                className: "font-mono text-[10px] text-[var(--ink-3)]",
+                children: ["每 ", smDuration(e.probeIntervalMs), " · ", e.probeUrl]
+            })]
+        }), n.jsx("p", {
+            className: "text-[12px] text-[var(--ink-3)]",
+            children: "每个出口发一个不带凭据的请求，上游很快返回 4xx，只量网络不量模型。经代理时 DNS、建连和 TLS 发生在代理 agent 内部，无法拆分，显示为 —，首字节与总耗时包含这些阶段。"
+        }), t.length === 0 ? n.jsx(SmNote, {
+            children: "尚无探测结果，等待首轮探测完成。"
+        }) : n.jsx("section", {
+            className: "border border-[var(--rule)] bg-[var(--surface)]",
+            children: n.jsx(Sr, {
+                rows: t,
+                columns: SmProbeColumns,
+                emptyLabel: "没有出口"
+            })
+        }), s.length > 0 && r.length > 0 && n.jsx(SmCard, {
+            title: `总耗时趋势${e.probes.length > SM_MAX_PROBE_SERIES ? `（前 ${SM_MAX_PROBE_SERIES} 个出口）` : ""}`,
+            children: n.jsx(as, {
+                data: s,
+                seriesDefs: r,
+                formatY: a => `${a.toFixed(0)}ms`,
+                formatValue: smMs
+            })
+        })]
+    })
+}
+
+const smPickClient = e => e.client,
+    smPickUpstream = e => e.upstream;
+
+function SmNetworkPanel() {
+    var o, u;
+    const [e, t] = p.useState("60"), [r, s] = p.useState(null), [a, i] = p.useState(null);
+    return p.useEffect(() => {
+        let d = !1;
+        const h = () => {
+            Q(`/admin/system-monitor/network?windowMinutes=${e}`).then(x => {
+                d || (s(x), i(null))
+            }).catch(x => {
+                d || i((x == null ? void 0 : x.message) ?? "加载失败")
+            })
+        };
+        h();
+        const m = setInterval(h, SM_NETWORK_REFRESH_MS);
+        return () => {
+            d = !0, clearInterval(m)
+        }
+    }, [e]), n.jsxs("section", {
+        className: "space-y-6",
+        children: [n.jsxs("div", {
+            className: "flex items-start justify-between gap-4 flex-wrap",
+            children: [n.jsxs("p", {
+                className: "text-[12px] text-[var(--ink-3)]",
+                children: [r != null && r.enabled ? `TCP 每 ${smDuration(r.tcpIntervalMs)} 采样一次。` : "", "delivery_rate 分开给出非 app_limited 与全部样本：app_limited 的连接受应用自身节奏限制，只代表链路速率的下限。"]
+            }), n.jsxs("div", {
+                className: "flex items-center gap-2 shrink-0",
+                children: [n.jsx("span", {
+                    className: "font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]",
+                    children: "窗口"
+                }), n.jsx(_r, {
+                    value: e,
+                    onChange: t,
+                    options: SM_NETWORK_WINDOWS
+                })]
+            })]
+        }), a && n.jsx(SmNote, {
+            tone: "err",
+            children: a
+        }), !r && !a && n.jsx("div", {
+            className: "text-[13px] text-[var(--mute)]",
+            children: "Loading…"
+        }), r && !r.enabled && n.jsx(SmNote, {
+            children: "网络链路监控未启用。需要在部署时叠加 docker-compose.system-monitor.yml 并设置 SYSTEM_MONITOR_ENABLED=true 才能采集数据。"
+        }), (r == null ? void 0 : r.enabled) && n.jsxs(n.Fragment, {
+            children: [n.jsx(SmTcpSection, {
+                title: "客户端 → 网关",
+                note: `宿主（或指定容器）netns 内本地端口 ${r.clientPorts.join(", ")} 的已建立连接，按客户端地址聚合，由 tcp-stats-agent 采集。`,
+                view: (o = r.tcp) == null ? void 0 : o.client,
+                series: r.tcpSeries,
+                pick: smPickClient,
+                columns: SmPeerColumns
+            }), n.jsx(SmTcpSection, {
+                title: "网关 → 上游",
+                note: "gateway 容器 netns 内去往公网或出站代理的连接，按 对端:端口 聚合并标注出口。经代理的连接 RTT 只到代理为止；绑定 TLS 指纹的账号由 tls-sidecar 出站，那部分连接不在这里。",
+                view: (u = r.tcp) == null ? void 0 : u.upstream,
+                series: r.tcpSeries,
+                pick: smPickUpstream,
+                columns: SmPeerEgressColumns
+            }), n.jsx(SmProbeSection, {
+                data: r
+            })]
+        })]
+    })
+}
+
+const SM_TABS = [{
+    value: "cache",
+    label: "缓存命中"
+}, {
+    value: "network",
+    label: "网络链路"
+}], SM_TAB_KEY = "cc.systemMonitor.tab";
+
+function smReadTab() {
+    try {
+        const e = window.localStorage.getItem(SM_TAB_KEY);
+        return SM_TABS.some(t => t.value === e) ? e : "cache"
+    } catch {
+        return "cache"
+    }
+}
+
+function SysMonPage() {
+    const [e, t] = p.useState(smReadTab);
+    return p.useEffect(() => {
+        try {
+            window.localStorage.setItem(SM_TAB_KEY, e)
+        } catch { }
+    }, [e]), n.jsxs("div", {
+        className: "max-w-[1200px] mx-auto space-y-6",
+        children: [n.jsxs("header", {
+            children: [n.jsx("h1", {
+                className: "text-[26px] font-serif",
+                children: "系统监控"
+            }), n.jsx("p", {
+                className: "text-[13px] text-[var(--mute)] mt-1",
+                children: "上游缓存命中 · 客户端与上游 TCP 链路 · 出口探测"
+            })]
+        }), n.jsx(_r, {
+            value: e,
+            onChange: t,
+            options: SM_TABS
+        }), e === "cache" ? n.jsx(SmCachePanel, {}) : n.jsx(SmNetworkPanel, {})]
+    })
+}
 function Lbe() {
     return p.useEffect(() => {
         let e = !0;

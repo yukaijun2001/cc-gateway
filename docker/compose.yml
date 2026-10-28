@@ -46,6 +46,10 @@ x-app-environment: &app-environment
   ONBOARDING_WORKER_FIRST_DELAY_MS: ${ONBOARDING_WORKER_FIRST_DELAY_MS:-1000}
   ALERT_EVALUATION_ENABLED: ${ALERT_EVALUATION_ENABLED:-true}
   ALERT_EVALUATION_INTERVAL_MS: ${ALERT_EVALUATION_INTERVAL_MS:-10000}
+  # Leave unset to keep the system-monitor network tab in its disabled state.
+  # Enabling it only changes the API flag; TCP samples still require the
+  # separate tcp-stats-agent collector and are not invented by the gateway.
+  SYSTEM_MONITOR_ENABLED: ${SYSTEM_MONITOR_ENABLED:-false}
   HOST_METRICS_ENABLED: "true"
   HOST_METRICS_SCOPE: container
   DOCKER_METRICS_ENABLED: "true"

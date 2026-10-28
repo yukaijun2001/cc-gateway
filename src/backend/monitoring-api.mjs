@@ -3,6 +3,7 @@ import { makeId, nowIso } from "./schema.mjs";
 import { kafkaPublish, kafkaPublishEvent, openSecret, sealSecret } from "./integrations.mjs";
 import { transportRequest } from "./proxy-transport.mjs";
 import { hostMetricsView, networkQualityView } from "./host-metrics.mjs";
+import { readCacheMonitor, networkMonitorView } from "./system-monitor.mjs";
 import { accountLifecycleView } from "./account-lifecycle.mjs";
 import { isScalarSetting, isScalarSettingValue } from "./settings-defaults.mjs";
 import { consoleUsageRows } from "./console-data.mjs";
@@ -1609,6 +1610,8 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
   const method = methodOf(req);
   if (pathname === "/admin/host-metrics" && method === "GET") return send(json, res, 200, await hostMetricsView({ cache }));
   if (pathname === "/admin/network-quality" && method === "GET") return send(json, res, 200, await networkQualityView());
+  if (pathname === "/admin/system-monitor/cache" && method === "GET") return send(json, res, 200, await readCacheMonitor(store, { hours: params.get("hours") }));
+  if (pathname === "/admin/system-monitor/network" && method === "GET") return send(json, res, 200, networkMonitorView());
   if (pathname === "/admin/account-lifecycle" && method === "GET") {
     const [accounts, logs, groups] = await Promise.all([
       collection(store, "oauthAccounts"),

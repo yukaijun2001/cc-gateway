@@ -9,6 +9,8 @@ const policyRank = (value) => ({ hidden: 0, view: 1, edit: 2 })[value] ?? -1;
 const identityError = (error, message) => ({ error, message });
 const vendorRole = (record) => record?.vendor_role || "standard";
 const isManager = (record) => record?.role === "vendor" && vendorRole(record) === "admin";
+const isAgent = (record) => record?.role === "vendor" && vendorRole(record) === "agent";
+const isVendorOperator = (record) => isManager(record) || isAgent(record);
 const isActive = (record) => record?.status === "active" && !record.deleted_at;
 
 function identityConflict(state, { id = null, username, email }) {
@@ -26,11 +28,13 @@ function projectionFromUser(user, previous = {}) {
 
 function actorFor(state, actor) {
   const current = state.users.find((row) => row.id === actor?.id) ?? actor;
-  return current && isActive(current) && (current.role === "admin" || isManager(current)) ? current : null;
+  return current && isActive(current) && (current.role === "admin" || isVendorOperator(current)) ? current : null;
 }
 
 function manageable(actor, vendor) {
-  return actor.role === "admin" || (isManager(actor) && vendor.parent_vendor_id === actor.id && vendorRole(vendor) === "standard");
+  if (actor.role === "admin") return true;
+  if (isAgent(actor)) return vendor.agent_id === actor.id && vendorRole(vendor) !== "agent";
+  return isManager(actor) && vendor.parent_vendor_id === actor.id && vendorRole(vendor) === "standard";
 }
 
 function parentFor(state, id) {
@@ -38,12 +42,22 @@ function parentFor(state, id) {
   return parent && isManager({ role: "vendor", ...parent }) && isActive(parent) && !parent.parent_vendor_id ? parent : null;
 }
 
-function validateHierarchy(state, { id, role, parentId }) {
-  if (!["admin", "standard"].includes(role)) return identityError("invalid_vendor", "Vendor role must be admin or standard");
+function agentFor(state, id) {
+  const agent = state.users.find((row) => row.id === id) ?? state.vendors.find((row) => row.id === id);
+  return agent && isAgent({ role: "vendor", ...agent }) && isActive(agent) ? agent : null;
+}
+
+function validateHierarchy(state, { id, role, parentId, agentId }) {
+  if (!["agent", "admin", "standard"].includes(role)) return identityError("invalid_vendor", "Vendor role must be agent, admin or standard");
+  if (role === "agent" && (parentId || agentId)) return identityError("invalid_parent_vendor", "A vendor agent cannot have a parent or an agent");
   if (role === "admin" && parentId) return identityError("invalid_parent_vendor", "Vendor administrators cannot have a parent vendor");
   if (parentId && (parentId === id || !parentFor(state, parentId))) return identityError("invalid_parent_vendor", "Parent must be an active vendor administrator");
+  if (agentId && (agentId === id || !agentFor(state, agentId))) return identityError("invalid_agent", "Agent must be an active vendor agent");
   if (role !== "admin" && state.vendors.some((row) => !row.deleted_at && row.parent_vendor_id === id)) {
     return identityError("invalid_parent_vendor", "A vendor with child accounts must remain an administrator");
+  }
+  if (role !== "agent" && state.vendors.some((row) => !row.deleted_at && row.agent_id === id)) {
+    return identityError("invalid_vendor", "A vendor with member accounts must remain an agent");
   }
   return null;
 }
@@ -125,9 +139,12 @@ export async function createVendorIdentity(store, { actor, input = {}, passwordH
     // Target body (probed 2026-10-25): 409 {"error":"username or email already exists"}
     if (identityConflict(state, { username, email })) return identityError("identity_exists", "username or email already exists");
     const admin = currentActor.role === "admin";
-    const role = admin ? input.vendor_role ?? "standard" : "standard";
-    const parentId = admin ? role === "admin" ? null : input.parent_vendor_id || null : currentActor.id;
-    const hierarchyError = validateHierarchy(state, { id, role, parentId });
+    const agentActor = isAgent(currentActor);
+    const requestedRole = input.vendor_role ?? "standard";
+    const role = admin ? requestedRole : agentActor ? requestedRole === "admin" ? "admin" : "standard" : "standard";
+    const parentId = admin ? role === "admin" || role === "agent" ? null : input.parent_vendor_id || null : agentActor ? null : currentActor.id;
+    const agentId = role === "agent" ? null : admin ? input.agent_id || null : agentActor ? currentActor.id : currentActor.agent_id ?? null;
+    const hierarchyError = validateHierarchy(state, { id, role, parentId, agentId });
     if (hierarchyError) return hierarchyError;
     const actorVendor = state.vendors.find((row) => row.id === currentActor.id) ?? {};
     const inherited = { ...actorVendor, ...currentActor };
@@ -137,18 +154,22 @@ export async function createVendorIdentity(store, { actor, input = {}, passwordH
     const proxyError = admin && has(input, "proxy_ids") ? validateProxyGrant(state, currentActor, input.proxy_ids) : null;
     if (proxyError) return proxyError;
     const user = defaultUser({
-      id, username, email, role: "vendor", vendor_role: role, parent_vendor_id: parentId,
+      id, username, email, role: "vendor", vendor_role: role, parent_vendor_id: parentId, agent_id: agentId,
       status: "active", login_kinds: ["user", "admin"], password_hash: passwordHash, permissions: [],
       can_view_pool_accounts: admin ? input.can_view_pool_accounts === true : inherited.can_view_pool_accounts === true,
       account_policy_access: admin ? input.account_policy_access ?? null : has(input, "account_policy_access") ? input.account_policy_access : null,
-      account_policy_delegate: admin && role === "admin" && input.account_policy_delegate === true,
+      // The supplier console exposes the delegation switch for administrators
+      // and agents. A vendor agent may only pass the grant on when it holds
+      // the delegation capability itself (`account_policy_delegate`).
+      account_policy_delegate: role !== "standard" && input.account_policy_delegate === true
+        && (admin || (agentActor && currentActor.account_policy_delegate === true)),
       group_ids: ids(admin ? input.group_ids : inherited.group_ids),
       cc_template_ids: ids(admin ? input.cc_template_ids : inherited.cc_template_ids),
       policy_template_ids: ids(admin ? input.policy_template_ids : inherited.policy_template_ids),
       proxy_ids: proxyIds, proxy_assign_once: admin && input.proxy_assign_once === true,
       ...policy, created_at: at, updated_at: at,
     });
-    if (role !== "admin") user.account_policy_delegate = user.can_delegate_account_policy = false;
+    if (role === "standard") user.account_policy_delegate = user.can_delegate_account_policy = false;
     state.users.push(user);
     const vendor = projectionFromUser(user);
     state.vendors.push(vendor);
@@ -183,20 +204,33 @@ export async function updateVendorIdentity(store, { id, patch = {}, actor, passw
     if (has(patch, "status") && !["active", "suspended"].includes(patch.status)) return identityError("invalid_status", "Status must be active or suspended");
     const admin = currentActor.role === "admin";
     if (admin) {
-      for (const key of ["vendor_role", "parent_vendor_id", "can_view_pool_accounts", "proxy_assign_once"]) if (has(patch, key)) next[key] = patch[key];
+      for (const key of ["vendor_role", "parent_vendor_id", "agent_id", "can_view_pool_accounts", "proxy_assign_once"]) if (has(patch, key)) next[key] = patch[key];
       for (const key of ["group_ids", "cc_template_ids", "policy_template_ids"]) if (has(patch, key)) {
         if (!Array.isArray(patch[key])) return identityError("invalid_vendor", `${key} must be an array`);
         next[key] = ids(patch[key]);
       }
       next.vendor_role = vendorRole(next);
       next.parent_vendor_id = next.parent_vendor_id || null;
-      const hierarchyError = validateHierarchy(state, { id, role: next.vendor_role, parentId: next.parent_vendor_id });
+      next.agent_id = next.agent_id || null;
+      // Target copy: "子供应商跟随上级的归属；要调整请修改它的供应商管理员。"
+      if (next.vendor_role === "standard" && next.parent_vendor_id) {
+        const parent = state.vendors.find((row) => row.id === next.parent_vendor_id && !row.deleted_at);
+        next.agent_id = parent?.agent_id ?? null;
+      }
+      if (next.vendor_role === "agent") { next.parent_vendor_id = null; next.agent_id = null; }
+      const hierarchyError = validateHierarchy(state, { id, role: next.vendor_role, parentId: next.parent_vendor_id, agentId: next.agent_id });
       if (hierarchyError) return hierarchyError;
+    } else if (isAgent(currentActor) && has(patch, "account_policy_delegate")) {
+      // Agent managers can only hand the delegation switch to an administrator
+      // or another agent, and only while they hold that capability themselves.
+      next.account_policy_delegate = patch.account_policy_delegate === true
+        && currentActor.account_policy_delegate === true
+        && vendorRole(next) !== "standard";
     }
     const policy = policyPatch(currentActor, patch, next);
     if (policy.error) return policy;
     Object.assign(next, policy);
-    if (vendorRole(next) !== "admin") next.account_policy_delegate = next.can_delegate_account_policy = false;
+    if (vendorRole(next) === "standard") next.account_policy_delegate = next.can_delegate_account_policy = false;
     if (has(patch, "proxy_ids")) {
       const proxyError = validateProxyGrant(state, currentActor, patch.proxy_ids);
       if (proxyError) return proxyError;
@@ -221,8 +255,15 @@ export async function updateVendorIdentity(store, { id, patch = {}, actor, passw
     else state.users[userIndex] = next;
     state.vendors[vendorIndex] = projectionFromUser(next, vendor);
     if (has(patch, "proxy_ids")) setProxyGrants(state, id, next.proxy_ids, next.proxy_assign_once, at);
+    // Target UI: changing an agent's status offers "同时停用/启用名下全部供应商".
+    let membersUpdated = 0;
+    if (has(patch, "status") && vendorRole(next) === "agent" && patch.apply_status_to_members === true) {
+      const memberIds = new Set(state.vendors.filter((row) => !row.deleted_at && row.agent_id === id).map((row) => row.id));
+      for (const row of state.vendors) if (memberIds.has(row.id)) row.status = next.status, row.updated_at = at, membersUpdated++;
+      for (const row of state.users) if (memberIds.has(row.id)) row.status = next.status, row.updated_at = at;
+    }
     if (passwordHash || next.status !== "active") revokeSessions(state, id, at);
-    return { user: next, vendor: state.vendors[vendorIndex] };
+    return { user: next, vendor: state.vendors[vendorIndex], members_updated: membersUpdated };
   });
 }
 
@@ -261,6 +302,69 @@ export async function deleteVendorIdentity(store, { id, actor }) {
         counts.revoked_proxy_grants++;
       }
     }
+    // Members of a deleted agent fall back to "未归属总代理" instead of
+    // pointing at a record that no longer exists.
+    counts.released_members = 0;
+    for (const row of state.vendors) if (row.id !== id && row.agent_id === id) row.agent_id = null, row.updated_at = at, counts.released_members++;
+    for (const row of state.users) if (row.id !== id && row.agent_id === id) row.agent_id = null, row.updated_at = at;
     return { user: deleted, vendor: state.vendors[vendorIndex], counts };
+  });
+}
+
+/**
+ * POST /admin/vendors/agent-assignment
+ * Target contract (from the shipped supplier-console bundle):
+ *   body     { vendor_ids: string[], agent_id: string | null }
+ *   response { changed: number, children_followed: number }
+ *   toast    `已调整 ${changed} 个供应商的归属，${children_followed} 个子供应商随上级一起调整`
+ * The console refuses a batch that contains an agent or a child vendor
+ * ("子供应商和总代理不能单独调整归属，选中它们时整批不会保存"), so the
+ * server rejects the whole batch instead of writing a partial result.
+ */
+export async function assignVendorsToAgent(store, { actor, vendorIds = [], agentId = null }) {
+  const at = timestamp();
+  const requested = ids(vendorIds);
+  return store.transact((state) => {
+    const currentActor = actorFor(state, actor);
+    if (!currentActor) return identityError("forbidden", "Vendor management access required");
+    if (!requested.length) return identityError("invalid_vendor", "vendor_ids are required");
+    const targetAgentId = agentId == null || agentId === "" ? null : String(agentId);
+    if (targetAgentId && !agentFor(state, targetAgentId)) return identityError("invalid_agent", "Agent must be an active vendor agent");
+    if (currentActor.role !== "admin" && targetAgentId !== currentActor.id && targetAgentId !== null) {
+      return identityError("forbidden", "Agents may only assign their own members");
+    }
+    const selected = requested.map((id) => state.vendors.find((row) => row.id === id && !row.deleted_at));
+    if (selected.some((row) => !row)) return identityError("not_found", "Vendor not found");
+    if (selected.some((row) => vendorRole(row) === "agent")) {
+      return identityError("invalid_vendor", "Agent vendors cannot be reassigned individually");
+    }
+    if (selected.some((row) => row.parent_vendor_id)) {
+      return identityError("invalid_parent_vendor", "Child vendors follow their administrator and cannot be reassigned individually");
+    }
+    if (currentActor.role !== "admin" && selected.some((row) => row.agent_id !== currentActor.id)) {
+      return identityError("forbidden", "Vendor is outside your roster");
+    }
+    let changed = 0;
+    let childrenFollowed = 0;
+    for (const vendor of selected) {
+      if ((vendor.agent_id ?? null) === targetAgentId) continue;
+      vendor.agent_id = targetAgentId;
+      vendor.updated_at = at;
+      changed++;
+      for (const child of state.vendors) {
+        if (child.deleted_at || child.parent_vendor_id !== vendor.id) continue;
+        if ((child.agent_id ?? null) === targetAgentId) continue;
+        child.agent_id = targetAgentId;
+        child.updated_at = at;
+        childrenFollowed++;
+      }
+      const user = state.users.find((row) => row.id === vendor.id);
+      if (user) { user.agent_id = targetAgentId; user.updated_at = at; }
+      for (const child of state.vendors) {
+        const childUser = child.parent_vendor_id === vendor.id ? state.users.find((row) => row.id === child.id) : null;
+        if (childUser) { childUser.agent_id = child.agent_id; childUser.updated_at = at; }
+      }
+    }
+    return { changed, children_followed: childrenFollowed };
   });
 }

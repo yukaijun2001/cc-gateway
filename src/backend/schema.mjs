@@ -175,6 +175,7 @@ export function defaultUser(input = {}) {
     role: "user",
     vendor_role: null,
     parent_vendor_id: null,
+    agent_id: null,
     can_view_pool_accounts: false,
     permissions: [],
     status: "active",
