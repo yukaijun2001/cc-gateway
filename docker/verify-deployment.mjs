@@ -6,12 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ACCOUNTS = Object.freeze([
-  { id: "admin@local.test", password: "LocalAdmin@2026", path: "/api/auth/admin-login", role: "admin" },
-  { id: "vendor-agent@local.test", password: "LocalVendorAgent@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "agent" },
-  { id: "vendor-admin@local.test", password: "LocalVendorAdmin@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "admin" },
-  { id: "vendor@local.test", password: "LocalVendor@2026", path: "/api/auth/admin-login", role: "vendor", vendor_role: "standard" },
-  { id: "viewer@local.test", password: "LocalViewer@2026", path: "/api/auth/login", role: "account_viewer" },
-  { id: "user@local.test", password: "LocalUser@2026", path: "/api/auth/login", role: "user" },
+  { id: process.env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password: process.env.BOOTSTRAP_ADMIN_PASSWORD || "f3RggbXHH6d5T8UKKakg", path: "/api/auth/admin-login", role: "admin" },
 ]);
 
 function check(condition, message) { if (!condition) throw new Error(message); }
@@ -137,7 +132,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
       } });
       const me = await getJson("/api/auth/me", headers);
       check(me.role === account.role && (account.vendor_role == null || me.vendor_role === account.vendor_role), "Account role mismatch");
-      check(me.email === account.id && me.status === "active", "Account identity/status mismatch");
+      check(me.username === account.id && me.status === "active", "Account identity/status mismatch");
       sessions.push({ ...account, headers, userId: me.id });
       passed(`login ${account.id} (${account.role}${account.vendor_role ? `/${account.vendor_role}` : ""})`);
     }

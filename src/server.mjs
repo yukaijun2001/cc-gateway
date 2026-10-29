@@ -21,7 +21,7 @@ import { hydrateSecrets, DEFAULT_SECRET_NAMES } from "./backend/secrets.mjs";
 import { createClaudeGateway } from "./backend/claude-gateway.mjs";
 import { createCurlFetch, createUtlsFetch } from "./backend/curl-fetch.mjs";
 import { loadReplicaSeed } from "./backend/replica-seed.mjs";
-import { initializeDevelopmentAccounts } from "./backend/development-accounts.mjs";
+import { initializeDevelopmentAccounts, initializeProductionAdmin } from "./backend/development-accounts.mjs";
 import { resumeProxyTestRuns } from "./backend/proxy-test-runs.mjs";
 import { startUsageRefreshScheduler } from "./backend/usage-refresh-scheduler.mjs";
 import { startAlertScheduler } from "./backend/alert-scheduler.mjs";
@@ -1028,6 +1028,10 @@ await resumeProxyTestRuns(store);
 const developmentAccounts = await initializeDevelopmentAccounts(store, { env: process.env });
 if (developmentAccounts.enabled) {
   console.log(`Local development accounts: ${developmentAccounts.created} created, ${developmentAccounts.existing} existing, ${developmentAccounts.conflicts} conflicts, ${developmentAccounts.blocked} blocked`);
+}
+const productionAdmin = await initializeProductionAdmin(store, { env: process.env });
+if (productionAdmin.enabled) {
+  console.log(`Production administrator: ${productionAdmin.created} created, ${productionAdmin.existing} existing login account(s) left unchanged`);
 }
 server.listen(PORT, HOST, () => console.log(`Rebuild server listening at http://${HOST}:${PORT}`));
 // The account cards render Anthropic's own quota percentages, so the stored

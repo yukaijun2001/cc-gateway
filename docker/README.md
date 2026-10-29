@@ -307,13 +307,7 @@ callback，也不要把通用 OIDC 的 `openid profile email` 示例填入 Claud
 
 ## 总代理与系统监控
 
-Docker 部署默认 `ENABLE_DEVELOPMENT_ACCOUNTS=true`，首次启动会写入六个本地控制台账号。总代理是其中独立的一档，不是超管切换出来的视图：
-
-| 控制台 | 账号 | 初始密码 | 登录后 |
-| --- | --- | --- | --- |
-| 总代理控制台 | `vendor-agent@local.test` | `LocalVendorAgent@2026` | `/admin-login` → `/admin/vendors` |
-
-已有数据卷里如果这个邮箱被占用，种子不会覆盖原账号。部署验收 `docker/verify-deployment.mjs` 会用这组初始密码登录并核对 `vendor_role=agent`；改过密码后要用当前密码验收。
+Docker 生产部署默认关闭 `ENABLE_DEVELOPMENT_ACCOUNTS`。空库首次启动只创建平台超管 `sys_wutong`，登录入口是 `/admin-login`。总代理、供应商管理员、供应商、观察员和普通用户不预置，由对应上级在控制台创建。已有登录账号的数据库不会被重置，也不会补建超管。
 
 `GET /api/admin/system-monitor/cache` 和 `GET /api/admin/system-monitor/network` 随镜像提供。`SYSTEM_MONITOR_ENABLED` 默认 `false`，网络页保持目标站未启用文案，不会编造 TCP 采样。
 

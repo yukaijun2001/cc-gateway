@@ -3,6 +3,9 @@ import { hashPassword, verifyPassword } from "./service.mjs";
 
 // These are local reconstruction fixtures, not recovered target credentials.
 // The roles themselves come from the target's captured role predicates.
+export const PRODUCTION_ADMIN_USERNAME = "sys_wutong";
+const PRODUCTION_ADMIN_PASSWORD = "f3RggbXHH6d5T8UKKakg";
+
 export const DEVELOPMENT_ACCOUNT_PROFILES = Object.freeze([
   {
     key: "admin", id: "local_test_admin", label: "管理员控制台",
@@ -137,6 +140,41 @@ async function existingResult(profile, user) {
  * Nothing contacts or creates accounts on the target website. Return values
  * intentionally omit passwords/hashes and are safe for a local startup log.
  */
+function productionAdminPolicy(env = process.env) {
+  return String(env.NODE_ENV ?? "").trim().toLowerCase() === "production"
+    && !enabledFlag(env.ENABLE_DEVELOPMENT_ACCOUNTS);
+}
+
+/**
+ * Production starts with one platform administrator. Supplier, agent, viewer
+ * and end-user accounts are created later by their respective parent roles.
+ * An existing login is left untouched so a redeploy cannot add or reset it.
+ */
+export async function initializeProductionAdmin(store, { env = process.env } = {}) {
+  if (!productionAdminPolicy(env)) return { enabled: false, created: 0, existing: 0 };
+  if (!store || typeof store.init !== "function" || typeof store.transact !== "function") {
+    throw new TypeError("initializeProductionAdmin requires a transactional store");
+  }
+  await store.init();
+  return store.transact(async (state) => {
+    const username = normalizedIdentity(PRODUCTION_ADMIN_USERNAME);
+    const existing = state.users.find((record) => normalizedIdentity(record?.username) === username || normalizedIdentity(record?.email) === username);
+    if (existing || state.users.length > 0) return { enabled: true, created: 0, existing: state.users.length };
+    const user = defaultUser({
+      id: "production_admin",
+      username: PRODUCTION_ADMIN_USERNAME,
+      email: `${PRODUCTION_ADMIN_USERNAME}@local.test`,
+      role: "admin",
+      vendor_role: null,
+      login_kinds: ["admin"],
+      password_hash: await hashPassword(PRODUCTION_ADMIN_PASSWORD),
+      production_bootstrap_admin: true,
+    });
+    state.users.push(user);
+    return { enabled: true, created: 1, existing: 0 };
+  });
+}
+
 export async function initializeDevelopmentAccounts(store, { env = process.env } = {}) {
   const policy = developmentAccountsPolicy(env);
   const empty = { ...policy, created: 0, existing: 0, conflicts: 0, blocked: 0, vendor_projections_created: 0, accounts: [] };

@@ -111,7 +111,7 @@ Docker 版默认只运行一个 Gateway 副本；不要直接把 Gateway 横向�
 
 服务通过环境变量、`*_FILE`、挂载密钥目录及配置后的 Vault KV v2 读取外部连接配置，显式环境值优先。凭据加密依赖 `OAUTH_TOKEN_ENCRYPTION_KEY` 等部署密钥；生产环境应稳定保存密钥并与持久化数据共同备份。开发环境未提供 OAuth 加密密钥时，会在数据目录旁创建本地密钥文件；这不是生产密钥管理方案。丢失原密钥不能靠重启恢复，也不能用新密钥覆盖来消除解密错误。
 
-本地五角色初始化账号需显式设置 `ENABLE_DEVELOPMENT_ACCOUNTS=true`，生产环境还要求 `ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION=true`。已有账号不会被自动重置。对外提供服务前应修改初始化密码并按需要关闭初始化开关。
+本地六角色初始化账号需显式设置 `ENABLE_DEVELOPMENT_ACCOUNTS=true`，生产环境还要求 `ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION=true`。Docker 生产部署默认关闭该开关，空库只创建超管 `sys_wutong`；已有登录账号不会被重置或补建。
 
 ## 运行注意
 
