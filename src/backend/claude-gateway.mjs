@@ -10,6 +10,7 @@ import { normalizeInboundModeration, runInboundModeration } from "./inbound-mode
 import { proxyConnectionUrl } from "./proxy-transport.mjs";
 import { proxyAccountInference } from "./account-runtime-client.mjs";
 import { accountUpstreamHeaders } from "./upstream-headers.mjs";
+import { isPublicClaudeModel, publicClaudeModels } from "./public-models.mjs";
 
 /**
  * Claude Messages API gateway.  The gateway intentionally knows one upstream
@@ -70,6 +71,18 @@ function sendError(res, status, type, message, extra = {}) {
 function bearer(req) {
   const raw = req.headers.authorization || req.headers["x-api-key"] || "";
   return /^Bearer\s+/i.test(raw) ? String(raw).replace(/^Bearer\s+/i, "").trim() : String(raw).trim();
+}
+function publicModelPayload() {
+  const models = publicClaudeModels(process.env);
+  return {
+    object: "list",
+    data: models.map((model) => ({
+      type: "model",
+      id: model.id,
+      display_name: model.display_name,
+      created_at: "2026-10-29T00:00:00Z",
+    })),
+  };
 }
 async function authClient(req, backend) {
   const supplied = bearer(req);
@@ -494,6 +507,7 @@ export class ClaudeGateway {
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return sendError(res, 400, "invalid_request_error", "Request body must be an object");
     if (typeof payload.model !== "string" || !/^claude-[A-Za-z0-9._:-]{1,150}$/.test(payload.model)) return sendError(res, 400, "invalid_request_error", "A Claude model is required");
+    if (!isPublicClaudeModel(payload.model, this.env)) return sendError(res, 400, "invalid_request_error", "Requested model is not available");
     if (!Array.isArray(payload.messages) || !payload.messages.length) return sendError(res, 400, "invalid_request_error", "messages are required");
     if (countTokens) {
       if (payload.stream !== undefined || payload.max_tokens !== undefined) return sendError(res, 400, "invalid_request_error", "count_tokens does not accept stream or max_tokens");
@@ -631,7 +645,7 @@ export class ClaudeGateway {
             groupId: client.group_id || account.group_id || null,
             at: started,
           });
-          await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, streaming: false, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: usage.input_tokens + usage.output_tokens, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
+          await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, streaming: false, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: usage.input_tokens + usage.output_tokens, cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
         } else {
           const estimatedTokens = asInt(body?.input_tokens ?? body?.usage?.input_tokens);
           await this.logRequestIfEnabled("derived", {
@@ -699,7 +713,7 @@ export class ClaudeGateway {
         groupId: client.group_id || account.group_id || null,
         at: started,
       });
-      await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, first_token_ms: observation.value, streaming: true, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: asInt(usage.input_tokens) + asInt(usage.output_tokens), spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
+      await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, first_token_ms: observation.value, streaming: true, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: asInt(usage.input_tokens) + asInt(usage.output_tokens), cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
     } catch (cause) {
       completedLatencyMs ??= Date.now() - started;
       await done();
@@ -722,6 +736,26 @@ export class ClaudeGateway {
       result?.cleanup?.();
       await done();
     }
+  }
+
+  async handleModels(req, res) {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "access-control-allow-methods": "GET,OPTIONS", "access-control-allow-headers": "authorization,content-type,x-api-key,anthropic-version", "access-control-max-age": "600" });
+      return res.end();
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") return sendError(res, 405, "method_not_allowed", "Only GET /v1/models is supported", { allow: "GET" });
+    const client = await authClient(req, this.backend);
+    if (!client) return sendError(res, 401, "authentication_error", "A valid Claude client token is required");
+    if (this.licenseAccess) {
+      let access;
+      try { access = await this.licenseAccess(); }
+      catch { access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
+      if (access?.allowed !== true) {
+        const reason = String(access?.reason || "license_invalid");
+        return sendJson(res, 402, { type: "error", error: { type: "license_error", message: reason }, code: reason });
+      }
+    }
+    return sendJson(res, 200, publicModelPayload());
   }
 }
 

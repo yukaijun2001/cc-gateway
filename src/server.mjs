@@ -29,6 +29,7 @@ import { startOnboardingWorker } from "./backend/onboarding-worker.mjs";
 import { TARGET_DEFAULT_POLICY, TARGET_GROUP, TARGET_PLAN } from "./backend/target-catalog.mjs";
 import { resolveClientIp } from "./backend/ip-allowlist.mjs";
 import { installBundledClientDefaults } from "./backend/bundled-client-defaults.mjs";
+import { ensureDefaultModelPricing } from "./backend/default-model-pricing.mjs";
 import { getGatewayWorkers, setGatewayWorkers } from "./backend/runtime-config.mjs";
 import { proxyKibanaRequest, kibanaFramePolicy } from "./backend/kibana-adapter.mjs";
 import { createAccessLogSink } from "./backend/access-log-sink.mjs";
@@ -997,6 +998,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/v1/messages" || url.pathname === "/api/v1/messages") return await claudeGateway.handle(req, res, { clientIp: clientIp(req) });
     if (url.pathname === "/v1/messages/count_tokens" || url.pathname === "/api/v1/messages/count_tokens") return await claudeGateway.handle(req, res, { countTokens: true, clientIp: clientIp(req) });
+    if (url.pathname === "/v1/models" || url.pathname === "/api/v1/models") return await claudeGateway.handleModels(req, res);
     // The target serves the SPA shell for the browser OAuth callback at this
     // API-looking path so the client router can finish the exchange.
     if (url.pathname === "/api/auth/callback" && (req.method === "GET" || req.method === "HEAD")) return await staticFile(req, res, { pathname: "/index.html" });
@@ -1033,6 +1035,8 @@ const productionAdmin = await initializeProductionAdmin(store, { env: process.en
 if (productionAdmin.enabled) {
   console.log(`Production administrator: ${productionAdmin.created} created, ${productionAdmin.existing} existing login account(s) left unchanged`);
 }
+const modelPricing = await ensureDefaultModelPricing(store);
+if (modelPricing.created) console.log(`Claude model pricing: ${modelPricing.created} default price row(s) created`);
 server.listen(PORT, HOST, () => console.log(`Rebuild server listening at http://${HOST}:${PORT}`));
 // The account cards render Anthropic's own quota percentages, so the stored
 // usage snapshot has to be re-read on a schedule; otherwise the bars and the

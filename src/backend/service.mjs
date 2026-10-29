@@ -19,6 +19,7 @@ import {
   isSupportedClaudeAccount,
   normalizeClaudeProvider,
 } from "./schema.mjs";
+import { consoleLog } from "./console-data.mjs";
 import { kafkaPublishEvent } from "./integrations.mjs";
 import { readSmtpConfig, sendSmtpMail } from "./smtp.mjs";
 import { probeProxy } from "./proxy-transport.mjs";
@@ -789,12 +790,39 @@ export class BackendService {
 
   // ---- Client/API key lifecycle ---------------------------------------
 
+  async clientUsageAmounts() {
+    const [usage, logs, clients, groups] = await Promise.all([
+      this.store.collection("usage").catch(() => []),
+      this.store.collection("logs").catch(() => []),
+      this.store.collection("clients").catch(() => []),
+      this.store.collection("groups").catch(() => []),
+    ]);
+    const multiplierByGroup = new Map((Array.isArray(groups) ? groups : []).map((group) => {
+      const value = asNumber(group?.cost_multiplier, 1);
+      return [group?.id, Number.isFinite(value) && value > 0 ? value : 1];
+    }));
+    const multiplierByClient = new Map((Array.isArray(clients) ? clients : []).map((client) => [client?.id, multiplierByGroup.get(client?.group_id) ?? 1]));
+    const rows = [...(Array.isArray(usage) ? usage : []), ...(Array.isArray(logs) ? logs : [])];
+    const seen = new Set();
+    const amounts = new Map();
+    for (const row of rows) {
+      if (!row?.client_id || row.blocked) continue;
+      const key = row.trace_id || row.id;
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      const normalized = consoleLog(row, multiplierByClient.get(row.client_id));
+      amounts.set(row.client_id, asNumber(amounts.get(row.client_id)) + asNumber(normalized.cost));
+    }
+    return amounts;
+  }
+
   async listClients(actor, { includeDeleted = false, all = false } = {}) {
     assertAuthenticated(actor);
     let items = await this.store.collection("clients");
     if (!all && !isAdmin(actor)) items = items.filter((item) => item.owner_user_id === actor.id);
     if (!includeDeleted) items = items.filter((item) => !item.deleted_at);
-    return items.map(publicClient);
+    const amounts = await this.clientUsageAmounts();
+    return items.map((item) => publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }));
   }
 
   async getClient(actor, id) {
@@ -802,7 +830,8 @@ export class BackendService {
     const client = await this.store.get("clients", id);
     if (!client || client.deleted_at) fail(404, "client_not_found", "Client not found");
     if (!isAdmin(actor) && client.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
-    return publicClient(client);
+    const amounts = await this.clientUsageAmounts();
+    return publicClient({ ...client, spend_usd: Math.max(asNumber(client.spend_usd), asNumber(amounts.get(client.id))) });
   }
 
   async createClient(actor, input = {}) {
@@ -979,6 +1008,7 @@ export class BackendService {
       client_id: input.client_id || null,
       model: input.request_model || input.model || null,
       created_at: createdAt,
+      cost_official_usd: asNumber(input.cost_official_usd ?? input.official_usd),
       spend_usd: asNumber(input.spend_usd),
       input_tokens: asInt(input.input_tokens),
       output_tokens: asInt(input.output_tokens),
@@ -1014,6 +1044,7 @@ export class BackendService {
       client_id: input.client_id || null,
       model: input.request_model || input.model || null,
       created_at: log.created_at,
+      cost_official_usd: asNumber(input.cost_official_usd ?? input.official_usd),
       spend_usd: asNumber(input.spend_usd),
       input_tokens: asInt(input.input_tokens),
       output_tokens: asInt(input.output_tokens),

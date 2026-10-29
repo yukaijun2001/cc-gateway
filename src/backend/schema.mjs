@@ -302,6 +302,8 @@ export function defaultLog(input = {}) {
     block_source: null,
     billing_multiplier: null,
     billing_evaluation_failed: false,
+    cost_official_usd: 0,
+    spend_usd: 0,
     error_message: null,
     ...input,
   }, { create: true });
@@ -314,6 +316,7 @@ export function defaultUsage(input = {}) {
     client_id: null,
     model: null,
     created_at: nowIso(),
+    cost_official_usd: 0,
     spend_usd: 0,
     input_tokens: 0,
     output_tokens: 0,
@@ -357,10 +360,20 @@ export function publicAuthUser(user) {
   };
 }
 
-export function publicClient(client) {
+export function publicClient(client, usageRows = null) {
   if (!client) return null;
   const { token_hash: _tokenHash, token_salt: _tokenSalt, ...safe } = client;
-  return { ...safe };
+  const stored = Number(safe.used_usd ?? safe.spend_usd ?? 0);
+  let used = Number.isFinite(stored) ? stored : 0;
+  if (Array.isArray(usageRows)) {
+    const summed = usageRows.reduce((sum, row) => {
+      if (!row || row.client_id !== client.id || row.blocked) return sum;
+      const amount = Number(row.spend_usd ?? row.cost_usd ?? row.cost ?? row.cost_official_usd ?? 0);
+      return sum + (Number.isFinite(amount) ? amount : 0);
+    }, 0);
+    if (summed > used) used = summed;
+  }
+  return { ...safe, used_usd: Number.isFinite(used) ? used : 0 };
 }
 
 export function publicOAuthAccount(account) {

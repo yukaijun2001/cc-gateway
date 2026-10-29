@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { priceModelUsage } from './default-model-pricing.mjs';
 import { vendorOwnerIds } from './vendor-scope.mjs';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
@@ -26,14 +27,34 @@ function consoleQuota(quota) {
  const fable=fableQuota(quota);
  return fable&&!quota.limits?.some(v=>v.kind==='weekly_scoped'&&v.scope?.model?.display_name?.trim().toLowerCase()==='fable')?{...quota,limits:[...(quota.limits||[]),{kind:'weekly_scoped',scope:{model:{display_name:'fable'}},percent:fable.utilization,resets_at:fable.resets_at,is_active:fable.is_active??true}]}:quota;
 }
-export function consoleLog(row) {
- return {...row,created_at:row.created_at||row.createdAt,status_code:row.status_code??row.response_status,response_status:row.response_status??row.status_code,cache_read:num(row.cache_read??row.cache_read_input_tokens),cache_write:num(row.cache_write??row.cache_creation_input_tokens),total_tokens:num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+num(row.cache_read_input_tokens)+num(row.cache_creation_input_tokens))),cost:num(row.cost??row.cost_usd??row.spend_usd),request_model:row.request_model||row.model,billed_model:row.billed_model||row.model,account_id:row.account_id||row.oauth_account_id};
+function positiveMultiplier(value) {
+ const parsed=Number(value);
+ return Number.isFinite(parsed)&&parsed>0?parsed:null;
+}
+export function consoleLog(row, multiplier=null) {
+ const cacheRead=num(row.cache_read??row.cache_read_input_tokens);
+ const cacheWrite=num(row.cache_write??row.cache_creation_input_tokens);
+ const totalTokens=num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+cacheRead+cacheWrite));
+ const priced=priceModelUsage(row.request_model||row.model||row.billed_model, {...row, cache_read_input_tokens:cacheRead, cache_creation_input_tokens:cacheWrite});
+ const storedOfficial=num(row.cost_official??row.cost_official_usd);
+ const storedSpend=num(row.cost??row.cost_usd??row.spend_usd);
+ const savedMultiplier=positiveMultiplier(row.billing_multiplier);
+ const activeMultiplier=savedMultiplier??positiveMultiplier(multiplier)??1;
+ const costOfficial=storedOfficial>0?storedOfficial:(priced.matched?priced.official_usd:0);
+ const cost=storedSpend>0?storedSpend:(priced.matched?Math.round((costOfficial*activeMultiplier+Number.EPSILON)*1e6)/1e6:costOfficial);
+ return {...row,created_at:row.created_at||row.createdAt,status_code:row.status_code??row.response_status,response_status:row.response_status??row.status_code,cache_read:cacheRead,cache_write:cacheWrite,total_tokens:totalTokens,cost,cost_official:costOfficial,billing_multiplier:row.billing_multiplier??(priced.matched&&storedSpend<=0?activeMultiplier:row.billing_multiplier??null),request_model:row.request_model||row.model,billed_model:row.billed_model||row.model,account_id:row.account_id||row.oauth_account_id};
 }
 export async function consoleUsageRows(store, { normalize = consoleLog } = {}) {
- const logs=(await store.collection('logs')).map(normalize);
+ const [clients, groups] = await Promise.all([
+  typeof store.collection==='function'?store.collection('clients').catch(()=>[]):[],
+  typeof store.collection==='function'?store.collection('groups').catch(()=>[]):[],
+ ]);
+ const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
+ const multiplierByClient=new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
+ const logs=(await store.collection('logs')).map(row=>normalize(row, multiplierByClient.get(row?.client_id)));
  const key=v=>v.trace_id||v.request_id||`${v.user_id||''}|${v.client_id||''}|${v.request_model||''}|${v.account_id||''}|${v.created_at}`;
  const keys=new Set(logs.map(key));
- return [...logs,...(await store.collection('usage')).map(normalize).filter(v=>!keys.has(key(v)))];
+ return [...logs,...(await store.collection('usage')).map(row=>normalize(row, multiplierByClient.get(row?.client_id))).filter(v=>!keys.has(key(v)))];
 }
 export function usageSummary(rows) {
  const summary={requests:0,tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,opus:0,fable:0};
@@ -461,7 +482,7 @@ export function accountCostWindows(account, rows) {
  for(const [label,duration] of [['5h',5*3600000],['7d',7*86400000],['30d',30*86400000]]){
   const selected=mine.filter(v=>Date.parse(v.created_at)>=Date.now()-duration),sum=usageSummary(selected);
   result[`req_${label}`]=sum.requests;result[`tokens_${label}`]=sum.tokens;result[`cost_${label}`]=sum.cost;
-  result[`cost_official_${label}`]=selected.reduce((n,v)=>n+num(v.cost_official??v.cost_usd??v.cost),0);
+  result[`cost_official_${label}`]=selected.reduce((n,v)=>n+num(v.cost_official),0);
   result[`cache_credit_loss_${label}`]=selected.reduce((n,v)=>n+num(v.cache_credit_loss),0);
  }return result;
 }

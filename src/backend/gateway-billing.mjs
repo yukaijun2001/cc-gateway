@@ -1,4 +1,5 @@
 import { previewBillingExpression } from "./billing-expression.mjs";
+import { priceModelUsage } from "./default-model-pricing.mjs";
 import { makeId, nowIso } from "./schema.mjs";
 
 const DEFAULT_PREBILL_USD = 0.025;
@@ -148,22 +149,42 @@ export async function settleRequestBilling({
   const setting = await settingValue(store, "prebill_usd");
   const configuredPrebill = setting === null || setting === undefined || String(setting).trim() === "" ? NaN : Number(setting);
   const prebill = Number.isFinite(configuredPrebill) ? Math.max(0, configuredPrebill) : DEFAULT_PREBILL_USD;
+  const builtin = priceModelUsage(model, usage);
   if (!pricing) {
+    if (builtin.matched) {
+      const multiplier = await groupMultiplier(store, groupId);
+      return {
+        official_usd: builtin.official_usd,
+        spend_usd: round(builtin.official_usd * multiplier, 6),
+        billing_multiplier: multiplier,
+        billing_failure: false,
+        pricing_source: "builtin",
+      };
+    }
     const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, error: `No effective model pricing for ${model}` });
     await store.insert("billingFailures", failure);
-    return { spend_usd: 0, billing_multiplier: 1, billing_failure: true };
+    return { official_usd: 0, spend_usd: 0, billing_multiplier: 1, billing_failure: true };
   }
   try {
-    const base = String(pricing.billing_expression ?? "").trim()
+    let base = String(pricing.billing_expression ?? "").trim()
       ? expressionCost(pricing, usage, payload).cost
       : fixedPriceCost(pricing, usage);
+    // A stored row can be an all-zero placeholder created before prices were
+    // configured. Prefer the shipped Anthropic table so the console does not
+    // keep rendering $0 for a request that already has token usage.
+    if ((!Number.isFinite(base) || base <= 0) && builtin.matched && builtin.official_usd > 0) base = builtin.official_usd;
     if (!Number.isFinite(base) || base < 0) throw new Error("Model pricing produced an invalid amount");
     const multiplier = await groupMultiplier(store, groupId);
-    return { spend_usd: round(base * multiplier, 6), billing_multiplier: multiplier, billing_failure: false };
+    return {
+      official_usd: round(base, 6),
+      spend_usd: round(base * multiplier, 6),
+      billing_multiplier: multiplier,
+      billing_failure: false,
+    };
   } catch (cause) {
     const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, error: cause?.message || "Billing evaluation failed" });
     await store.insert("billingFailures", failure);
-    return { spend_usd: 0, billing_multiplier: 1, billing_failure: true };
+    return { official_usd: 0, spend_usd: 0, billing_multiplier: 1, billing_failure: true };
   }
 }
 
