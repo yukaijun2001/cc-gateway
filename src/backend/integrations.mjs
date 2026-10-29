@@ -68,8 +68,8 @@ const CLAUDE_OAUTH_DEFAULTS = Object.freeze({
     // endpoint accepts the browser flow intermittently, but Cloudflare can
     // classify the same request as a generic rate-limit before OAuth sees it.
     tokenUrl: "https://platform.claude.com/v1/oauth/token",
-    redirectUri: "http://localhost:54545/callback",
-    scopes: "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload",
+    redirectUri: "https://console.anthropic.com/oauth/code/callback",
+    scopes: "user:inference user:profile user:sessions:claude_code user:mcp_servers user:file_upload",
   }),
   setup_token: Object.freeze({
     authorizeUrl: "https://claude.com/cai/oauth/authorize",
