@@ -277,6 +277,23 @@ function thinkingActive(payload) {
   return isObject(payload?.thinking) && ["enabled", "adaptive"].includes(String(payload.thinking.type));
 }
 
+function applyThinkingContextManagement(payload) {
+  payload.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
+  // Anthropic rejects this edit strategy unless thinking is also enabled.
+  // Preserve an explicit caller choice and only fill the minimum valid budget.
+  if (!thinkingActive(payload)) {
+    payload.thinking = { type: "enabled", budget_tokens: 1024 };
+  }
+  const budget = Number(payload.thinking?.budget_tokens);
+  if (payload.thinking?.type === "enabled" && (!Number.isSafeInteger(budget) || budget < 1024)) {
+    payload.thinking.budget_tokens = 1024;
+  }
+  const minimumOutput = (Number(payload.thinking?.budget_tokens) || 1024) + 1;
+  if (!Number.isSafeInteger(payload.max_tokens) || payload.max_tokens <= payload.thinking?.budget_tokens) {
+    payload.max_tokens = minimumOutput;
+  }
+}
+
 function normalizeTemperature(payload, options) {
   if (thinkingActive(payload)) {
     if (options.validate.normalizeTemperature) delete payload.temperature;
@@ -356,12 +373,12 @@ export function rewriteClaudeRequest({ payload, account, template, inboundHeader
       mode = "aggressive";
       body.tools = clone(template.tools ?? []);
       body.system = templateSystem(template, account, body, options);
-      body.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
+      applyThinkingContextManagement(body);
     } else {
       mode = options.clean.thirdPartyAppCompat ? "third_party" : "canonical";
       if (options.clean.thirdPartyAppCompat) {
         body.system = templateSystem(template, account, body, options);
-        body.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
+        applyThinkingContextManagement(body);
         if (options.clean.thirdPartyToolNameRewrite !== false) {
           const rewritten = rewriteThirdPartyToolNames(body.tools);
           body.tools = rewritten.tools;
