@@ -998,6 +998,15 @@ async function oauthApi(ctx, p) {
   }
   // 目标站 DELETE 只归档：200 {"ok":true,"id":…,"status":"archived"}。
   if (tail.length === 1 && req.method === "DELETE") { const next = await updateOAuthAccount(store, account.id, { status: "archived", deleted_at: now() }); return json(res, 200, { ok: true, id: next.id, status: next.status }); }
+  // 超管永久删除是独立动作，不能复用上面的归档 DELETE。只有已停用的
+  // Claude 账号可以物理移除；启用、异常、归档和非 Claude 账号都原样保留。
+  if (tail[1] === "purge" && req.method === "POST" && tail.length === 2) {
+    if (!isAdmin(u)) return error(res, 403, "forbidden", "只有超管可以永久删除已停用账号");
+    if (!isSupportedClaudeAccount(account)) return error(res, 400, "unsupported_account", "只有 Claude 账号可以永久删除");
+    if (account.status !== "disabled") return error(res, 400, "account_not_disabled", "只有已停用的账号可以永久删除");
+    await store.remove("oauthAccounts", account.id);
+    return json(res, 200, { ok: true, id: account.id, deleted: true });
+  }
   if (tail[1] === "session-slots" && req.method === "GET") return json(res,200,sessionSlotsView(account));
   if (tail[1] === "disguise-status" && req.method === "GET") {
     const template = account.cc_template_id ? await store.get("disguiseTemplates", account.cc_template_id) : null;

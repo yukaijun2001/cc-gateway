@@ -34,6 +34,24 @@ const DEFAULT_ACCOUNT_NAME = "Claude OAuth account";
 const emailAccountName = (email) => String(email || "").split("@")[0].trim();
 const firstText = (...values) => values.map((value) => String(value ?? "").trim()).find(Boolean) || "";
 
+function sameIdentity(left, right) {
+  const a = String(left ?? "").trim().toLowerCase();
+  const b = String(right ?? "").trim().toLowerCase();
+  return Boolean(a && b && a === b);
+}
+
+/** Re-login mints a fresh token, so fingerprints never match the old card.
+ *  Match the Claude account itself and overwrite that row instead of inserting another one. */
+function findExistingClaudeAccount(accounts, { accessFingerprint, refreshFingerprint, email, accountUuid }) {
+  return accounts.find((item) => !item.deleted_at && isClaudeProvider(item.provider ?? CLAUDE_PROVIDER) && (
+    (accessFingerprint && item.access_token_fingerprint === accessFingerprint)
+    || (refreshFingerprint && item.refresh_token_fingerprint === refreshFingerprint)
+    || sameIdentity(email, item.email)
+    || sameIdentity(accountUuid, item.account_uuid)
+  ));
+}
+
+
 const POLICY_FIELDS = [
   "account_type", "weight", "max_rpm", "max_tpm", "max_concurrent", "max_sessions",
   "session_ttl_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
@@ -215,8 +233,8 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
   const appliedPolicy = applyAccountPolicyTemplate(snapshot, input);
   const resolvedCcTemplateId = normalizeClaudeProvider(provider) === CLAUDE_PROVIDER ? resolveCcTemplateId(snapshot, input) : null;
   const maxConcurrency = concurrency(input.max_concurrency ?? input.max_concurrent ?? appliedPolicy.policy.max_concurrent);
-  const prior = snapshot.oauthAccounts.find(v => !v.deleted_at && ((accessFingerprint && v.access_token_fingerprint === accessFingerprint) || (refreshFingerprint && v.refresh_token_fingerprint === refreshFingerprint)));
-  if (prior && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 OAuth Token 已导入", {overwrite_allowed:true,existing:{id:prior.id,name:prior.name},replace_mode:"restore"});
+  const prior = findExistingClaudeAccount(snapshot.oauthAccounts, { accessFingerprint, refreshFingerprint, email: input.email, accountUuid: input.account_uuid });
+  if (prior && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 Claude 账号已存在，重新授权会覆盖原账号", {overwrite_allowed:true,existing:{id:prior.id,name:prior.name},replace_mode:"restore"});
   const binding = prior && input.replace_outbound_proxy !== true ? {outbound_proxy_mode:prior.outbound_proxy_mode??'direct',outbound_proxy_id:prior.outbound_proxy_id??null} : validateProxyBinding(snapshot, input);
   const selectedProxy = snapshot.outboundProxies.find(v => v.id === binding.outbound_proxy_id);
   const identityUrl = String(env.OAUTH_USERINFO_URL || env.OAUTH_USERINFO_ENDPOINT || "").trim();
@@ -292,12 +310,12 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
     const priorQueueImport = onboardingQueueId ? state.oauthAccounts.find((row) => row.onboarding_queue_id === onboardingQueueId) : null;
     if (priorQueueImport) return completeQueue(priorQueueImport);
     imported.cc_template_id = resolveCcTemplateId(state, input);
-    const existing = state.oauthAccounts.find((item) => !item.deleted_at && isClaudeProvider(item.provider ?? CLAUDE_PROVIDER) && ((accessFingerprint && item.access_token_fingerprint === accessFingerprint) || (refreshFingerprint && item.refresh_token_fingerprint === refreshFingerprint)));
-    if (existing && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 OAuth Token 已导入", {overwrite_allowed:true,existing:{id:existing.id,name:existing.name},replace_mode:"restore"});
+    const existing = findExistingClaudeAccount(state.oauthAccounts, { accessFingerprint, refreshFingerprint, email: imported.email || input.email, accountUuid: imported.account_uuid || input.account_uuid });
+    if (existing && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 Claude 账号已存在，重新授权会覆盖原账号", {overwrite_allowed:true,existing:{id:existing.id,name:existing.name},replace_mode:"restore"});
     if (!existing && capacity.enforced) assertLicenseCapacityInState(state, "accounts", capacity.limit, 1);
     if (existing) {
       overwritten = true;
-      const replacement = { ...existing, ...imported, ...(input.replace_outbound_proxy === true ? {} : {outbound_proxy_mode:existing.outbound_proxy_mode,outbound_proxy_id:existing.outbound_proxy_id}), id: existing.id, created_at: existing.created_at, owner_user_id: existing.owner_user_id, usage:existing.usage, stats:existing.stats, claude_utilization:existing.claude_utilization, status: existing.status, updated_at: new Date(clock()).toISOString() };
+      const replacement = { ...existing, ...imported, ...(input.replace_outbound_proxy === true ? {} : {outbound_proxy_mode:existing.outbound_proxy_mode,outbound_proxy_id:existing.outbound_proxy_id}), id: existing.id, created_at: existing.created_at, owner_user_id: existing.owner_user_id, group_id: existing.group_id, group_ids: existing.group_ids, cc_template_id: existing.cc_template_id ?? imported.cc_template_id, disguise_template_id: existing.disguise_template_id ?? imported.disguise_template_id, usage:existing.usage, stats:existing.stats, claude_utilization:existing.claude_utilization, usage_windows:existing.usage_windows, status: existing.status, token_revision:(Number(existing.token_revision)||0)+1, updated_at: new Date(clock()).toISOString() };
       if(input.replace_outbound_proxy === true) Object.assign(replacement, validateProxyBinding(state, replacement));
       state.oauthAccounts[state.oauthAccounts.findIndex((item) => item.id === existing.id)] = replacement;
       return completeQueue(replacement);

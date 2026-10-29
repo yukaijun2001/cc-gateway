@@ -40909,7 +40909,7 @@ function GZ({
                 const Be = await Q(`/admin/oauth-accounts/${g.account.id}/refresh-usage`, {
                     method: "POST"
                 });
-                await mt(), S({
+                await mt(), a(), S({
                     scope: "account-actions",
                     tone: "ok",
                     message: `用量刷新成功：已使用 access_token ${Be.access_token_masked} 调用 usage 接口`
@@ -40977,6 +40977,26 @@ function GZ({
             } finally {
                 M(!1)
             }
+        }
+    }
+    async function purgeDisabledAccount() {
+        if (!g || g.account.id !== e || E || d?.role !== "admin" || g.account.status !== "disabled") return;
+        const name = g.account.name || g.account.email || g.account.id;
+        if (!await At.confirm(`永久删除已停用账号「${name}」？删除后账号、凭据和池内记录都无法恢复。`, {
+            title: "二次确认删除",
+            okLabel: "确认永久删除",
+            cancelLabel: "取消",
+            danger: true
+        })) return;
+        M(true), S(null);
+        try {
+            await Q(`/admin/oauth-accounts/${g.account.id}/purge`, { method: "POST" });
+            a(), i();
+        } catch (pt) {
+            const Et = pt instanceof Error ? pt.message : "Failed to delete account";
+            S({ scope: "account-actions", tone: "err", message: `永久删除失败：${Et}` });
+        } finally {
+            M(false);
         }
     }
 
@@ -41861,6 +41881,11 @@ function GZ({
                     onClick: Cn,
                     disabled: E,
                     children: "归档"
+                }), d?.role === "admin" && g.account.status === "disabled" && n.jsx(F, {
+                    variant: "ghost",
+                    onClick: () => void purgeDisabledAccount(),
+                    disabled: E,
+                    children: "删除"
                 })]
             }), kr && n.jsx("p", {
                 className: "text-[11px] text-[var(--ink-3)]",
