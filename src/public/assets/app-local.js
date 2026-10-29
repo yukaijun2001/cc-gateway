@@ -28719,8 +28719,7 @@ function $V(e, t, r) {
 }
 
 function gy(e, t) {
-    const label = e.profile_label || e.config?.profile_label || (e.source === "cliproxyapi" ? "CLIProxyAPI" : "");
-    const r = [...label ? [label] : [], ...e.is_default ? ["默认"] : [], e.name, Rk(e.source).label, `${e.tools_count??0} 工具`];
+    const r = [...e.is_default ? ["默认"] : [], e.name, Rk(e.source).label, `${e.tools_count??0} 工具`];
     return t && e.id === t && r.push("当前"), r.join(" · ")
 }
 const HV = ["http", "https", "socks4", "socks4a", "socks5", "socks5h"];
@@ -40909,7 +40908,7 @@ function GZ({
                 const Be = await Q(`/admin/oauth-accounts/${g.account.id}/refresh-usage`, {
                     method: "POST"
                 });
-                await mt(), a(), S({
+                await mt(), S({
                     scope: "account-actions",
                     tone: "ok",
                     message: `用量刷新成功：已使用 access_token ${Be.access_token_masked} 调用 usage 接口`
@@ -40980,7 +40979,7 @@ function GZ({
         }
     }
     async function purgeDisabledAccount() {
-        if (!g || g.account.id !== e || E || d?.role !== "admin" || g.account.status !== "disabled") return;
+        if (!g || g.account.id !== e || E || !yl(d) || g.account.status !== "disabled") return;
         const name = g.account.name || g.account.email || g.account.id;
         if (!await At.confirm(`永久删除已停用账号「${name}」？删除后账号、凭据和池内记录都无法恢复。`, {
             title: "二次确认删除",
@@ -41881,7 +41880,7 @@ function GZ({
                     onClick: Cn,
                     disabled: E,
                     children: "归档"
-                }), d?.role === "admin" && g.account.status === "disabled" && n.jsx(F, {
+                }), yl(d) && g.account.status === "disabled" && n.jsx(F, {
                     variant: "ghost",
                     onClick: () => void purgeDisabledAccount(),
                     disabled: E,
@@ -44506,7 +44505,6 @@ account-02 | sk-ant-oat01-…`,
         })]
     })
 }
-
 function mee({
     run: e,
     onClose: t

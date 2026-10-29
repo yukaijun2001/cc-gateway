@@ -309,8 +309,8 @@ auto_configure_unified_license() {
   # changed its administrator password.  Do not require callers to rewrite the
   # dotenv file (and never print these values); the persisted file remains the
   # source of defaults for unattended reruns.
-  admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID admin@local.test)}"
-  admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD LocalAdmin@2026)}"
+  admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID sys_wutong)}"
+  admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD f3RggbXHH6d5T8UKKakg)}"
   customer_id="${ISSUER_DEFAULT_CUSTOMER_ID:-$(env_value ISSUER_DEFAULT_CUSTOMER_ID default-customer)}"
   [[ -n "$admin_id" && -n "$admin_password" && -n "$customer_id" ]] || die "Issuer bootstrap identity/password/customer cannot be empty."
   log "Reading the Gateway instance identity before provisioning its unified license..."
