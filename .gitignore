@@ -10,5 +10,10 @@ docker/license-issuer/secrets/
 src/.data/
 src/node_modules/
 docker/license-issuer/node_modules/
-src/source/
+src/source/parts/
+src/source/*
+!src/source/local-overrides/
+src/source/local-overrides/*
+!src/source/local-overrides/*.js
+!src/source/local-overrides/manifest.json
 src/test/
