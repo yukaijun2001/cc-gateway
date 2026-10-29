@@ -532,7 +532,21 @@ async function overviewFor(url) {
     report_stale: false,
   };
 }
-
+async function timedProbe(label, probe, timeoutMs = 4_000) {
+  const started = process.hrtime.bigint();
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve().then(probe),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("probe_timeout")), timeoutMs); }),
+    ]);
+    return { label, status: "ok", latency_ms: Number((Number(process.hrtime.bigint() - started) / 1e6).toFixed(3)), error: null };
+  } catch (cause) {
+    return { label, status: "error", latency_ms: Number((Number(process.hrtime.bigint() - started) / 1e6).toFixed(3)), error: cause?.message || "probe_failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function systemComponents() {
   const generatedAt = new Date().toISOString();
   const components = [
@@ -569,7 +583,7 @@ async function systemComponents() {
       const response = await fetch(tlsSidecarUrl, {
         method: "GET",
         redirect: "manual",
-        signal: AbortSignal.timeout(1_000),
+        signal: AbortSignal.timeout(4_000),
       });
       if (response.status >= 500) throw new Error(`sidecar_http_${response.status}`);
       return response.status;

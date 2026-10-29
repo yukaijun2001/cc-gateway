@@ -240,7 +240,11 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     const components = await getJson("/api/admin/system/components", authorization);
     check(Array.isArray(components.components), "Component response is malformed");
     const byKey = new Map(components.components.map((component) => [component.key, component]));
-    for (const key of ["postgres", "redis", "tls_sidecar", "tls_profiles"]) check(byKey.get(key)?.status === "ok", `${key} component is not operational`);
+    for (const key of ["postgres", "redis", "tls_sidecar", "tls_profiles"]) {
+      const component = byKey.get(key);
+      const reason = component?.error ? `: ${String(component.error).slice(0, 160)}` : component ? ` (status ${component.status})` : " (missing)";
+      check(component?.status === "ok", `${key} component is not operational${reason}`);
+    }
     const sidecarUrl = new URL(env.TLS_SIDECAR_PROBE_URL || env.TLS_SIDECAR_URL || "http://tls-sidecar:39090/healthz");
     sidecarUrl.pathname = "/fingerprint";
     sidecarUrl.search = "";
@@ -330,8 +334,11 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     log("NOTE 12-menu read contracts checked; external proxy, webhook, and inference delivery need their separate integration checks.");
   } catch (cause) {
     // Never echo exception response bodies, connection strings or library messages.
-    // Internal messages contain no credentials; dependency failures are stage-only.
-    failure = new Error(`Deployment verification failed at ${stage}`, { cause });
+    // Check messages are authored locally and contain no credentials.
+    const detail = typeof cause?.message === "string" && cause.message && !/postgres(ql)?:\/\/|redis:\/\/|password|secret|token|authorization/i.test(cause.message)
+      ? `: ${cause.message.slice(0, 240)}`
+      : "";
+    failure = new Error(`Deployment verification failed at ${stage}${detail}`, { cause });
   } finally {
     const cleanupFailures = [];
     for (const item of cleanup.reverse()) {
