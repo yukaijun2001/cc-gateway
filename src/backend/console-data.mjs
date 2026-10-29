@@ -31,7 +31,7 @@ function positiveMultiplier(value) {
  const parsed=Number(value);
  return Number.isFinite(parsed)&&parsed>0?parsed:null;
 }
-export function consoleLog(row, multiplier=null) {
+export function consoleLog(row, fallbackMultiplier=null) {
  const cacheRead=num(row.cache_read??row.cache_read_input_tokens);
  const cacheWrite=num(row.cache_write??row.cache_creation_input_tokens);
  const totalTokens=num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+cacheRead+cacheWrite));
@@ -39,10 +39,21 @@ export function consoleLog(row, multiplier=null) {
  const storedOfficial=num(row.cost_official??row.cost_official_usd);
  const storedSpend=num(row.cost??row.cost_usd??row.spend_usd);
  const savedMultiplier=positiveMultiplier(row.billing_multiplier);
- const activeMultiplier=savedMultiplier??positiveMultiplier(multiplier)??1;
+ const activeMultiplier=savedMultiplier??positiveMultiplier(fallbackMultiplier)??1;
+ const settled=storedSpend>0;
  const costOfficial=storedOfficial>0?storedOfficial:(priced.matched?priced.official_usd:0);
- const cost=storedSpend>0?storedSpend:(priced.matched?Math.round((costOfficial*activeMultiplier+Number.EPSILON)*1e6)/1e6:costOfficial);
- return {...row,created_at:row.created_at||row.createdAt,status_code:row.status_code??row.response_status,response_status:row.response_status??row.status_code,cache_read:cacheRead,cache_write:cacheWrite,total_tokens:totalTokens,cost,cost_official:costOfficial,billing_multiplier:row.billing_multiplier??(priced.matched&&storedSpend<=0?activeMultiplier:row.billing_multiplier??null),request_model:row.request_model||row.model,billed_model:row.billed_model||row.model,account_id:row.account_id||row.oauth_account_id};
+ const cost=settled?storedSpend:(priced.matched?Math.round((costOfficial*activeMultiplier+Number.EPSILON)*1e6)/1e6:costOfficial);
+ const billedMultiplier=savedMultiplier??(settled&&costOfficial>0?storedSpend/costOfficial:(priced.matched&&!settled?activeMultiplier:null));
+ return {...row,created_at:row.created_at||row.createdAt,status_code:row.status_code??row.response_status,response_status:row.response_status??row.status_code,cache_read:cacheRead,cache_write:cacheWrite,total_tokens:totalTokens,cost,cost_official:costOfficial,billing_multiplier:billedMultiplier,request_model:row.request_model||row.model,billed_model:row.billed_model||row.model,account_id:row.account_id||row.oauth_account_id};
+}
+export function usageIdentity(row) {
+ const account=row?.account_id||row?.oauth_account_id||'';
+ const model=row?.request_model||row?.model||'';
+ const read=row?.cache_read??row?.cache_read_input_tokens??'';
+ const write=row?.cache_write??row?.cache_creation_input_tokens??'';
+ // Do not key only on trace_id. The persisted usage copy of a request log
+ // frequently has no trace, so a trace-only key bills that request twice.
+ return [row?.user_id||'', row?.client_id||'', account, model, row?.created_at||'', row?.input_tokens??'', row?.output_tokens??'', read, write].join('|');
 }
 export async function consoleUsageRows(store, { normalize = consoleLog } = {}) {
  const [clients, groups] = await Promise.all([
@@ -51,23 +62,54 @@ export async function consoleUsageRows(store, { normalize = consoleLog } = {}) {
  ]);
  const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
  const multiplierByClient=new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
- const logs=(await store.collection('logs')).map(row=>normalize(row, multiplierByClient.get(row?.client_id)));
- const key=v=>v.trace_id||v.request_id||`${v.user_id||''}|${v.client_id||''}|${v.request_model||''}|${v.account_id||''}|${v.created_at}`;
- const keys=new Set(logs.map(key));
- return [...logs,...(await store.collection('usage')).map(row=>normalize(row, multiplierByClient.get(row?.client_id))).filter(v=>!keys.has(key(v)))];
+ const rawLogs=await store.collection('logs');
+ const rawUsage=await store.collection('usage');
+ const seen=new Set();
+ const rows=[];
+ // A completed request persists both a log and a usage row. Prefer the log so
+ // status and block fields survive, and skip the matching usage copy.
+ for (const row of [...rawLogs, ...rawUsage]) {
+  const normalized=normalize(row, multiplierByClient.get(row?.client_id));
+  const identity=usageIdentity(normalized);
+  if (seen.has(identity)) continue;
+  seen.add(identity);
+  rows.push(normalized);
+ }
+ return rows;
 }
 export function usageSummary(rows) {
- const summary={requests:0,tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,opus:0,fable:0};
- for(const row of rows){summary.requests+=num(row.request_count??1);summary.tokens+=num(row.total_tokens);summary.input_tokens+=num(row.input_tokens);summary.output_tokens+=num(row.output_tokens);summary.cache_read+=num(row.cache_read);summary.cache_write+=num(row.cache_write);summary.cost+=num(row.cost);const model=String(row.request_model||'').toLowerCase();if(model.includes('opus'))summary.opus+=num(row.cost);if(model.includes('fable'))summary.fable+=num(row.cost);}
+ const summary={requests:0,tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,official_cost:0,weighted_multiplier:0,opus:0,fable:0};
+ for(const row of rows){
+  const requests=num(row.request_count??1);
+  const cost=num(row.cost);
+  const official=num(row.cost_official)>0?num(row.cost_official):cost;
+  const multiplier=positiveMultiplier(row.billing_multiplier)??(official>0?cost/official:null);
+  summary.requests+=requests;
+  summary.tokens+=num(row.total_tokens);
+  summary.input_tokens+=num(row.input_tokens);
+  summary.output_tokens+=num(row.output_tokens);
+  summary.cache_read+=num(row.cache_read);
+  summary.cache_write+=num(row.cache_write);
+  summary.cost+=cost;
+  summary.official_cost+=official;
+  if(multiplier!==null) summary.weighted_multiplier+=official*multiplier;
+  const model=String(row.request_model||'').toLowerCase();
+  if(model.includes('opus'))summary.opus+=cost;
+  if(model.includes('fable'))summary.fable+=cost;
+ }
  return summary;
+}
+function cacheHitRate(summary) {
+ const denominator=summary.input_tokens+summary.cache_read+summary.cache_write;
+ return denominator?summary.cache_read/denominator:null;
 }
 export function todaySummary(rows) {
  const midnight=new Date();midnight.setHours(0,0,0,0);const day=midnight.getTime();
  const today=usageSummary(rows.filter(v=>Date.parse(v.created_at)>=day));
  const period=n=>usageSummary(rows.filter(v=>Date.parse(v.created_at)>=day-(n-1)*86400000));
- const cacheDenominator=today.input_tokens+today.cache_read+today.cache_write;
- const rate=cacheDenominator?today.cache_read/cacheDenominator:null;
- return {total_cost:today.cost,total_cost_7d:period(7).cost,total_cost_30d:period(30).cost,avg_multiplier:1,request_count:today.requests,cache_hit_rate_upstream:rate,cache_hit_rate_client:rate,upstream_cache_read:today.cache_read,upstream_cache_write:today.cache_write,client_cache_read:today.cache_read,client_cache_write:today.cache_write,generated_at:new Date().toISOString()};
+ const rate=cacheHitRate(today);
+ const multiplier=today.official_cost>0?today.weighted_multiplier/today.official_cost:(today.requests?1:null);
+ return {total_cost:today.cost,total_cost_7d:period(7).cost,total_cost_30d:period(30).cost,avg_multiplier:multiplier,request_count:today.requests,cache_hit_rate_upstream:rate,cache_hit_rate_client:rate,upstream_cache_read:today.cache_read,upstream_cache_write:today.cache_write,client_cache_read:today.cache_read,client_cache_write:today.cache_write,generated_at:new Date().toISOString()};
 }
 export function accountConsoleView(account,rows=[],templates=[]) {
  const template=templates.find(v=>v.id===(account.cc_template_id||account.disguise_template_id));
@@ -152,9 +194,11 @@ export function modelUsage(rows,accountIds) {
   for(const [key,start] of [['today',midnight.getTime()],['five_hour',now-5*3600000],['seven_day',now-7*86400000],['thirty_day',now-30*86400000]]){const window=usageSummary(selected.filter(v=>Date.parse(v.created_at)>=start));windows[key]={opus:window.opus,fable:window.fable};}
   return {opus_cost:sums.opus,fable_cost:sums.fable,cost:sums.cost,opus:sums.opus,fable:sums.fable,...windows};
  };
+ const ids=new Set(accountIds);
  const accounts=Object.fromEntries(accountIds.map(id=>[id,view(rows.filter(v=>v.account_id===id))]));
- const hasUsage = Object.values(accounts).some((value) => value.cost || value.opus || value.fable || value.today?.opus || value.today?.fable);
- return {accounts,summary:hasUsage ? view(rows.filter(v=>accountIds.includes(v.account_id))) : null,generated_at:hasUsage ? new Date().toISOString() : null};
+ const scoped=ids.size?rows.filter(v=>ids.has(v.account_id)):rows;
+ const hasUsage = scoped.some((row) => num(row.cost) || num(row.request_count??1));
+ return {accounts,summary:hasUsage ? view(scoped) : null,generated_at:hasUsage ? new Date().toISOString() : null};
 }
 export function effectiveCapacity(accounts) {
  const eligible=accounts.filter(v=>v.status==='active'&&v.health_status!=='unhealthy'&&!(v.cooldown_until&&Date.parse(v.cooldown_until)>Date.now()));
@@ -444,7 +488,9 @@ export async function handleConsoleUsageApi(ctx) {
  }
  const owners=await vendorOwnerIds(store,u),accountOwners=new Map(accounts.map(row=>[row.id,row.owner_user_id]));
  const ownerOf=row=>row.account_id||row.oauth_account_id?accountOwners.get(row.account_id||row.oauth_account_id)??null:row.user_id;
- let rows=allRows.filter(v=>u.role==='admin'||owners.has(ownerOf(v)));
+ // 供应商看自己及下级名下账号；普通用户和观察员只看自己令牌产生的记录。
+ // 观察员的账号池是只读视图，不能把全站用量混进个人用量页。
+ let rows=u.role==='admin'?allRows:(u.role==='vendor'?allRows.filter(v=>owners.has(ownerOf(v))):allRows.filter(v=>v.user_id===u.id));
  if(p==='/me/usage'&&usageClientIds.size)rows=rows.map(row=>row.client_id?row:{...row,client_id:usageClientIds.get(row.client_name)||null});
  const range=params.get('range');const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null),until=params.get('until');
  const exact=params.get('created_at');if(exact)rows=rows.filter(v=>Date.parse(v.created_at)>=Date.parse(exact)&&Date.parse(v.created_at)<Date.parse(exact)+1000);

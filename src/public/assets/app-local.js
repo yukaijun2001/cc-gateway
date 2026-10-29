@@ -21896,6 +21896,9 @@ function zm(e) {
 function fJ({
     kpis: e
 }) {
+    const cost = typeof e.totalCost === "number" ? `$${e.totalCost.toFixed(4)}` : "—";
+    const multiplier = typeof e.avgMultiplier === "number" ? `×${e.avgMultiplier.toFixed(3).replace(/\.?0+$/, "")}` : "—";
+    const cache = typeof e.cacheHitRate === "number" ? `${(e.cacheHitRate * 100).toFixed(1)}%` : "—";
     return n.jsxs("div", {
         className: "space-y-2.5",
         children: [n.jsx(qn, {
@@ -21923,11 +21926,21 @@ function fJ({
                 label: "总 Token",
                 value: zm(e.totalTokens)
             }]
+        }), n.jsx(qn, {
+            cols: 3,
+            items: [{
+                label: "计费金额",
+                value: cost
+            }, {
+                label: "平均倍率",
+                value: multiplier
+            }, {
+                label: "缓存命中率",
+                value: cache
+            }]
         })]
     })
 }
-const AA = ["var(--accent)", "var(--info)", "var(--ok)", "var(--warn)", "var(--err)", "var(--ink-2)"];
-
 function mJ(e) {
     let t = 0;
     for (let r = 0; r < e.length; r++) t = t * 31 + e.charCodeAt(r) | 0;

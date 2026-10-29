@@ -1151,13 +1151,13 @@ async function vendorApi(ctx, p) {
     const rows=(await consoleUsageRows(store)).filter(inRange).filter(row=>row.account_id?visibleIds.has(row.account_id):(isAdmin(u)||owners.has(row.user_id))).map(row=>({...row,requests:Number(row.request_count??1),tokens:row.total_tokens,cost:row.cost}));
     const empty = () => ({ requests: 0, tokens: 0, cost: 0, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model_usage: { opus: 0, fable: 0 } });
     const add = (target, row) => {
-      target.requests += Number(row.requests || 0);
-      target.tokens += Number(row.tokens || 0);
-      target.cost += Number(row.cost || 0);
+      target.requests += Number(row.requests || row.request_count || 0);
+      target.tokens += Number(row.tokens || row.total_tokens || 0);
+      target.cost += Number(row.cost || row.spend_usd || 0);
       target.input_tokens += Number(row.input_tokens || 0);
       target.output_tokens += Number(row.output_tokens || 0);
-      target.cache_creation_input_tokens += Number(row.cache_creation_input_tokens || 0);
-      target.cache_read_input_tokens += Number(row.cache_read_input_tokens || 0);
+      target.cache_creation_input_tokens += Number(row.cache_creation_input_tokens || row.cache_write || 0);
+      target.cache_read_input_tokens += Number(row.cache_read_input_tokens || row.cache_read || 0);
       const model = String(row.request_model || row.model || "").toLowerCase();
       if (model.includes("opus")) target.model_usage.opus += Number(row.cost || 0);
       if (model.includes("fable")) target.model_usage.fable += Number(row.cost || 0);
@@ -1189,6 +1189,10 @@ async function vendorApi(ctx, p) {
         tokens: String(Math.max(0, Math.trunc(item.tokens))),
         requests: Math.max(0, Math.trunc(item.requests)),
         account_id: item.account_id,
+        cache_read_input_tokens: Math.max(0, Math.trunc(item.cache_read_input_tokens)),
+        cache_creation_input_tokens: Math.max(0, Math.trunc(item.cache_creation_input_tokens)),
+        input_tokens: Math.max(0, Math.trunc(item.input_tokens)),
+        output_tokens: Math.max(0, Math.trunc(item.output_tokens)),
         model_usage: { opus: item.model_usage.opus, fable: item.model_usage.fable },
         name: account?.name || account?.email || item.account_id,
       };
@@ -1198,13 +1202,15 @@ async function vendorApi(ctx, p) {
       cost: money(x.cost),
       tokens: String(Math.max(0, Math.trunc(x.tokens))),
       requests: Math.max(0, Math.trunc(x.requests)),
+      cache_read_input_tokens: Math.max(0, Math.trunc(x.cache_read_input_tokens)),
+      cache_creation_input_tokens: Math.max(0, Math.trunc(x.cache_creation_input_tokens)),
       model_usage: { opus: x.model_usage.opus, fable: x.model_usage.fable },
     })).sort((a, b) => a.day.localeCompare(b.day));
     return json(res, 200, {
       days: dayRows,
       accounts: accountRows,
       model_usage: totals.model_usage,
-      totals: { cost: money(totals.cost), tokens: String(Math.max(0, Math.trunc(totals.tokens))), requests: Math.max(0, Math.trunc(totals.requests)), model_usage: totals.model_usage },
+      totals: { cost: money(totals.cost), tokens: String(Math.max(0, Math.trunc(totals.tokens))), requests: Math.max(0, Math.trunc(totals.requests)), cache_read_input_tokens: Math.max(0, Math.trunc(totals.cache_read_input_tokens)), cache_creation_input_tokens: Math.max(0, Math.trunc(totals.cache_creation_input_tokens)), model_usage: totals.model_usage },
       report_generated_at: now(), report_stale: false, task_id: null,
       model_usage_generated_at: now(),
     });

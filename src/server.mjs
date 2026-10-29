@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createConfiguredStore, createConfiguredCache } from "./backend/adapters.mjs";
 import { BackendError, BackendService, hashPassword } from "./backend/service.mjs";
 import { defaultGroup, defaultUser, publicClient, publicUser, publicAuthUser, publicOAuthAccount, withTimestamps, makeId } from "./backend/schema.mjs";
-import { handleConsoleUsageApi, handlePublicKeyUsageApi } from "./backend/console-data.mjs";
+import { consoleLog, consoleUsageRows, handleConsoleUsageApi, handlePublicKeyUsageApi } from "./backend/console-data.mjs";
 import { handleNewBuildApi } from "./backend/new-build-api.mjs";
 import { handleExtendedAdminApi } from "./backend/extended-api.mjs";
 import { templateInput } from "./backend/account-policy-templates.mjs";
@@ -331,14 +331,25 @@ function groupView(group, accounts = [], clients = []) {
 }
 function emptyOverview() { return { kpis: { total: 0, successRate: 1, blocked: 0, activeAccounts: 0, activeUsers: 0, totalTokens: 0 }, series: [], top: { users: [], models: [], clients: [], blocks: [] } }; }
 function emptyWallet() { return { balance: 0, currency: "USD", quota_usd: 0, used_usd: 0, available_usd: 0 }; }
-function emptyDashboard(window = "24h") { return { window, bucket: window === "24h" ? "hour" : "day", wallet: emptyWallet(), kpis: { requestCount: 0, successRate: 1, blockedCount: 0, tokenCount: 0 }, modelTrend: [], topClients: [], topModels: [], recentBlocks: [], spend_usd: 0, request_count: 0, input_tokens: 0, output_tokens: 0, buckets: [] }; }
+function emptyDashboard(window = "24h") { return { window, bucket: window === "24h" ? "hour" : "day", wallet: emptyWallet(), kpis: { requestCount: 0, request_count: 0, successRate: 1, success_rate: 1, blockedCount: 0, blocked_count: 0, tokenCount: 0, token_count: 0, totalCost: 0 }, modelTrend: [], topClients: [], topModels: [], recentBlocks: [], spend_usd: 0, request_count: 0, input_tokens: 0, output_tokens: 0, buckets: [] }; }
 function dateKey(value, bucket = "day") { const d = new Date(value || Date.now()); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function numeric(value, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
 async function userUsageRows(userId, window = "24h") {
-  const [usage, logs] = await Promise.all([store.find("usage", (x) => x.user_id === userId), store.find("logs", (x) => x.user_id === userId)]);
+  const [usage, logs, clients, groups] = await Promise.all([
+    store.find("usage", (x) => x.user_id === userId),
+    store.find("logs", (x) => x.user_id === userId),
+    store.collection("clients").catch(() => []),
+    store.collection("groups").catch(() => []),
+  ]);
+  const multiplierByGroup = new Map((groups || []).map((group) => [group.id, Number(group.cost_multiplier) > 0 ? Number(group.cost_multiplier) : 1]));
+  const multiplierByClient = new Map((clients || []).map((client) => [client.id, multiplierByGroup.get(client.group_id) ?? 1]));
+  const normalize = (row) => {
+    const priced = consoleLog(row, multiplierByClient.get(row.client_id));
+    return { ...priced, model: priced.model || priced.request_model, request_count: priced.request_count ?? 1, tokens: priced.total_tokens, spend_usd: priced.cost, cost_usd: priced.cost };
+  };
   // The request writer records both a usage row and a log. Aggregating both
   // would count each completed request twice; logs are a legacy fallback.
-  const source = usage.length ? usage : logs.map((x) => ({ ...x, model: x.model || x.request_model, request_count: x.request_count ?? 1, tokens: x.total_tokens ?? ((x.input_tokens || 0) + (x.output_tokens || 0)), spend_usd: x.spend_usd ?? x.cost_usd ?? 0 }));
+  const source = (usage.length ? usage : logs).map(normalize);
   const days = String(window).endsWith("d") ? numeric(String(window).slice(0, -1), 1) : String(window).endsWith("h") ? numeric(String(window).slice(0, -1), 24) / 24 : 1;
   const since = Date.now() - Math.max(1, days) * 86400000;
   return source.filter((x) => { const t = Date.parse(x.created_at || x.createdAt || ""); return !Number.isFinite(t) || t >= since; });
@@ -406,30 +417,122 @@ async function dashboardFor(user, window = "24h") {
   }
   return {
     window, bucket, since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString(),
-    kpis: { requestCount, successRate: success, blockedCount: scopedLogs.filter((x) => x.blocked || x.block_reason).length, tokenCount },
+    kpis: {
+      requestCount,
+      request_count: requestCount,
+      successRate: success,
+      success_rate: success,
+      blockedCount: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
+      blocked_count: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
+      tokenCount,
+      token_count: tokenCount,
+      totalCost: Math.round((rows.reduce((n, x) => n + numeric(x.spend_usd ?? x.cost), 0) + Number.EPSILON) * 1e6) / 1e6,
+    },
     trend,
-    modelTrend: [...modelMap.values()],
     topClients: [...clientMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
     topModels: [...modelMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
+    // The overview chart keys each point by `bucket`, while the aggregate
+    // above keys the same rows by model. Keep both shapes from one source.
+    modelTrend: usageBucket(rows, bucket).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
     recentBlocks: scopedLogs.filter((x) => x.blocked || x.block_reason).slice(-20).reverse(),
     wallet: (await backend.billing(user)).wallet,
     report_generated_at: new Date().toISOString(),
     report_stale: false,
   };
 }
-async function overviewFor() { const [users, clients, accounts, logs] = await Promise.all([store.collection("users"), store.collection("clients"), store.collection("oauthAccounts"), store.collection("logs")]); const total = logs.length; const blocked = logs.filter((x) => x.blocked || x.block_reason).length; const successful = logs.filter((x) => (x.status_code || 200) < 400 && !x.blocked).length; const seriesMap = new Map(); for (const row of logs) { const t = dateKey(row.created_at || row.createdAt, "day"); const item = seriesMap.get(t) || { t, label: t.slice(0, 10), v: 0 }; item.v++; seriesMap.set(t, item); } const top = (field) => { const m = new Map(); for (const row of logs) { const label = String(row[field] || "unknown"); m.set(label, (m.get(label) || 0) + 1); } return [...m].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v).slice(0, 10); }; return { kpis: { total, successRate: total ? successful / total : 1, blocked, activeAccounts: accounts.filter((x) => x.status === "active").length, activeUsers: users.filter((x) => x.status === "active").length, totalTokens: logs.reduce((n, x) => n + numeric(x.total_tokens), 0) }, series: [...seriesMap.values()].sort((a, b) => a.t.localeCompare(b.t)), top: { users: top("user_id"), models: top("request_model"), clients: top("client_name"), blocks: top("block_reason") } }; }
-async function timedProbe(label, probe) {
-  const started = process.hrtime.bigint();
-  try {
-    await Promise.race([
-      Promise.resolve().then(probe),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("probe_timeout")), 1_000)),
-    ]);
-    return { label, status: "ok", latency_ms: Number((Number(process.hrtime.bigint() - started) / 1e6).toFixed(3)), error: null };
-  } catch (cause) {
-    return { label, status: "error", latency_ms: Number((Number(process.hrtime.bigint() - started) / 1e6).toFixed(3)), error: cause?.message || "probe_failed" };
+async function overviewFor(url) {
+  const params = url?.searchParams;
+  const slice = ["time", "group", "account", "user", "model"].includes(params?.get("slice")) ? params.get("slice") : "time";
+  const granularity = params?.get("granularity") === "hour" ? "hour" : "day";
+  const window = granularity === "hour" ? "24h" : "7d";
+  const [users, clients, accounts, groups, rows] = await Promise.all([
+    store.collection("users"),
+    store.collection("clients"),
+    store.collection("oauthAccounts"),
+    store.collection("groups"),
+    consoleUsageRows(store),
+  ]);
+  const span = granularity === "hour" ? 24 * 3600000 : 7 * 86400000;
+  const until = Date.now();
+  const since = until - span;
+  const scoped = rows.filter((row) => {
+    const timestamp = Date.parse(row.created_at || row.createdAt || "");
+    return Number.isFinite(timestamp) && timestamp >= since && timestamp <= until;
+  });
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const groupById = new Map(groups.map((group) => [group.id, group]));
+  const userById = new Map(users.map((user) => [user.id, user]));
+  const clientById = new Map(clients.map((client) => [client.id, client]));
+  const labelFor = (row) => {
+    const account = accountById.get(row.account_id || row.oauth_account_id);
+    if (slice === "model") return row.request_model || row.model || "unknown";
+    if (slice === "user") {
+      const user = userById.get(row.user_id);
+      return user?.username || user?.email || row.user_id || "unknown";
+    }
+    if (slice === "account") return account?.name || account?.email || row.account_id || "unassigned";
+    if (slice === "group") {
+      const groupId = row.group_id || account?.group_id || account?.group_ids?.[0] || clientById.get(row.client_id)?.group_id;
+      return groupById.get(groupId)?.name || "未分组";
+    }
+    return granularity === "hour" ? "请求" : dateKey(row.created_at, "day").slice(0, 10);
+  };
+  const seriesMap = new Map();
+  const tops = { users: new Map(), models: new Map(), clients: new Map(), blocks: new Map() };
+  let requests = 0, successful = 0, blocked = 0, tokens = 0, cost = 0, official = 0, weighted = 0, cacheRead = 0, cacheWrite = 0, inputTokens = 0;
+  for (const row of scoped) {
+    const count = numeric(row.request_count, 1);
+    const rowTokens = numeric(row.total_tokens, numeric(row.input_tokens) + numeric(row.output_tokens) + numeric(row.cache_read) + numeric(row.cache_write));
+    const rowCost = numeric(row.cost ?? row.spend_usd);
+    const rowOfficial = numeric(row.cost_official) > 0 ? numeric(row.cost_official) : rowCost;
+    const multiplier = numeric(row.billing_multiplier, rowOfficial > 0 ? rowCost / rowOfficial : 1);
+    const status = numeric(row.status_code ?? row.response_status, 200);
+    const isBlocked = Boolean(row.blocked || row.block_reason);
+    requests += count; tokens += rowTokens; cost += rowCost; official += rowOfficial; weighted += rowOfficial * multiplier;
+    cacheRead += numeric(row.cache_read); cacheWrite += numeric(row.cache_write); inputTokens += numeric(row.input_tokens);
+    if (isBlocked) blocked += count; else if (status < 400) successful += count;
+    const t = dateKey(row.created_at, granularity);
+    const label = labelFor(row);
+    const key = `${t}\0${label}`;
+    const item = seriesMap.get(key) || { t, label, v: 0, cost: 0, tokens: 0 };
+    item.v += count; item.cost += rowCost; item.tokens += rowTokens; seriesMap.set(key, item);
+    const bump = (map, name, amount = count) => {
+      const current = map.get(name) || { label: name, v: 0, cost: 0 };
+      current.v += amount; current.cost += rowCost; map.set(name, current);
+    };
+    const user = userById.get(row.user_id);
+    bump(tops.users, user?.username || user?.email || row.user_id || "unknown");
+    bump(tops.models, row.request_model || row.model || "unknown");
+    bump(tops.clients, row.client_name || clientById.get(row.client_id)?.name || row.client_id || "unknown");
+    if (isBlocked) bump(tops.blocks, row.block_reason || "blocked");
   }
+  const rank = (map) => [...map.values()].sort((a, b) => b.v - a.v || b.cost - a.cost).slice(0, 10).map((item) => ({ ...item, cost: Math.round((item.cost + Number.EPSILON) * 1e6) / 1e6 }));
+  const denominator = inputTokens + cacheRead + cacheWrite;
+  const money = (value) => Math.round((value + Number.EPSILON) * 1e6) / 1e6;
+  return {
+    window, slice, granularity, since: new Date(since).toISOString(), until: new Date(until).toISOString(),
+    kpis: {
+      total: requests,
+      successRate: requests ? successful / requests : 1,
+      blocked,
+      activeAccounts: accounts.filter((account) => account.status === "active" && !account.deleted_at).length,
+      activeUsers: users.filter((user) => user.status === "active").length,
+      totalTokens: tokens,
+      total_cost: money(cost), totalCost: money(cost),
+      official_cost: money(official), officialCost: money(official),
+      avg_multiplier: official > 0 ? weighted / official : (requests ? 1 : null),
+      avgMultiplier: official > 0 ? weighted / official : (requests ? 1 : null),
+      cache_read: cacheRead, cache_write: cacheWrite, cacheRead, cacheWrite,
+      cache_hit_rate: denominator ? cacheRead / denominator : null,
+      cacheHitRate: denominator ? cacheRead / denominator : null,
+    },
+    series: [...seriesMap.values()].sort((a, b) => a.t.localeCompare(b.t) || a.label.localeCompare(b.label)).map((item) => ({ ...item, cost: money(item.cost) })),
+    top: { users: rank(tops.users), models: rank(tops.models), clients: rank(tops.clients), blocks: rank(tops.blocks) },
+    report_generated_at: new Date().toISOString(),
+    report_stale: false,
+  };
 }
+
 async function systemComponents() {
   const generatedAt = new Date().toISOString();
   const components = [
@@ -737,6 +840,10 @@ async function resourceApi(req, res, u, url) {
     return json(res, 200, rows);
   }
   if (!m.id && ["POST", "PUT", "PATCH"].includes(req.method)) {
+    if (collection === "groups") {
+      try { return json(res, 201, groupView(await backend.createGroup(u, await readJson(req)), await store.collection("oauthAccounts"), await store.collection("clients"))); }
+      catch (cause) { return backendError(res, cause); }
+    }
     const x = make(await readJson(req));
     const kind = collection === "users" || collection === "vendors" ? "users" : null;
     const capacity = kind ? await checkLicenseCapacity(store, kind, 1) : null;
@@ -778,11 +885,21 @@ async function resourceApi(req, res, u, url) {
   const old = await store.get(collection, m.id);
   if (!old) return error(res, 404, "not_found");
   if (req.method === "GET") return json(res, 200, collection === "groups" ? groupView(old, await store.collection("oauthAccounts"), await store.collection("clients")) : exposed(collection, [old])[0]);
-  if (req.method === "DELETE") { await store.remove(collection, m.id); return json(res, 200, { ok: true, id: m.id }); }
+  if (req.method === "DELETE") {
+    if (collection === "groups") {
+      try { await backend.deleteGroup(u, m.id); return json(res, 200, { ok: true, id: m.id }); }
+      catch (cause) { return backendError(res, cause); }
+    }
+    await store.remove(collection, m.id); return json(res, 200, { ok: true, id: m.id });
+  }
   if (["PATCH", "PUT"].includes(req.method)) {
     const b = await readJson(req);
+    if (collection === "groups") {
+      try { return json(res, 200, groupView(await backend.updateGroup(u, m.id, b), await store.collection("oauthAccounts"), await store.collection("clients"))); }
+      catch (cause) { return backendError(res, cause); }
+    }
     const next = await store.update(collection, m.id, (x) => withTimestamps({ ...x, ...b, id: x.id }, { create: false }));
-    return json(res, 200, collection === "groups" ? groupView(next, await store.collection("oauthAccounts"), await store.collection("clients")) : exposed(collection, [next])[0]);
+    return json(res, 200, exposed(collection, [next])[0]);
   }
   return error(res, 405, "method_not_allowed", "Method not allowed for this resource");
 }
@@ -829,7 +946,7 @@ async function special(req, res, u, url) {
     return json(res, 200, await dashboardFor(u, window));
   }
   if (p === "/admin/vendor-usage" && req.method === "GET") return json(res, 200, { days: [], accounts: [], model_usage: { opus: 0, fable: 0 }, model_usage_generated_at: new Date().toISOString() });
-  if (p === "/admin/overview" && req.method === "GET") return json(res, 200, await overviewFor());
+  if (p === "/admin/overview" && req.method === "GET") return json(res, 200, await overviewFor(url));
   if (p === "/admin/settings" && req.method === "GET") {
     const settings = await store.collection("settings");
     const smtpKeys = new Set(["smtp_config", "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"]);

@@ -19,7 +19,7 @@ import {
   isSupportedClaudeAccount,
   normalizeClaudeProvider,
 } from "./schema.mjs";
-import { consoleLog } from "./console-data.mjs";
+import { consoleLog, usageIdentity } from "./console-data.mjs";
 import { kafkaPublishEvent } from "./integrations.mjs";
 import { readSmtpConfig, sendSmtpMail } from "./smtp.mjs";
 import { probeProxy } from "./proxy-transport.mjs";
@@ -807,10 +807,12 @@ export class BackendService {
     const amounts = new Map();
     for (const row of rows) {
       if (!row?.client_id || row.blocked) continue;
-      const key = row.trace_id || row.id;
-      if (key && seen.has(key)) continue;
-      if (key) seen.add(key);
       const normalized = consoleLog(row, multiplierByClient.get(row.client_id));
+      // Logs and usage rows for one request do not always share trace_id.
+      // usageIdentity matches the console summary so a key is not billed twice.
+      const key = usageIdentity(normalized);
+      if (seen.has(key)) continue;
+      seen.add(key);
       amounts.set(row.client_id, asNumber(amounts.get(row.client_id)) + asNumber(normalized.cost));
     }
     return amounts;
@@ -926,7 +928,8 @@ export class BackendService {
   async listGroups(actor, { assignableOnly = false } = {}) {
     assertAuthenticated(actor);
     let groups = await this.store.collection("groups");
-    if (assignableOnly || (isVendor(actor) && !isAccountPoolObserver(actor))) groups = groups.filter((group) => group.vendor_assignable || group.is_default);
+    if (isVendor(actor) && !isAccountPoolObserver(actor)) groups = groups.filter((group) => group.owner_user_id === actor.id || group.vendor_assignable || group.is_default);
+    else if (assignableOnly) groups = groups.filter((group) => group.vendor_assignable || group.is_default);
     const accounts = (await this.store.collection("oauthAccounts")).filter(isClaudeAccount);
     const clients = await this.store.collection("clients");
     return groups.map((group) => ({
@@ -937,27 +940,30 @@ export class BackendService {
   }
 
   async createGroup(actor, input = {}) {
-    assertAdmin(actor);
+    assertVendorOrAdmin(actor);
     const name = safeText(input.name);
     if (!name) fail(400, "invalid_name", "Group name is required");
     const multiplier = asNumber(input.cost_multiplier, 1);
-    if (multiplier < 0.1 || multiplier > 10) fail(400, "invalid_multiplier", "Multiplier must be between 0.1 and 10");
+    if (!Number.isFinite(multiplier) || multiplier < 0.1 || multiplier > 10) fail(400, "invalid_multiplier", "Multiplier must be between 0.1 and 10");
     return this.createCollection("groups", {
       name,
       description: input.description == null ? null : safeText(input.description),
       cost_multiplier: multiplier.toFixed(3),
       color: input.color == null || input.color === "" ? null : safeText(input.color),
-      vendor_assignable: input.vendor_assignable !== false,
+      vendor_assignable: isAdmin(actor) ? input.vendor_assignable !== false : false,
       is_default: false,
+      owner_user_id: isAdmin(actor) ? (input.owner_user_id || null) : actor.id,
     }, { actor, auditAction: "create_group" });
   }
 
   async updateGroup(actor, id, patch = {}) {
-    assertAdmin(actor);
+    assertVendorOrAdmin(actor);
     const current = await this.store.get("groups", id);
     if (!current) fail(404, "group_not_found", "Group not found");
+    if (isVendor(actor) && current.owner_user_id !== actor.id) fail(403, "forbidden", "Group is owned by another operator");
     const allowed = {};
-    for (const key of ["name", "description", "color", "vendor_assignable"]) if (Object.hasOwn(patch, key)) allowed[key] = patch[key];
+    const keys = isAdmin(actor) ? ["name", "description", "color", "vendor_assignable"] : ["name", "description", "color"];
+    for (const key of keys) if (Object.hasOwn(patch, key)) allowed[key] = patch[key];
     if (Object.hasOwn(patch, "cost_multiplier")) {
       const multiplier = asNumber(patch.cost_multiplier, NaN);
       if (!Number.isFinite(multiplier) || multiplier < 0.1 || multiplier > 10) fail(400, "invalid_multiplier", "Multiplier must be between 0.1 and 10");
@@ -967,9 +973,10 @@ export class BackendService {
   }
 
   async deleteGroup(actor, id) {
-    assertAdmin(actor);
+    assertVendorOrAdmin(actor);
     const group = await this.store.get("groups", id);
     if (!group) fail(404, "group_not_found", "Group not found");
+    if (isVendor(actor) && group.owner_user_id !== actor.id) fail(403, "forbidden", "Group is owned by another operator");
     if (group.is_default) fail(409, "default_group", "The default group cannot be deleted");
     const clients = await this.store.find("clients", (item) => item.group_id === id);
     if (clients.length) fail(409, "group_in_use", "Group is still assigned to clients");
@@ -1039,17 +1046,30 @@ export class BackendService {
       blocked: Boolean(input.blocked),
       ip_allowlist_would_block: Boolean(input.ip_allowlist_would_block),
     });
+    const inputTokens = asInt(input.input_tokens);
+    const outputTokens = asInt(input.output_tokens);
+    const cacheWrite = asInt(input.cache_creation_input_tokens);
+    const cacheRead = asInt(input.cache_read_input_tokens);
+    const totalTokens = asInt(input.total_tokens, inputTokens + outputTokens + cacheWrite + cacheRead);
     const usage = defaultUsage({
       user_id: userId,
       client_id: input.client_id || null,
+      client_name: input.client_name || client?.name || null,
+      account_id: input.account_id || input.oauth_account_id || null,
+      oauth_account_id: input.oauth_account_id || input.account_id || null,
       model: input.request_model || input.model || null,
+      request_model: input.request_model || input.model || null,
+      billed_model: input.billed_model || input.request_model || input.model || null,
       created_at: log.created_at,
       cost_official_usd: asNumber(input.cost_official_usd ?? input.official_usd),
       spend_usd: asNumber(input.spend_usd),
-      input_tokens: asInt(input.input_tokens),
-      output_tokens: asInt(input.output_tokens),
-      cache_creation_input_tokens: asInt(input.cache_creation_input_tokens),
-      cache_read_input_tokens: asInt(input.cache_read_input_tokens),
+      billing_multiplier: input.billing_multiplier ?? null,
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      cache_creation_input_tokens: cacheWrite,
+      cache_read_input_tokens: cacheRead,
+      total_tokens: totalTokens,
+      status_code: asInt(input.status_code, 200),
       request_count: 1,
     });
     await this.store.transact((state) => {
