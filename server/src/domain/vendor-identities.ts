@@ -23,14 +23,24 @@ const isAgent = (record: Identity | null | undefined) => record?.role === "vendo
 const isVendorOperator = (record: Identity | null | undefined) => isManager(record) || isAgent(record);
 const isActive = (record: Identity | null | undefined) => record?.status === "active" && !record.deleted_at;
 
+function activeIdentity(record: Identity | null | undefined) {
+  return Boolean(record) && !record?.deleted_at;
+}
+
 function identityConflict(state: IdentityState, { id = null, username, email }: { id?: unknown; username?: unknown; email?: unknown }) {
-  const names = new Set([normalize(username), normalize(email)].filter(Boolean));
-  // Soft-deleted identities keep their historical row, but their username and
-  // email must be reusable. Otherwise a deleted supplier cannot be recreated
-  // and the hidden row also cannot be deleted again from the console.
-  return [...state.users, ...state.vendors].find((record) => record.id !== id && !record.deleted_at && (
-    names.has(normalize(record.username)) || names.has(normalize(record.email))
-  )) ?? null;
+  const records = [...state.users, ...state.vendors].filter((record) => record.id !== id && activeIdentity(record));
+  const wantedName = normalize(username);
+  const wantedEmail = normalize(email);
+  // A deleted supplier releases both identifiers. An active account still
+  // blocks creation when either its username or its email is reused, even if
+  // the other field is different.
+  const usernameTaken = Boolean(wantedName) && records.some((record) => normalize(record.username) === wantedName || normalize(record.email) === wantedName);
+  const emailTaken = Boolean(wantedEmail) && records.some((record) => normalize(record.username) === wantedEmail || normalize(record.email) === wantedEmail);
+  if (!usernameTaken && !emailTaken) return null;
+  const message = usernameTaken && emailTaken
+    ? "用户名和邮箱已存在"
+    : usernameTaken ? "用户名已存在" : "邮箱已存在";
+  return identityError("identity_exists", message);
 }
 
 function projectionFromUser(user: Identity, previous: Identity = {}): Identity {
@@ -149,8 +159,8 @@ export async function createVendorIdentity(store: IdentityStore, { actor, input 
     if (!currentActor) return identityError("forbidden", "Vendor management access required");
     try { if (capacity.enforced) assertLicenseCapacityInState(state, "users", capacity.limit, 1); }
     catch (cause) { const failure = cause as ServiceFailure; return identityError(failure.code || "license_limit_exceeded", failure.message); }
-    // Target body (probed 2026-10-25): 409 {"error":"username or email already exists"}
-    if (identityConflict(state, { username, email })) return identityError("identity_exists", "username or email already exists");
+    const conflict = identityConflict(state, { username, email });
+    if (conflict) return conflict;
     const admin = currentActor.role === "admin";
     const agentActor = isAgent(currentActor);
     const requestedRole = input.vendor_role ?? "standard";
@@ -213,7 +223,8 @@ export async function updateVendorIdentity(store: IdentityStore, { id, patch = {
       next.email = normalize(patch.email);
       if (!next.email) return identityError("invalid_email", "Email is required");
     }
-    if (identityConflict(state, { id, username: next.username, email: next.email })) return identityError("identity_exists", "Username or email is already registered");
+    const conflict = identityConflict(state, { id, username: next.username, email: next.email });
+    if (conflict) return conflict;
     if (has(patch, "status") && !(["active", "suspended"] as unknown[]).includes(patch.status)) return identityError("invalid_status", "Status must be active or suspended");
     const admin = currentActor.role === "admin";
     if (admin) {

@@ -102,4 +102,9 @@ test("a deleted supplier username and email can be created again", async () => {
   assert.notEqual(recreated.vendor.id, created.vendor.id);
   const active = await createVendorIdentity(store, { actor: admin, input: { username: "YKJ", email: "other@supplier.com", vendor_role: "standard" }, passwordHash: "hash" });
   assert.equal(active.error, "identity_exists");
+  assert.equal(active.message, "用户名已存在");
+  const emailOnly = await createVendorIdentity(store, { actor: admin, input: { username: "another-vendor", email: "ykj@supplier.com", vendor_role: "standard" }, passwordHash: "hash" });
+  assert.equal(emailOnly.message, "邮箱已存在");
+  const both = await createVendorIdentity(store, { actor: admin, input: { username: "ykj", email: "ykj@supplier.com", vendor_role: "standard" }, passwordHash: "hash" });
+  assert.equal(both.message, "用户名和邮箱已存在");
 });
