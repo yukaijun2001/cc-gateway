@@ -29,3 +29,35 @@ test('generic resource migration preserves rows, status codes, actions, projecti
  assert.equal(listed.output[0][2].users.length,2);
  assert.equal(listed.output[0][2].total,2);
 });
+
+test('the admin user list hides deleted identities but retains disabled and banned users', async () => {
+ const listed=fixture();
+ listed.state.users=[
+  {id:'old',username:'same',deleted_at:'2026-10-30T00:00:00.000Z',status:'disabled'},
+  {id:'active',username:'same',status:'active'},
+  {id:'banned',username:'blocked',status:'banned'},
+  {id:'disabled',username:'paused',status:'disabled'},
+ ];
+ await createGenericResourceHandler(listed.deps)({method:'GET'},{},{id:'actor',role:'admin'},new URL('http://localhost/api/admin/users?expand=clients&page=1&limit=50'));
+ assert.deepEqual(listed.output[0][2].users.map(row=>row.id),['active','banned','disabled']);
+ assert.equal(listed.output[0][2].total,3);
+});
+
+test('expanding users returns only their current, safely projected clients', async () => {
+ const listed=fixture();
+ listed.state.users=[{id:'user-a',username:'a'},{id:'user-b',username:'b'}];
+ listed.state.clients=[
+  {id:'key-a',owner_user_id:'user-a',token_hash:'secret'},
+  {id:'key-b',owner_user_id:'user-b',token_hash:'secret'},
+  {id:'deleted-key',owner_user_id:'user-a',deleted_at:'2026-10-30T00:00:00.000Z'},
+ ];
+ listed.deps.exposed=(collection,rows)=>rows.map(row=>{
+  if(collection!=='clients') return row;
+  const {token_hash,...safe}=row;
+  return safe;
+ });
+ await createGenericResourceHandler(listed.deps)({method:'GET'},{},{id:'actor',role:'admin'},new URL('http://localhost/api/admin/users?expand=clients&page=1&limit=50'));
+ const rows=listed.output[0][2].users;
+ assert.deepEqual(rows[0].clients,[{id:'key-a',owner_user_id:'user-a'}]);
+ assert.deepEqual(rows[1].clients,[{id:'key-b',owner_user_id:'user-b'}]);
+});

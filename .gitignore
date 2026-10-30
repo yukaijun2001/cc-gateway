@@ -1,6 +1,8 @@
 .DS_Store
 node_modules/
 dist/
+test/
+tests/
 server/node_modules/
 server/dist/
 docker/.env

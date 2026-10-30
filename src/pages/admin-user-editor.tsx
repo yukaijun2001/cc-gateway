@@ -19,7 +19,7 @@ export interface SubscriptionPreviewState {
 }
 export interface UserEditorDependencies {
     confirm(message: string, options: {danger: boolean}): Promise<boolean>;
-    userRoleBadge(role?: string): ReactNode;
+    userRoleBadge(role?: string, vendorRole?: string | null): ReactNode;
     userPermissionBadges(permissions?: string[] | null): ReactNode;
     handleUserOperationError(error: unknown, callback?: (message: string) => void): void;
 }
@@ -60,7 +60,8 @@ export const accountViewerDescription = "可查看脱敏账号身份与真实运
     userRoleLabels: Record<string, string> = {
         user: "普通用户",
         account_viewer: "账号观察员",
-        admin: "管理员"
+        admin: "超级管理员",
+        vendor: "供应商"
     },
     userPermissionOptions = [{
         value: "account_pool_view",
@@ -254,7 +255,7 @@ return function UserEditor({
                             children: "角色"
                         }), n.jsx("div", {
                             className: "mt-0.5",
-                            children: userRoleBadge(e.role)
+                            children: userRoleBadge(e.role, e.vendor_role)
                         }), userPermissionBadges(e.permissions)]
                     }), n.jsxs("div", {
                         className: "bg-[var(--rule-2)] px-3 py-2 rounded",
@@ -280,7 +281,11 @@ return function UserEditor({
                             children: "账号观察员"
                         }), n.jsx("option", {
                             value: "admin",
-                            children: "管理员"
+                            children: "超级管理员"
+                        }), e.role === "vendor" && n.jsx("option", {
+                            value: "vendor",
+                            disabled: true,
+                            children: "供应商"
                         })]
                     }), n.jsxs("div", {
                         className: "mt-1 text-[11px] leading-5 text-[var(--ink-3)]",

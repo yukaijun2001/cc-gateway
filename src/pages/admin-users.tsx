@@ -32,14 +32,17 @@ export interface UsersPageDependencies {
 }
 
 export function userStatusBadge(status?: string) {
+  const labels: Record<string, string> = { active: '正常', banned: '已封禁', disabled: '已停用', suspended: '已停用', pending: '待审核', inactive: '未激活', deleted: '已删除' };
   const tone = status === 'active' ? 'ok' : status === 'banned' ? 'err' : 'warn';
-  return <ConsoleBadge tone={tone}>{status}</ConsoleBadge>;
+  return <ConsoleBadge tone={tone}>{labels[status ?? ''] ?? '未知状态'}</ConsoleBadge>;
 }
 export function clientStatusBadge(status?: string) {
   return status === 'active' ? <ConsoleBadge tone="ok">启用</ConsoleBadge>
     : status === 'pending' ? <ConsoleBadge tone="warn">待审核</ConsoleBadge>
-      : status === 'suspended' ? <ConsoleBadge tone="err">已停用</ConsoleBadge>
-        : <ConsoleBadge tone="mute">{status}</ConsoleBadge>;
+      : status === 'suspended' || status === 'disabled' ? <ConsoleBadge tone="err">已停用</ConsoleBadge>
+        : status === 'rejected' ? <ConsoleBadge tone="err">已驳回</ConsoleBadge>
+          : status === 'deleted' ? <ConsoleBadge tone="mute">已删除</ConsoleBadge>
+            : <ConsoleBadge tone="mute">未知状态</ConsoleBadge>;
 }
 export function formatUserCreatedAt(value?: string | number | null) {
   if (!value) return '—';
@@ -73,9 +76,11 @@ export function UsersToast({ toast, onClose }: { toast: UserToast | null; onClos
 }
 
 export function createUsersPageComponents({ UserEditor, roleLabels, permissionLabels, alert, confirm }: UsersPageDependencies) {
-  function userRoleBadge(role?: string) {
-    const tone = role === 'admin' ? 'accent' : role === 'account_viewer' ? 'info' : 'mute';
-    return <ConsoleBadge tone={tone}>{roleLabels[String(role)] ?? role}</ConsoleBadge>;
+  function userRoleBadge(role?: string, vendorRole?: string | null) {
+    const tone = role === 'account_viewer' ? 'info' : 'mute';
+    const vendorLabels: Record<string, string> = { agent: '总代理', admin: '供应商管理员', standard: '供应商' };
+    const label = role === 'vendor' ? vendorLabels[vendorRole ?? ''] ?? '供应商' : roleLabels[String(role)] ?? '未知角色';
+    return <ConsoleBadge tone={tone}>{label}</ConsoleBadge>;
   }
   function userPermissionBadges(permissions?: string[] | null) {
     const known = (permissions ?? []).filter(permission => permissionLabels[permission]);
@@ -147,7 +152,7 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
       <tr className="border-b border-[var(--rule)]">
         <td className="px-3 py-2 text-[var(--ink)]">{user.email}</td>
         <td className="px-3 py-2 text-[var(--ink-2)]">{user.username}</td>
-        <td className="px-3 py-2">{userRoleBadge(user.role)}{userPermissionBadges(user.permissions)}</td>
+        <td className="px-3 py-2">{userRoleBadge(user.role, user.vendor_role)}{userPermissionBadges(user.permissions)}</td>
         <td className="px-3 py-2">{userStatusBadge(user.status)}</td>
         <td className="px-3 py-2 tabular-nums text-[var(--ink-2)]">{clients.length}</td>
         <td className="px-3 py-2">

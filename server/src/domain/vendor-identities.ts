@@ -278,6 +278,18 @@ export async function updateVendorIdentity(store: IdentityStore, { id, patch = {
     if (userIndex < 0) state.users.push(next);
     else state.users[userIndex] = next;
     state.vendors[vendorIndex] = projectionFromUser(next, vendor);
+    // A supplier follows its administrator when a platform administrator
+    // assigns that administrator to a different agent in the edit dialog.
+    if (admin && vendorRole(next) === "admin" && has(patch, "agent_id")) {
+      const childIds = new Set([...state.users, ...state.vendors]
+        .filter((row) => !row.deleted_at && row.parent_vendor_id === id).map((row) => row.id));
+      for (const row of [...state.users, ...state.vendors]) {
+        if (!row.deleted_at && childIds.has(row.id) && (row.agent_id ?? null) !== next.agent_id) {
+          row.agent_id = next.agent_id;
+          row.updated_at = at;
+        }
+      }
+    }
     if (has(patch, "proxy_ids")) setProxyGrants(state, id, next.proxy_ids as unknown[], next.proxy_assign_once, at);
     // Target UI: changing an agent's status offers "同时停用/启用名下全部供应商".
     let membersUpdated = 0;
@@ -313,10 +325,17 @@ export async function deleteVendorIdentity(store: IdentityStore, { id, actor }: 
       revoked_proxy_grants: 0,
     };
     const deleted = { ...user, status: "disabled", deleted_at: at, updated_at: at };
-    if (userIndex < 0) state.users.push(deleted);
-    else state.users[userIndex] = deleted;
-    state.vendors[vendorIndex] = projectionFromUser({ ...deleted, status: "deleted" }, vendor);
+    const deletedVendor = projectionFromUser({ ...deleted, status: "deleted" }, vendor);
+    // Delete both login and vendor records by ID. Keep the returned tombstone
+    // only as the in-memory result; historical billing rows retain their IDs.
+    state.users = state.users.filter((row) => row.id !== id);
+    state.vendors = state.vendors.filter((row) => row.id !== id);
     revokeSessions(state, id, at);
+    // Keep API-key records for historical accounting, but prevent further use.
+    for (const client of state.clients || []) if (client.owner_user_id === id && !client.deleted_at && ["active", "pending"].includes(String(client.status))) {
+      client.status = "suspended";
+      client.updated_at = at;
+    }
     for (const account of state.oauthAccounts) if (account.owner_user_id === id) account.owner_user_id = null, account.updated_at = at, counts.released_accounts++;
     for (const proxy of state.outboundProxies) {
       if (proxy.owner_user_id === id) proxy.owner_user_id = null, proxy.updated_at = at, counts.released_proxies++;
@@ -326,12 +345,21 @@ export async function deleteVendorIdentity(store: IdentityStore, { id, actor }: 
         counts.revoked_proxy_grants++;
       }
     }
-    // Members of a deleted agent fall back to "未归属总代理" instead of
-    // pointing at a record that no longer exists.
-    counts.released_members = 0;
-    for (const row of state.vendors) if (row.id !== id && row.agent_id === id) row.agent_id = null, row.updated_at = at, counts.released_members++;
-    for (const row of state.users) if (row.id !== id && row.agent_id === id) row.agent_id = null, row.updated_at = at;
-    return { user: deleted, vendor: state.vendors[vendorIndex], counts };
+    // Direct children of a removed manager lose both attributions. Members of
+    // a removed agent lose only that agent; their surviving manager remains.
+    // Collect IDs first so both identity projections are updated together.
+    const identities = [...state.users, ...state.vendors];
+    const children = new Set(identities.filter((row) => row.parent_vendor_id === id).map((row) => row.id));
+    const agentMembers = new Set(identities.filter((row) => row.agent_id === id).map((row) => row.id));
+    const released = new Set([...children, ...agentMembers]);
+    for (const row of identities) {
+      if (!released.has(row.id)) continue;
+      if (children.has(row.id)) row.parent_vendor_id = null;
+      row.agent_id = null;
+      row.updated_at = at;
+    }
+    counts.released_members = released.size;
+    return { user: deleted, vendor: deletedVendor, counts };
   });
 }
 

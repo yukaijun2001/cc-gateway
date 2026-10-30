@@ -338,9 +338,12 @@ function VendorsPage() {
         }
     }
     async function ea(ce:VendorRecord) {
+        const descendants = ce.vendor_role === "agent"
+            ? "\n下级账号将不再归属于该总代理，现存的供应商管理员与其子账号关系保留；后续由超管重新分配。"
+            : ce.vendor_role === "admin" ? "\n下级供应商将变为未归属，后续由超管重新分配。" : "";
         if (window.confirm(`确认删除供应商“${ce.username}”？
 
-该供应商名下的账号与代理将收归平台，不会被删除。`)) {
+该供应商名下的账号与代理将收归平台，不会被删除。${descendants}`)) {
             I(!0);
             try {
                 await vendorsResources.removeById(ce.id), Y({

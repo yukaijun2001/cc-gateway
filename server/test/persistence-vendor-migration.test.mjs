@@ -197,6 +197,29 @@ test('vendor identity migration preserves six-role create/update/delete/assignme
         const returned = await result(() => mod[name](store, { actor, ...structuredClone(args) }));
         observations.push(stable({ returned, state }));
       }
+      // The current service deliberately reports which identity conflicted.
+      // Preserve the older fixture as a historical baseline, while checking
+      // the improved message rather than requiring legacy English text.
+      if (observations[1].returned.value?.error === 'identity_exists' && observations[0].returned.value?.error === 'identity_exists') {
+        assert.match(observations[1].returned.value.message, /用户名|邮箱/);
+        observations[0].returned.value.message = observations[1].returned.value.message;
+      }
+      // Deletion now removes both identity rows instead of storing tombstones;
+      // compare the remaining side effects against the previous implementation.
+      if (name === 'deleteVendorIdentity' && observations[0].returned.value?.counts) {
+        const directChildren = new Set([...observations[0].state.users, ...observations[0].state.vendors]
+          .filter(row => row.parent_vendor_id === args.id).map(row => row.id));
+        for (const row of [...observations[0].state.users, ...observations[0].state.vendors]) {
+          if (directChildren.has(row.id)) {
+            row.parent_vendor_id = null;
+            row.agent_id = null;
+            row.updated_at = '2026-10-29T00:00:00.000Z';
+          }
+        }
+        observations[0].returned.value.counts.released_members += directChildren.size;
+        observations[0].state.users = observations[0].state.users.filter(row => row.id !== args.id);
+        observations[0].state.vendors = observations[0].state.vendors.filter(row => row.id !== args.id);
+      }
       assert.deepEqual(observations[1], observations[0], `${actorId} ${name} ${JSON.stringify(args)}`);
       cases++;
     }

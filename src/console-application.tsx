@@ -70,7 +70,7 @@ import {AdminLoginPage as fK} from "./pages/admin-login.tsx";
 import {useFeatures as u4} from "./store/preserved-console.ts";
 function Bk() { return u4(e => e.enabled); }
 const { DockerConsole: NZ } = createDockerConsolePanels({ copyText: Tf });
-const Gte = createUserEditor({ confirm: At.confirm, userRoleBadge: role => b6(role), userPermissionBadges: permissions => C6(permissions), handleUserOperationError: (error, callback) => zi(error, callback) });
+const Gte = createUserEditor({ confirm: At.confirm, userRoleBadge: (role, vendorRole) => b6(role, vendorRole), userPermissionBadges: permissions => C6(permissions), handleUserOperationError: (error, callback) => zi(error, callback) });
 const { UsersPage: Kte, UserClientRow: zte, userRoleBadge: b6, userPermissionBadges: C6, handleUserOperationError: zi } = createUsersPageComponents({ UserEditor: Gte, roleLabels: _6, permissionLabels: UT, alert: At.alert, confirm: At.confirm });
 const ZW = createCheckoutPage({ alert: At.alert });
 const { AccountPolicyEditor: hx, AccountRequestOptionsEditor: Pf, AccountNumberInput: Hi, AccountOptionToggle: vn, AccountOptionWarning: EV, AccountBetaFlagsInput: DV, AccountHeaderOverride: B0, normalizeDockerSessionLimit: Qp, normalizeAccountBetaFlags: NV, accountProtectedHeaders: OV, accountOptionWarnings: YB } = createAccountPolicyEditors({ SystemRewriteEditor: $4, betaFlagPattern: Q4 });

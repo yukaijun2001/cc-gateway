@@ -14,7 +14,10 @@ export function createGenericResourceHandler(dependencies: GenericResourceDepend
   if (collection === "vendors" && !canVendorAdmin(u)) return error(res, 403, "forbidden");
 
   if (!m.id && req.method === "GET") {
-    const q = page(await store.collection(collection), url);
+    const stored = await store.collection(collection);
+    const includeDeletedUsers = ["1", "true"].includes(url.searchParams.get("include_deleted") ?? "");
+    const visible = collection === "users" && !includeDeletedUsers ? stored.filter((user) => !user.deleted_at) : stored;
+    const q = page(visible, url);
     const groupAccounts = collection === "groups" ? await store.collection("oauthAccounts") : [];
     const groupClients = collection === "groups" ? await store.collection("clients") : [];
     const rows = collection === "groups"
@@ -24,7 +27,19 @@ export function createGenericResourceHandler(dependencies: GenericResourceDepend
     if (collection === "outboundProxies") return json(res, 200, { proxies: rows, total: q.total, page: q.page, limit: q.limit });
     if (collection === "vendors") return json(res, 200, { items: rows, total: q.total, page: q.page, limit: q.limit });
     if (collection === "groups" && base === "/admin/groups") return json(res, 200, { items: rows });
-    if (collection === "users") return json(res, 200, { users: rows, total: q.total, page: q.page, limit: q.limit });
+    if (collection === "users") {
+      if (url.searchParams.get("expand") === "clients") {
+        const clients = exposed("clients", (await store.collection("clients")).filter((client) => !client.deleted_at));
+        const byOwner = new Map<unknown, ManagementRecord[]>();
+        for (const client of clients) {
+          const owned = byOwner.get(client.owner_user_id) ?? [];
+          owned.push(client);
+          byOwner.set(client.owner_user_id, owned);
+        }
+        return json(res, 200, { users: rows.map((user) => ({ ...user, clients: byOwner.get(user.id) ?? [] })), total: q.total, page: q.page, limit: q.limit });
+      }
+      return json(res, 200, { users: rows, total: q.total, page: q.page, limit: q.limit });
+    }
     if (["policyTemplates", "disguiseTemplates"].includes(collection)) return json(res, 200, { items: rows, total: q.total, page: q.page, limit: q.limit });
     if (collection === "tlsProfiles") return json(res, 200, { profiles: rows });
     // /api/groups is the narrow assignment projection (6 keys).  The admin

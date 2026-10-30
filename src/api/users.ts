@@ -1,5 +1,5 @@
 import type { ResourceTransport, MutationResult } from './resource-transport.ts';
-export interface UserRecord { id: string; email?: string; username?: string; role?: string; status?: string; permissions?: string[]; [field: string]: unknown }
+export interface UserRecord { id: string; email?: string; username?: string; role?: string; vendor_role?: string | null; status?: string; permissions?: string[]; [field: string]: unknown }
 export interface SubscriptionRecord { id: string; user_id?: string; plan_id?: string; status?: string; plan_type?: string; plan_name?: string | null; usable?: boolean; remaining_uses?: number | null; caps?: Record<string, {used: number; limit: number} | null> | null; created_at?: string | null; balance?: number | string | null; expires_at?: string | null; [field: string]: unknown }
 export interface SubscriptionInput { plan_id: string; balance?: number; expires_at?: string }
 export interface SubscriptionDecision { kind: string; summary: string; details: {label: string; value: string | number | null}[]; allowed?: boolean; action?: string; reason?: string; [field: string]: unknown }
