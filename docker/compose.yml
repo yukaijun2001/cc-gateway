@@ -206,7 +206,7 @@ services:
     secrets: [postgres_password]
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./baseline/frontend/migration/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
+      - ./scripts/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/gateway-postgres-credentials", "--check"]
       interval: 5s
@@ -231,7 +231,7 @@ services:
     secrets: [issuer_database_password]
     volumes:
       - issuer-postgres-data:/var/lib/postgresql/data
-      - ./baseline/frontend/migration/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
+      - ./scripts/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/gateway-postgres-credentials", "--check"]
       interval: 5s
@@ -347,7 +347,7 @@ services:
     environment:
       KAFKA_TOPIC: ${KAFKA_TOPIC:-claude-console.events}
     volumes:
-      - ./baseline/frontend/migration/redpanda-init.sh:/bootstrap/redpanda-init.sh:ro
+      - ./scripts/redpanda-init.sh:/bootstrap/redpanda-init.sh:ro
     depends_on:
       redpanda: { condition: service_healthy }
     networks: [backend]
