@@ -47,7 +47,9 @@ cd /opt/cc-gateway-project
 - `docker/`：Compose 编排、Docker 镜像、部署脚本、运行服务，以及本地中间件编排。
 - `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
 - `docs/`：六角色开发账号、生产初始化规则及迁移验证记录。
-- `docker_install.sh`、`docker_uninstall.sh`：云服务器部署和卸载入口。
+- `docker_install.sh`：首次部署入口。
+- `docker_deploy.sh`：服务器拉取当前分支最新代码、清理本项目旧容器和构建镜像后重新部署；保留全部数据卷、配置和密钥。
+- `docker_uninstall.sh`：停止服务并删除本项目构建镜像，默认保留数据。
 - `start.sh`、`stop.sh`：本地启动和停止入口。
 
 ## 构建检查

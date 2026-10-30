@@ -285,7 +285,15 @@ callback，也不要把通用 OIDC 的 `openid profile email` 示例填入 Claud
 升级前检查此前手工添加但未传入容器的 OAuth 配置：现在这些覆写会实际生效。
 出口代理仍通过账号页面的代理绑定选择，不需要设置影响内部服务连接的全局代理变量。
 
-更新源码后，在**云服务器的项目目录**使用原部署配置执行：
+服务器自动化更新当前分支时，在项目目录执行：
+
+```bash
+./docker_deploy.sh
+# 使用自定义部署文件或跳过业务验收时改为：
+# ./docker_deploy.sh --env-file /etc/claude-gateway/production.env --skip-verify
+```
+
+脚本快进拉取 `origin/当前分支`，停止并删除本项目容器及三个构建镜像，然后调用安装器重建。它不删除任何 Docker volume，也不改写 `.env`、Gateway secrets 或 issuer secrets；工作区有未提交或未跟踪文件时会先停止。已有部署也可继续手工更新源码后执行：
 
 ```bash
 ./docker_install.sh --skip-verify
