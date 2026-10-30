@@ -123,6 +123,12 @@ const Tne:SystemField[] = [{
         placeholder: "••••••",
         className: "w-[220px]"
     }, {
+        key: "smtp_from_name",
+        label: "发件人名称",
+        placeholder: "Claude Gateway",
+        hint: "收件箱左上角显示的名称，留空则只显示邮箱",
+        className: "w-[260px]"
+    }, {
         key: "smtp_from",
         label: "发件人地址",
         placeholder: "noreply@example.com",

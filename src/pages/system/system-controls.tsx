@@ -19,7 +19,7 @@ function $h({
             if (isSmtp) {
                 const smtp = g as SmtpConfig;
                 B.smtp_host = smtp.host ?? ""; B.smtp_port = String(smtp.port ?? 587); B.smtp_secure = smtp.secure ? "true" : "false";
-                B.smtp_user = smtp.username ?? ""; B.smtp_pass = ""; B.smtp_from = smtp.from ?? "";
+                B.smtp_user = smtp.username ?? ""; B.smtp_pass = ""; B.smtp_from_name = smtp.from_name ?? ""; B.smtp_from = smtp.from ?? "";
                 setSmtpStatus(smtp); setSmtpClearPassword(false); i(B); o(B); return
             }
             for (const _ of e) {
@@ -37,7 +37,7 @@ function $h({
             d(!0);
             try {
                 if (isSmtp) {
-                    const result = await settingsResources.setSmtp({ host: s.smtp_host ?? "", port: s.smtp_port ?? "587", secure: (s.smtp_secure ?? "false") === "true", require_tls: true, username: s.smtp_user ?? "", password: s.smtp_pass ?? "", clear_password: smtpClearPassword, from: s.smtp_from ?? "" });
+                    const result = await settingsResources.setSmtp({ host: s.smtp_host ?? "", port: s.smtp_port ?? "587", secure: (s.smtp_secure ?? "false") === "true", require_tls: true, username: s.smtp_user ?? "", password: s.smtp_pass ?? "", clear_password: smtpClearPassword, from_name: s.smtp_from_name ?? "", from: s.smtp_from ?? "" });
                     setSmtpStatus(result); i({ ...s, smtp_pass: "" }); o({ ...s, smtp_pass: "" });
                     t({ message: "SMTP 配置已加密保存", tone: "ok" }); await h(); return
                 }
