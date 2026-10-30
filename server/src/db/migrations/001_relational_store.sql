@@ -1243,6 +1243,8 @@ CREATE INDEX orders_plan_id_idx ON orders(plan_id);
 
 CREATE UNIQUE INDEX users_username_unique ON users(lower(username)) WHERE username IS NOT NULL AND username <> '' AND deleted_at IS NULL;
 CREATE UNIQUE INDEX users_email_unique ON users(lower(email)) WHERE email IS NOT NULL AND email <> '' AND deleted_at IS NULL;
+CREATE UNIQUE INDEX vendors_username_unique ON vendors(lower(username)) WHERE username IS NOT NULL AND username <> '' AND deleted_at IS NULL;
+CREATE UNIQUE INDEX vendors_email_unique ON vendors(lower(email)) WHERE email IS NOT NULL AND email <> '' AND deleted_at IS NULL;
 ALTER TABLE settings ADD CONSTRAINT settings_key_unique UNIQUE(key);
 CREATE UNIQUE INDEX sessions_token_unique ON sessions(token_hash) WHERE token_hash IS NOT NULL;
 CREATE UNIQUE INDEX api_keys_token_unique ON api_keys(token_hash) WHERE token_hash IS NOT NULL;

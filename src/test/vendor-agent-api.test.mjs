@@ -89,3 +89,17 @@ test("a vendor administrator cannot manage an agent and an agent cannot manage s
   const agentEdit = await updateVendorIdentity(store, { id: stranger.id, actor: agent, patch: { email: "x@local.test" } });
   assert.equal(agentEdit.error, "not_found");
 });
+
+test("a deleted supplier username and email can be created again", async () => {
+  const store = seed();
+  const created = await createVendorIdentity(store, { actor: admin, input: { username: "ykj", email: "ykj@supplier.com", vendor_role: "admin" }, passwordHash: "hash" });
+  assert.equal(created.error, undefined);
+  const removed = await deleteVendorIdentity(store, { id: created.vendor.id, actor: admin });
+  assert.equal(removed.error, undefined);
+  assert.ok(removed.vendor.deleted_at);
+  const recreated = await createVendorIdentity(store, { actor: admin, input: { username: "ykj", email: "ykj@supplier.com", vendor_role: "admin" }, passwordHash: "hash" });
+  assert.equal(recreated.error, undefined);
+  assert.notEqual(recreated.vendor.id, created.vendor.id);
+  const active = await createVendorIdentity(store, { actor: admin, input: { username: "YKJ", email: "other@supplier.com", vendor_role: "standard" }, passwordHash: "hash" });
+  assert.equal(active.error, "identity_exists");
+});

@@ -25,7 +25,10 @@ const isActive = (record: Identity | null | undefined) => record?.status === "ac
 
 function identityConflict(state: IdentityState, { id = null, username, email }: { id?: unknown; username?: unknown; email?: unknown }) {
   const names = new Set([normalize(username), normalize(email)].filter(Boolean));
-  return [...state.users, ...state.vendors].find((record) => record.id !== id && (
+  // Soft-deleted identities keep their historical row, but their username and
+  // email must be reusable. Otherwise a deleted supplier cannot be recreated
+  // and the hidden row also cannot be deleted again from the console.
+  return [...state.users, ...state.vendors].find((record) => record.id !== id && !record.deleted_at && (
     names.has(normalize(record.username)) || names.has(normalize(record.email))
   )) ?? null;
 }
