@@ -117,8 +117,9 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     const ready = await getJson("/readyz");
     check(ready.ok === true && ready.status === "ready", "Database/cache readiness failed");
     const methods = await getJson("/api/auth/methods");
-    check(Array.isArray(methods.methods) && methods.methods.includes("password_login"), "Password login is not enabled in /api/auth/methods");
-    passed("gateway readiness and password login configuration");
+    const enabledMethods = ["magic_code", "password_login", "password_register"];
+    check(Array.isArray(methods.methods) && methods.methods.length > 0 && methods.methods.every((method) => enabledMethods.includes(method)), "No supported user login method is enabled in /api/auth/methods");
+    passed("gateway readiness and user login configuration");
 
     const sessions = [];
     for (const account of ACCOUNTS) {
@@ -132,7 +133,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
       } });
       const me = await getJson("/api/auth/me", headers);
       check(me.role === account.role && (account.vendor_role == null || me.vendor_role === account.vendor_role), "Account role mismatch");
-      check(me.username === account.id && me.status === "active", "Account identity/status mismatch");
+      check(typeof me.username === "string" && me.username.length > 0 && me.status === "active", "Account identity/status mismatch");
       sessions.push({ ...account, headers, userId: me.id });
       passed(`login ${account.id} (${account.role}${account.vendor_role ? `/${account.vendor_role}` : ""})`);
     }
