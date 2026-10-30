@@ -1,36 +1,46 @@
 # 应用源码
 
-本目录包含管理控制台前端、Node.js HTTP 服务及后端业务模块。服务端是依据客户端接口契约实现的本地后端，不是目标网站的私有服务端源码。
+本目录包含严格 TypeScript 控制台、原路径兼容入口、回归基线与运行配置。后端业务实现位于 `../server/src/`，经 TypeScript 编译后运行；服务端是本项目实现，不是其他网站的私有服务端源码。
 
 ## 目录职责
 
 | 路径 | 用途 |
 | --- | --- |
-| `server.mjs` | HTTP 入口：静态资源、登录会话、管理 API、Claude Messages 网关及健康检查 |
-| `backend/` | 权限、业务逻辑、持久化、账号管理及外部服务适配器 |
-| `source/parts/` | 按清单顺序重组的 618 份前端源码片段 |
-| `source/local-overrides/` | 本地功能修改及其构建清单 |
-| `public/` | 实际向浏览器提供的 HTML、脚本、样式、字体和图片 |
+| `main.tsx`、`App.tsx`、`router.tsx` | React/Redux 入口及原路由树装配 |
+| `pages/`、`components/`、`shell/` | 业务页面、共享控件和六角色控制台 |
+| `api/`、`store/` | 资源 DTO、统一 fetch、Redux slice 与 thunk |
+| `index.css`、`styles/` | Tailwind v4 CSS-first、原主题和业务样式 |
+| `server.mjs` | 启动 `../server/dist/index.js` 的原 CLI 入口 |
+| `backend/` | 原 `.mjs` 导入路径的轻量重导出；业务实现位于 `../server/src/` |
+| `source/parts/`、`source/local-overrides/` | 冻结的迁移前页面与已有修正，用于行为差分和来源校验 |
+| `public/` | 原 HTML/CSS/字体/基线 bundle 与 YAML 第三方依赖；生产静态产物来自根 `dist/` |
 | `fixtures/` | Claude Code 2.1.280 请求模板和 TLS YAML 默认配置 |
-| `sidecar/` | TLS 配置状态探测服务 |
-| `build.mjs` | 校验源码片段并生成前端脚本 |
+| `sidecar/` | TLS sidecar 原入口兼容；容器运行编译后的 TS 服务 |
+| `build.mjs` | 历史基线拼装工具；不是当前生产构建命令 |
 
 `fixtures/cc-2.1.280-template-11tools.json` 与 `fixtures/claude-code-2.1.280-tls-fingerprint.yaml` 都是生产运行依赖，不应删除或随意替换；请求模板加载时会核对内容摘要。
 
 ## 构建与启动
 
-需要 Node.js 20 或更高版本。在本目录执行：
+固定运行版本 Node.js 22.22.3。前端与后端生产业务源码使用 strict TypeScript；构建脚本、测试、兼容启动入口、冻结基线和第三方包不计作业务 TS 源码。完整验证范围见总验收记录。
+
+从仓库根目录执行：
 
 ```sh
 npm ci
+npm --prefix src ci
+npm --prefix server ci
+npm --prefix server run build
 npm run build
-npm run verify:fresh
-npm start
+npm test
+./start.sh
 ```
+
+云部署继续使用根 `docker_install.sh`。原 `npm --prefix src run verify:fresh` 现检查单 JS/CSS 和全部前端构建输入摘要，过期产物会报错。详见 `../docs/refactor/STATUS.md`。
 
 直接启动默认监听 `127.0.0.1:3000`，可通过 `HOST`、`PORT` 或 `--host`、`--port` 参数调整。整套容器部署使用项目 `docker/` 下的部署配置，主项目对外端口为 `18080`；它与直接运行 Node.js 的默认端口不同。
 
-构建同时生成 `public/assets/index-CSkK2mlg.js` 与 `public/assets/app-local.js`，页面实际加载后者。`verify:fresh` 只核对产物是否与当前源码一致，不修改文件。修改前端后应重新构建，不要只编辑生成文件。
+当前 `npm run build` 生成根目录 `dist/`，包含一个应用 JS 和一个应用 CSS；不再生成或加载旧 `public/assets/app-local.js`。`verify:fresh` 校验生产产物的输入摘要和结构，不修改文件。修改源码后应重新构建，不要编辑生成文件。
 
 `GET /healthz` 检查进程存活；`GET /readyz` 检查状态存储与配置的缓存连接。健康检查成功不代表外部服务已可用。
 
@@ -62,50 +72,35 @@ Docker 版默认只运行一个 Gateway 副本；不要直接把 Gateway 横向�
 
 ## 前端修改规则
 
-`source/parts/` 下的 618 份声明级片段依赖共享作用域和既定求值顺序，不是独立 ES 模块，不能单独加载或随意重排。`source/parts/slices.json` 记录顺序、连续偏移、字节数及 SHA-256；构建时逐项校验。
+业务改动应落在 `pages/`、`components/`、`api/`、`store/`、`shell/` 等 TypeScript 模块。现有 HTML 元素、className、文案、交互与权限守卫作为迁移契约保留；不要再通过修改捕获 bundle 或 `source/local-overrides/` 添加功能。
 
-优先在 `source/local-overrides/` 修改本地功能，将同名替换文件登记到 `source/local-overrides/manifest.json` 的 `parts` 数组；`imports` 用于登记附加模块导入。当前清单登记 10 份覆盖片段，未登记文件不会进入构建。直接修改原始片段时，必须同步更新 `slices.json`。
+`source/parts/` 的 618 份原片段及已有 override 是冻结回归输入；`slices.json` 保存来源 SHA-256。`baseline/frontend/migration/preserved-console.mjs` 和各 seam/fixture 用于检查原实现与新模块的行为等价，不能删除这些基线来让测试通过。
 
-| 路径 | 内容 |
-| --- | --- |
-| `source/parts/071-G9.js` | 侧栏导航与权限可见性 |
-| `source/parts/080-fK.js` | 管理后台登录 |
-| `source/parts/282-Dee.js` | OAuth 账号池 |
-| `source/parts/608-_be.js` | 已归档账号 |
-| `source/parts/612-Sbe.js` | 供应商用量 |
-| `source/parts/616-Mbe.js` | 前端路由树 |
-| `source/local-overrides/manifest.json` | 实际启用的本地覆盖及模块导入 |
-
-阅读组件前先查看覆盖清单；存在同名覆盖时，浏览器执行覆盖版本。基线产物 `public/assets/index-CSkK2mlg.js` 不包含本地覆盖，实际页面脚本 `public/assets/app-local.js` 包含登记的覆盖与导入。样式、字体、图片及独立辅助脚本仍由 `public/` 提供，不能用源码片段替代或删除。
-
-`verify:fresh` 比较两份产物与当前源码，发现过期产物时应重新构建再检查；它不启动服务，也不验证外部业务连接。
+`public/` 的历史 bundle 不是当前浏览器入口。资产构建仅复制 favicon 和原字体文件；TLS YAML 的既有第三方 parser 作为显式模块依赖参与应用打包，不独立加载旧业务 bundle。修改样式须通过 CSS-first 声明等价与构建检查。
 
 ## 后端模块与接口约定
 
-以下文件均位于 `backend/`：
+业务实现位于 `../server/src/`：
 
-| 模块 | 职责 |
+| 目录 / 模块 | 职责 |
 | --- | --- |
-| `service.mjs`、`router.mjs` | 登录会话、用户、客户端 Key 及通用接口 |
-| `schema.mjs`、`store.mjs`、`adapters.mjs` | 状态结构与迁移、JSON/PostgreSQL 存储、Redis 缓存 |
-| `extended-api.mjs`、`new-build-api.mjs` | 管理控制台扩展接口 |
-| `monitoring-api.mjs`、`integrations.mjs` | 观测配置与外部集成 |
-| `console-data.mjs`、`vendor-usage-queries.mjs` | 统计与用量查询 |
-| `claude-gateway.mjs`、`gateway-billing.mjs` | Claude Messages 转发、账号租约及用量计费 |
-| `account-runtime-client.mjs` | 独立账号运行时控制器客户端 |
-| `alert-scheduler.mjs`、`usage-refresh-scheduler.mjs` | 告警调度与账号用量刷新 |
-| `smtp.mjs`、`kibana-adapter.mjs`、`license-service.mjs` | 邮件、Kibana 代理及授权适配 |
-| `secrets.mjs` | 环境变量、密钥文件与 Vault 密钥读取 |
+| `index.ts`、`app.ts`、`runtime/gateway-runtime.ts` | 启动、Express 装配、网关生命周期 |
+| `routes/` | 认证、客户端、管理、资源、扩展接口与监控 |
+| `services/backend-service.ts`、`console-auth.ts`、`console-sessions.ts` | 用户、客户端 Key、bcrypt、HS256 JWT 与会话撤销 |
+| `domain/claude-gateway.ts`、`services/request-billing.ts` | Claude Messages、账号租约、用量与计费 |
+| `domain/` | 配置、模型价格、OAuth/导入、代理、上号、监控和集成 |
+| `db/` | PostgreSQL 关系仓储、连接池、纯 SQL migrations |
+| `runtime/` | TLS sidecar、Docker 控制器、metrics proxy、log indexer、文件 worker |
 
-`proxy-test-runs.mjs` 是代理连接检测的业务实现，不是可移除的测试文件。
+`backend/` 中原 `.mjs` 路径仅重导出这些编译实现，保留模块身份和现有调用者兼容性。不要在重导出文件重新增加业务逻辑，也不要在未审计运行时路径解析前删除兼容目录。代理连接检测是运行功能，不是可移除的测试代码。
 
-密码使用 scrypt 摘要，会话和客户端 Key 按摘要存储。HTTP 入口负责请求与会话解析，接口及业务模块执行权限和输入校验。新增接口应沿用 `BackendError.status`、`code` 及既有响应约定，不对失败操作返回虚构成功。配置响应应使用对应模块的公开数据结构，不直接返回持久化内部状态或解密凭据。
+密码使用 bcrypt；控制台会话使用 HS256 JWT 并继续校验服务端会话撤销与当前角色。Claude 数据面仍通过 `sk-` 密钥认证。HTTP 层、权限与业务模块保持原验证顺序；错误状态与 body 按既有对外契约处理，不将失败操作伪装为成功。公开配置不得泄露解密凭据。
 
 ## 持久化与配置
 
 - JSON 默认路径为 `src/.data/state.json`，通过 `DATA_FILE` 覆盖。写入采用原子替换、相邻 `.bak` 备份、状态版本迁移和跨进程文件锁，默认文件权限为 `0600`；事务持锁重新读取状态，避免覆盖其他写入。运行数据、备份及部署密钥不属于可清理的构建产物。
-- PostgreSQL 使用 `STORAGE_BACKEND=postgres`（兼容 `PERSISTENCE_BACKEND=postgres`）和 `DATABASE_URL`（也接受 `POSTGRES_URL`）。`STORAGE_BACKEND` 优先于 `PERSISTENCE_BACKEND`；两者未设置但存在 `DATABASE_URL` 时自动选择 PostgreSQL，否则使用 JSON。显式选择 `json` 时仍使用 JSON。
-- PostgreSQL 将业务状态保存在默认 `backend_state` 表的单个 JSONB 文档中，通过事务和 `SELECT ... FOR UPDATE` 行锁更新，并在初始化时迁移状态版本；可用 `POSTGRES_STATE_TABLE` 调整表名。
+- PostgreSQL 使用 `STORAGE_BACKEND=postgres`（兼容 `PERSISTENCE_BACKEND=postgres`）和 `DATABASE_URL`（也接受 `POSTGRES_URL`）。生产必须配置 PostgreSQL；选择文件存储时启动会拒绝。非生产隔离开发/测试仍保留原 JSON 仓储行为。
+- PostgreSQL 使用 `../server/src/db/migrations/` 中的关系表结构、UUID 主键和 timestamptz。迁移执行器校验 SQL 摘要并在事务中升级；检测到旧非空 `backend_state` 时停止，不会自动删库或导入。当前部署针对已确认的空项目。
 - `REDIS_URL` 启用 Redis 缓存；不配置时使用 `NullCache`。Redis 不是业务状态的唯一数据源。
 - 独立调用 `backend/index.mjs` 的 `createBackend()` 时，JSON 默认路径是 `src/data/backend.json`，通过 `REBUILD_DATA_FILE` 或函数参数覆盖，与 HTTP 服务默认值不同。
 

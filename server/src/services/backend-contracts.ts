@@ -1,0 +1,33 @@
+/** Original service accepts extensible JSON records. Fields remain unknown until
+ * each existing operation interprets them; this is not a DTO validation layer. */
+export type BackendRecord = Record<string, unknown>;
+export type Actor = (BackendRecord & { id?: unknown; role?: unknown; vendor_role?: unknown; permissions?: { includes?(permission: string): boolean } | null }) | null | undefined;
+export interface BackendState {
+  users: BackendRecord[]; clients: BackendRecord[]; groups: BackendRecord[];
+  plans: BackendRecord[]; subscriptions: BackendRecord[]; orders: BackendRecord[];
+  verificationChallenges: BackendRecord[]; sessions: BackendRecord[];
+  oauthAccounts: BackendRecord[]; usage: BackendRecord[]; logs: BackendRecord[];
+  settings: BackendRecord[]; auditLogs: BackendRecord[];
+  [name: string]: unknown;
+}
+export interface BackendRepository {
+  init(): Promise<unknown>;
+  read(): Promise<BackendState>;
+  collection(name: string): Promise<BackendRecord[]>;
+  find(name: string, predicate?: (record: BackendRecord) => unknown): Promise<BackendRecord[]>;
+  get(name: string, id: unknown): Promise<BackendRecord | null>;
+  insert<T extends BackendRecord>(name: string, record: T): Promise<T>;
+  update(name: string, id: unknown, update: BackendRecord | ((record: BackendRecord) => BackendRecord)): Promise<BackendRecord>;
+  remove(name: string, id: unknown): Promise<BackendRecord>;
+  transact<T>(operation: (state: BackendState) => T | Promise<T>): Promise<T>;
+}
+export interface BackendOptions { env?: NodeJS.ProcessEnv; clock?: () => number; sessionTtlMs?: number }
+export interface QueryOptions extends BackendRecord {
+  page?: unknown; limit?: unknown; filter?: (record: BackendRecord) => boolean;
+  sortBy?: string; direction?: string;
+}
+export interface CollectionOptions { items?: BackendRecord[]; users?: BackendRecord[]; total: number; page: number; limit: number }
+export interface Capacity { enforced?: boolean; allowed?: boolean; reason?: string; limit?: number | null; count?: number | null }
+export interface VerificationResult { access_token?: string; user?: BackendRecord | null; verified_token?: string; needs_username?: boolean; email?: string; expires_at?: unknown }
+export interface VerificationFailure { status?: number; code: string; message: string }
+export type ServiceFailure = Error & { status?: number; code?: string; details?: unknown };

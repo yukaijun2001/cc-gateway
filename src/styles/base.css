@@ -1,0 +1,113 @@
+/* The official 4.2.2 import generates preflight ONCE. Keep the original
+ * vendor fallbacks and the five application base rules in the same layer. */
+@layer base {
+  html, :host { -moz-tab-size: 4; }
+  button, input:where([type=button],[type=reset],[type=submit]) {
+    -webkit-appearance: button;
+    -moz-appearance: button;
+  }
+  ::file-selector-button {
+    -webkit-appearance: button;
+    -moz-appearance: button;
+  }
+}
+
+@layer base {
+  :root {
+    --bg: var(--background);
+    --surface: var(--card);
+    --surface-2: var(--muted);
+    --ink: var(--foreground);
+    --ink-2: var(--muted-foreground);
+    --ink-3: var(--ring);
+    --rule: var(--border);
+    --rule-2: var(--muted);
+    --mute-bg: var(--muted);
+    --mute: var(--muted-foreground);
+    --line: var(--border);
+    --accent: var(--primary);
+    --accent-weak: var(--secondary);
+    --ok: #2d7a5f;
+    --warn: #d97706;
+    --err: var(--destructive);
+    --info: #245a8a;
+    --ok-weak: #2d7a5f1a;
+    --err-weak: #571c1c14;
+    --warn-weak: #d977061a;
+    --info-weak: #245a8a1a;
+    --scrim: #0000004d;
+    --shadow-pop: 0 4px 16px #0000001f;
+    --shadow-elev: 0 1px 3px #0000001f;
+    --g-slate-bg: #e3e8ef;
+    --g-slate-fg: #3b4a5a;
+    --g-azure-bg: #e6edf4;
+    --g-azure-fg: #245a8a;
+    --g-teal-bg: #dbecea;
+    --g-teal-fg: #1f6b66;
+    --g-sage-bg: #e7f1ec;
+    --g-sage-fg: #2d7a5f;
+    --g-olive-bg: #ecedd6;
+    --g-olive-fg: #5d6a1f;
+    --g-amber-bg: #fbefd7;
+    --g-amber-fg: #8a5410;
+    --g-rust-bg: #f5e2d4;
+    --g-rust-fg: #8a3d1a;
+    --g-rose-bg: #fbe4e4;
+    --g-rose-fg: #a02020;
+    --g-plum-bg: #ebe1ee;
+    --g-plum-fg: #6b2e7e;
+    --g-indigo-bg: #e1e3f1;
+    --g-indigo-fg: #3a3e8a;
+    --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .dark {
+    --ok: #4ab889;
+    --warn: #f59e0b;
+    --info: #5a9fd4;
+    --ok-weak: #4ab8891f;
+    --err-weak: #ff64501a;
+    --warn-weak: #f59e0b24;
+    --info-weak: #5a9fd424;
+    --scrim: #0000008c;
+    --shadow-pop: 0 4px 16px #00000080;
+    --shadow-elev: 0 1px 3px #00000073;
+    --g-slate-bg: #2a3340;
+    --g-slate-fg: #aab8c8;
+    --g-azure-bg: #1c3344;
+    --g-azure-fg: #8fbfe0;
+    --g-teal-bg: #163b38;
+    --g-teal-fg: #76c9c2;
+    --g-sage-bg: #1c3a30;
+    --g-sage-fg: #7ccfa9;
+    --g-olive-bg: #34381c;
+    --g-olive-fg: #c2cd7a;
+    --g-amber-bg: #3d2f14;
+    --g-amber-fg: #e8b562;
+    --g-rust-bg: #3d2418;
+    --g-rust-fg: #e09a6f;
+    --g-rose-bg: #3d1f1f;
+    --g-rose-fg: #e88a8a;
+    --g-plum-bg: #321c38;
+    --g-plum-fg: #cf95dc;
+    --g-indigo-bg: #21233f;
+    --g-indigo-fg: #9a9ee0;
+  }
+  * {
+    border-color: var(--border);
+    outline-color: var(--ring);
+  }
+  @supports (color:color-mix(in lab,red,red)) {
+    * {
+      outline-color: color-mix(in oklab,var(--ring) 50%,transparent);
+    }
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-size: 13px;
+  }
+}

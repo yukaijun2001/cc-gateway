@@ -1,0 +1,294 @@
+import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
+import { JsonStore, StoreError } from "./store.js";
+import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
+import { readCollection, readState, writeStateDiff } from "../db/repository.js";
+import { createDatabasePool } from "../db/pool.js";
+
+import type { Pool, PoolClient, PoolConfig } from 'pg';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+// Retain the existing optional Redis package under the runtime workspace;
+// moving this file must not change dependency resolution or add a second copy.
+const runtimeRequire = createRequire(new URL('../../../src/package.json', import.meta.url));
+type Seed = unknown;
+export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig }
+export interface RedisClient {
+  isOpen: boolean;
+  connect(): Promise<unknown>;
+  on?(event: 'error', handler: (error: unknown) => void): unknown;
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, options?: { PX: number }): Promise<unknown>;
+  del(key: string): Promise<number>;
+  ping(): Promise<string>;
+  quit(): Promise<unknown>;
+}
+export interface RedisCacheOptions { client?: RedisClient | null; keyPrefix?: string; socket?: Record<string, unknown> }
+interface RedisDriver { createClient(options: { url: string | undefined; socket: Record<string, unknown> }): RedisClient }
+function property(value: unknown, key: string): unknown { return (value as Record<string, unknown> | null | undefined)?.[key]; }
+// Do not add validation to legacy record operations: null entries historically
+// throw here. Unknown preserves that fact instead of declaring raw JSON a DTO.
+function recordId(value: unknown): unknown { return (value as DomainRecord).id; }
+function clone<T>(value: T): T {
+  return value == null ? value : structuredClone(value);
+}
+
+/** PostgreSQL relational repository. Domain read/modify/write transactions are
+ * serialized across replicas, with immutable snapshots and changed-row writes.
+ * OAuth credentials and many-to-many bindings live in dedicated tables.
+ */
+export class PostgresStore {
+  connectionString: string | undefined | null;
+  seed: Seed;
+  pool: Pool | null;
+  poolOptions: PoolConfig;
+  loaded: boolean;
+  initPromise: Promise<this> | null;
+  constructor(connectionString: string | undefined | null, {
+    seed = null,
+    pool = null,
+    poolOptions = {},
+  }: PostgresStoreOptions = {}) {
+    if (!connectionString && !pool) throw new StoreError("missing_database_url", "DATABASE_URL is required for PostgreSQL persistence");
+    this.connectionString = connectionString;
+    this.seed = seed;
+    this.pool = pool;
+    this.poolOptions = poolOptions;
+    this.loaded = false;
+    this.initPromise = null;
+  }
+
+  async init(): Promise<this> {
+    if (this.loaded) return this;
+    if (!this.initPromise) {
+      this.initPromise = this.#initialize().catch((error) => {
+        this.initPromise = null;
+        throw error;
+      });
+    }
+    return this.initPromise;
+  }
+
+  async #initialize(): Promise<this> {
+    if (!this.pool) {
+      this.pool = createDatabasePool(this.connectionString ?? undefined, this.poolOptions);
+    }
+    await migrateDatabase(this.pool);
+    const client = await this.pool!.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
+      const initialized = await client.query("SELECT id FROM gateway_metadata WHERE singleton = true");
+      if (!initialized.rowCount) {
+        // Never silently discard a prior deployment's single-document data.
+        const legacy = await client.query("SELECT to_regclass('backend_state') AS name");
+        if (legacy.rows[0].name) {
+          const rows = await client.query('SELECT 1 FROM backend_state LIMIT 1');
+          if (rows.rowCount) throw new StoreError('legacy_database_requires_reset', 'Legacy backend_state data exists. Back up the database and use a new empty database for this refactored deployment.');
+        }
+        const raw = typeof this.seed === "function" ? await this.seed() : this.seed;
+        const state = migrateState(raw && typeof raw === "object" ? raw : {});
+        await writeStateDiff(client, {}, state);
+      }
+      await client.query("COMMIT");
+      this.loaded = true;
+      return this;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw this.#normalizeError(error);
+    } finally { client.release(); }
+  }
+
+  #normalizeError(error: unknown) {
+    if (error instanceof StoreError) return error;
+    if (property(error, "code") === "42P01") return new StoreError("missing_table", property(error, "message") as string);
+    if (property(error, "code") === "28P01" || property(error, "code") === "3D000") return new StoreError("database_auth", "PostgreSQL authentication or database selection failed", { cause: property(error, "message") });
+    if (property(error, "code") === "ECONNREFUSED" || property(error, "code") === "ENOTFOUND") return new StoreError("database_unavailable", "PostgreSQL is unavailable", { cause: property(error, "message") });
+    return error;
+  }
+
+  async #ready(): Promise<this> {
+    return this.loaded ? this : this.init();
+  }
+
+  async #snapshot<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    await this.#ready();
+    const client = await this.pool!.connect();
+    try {
+      // Multi-table reads must see one committed version, not a mixture while a
+      // worker is updating OAuth credentials, grants, balances or usage rows.
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const result = await operation(client);
+      await client.query("COMMIT");
+      return clone(result);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw this.#normalizeError(error);
+    } finally { client.release(); }
+  }
+
+  async read() { return this.#snapshot(readState); }
+
+  async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
+    await this.#ready();
+    const client = await this.pool!.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
+      const original = migrateState(await readState(client));
+      const working = clone(original);
+      const result = await mutator(working);
+      await writeStateDiff(client, original, migrateState(working));
+      await client.query("COMMIT");
+      return clone(result);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw this.#normalizeError(error);
+    } finally { client.release(); }
+  }
+
+  async collection(name: string) { return this.#snapshot(client => readCollection(client, name)); }
+
+  async find(name: string, predicate: (row: DomainRecord) => boolean = () => true) {
+    return (await this.collection(name)).filter(predicate);
+  }
+
+  async get(name: string, id: string) {
+    return this.#snapshot(async client => (await readCollection(client, name, id))[0] || null);
+  }
+
+  async insert<T extends DomainRecord>(name: string, record: T): Promise<T> {
+    return this.transact((state) => {
+      if (!Array.isArray(state[name])) throw new StoreError("unknown_collection", `Unknown collection: ${name}`);
+      if (!record?.id) throw new StoreError("invalid_record", "A record id is required");
+      if (state[name].some((item) => recordId(item) === record.id)) throw new StoreError("duplicate_id", `Record already exists: ${record.id}`);
+      state[name].push(clone(record));
+      return clone(record);
+    });
+  }
+
+  async update(name: string, id: unknown, updater: DomainRecord | ((row: unknown) => unknown)) {
+    return this.transact((state) => {
+      if (!Array.isArray(state[name])) throw new StoreError("unknown_collection", `Unknown collection: ${name}`);
+      const index = state[name].findIndex((item) => recordId(item) === id);
+      if (index < 0) throw new StoreError("not_found", `Record not found: ${id}`);
+      const before = state[name][index];
+      const next = typeof updater === "function" ? updater(clone(before)) : { ...(before as object), ...updater };
+      if (!next || typeof next !== "object") throw new StoreError("invalid_record", "Updater must return a record");
+      state[name][index] = clone(next);
+      return clone(next);
+    });
+  }
+
+  async remove(name: string, id: unknown): Promise<unknown> {
+    return this.transact((state) => {
+      if (!Array.isArray(state[name])) throw new StoreError("unknown_collection", `Unknown collection: ${name}`);
+      const index = state[name].findIndex((item) => recordId(item) === id);
+      if (index < 0) throw new StoreError("not_found", `Record not found: ${id}`);
+      const [removed] = state[name].splice(index, 1);
+      return clone(removed);
+    });
+  }
+
+  async close() {
+    if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
+    this.loaded = false;
+  }
+}
+
+/** A tiny optional Redis cache seam. It is deliberately not required by domain logic. */
+export class RedisCache {
+  url: string | undefined;
+  client: RedisClient | null;
+  keyPrefix: string;
+  socket: Record<string, unknown>;
+  ready: boolean;
+  constructor(url: string | undefined, { client = null, keyPrefix = "claude-console:", socket = {} }: RedisCacheOptions = {}) {
+    if (!url && !client) throw new StoreError("missing_redis_url", "REDIS_URL is required for Redis caching");
+    this.url = url;
+    this.client = client;
+    this.keyPrefix = keyPrefix;
+    this.socket = socket;
+    this.ready = false;
+  }
+
+  async init() {
+    if (this.ready) return this;
+    if (!this.client) {
+      let redis;
+      try { redis = await import(pathToFileURL(runtimeRequire.resolve("redis")).href) as RedisDriver; } catch (error) {
+        throw new StoreError("missing_dependency", "Redis caching requires the optional 'redis' package; install dependencies before enabling REDIS_URL", { cause: property(error, "message") });
+      }
+      this.client = redis.createClient({ url: this.url, socket: this.socket });
+      this.client.on?.("error", () => undefined);
+    }
+    if (!this.client.isOpen) await this.client.connect();
+    this.ready = true;
+    return this;
+  }
+
+  #key(key: unknown) { return `${this.keyPrefix}${String(key)}`; }
+
+  async get(key: unknown): Promise<unknown> {
+    await this.init();
+    const value = await this.client!.get(this.#key(key));
+    if (value == null) return null;
+    try { return JSON.parse(value); } catch { return value; }
+  }
+
+  async set<T>(key: unknown, value: T, ttlMs = 0): Promise<T> {
+    await this.init();
+    const encoded = typeof value === "string" ? value : JSON.stringify(value);
+    const options = ttlMs > 0 ? { PX: Math.max(1, Math.floor(ttlMs)) } : undefined;
+    await this.client!.set(this.#key(key), encoded, options);
+    return value;
+  }
+
+  async del(key: unknown) {
+    await this.init();
+    return this.client!.del(this.#key(key));
+  }
+
+  async ping() {
+    await this.init();
+    return this.client!.ping();
+  }
+
+  async close() {
+    if (this.client?.isOpen) await this.client.quit();
+    this.ready = false;
+  }
+}
+
+export class NullCache {
+  async init() { return this; }
+  async get() { return null; }
+  async set<T>(_key: unknown, value: T): Promise<T> { return value; }
+  async del() { return 0; }
+  async ping() { return "PONG"; }
+  async close() {}
+}
+
+export function createConfiguredStore({ dataFile, seed = null, env = process.env }: { dataFile?: string; seed?: Seed; env?: NodeJS.ProcessEnv } = {}) {
+  // File persistence is retained only for isolated development/regression tests.
+  // Production always requires the relational PostgreSQL repository.
+  const backend = String(env.STORAGE_BACKEND || env.PERSISTENCE_BACKEND || (env.DATABASE_URL ? "postgres" : "json")).toLowerCase();
+  if (["postgres", "postgresql", "pg"].includes(backend)) {
+    return new PostgresStore(env.DATABASE_URL || env.POSTGRES_URL, {
+      seed,
+      poolOptions: {
+        max: Number(env.POSTGRES_POOL_MAX || 10),
+        idleTimeoutMillis: Number(env.POSTGRES_IDLE_TIMEOUT_MS || 30_000),
+        connectionTimeoutMillis: Number(env.POSTGRES_CONNECT_TIMEOUT_MS || 5_000),
+      },
+    });
+  }
+  if (env.NODE_ENV === "production") throw new StoreError("database_required", "Production requires PostgreSQL persistence and DATABASE_URL");
+  return new JsonStore(dataFile!, { seed });
+}
+
+export function createConfiguredCache({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}) {
+  if (!env.REDIS_URL) return new NullCache();
+  return new RedisCache(env.REDIS_URL, {
+    keyPrefix: env.REDIS_KEY_PREFIX || "claude-console:",
+  });
+}

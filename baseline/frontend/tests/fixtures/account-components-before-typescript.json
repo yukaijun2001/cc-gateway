@@ -1,0 +1,215 @@
+[
+  {
+    "name": "Tee",
+    "exportName": "AccountCard",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "85fcb47276e7fa596b2416205afdf638f560705661cbf77ba57c6763f08901cb",
+    "before": "function Tee({\n    row: e,\n    groups: t,\n    onOpen: r,\n    onReauthorize: s,\n    selectable: i = !1,\n    selected: a = !1,\n    onSelect: o,\n    modelUsage: u,\n    modelUsageGeneratedAt: d,\n    accountPolicyVisible: h = !0\n}) {\n    var O, N, S, E, M, A, z;\n    const m = e.stats.claude_utilization,\n        x = e.provider === \"openai\",\n        g = x && e.auth_kind === \"oauth\",\n        B = e.stats.openai_codex_usage,\n        _ = Pk(m),\n        y = (Array.isArray(e.group_ids) && e.group_ids.length > 0 ? e.group_ids : e.group_id ? [e.group_id] : []).map(G => {\n            const R = t.find(K => K.id === G);\n            return {\n                id: G,\n                name: (R == null ? void 0 : R.name) ?? null,\n                color: (R == null ? void 0 : R.color) ?? null\n            }\n        }),\n        j = e.provider !== \"openai\" && e.auth_kind !== \"api_key\" ? hd(e.subscription_info) : ux(e.account_type),\n        k = Gi(e.inference_backend),\n        D = k === \"docker\";\n    return n.jsxs(\"div\", {\n        className: \"relative\",\n        children: [i && n.jsx(\"div\", {\n            className: \"absolute left-3 top-3 z-10\",\n            onClick: G => G.stopPropagation(),\n            children: n.jsx(bt, {\n                checked: a,\n                onChange: G => o == null ? void 0 : o(G.target.checked),\n                \"aria-label\": `选择 ${e.name}`\n            })\n        }), n.jsxs(\"button\", {\n            onClick: r,\n            className: `relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${s?\"pb-14\":\"\"} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm transition-all ${a?\"border-[var(--ink)] ring-1 ring-[var(--ink)]\":\"border-[var(--rule)]\"}`,\n            children: [n.jsxs(\"div\", {\n                className: \"absolute right-3 top-3 flex items-center gap-1.5\",\n                children: [D && n.jsx(PV, {}), n.jsx(AV, {\n                    provider: e.provider\n                })]\n            }), n.jsxs(\"div\", {\n                className: `flex items-start gap-2 min-w-0 ${D?\"pr-16\":\"pr-8\"} ${i?\"pl-7\":\"\"}`,\n                children: [n.jsx(XB, {\n                    name: e.name,\n                    type: e.account_type\n                }), n.jsxs(\"div\", {\n                    className: \"flex-1 min-w-0\",\n                    children: [n.jsxs(\"div\", {\n                        className: \"flex items-center gap-1.5 flex-wrap\",\n                        children: [n.jsx(\"span\", {\n                            className: \"text-[14px] font-semibold text-[var(--ink)] truncate\",\n                            children: e.name\n                        }), n.jsx(he, {\n                            tone: eS(e.status),\n                            children: tS(e.status)\n                        }), [\"token_error\", \"revoked\", \"identity_verification_required\"].includes(e.health_status) && n.jsx(he, {\n                            tone: \"err\",\n                            children: rS(e.health_status)\n                        }), n.jsx(he, {\n                            tone: D ? \"info\" : \"mute\",\n                            children: Cd(k)\n                        }), j && n.jsx(he, {\n                            tone: \"mute\",\n                            children: j\n                        }), e.status === \"active\" && e.stats.cooldown && n.jsx(he, {\n                            tone: \"warn\",\n                            children: \"冷却\"\n                        }), o6(e), e.proxy_block_reason && n.jsx(he, {\n                            tone: \"err\",\n                            children: \"代理不可用\"\n                        })]\n                    }), n.jsxs(\"div\", {\n                        className: \"text-[11px] text-[var(--ink-3)] truncate font-mono\",\n                        children: [e.email || e.account_type || \"-\", \" · \", fo(e.last_used_at)]\n                    }), n.jsxs(\"div\", {\n                        className: \"text-[10px] text-[var(--ink-3)] truncate font-mono\",\n                        children: [\"添加 \", MV(e.created_at), D && ` · P${e.proxy_generation??\"-\"} / T${e.token_revision??\"-\"}`]\n                    }), e.status === \"active\" && e.stats.cooldown && e.stats.cooldown_reason && n.jsxs(\"div\", {\n                        className: \"text-[10px] text-[var(--warn)] truncate mt-0.5\",\n                        children: [e.stats.cooldown_reason, e.stats.cooldown_remaining_seconds > 0 ? ` · ${Lk(e.stats.cooldown_remaining_seconds)}` : \"\"]\n                    }), e.proxy_block_reason && n.jsx(\"div\", {\n                        className: \"text-[10px] text-[var(--err)] truncate mt-0.5\",\n                        children: e.proxy_block_reason\n                    }), !e.stats.cooldown && !e.proxy_block_reason && e.last_error && !(e.outbound_proxy_id && e.last_error.startsWith(\"Bound outbound proxy\")) && n.jsx(\"div\", {\n                        className: \"text-[10px] text-[var(--err)] truncate mt-0.5\",\n                        children: e.last_error\n                    }), e.status === \"disabled\" && e.disabled_at && n.jsxs(\"div\", {\n                        className: \"text-[10px] text-[var(--ink-3)] truncate mt-0.5 font-mono\",\n                        children: [\"停用于 \", Zp(e.disabled_at)]\n                    }), y.length > 0 && n.jsx(\"div\", {\n                        className: \"mt-1 flex flex-wrap gap-1\",\n                        children: y.map((G, R) => n.jsx(Su, {\n                            id: G.id,\n                            name: G.name,\n                            color: G.color\n                        }, R))\n                    })]\n                })]\n            }), g ? n.jsxs(\"div\", {\n                className: \"grid grid-cols-2 gap-x-3 gap-y-2\",\n                title: B ? [`5h: ${fd((O=B.five_hour)==null?void 0:O.resets_at)||\"重置时间未知\"}`, `7d: ${fd((N=B.seven_day)==null?void 0:N.resets_at)||\"重置时间未知\"}`].join(`\n`) : \"暂无 OpenAI 用量数据\",\n                children: [n.jsx(Eh, {\n                    label: \"OpenAI 5h\",\n                    percentage: ((S = B == null ? void 0 : B.five_hour) == null ? void 0 : S.used_percent) ?? 0,\n                    color: ml.five_hour,\n                    valueLabel: B != null && B.five_hour ? void 0 : \"—\"\n                }), n.jsx(Eh, {\n                    label: \"OpenAI 7d\",\n                    percentage: ((E = B == null ? void 0 : B.seven_day) == null ? void 0 : E.used_percent) ?? 0,\n                    color: ml.seven_day,\n                    valueLabel: B != null && B.seven_day ? void 0 : \"—\"\n                })]\n            }) : x ? n.jsx(\"div\", {\n                className: \"rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[10px] text-[var(--ink-3)]\",\n                children: \"OpenAI API Key 按量计费，无 5h / 7d 订阅额度窗口\"\n            }) : n.jsxs(\"div\", {\n                className: \"grid grid-cols-2 gap-x-3 gap-y-2\",\n                children: [n.jsx(Eh, {\n                    label: \"5h\",\n                    percentage: vu(m == null ? void 0 : m.five_hour),\n                    color: ml.five_hour\n                }), n.jsx(Eh, {\n                    label: \"7d\",\n                    percentage: vu(m == null ? void 0 : m.seven_day),\n                    color: ml.seven_day\n                }), n.jsx(Eh, {\n                    label: \"Fable 5\",\n                    percentage: vu(_),\n                    color: ml.fable,\n                    valueLabel: H4(e.stats, e.subscription_info) ?? (_ ? void 0 : U4(_))\n                }), n.jsx(Eh, {\n                    label: \"Sonnet\",\n                    percentage: vu(m == null ? void 0 : m.seven_day_sonnet),\n                    color: ml.sonnet\n                })]\n            }), n.jsx(c6, {\n                row: e\n            }), n.jsxs(\"div\", {\n                className: \"grid grid-cols-2 gap-3 border-t border-[var(--rule)] pt-2\",\n                children: [n.jsxs(\"div\", {\n                    children: [n.jsx(\"div\", {\n                        className: \"text-[10px] text-[var(--ink-3)]\",\n                        children: \"Opus 已用额度\"\n                    }), n.jsx(_f, {\n                        usage: u,\n                        model: \"opus\",\n                        generatedAt: d\n                    })]\n                }), n.jsxs(\"div\", {\n                    children: [n.jsx(\"div\", {\n                        className: \"text-[10px] text-[var(--ink-3)]\",\n                        children: \"Fable 已用额度\"\n                    }), n.jsx(_f, {\n                        usage: u,\n                        model: \"fable\",\n                        generatedAt: d\n                    })]\n                })]\n            }), n.jsx(Mee, {\n                row: e,\n                policyVisible: h\n            }), n.jsx(Pee, {\n                row: e\n            }), n.jsxs(\"div\", {\n                className: \"pt-2 border-t border-[var(--rule-2)] flex items-center justify-between text-[11px] text-[var(--ink-3)] tabular-nums font-mono\",\n                children: [n.jsxs(\"span\", {\n                    children: [(((M = e.stats) == null ? void 0 : M.daily_req) ?? 0).toLocaleString(), \" 请求\"]\n                }), n.jsxs(\"span\", {\n                    children: [(((A = e.stats) == null ? void 0 : A.daily_tok) ?? 0).toLocaleString(), \" tok\"]\n                }), n.jsx(\"span\", {\n                    className: \"text-[var(--ink)] font-medium\",\n                    children: q4((z = e.stats) == null ? void 0 : z.daily_cost)\n                })]\n            })]\n        }), s && n.jsx(\"div\", {\n            className: \"absolute bottom-3 right-3\",\n            children: n.jsx(F, {\n                variant: \"default\",\n                size: \"sm\",\n                onClick: s,\n                children: \"重新授权\"\n            })\n        })]\n    })\n}"
+  },
+  {
+    "name": "_f",
+    "exportName": "AccountModelUsage",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "4d14c2fc53acc34ce109a13b2d0a02fb0555e00ca96225e44b7db9a2c58964fb",
+    "before": "function _f({\n    usage: e,\n    model: t,\n    generatedAt: r\n}) {\n    return n.jsxs(\"div\", {\n        className: \"min-w-[130px] space-y-1 font-mono tabular-nums\",\n        title: K4(r),\n        children: [n.jsxs(\"div\", {\n            className: \"text-[12px] text-[var(--ink)]\",\n            children: [pl(e == null ? void 0 : e.today[t]), n.jsx(\"span\", {\n                className: \"ml-1 text-[10px] text-[var(--ink-3)]\",\n                children: \"今日\"\n            })]\n        }), e && n.jsxs(\"div\", {\n            className: \"text-[10px] text-[var(--ink-3)] space-y-0.5\",\n            children: [n.jsxs(\"div\", {\n                children: [\"5h \", pl(e.five_hour[t])]\n            }), n.jsxs(\"div\", {\n                children: [\"7d \", pl(e.seven_day[t]), \" · 30d \", pl(e.thirty_day[t])]\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "dx",
+    "exportName": "AccountUsageSummary",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "3138d295a1a19ba4e3eaea590950724a1e7fd9d35280e68b5b876a24eed7bcc2",
+    "before": "function dx({\n    usage: e,\n    generatedAt: t,\n    onRefresh: r,\n    loading: s = !1,\n    error: i,\n    message: a,\n    scopeLabel: o\n}) {\n    return n.jsxs(\"div\", {\n        \"data-model-usage-summary\": !0,\n        className: \"overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]\",\n        children: [r && n.jsx(F, {\n            type: \"button\",\n            size: \"sm\",\n            className: \"m-3\",\n            disabled: s,\n            \"aria-busy\": s,\n            onClick: r,\n            children: s ? \"获取中…\" : \"获取 Opus / Fable 用量\"\n        }), i ? n.jsxs(\"p\", {\n            role: \"alert\",\n            className: \"px-4 pb-2 text-xs text-[var(--err)]\",\n            children: [i, t ? \"，仍显示上次统计。\" : \"\"]\n        }) : a && n.jsx(\"p\", {\n            role: \"status\",\n            className: \"px-4 pb-2 text-xs text-[var(--ink-3)]\",\n            children: a\n        }), n.jsx(\"div\", {\n            className: \"grid grid-cols-2\",\n            children: [\"opus\", \"fable\"].map(u => n.jsxs(\"div\", {\n                className: \"px-4 py-3 border-r last:border-r-0 border-[var(--rule)]\",\n                children: [n.jsxs(\"div\", {\n                    className: \"text-[11px] text-[var(--ink-3)]\",\n                    children: [\"今日 \", u === \"opus\" ? \"Opus\" : \"Fable\", \" 已用额度\"]\n                }), n.jsx(\"div\", {\n                    className: \"mt-1 font-mono text-[22px] tabular-nums\",\n                    children: pl(e == null ? void 0 : e.today[u])\n                }), n.jsxs(\"div\", {\n                    className: \"mt-1 text-[10px] text-[var(--ink-3)]\",\n                    children: [\"5h \", pl(e == null ? void 0 : e.five_hour[u]), \" · 7d \", pl(e == null ? void 0 : e.seven_day[u]), \" · 30d \", pl(e == null ? void 0 : e.thirty_day[u])]\n                })]\n            }, u))\n        }), n.jsxs(\"p\", {\n            className: \"px-4 pb-2 text-[10px] text-[var(--ink-3)]\",\n            children: [\"账号消耗金额（缓存补偿前） · \", K4(t)]\n        }), o && n.jsx(\"p\", {\n            className: \"px-4 pb-2 text-[10px] text-[var(--ink-3)]\",\n            children: o\n        })]\n    })\n}"
+  },
+  {
+    "name": "c6",
+    "exportName": "AccountUsageWindowsDisplay",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "96ce536133f3e4240c78fee55de680b029966b3a0390afc48b0f8f321897cc9d",
+    "before": "function c6({\n    row: e,\n    compact: t = !1\n}) {\n    const r = e.usage_windows,\n        s = r ? v0(r.cost_5h, r.req_5h) : \"未加载\",\n        i = r ? v0(r.cost_7d, r.req_7d) : \"未加载\",\n        a = r ? v0(r.cost_30d, r.req_30d) : \"未加载\",\n        o = r ? `5h: ${s}, ${Math.max(0,r.tokens_5h??0).toLocaleString()} token\n7d: ${i}, ${Math.max(0,r.tokens_7d??0).toLocaleString()} token\n30d: ${a}, ${Math.max(0,r.tokens_30d??0).toLocaleString()} token` : void 0;\n    return n.jsxs(\"div\", {\n        title: o,\n        className: t ? \"flex flex-col gap-0.5 font-mono text-[10px] leading-4 text-[var(--ink-3)] tabular-nums\" : \"grid grid-cols-3 gap-2 rounded-md bg-[var(--mute-bg)] px-2 py-1.5 font-mono text-[10px] text-[var(--ink-3)] tabular-nums\",\n        children: [n.jsxs(\"span\", {\n            className: \"truncate\",\n            children: [n.jsx(\"span\", {\n                className: \"text-[var(--ink-2)]\",\n                children: \"5h\"\n            }), \" \", s]\n        }), n.jsxs(\"span\", {\n            className: \"truncate\",\n            children: [n.jsx(\"span\", {\n                className: \"text-[var(--ink-2)]\",\n                children: \"7d\"\n            }), \" \", i]\n        }), n.jsxs(\"span\", {\n            className: \"truncate\",\n            children: [n.jsx(\"span\", {\n                className: \"text-[var(--ink-2)]\",\n                children: \"30d\"\n            }), \" \", a]\n        })]\n    })\n}"
+  },
+  {
+    "name": "o6",
+    "exportName": "accountRecoveryBadge",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "ccb221c4b8547e5151110a9addfb90c16a007a18221e118c7ba354942127fe59",
+    "before": "function o6(e) {\n    return e.recovery_state === \"scheduled\" && vT(e.last_error) ? n.jsx(he, {\n        tone: \"err\",\n        children: \"OAT 已过期（无 refresh_token）\"\n    }) : e.recovery_state === \"scheduled\" ? n.jsxs(he, {\n        tone: \"warn\",\n        children: [\"等待重试 \", e.recovery_attempts ?? 0, \"/3\"]\n    }) : e.recovery_state === \"running\" ? n.jsx(he, {\n        tone: \"warn\",\n        children: \"正在恢复\"\n    }) : e.recovery_state === \"failed\" ? n.jsx(he, {\n        tone: \"err\",\n        children: vT(e.last_error) ? \"OAT 需重新导入\" : \"异常重试失败\"\n    }) : null\n}"
+  },
+  {
+    "name": "da",
+    "exportName": "AccountMetric",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "cab0ee78ad1d5f19768ded7c6205fe4197f7a7f2f13526fae953a4847fca6be1",
+    "before": "function da({\n    label: e,\n    value: t,\n    hint: r,\n    tone: s,\n    onClick: i,\n    title: a\n}) {\n    const o = s === \"warn\" ? \"text-[var(--warn)]\" : s === \"err\" ? \"text-[var(--err)]\" : \"text-[var(--ink)]\",\n        u = `border border-[var(--rule)] bg-[var(--surface)] rounded px-3 py-2 min-w-[120px] flex flex-col ${i?\"cursor-pointer hover:border-[var(--accent)] transition-colors\":\"\"}`,\n        d = n.jsxs(n.Fragment, {\n            children: [n.jsx(\"span\", {\n                className: \"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]\",\n                children: e\n            }), n.jsx(\"span\", {\n                className: `font-mono tabular-nums text-[20px] leading-tight ${o}`,\n                children: t\n            }), r && n.jsx(\"span\", {\n                className: \"font-mono text-[9px] uppercase tracking-wider text-[var(--ink-3)] mt-0.5\",\n                children: r\n            })]\n        });\n    return i ? n.jsx(\"button\", {\n        type: \"button\",\n        className: `${u} text-left`,\n        onClick: i,\n        title: a,\n        children: d\n    }) : n.jsx(\"div\", {\n        className: u,\n        title: a,\n        children: d\n    })\n}"
+  },
+  {
+    "name": "XB",
+    "exportName": "AccountAvatar",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "ddaf64a4edd7cc5ac98c4722adc0bd3c4b21c3dfc7e2deb7b3ff6b761477d3e7",
+    "before": "function XB({\n    name: e,\n    type: t,\n    size: r = 28\n}) {\n    const s = (e.charAt(0) || \"?\").toUpperCase();\n    return n.jsx(\"div\", {\n        className: \"flex items-center justify-center text-white font-semibold rounded-[8px] shrink-0 select-none\",\n        style: {\n            width: r,\n            height: r,\n            fontSize: r * .45,\n            background: LV(t)\n        },\n        children: s\n    })\n}"
+  },
+  {
+    "name": "u3",
+    "exportName": "ProviderCorner",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "c493ef93e5a2ed1dd173f60ac07c2a110caa04520502642081bd053cab744b59",
+    "before": "function u3({\n    provider: e\n}) {\n    const t = Z4[e];\n    return n.jsx(\"svg\", {\n        viewBox: \"0 0 12 12\",\n        className: \"pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3\",\n        style: {\n            color: t.cornerColor\n        },\n        \"aria-hidden\": \"true\",\n        children: n.jsx(\"path\", {\n            d: \"M0 0h12L0 12V0z\",\n            fill: \"currentColor\"\n        })\n    })\n}"
+  },
+  {
+    "name": "d3",
+    "exportName": "DockerCorner",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "85459760e0b7630c10ba5607acd1ef3d8194e821376f090432fa4c0b52b16131",
+    "before": "function d3() {\n    return n.jsx(\"svg\", {\n        viewBox: \"0 0 12 12\",\n        className: \"pointer-events-none absolute left-0 bottom-0 z-[1] h-3 w-3\",\n        style: {\n            color: eF\n        },\n        \"aria-hidden\": \"true\",\n        children: n.jsx(\"path\", {\n            d: \"M0 0v12h12L0 0z\",\n            fill: \"currentColor\"\n        })\n    })\n}"
+  },
+  {
+    "name": "$v",
+    "exportName": "AccountField",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "64cbabbd152a80c598892bfef69fd3fd224b5000b1ae22a79adfd239c3a0b456",
+    "before": "function $v({\n    label: e,\n    value: t\n}) {\n    return n.jsxs(\"div\", {\n        className: \"flex items-baseline justify-between gap-2 leading-5\",\n        children: [n.jsx(\"span\", {\n            className: \"shrink-0 text-[10px] text-[var(--ink-3)]\",\n            children: e\n        }), n.jsx(\"span\", {\n            className: \"min-w-0 text-right font-mono tabular-nums text-[11px] text-[var(--ink)]\",\n            children: t\n        })]\n    })\n}"
+  },
+  {
+    "name": "Pee",
+    "exportName": "AccountThroughput",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "b288d864edb92aa4220b80a6530fe502791457e3daa8a5d78c83e61c43dcd0a3",
+    "before": "function Pee({\n    row: e\n}) {\n    const t = e.stats.rpm ?? 0,\n        r = e.stats.tpm ?? 0,\n        s = e.stats.concurrent ?? 0,\n        i = e.max_rpm ?? 0,\n        a = i > 0 && t >= i ? \"err\" : i > 0 && t / i >= .8 ? \"warn\" : \"ok\";\n    return n.jsxs(\"div\", {\n        className: \"grid grid-cols-3 gap-2 text-[11px]\",\n        children: [n.jsx(U0, {\n            label: \"RPM\",\n            value: t.toLocaleString(),\n            tone: a,\n            sub: i > 0 ? `/${i}` : void 0\n        }), n.jsx(U0, {\n            label: \"TPM\",\n            value: r >= 1e3 ? `${(r/1e3).toFixed(1)}k` : String(r)\n        }), n.jsx(U0, {\n            label: \"并发\",\n            value: String(s)\n        })]\n    })\n}"
+  },
+  {
+    "name": "Mee",
+    "exportName": "AccountRuntimeStatus",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "80ff23f733c6e2742d870cbc40dc28f6e7cc60cd1432d7dc79717e5884163044",
+    "before": "function Mee({\n    row: e,\n    policyVisible: t\n}) {\n    var u, d;\n    const r = ((u = e.stats.session_slots) == null ? void 0 : u.used) ?? e.stats.active_sessions ?? 0,\n        s = ((d = e.stats.session_slots) == null ? void 0 : d.max) ?? e.max_sessions ?? 0,\n        i = e.stats.disguise,\n        a = Gi(e.inference_backend) === \"docker\",\n        o = J4(r, s, t) ?? {\n            text: `${r}/—`,\n            tone: \"mute\"\n        };\n    return n.jsxs(\"div\", {\n        className: \"flex items-center justify-between gap-2 text-[11px]\",\n        children: [n.jsxs(\"span\", {\n            className: \"inline-flex items-center gap-1.5 text-[var(--ink-3)]\",\n            children: [n.jsx(\"span\", {\n                className: \"font-mono uppercase tracking-wider text-[10px]\",\n                children: \"Slots\"\n            }), n.jsx(\"span\", {\n                className: \"w-1.5 h-1.5 rounded-full shrink-0\",\n                style: {\n                    background: `var(--${o.tone})`\n                }\n            }), n.jsx(\"span\", {\n                className: \"font-mono tabular-nums text-[var(--ink-2)]\",\n                children: o.text\n            })]\n        }), n.jsxs(\"span\", {\n            className: \"inline-flex items-center gap-1.5 text-[var(--ink-3)]\",\n            children: [n.jsx(\"span\", {\n                className: \"font-mono uppercase tracking-wider text-[10px]\",\n                children: a ? \"Runtime\" : \"CC\"\n            }), a ? n.jsx(\"span\", {\n                className: \"font-mono text-[var(--ink-2)]\",\n                children: \"Docker\"\n            }) : i != null && i.learned ? n.jsxs(n.Fragment, {\n                children: [n.jsx(\"span\", {\n                    className: \"w-1.5 h-1.5 rounded-full shrink-0\",\n                    style: {\n                        background: \"var(--ok)\"\n                    }\n                }), n.jsxs(\"span\", {\n                    className: \"font-mono tabular-nums text-[var(--ink-2)]\",\n                    children: [i.tools_count, \" tools\"]\n                })]\n            }) : n.jsxs(n.Fragment, {\n                children: [n.jsx(\"span\", {\n                    className: \"w-1.5 h-1.5 rounded-full shrink-0\",\n                    style: {\n                        background: \"var(--ink-3)\"\n                    }\n                }), n.jsx(\"span\", {\n                    className: \"font-mono text-[var(--ink-3)]\",\n                    children: \"未学\"\n                })]\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "U0",
+    "exportName": "AccountTinyMetric",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "1b2b84cbe7201f86c4b1e7376321646677be7967b91d7c4ce65fde9851f5a209",
+    "before": "function U0({\n    label: e,\n    value: t,\n    sub: r,\n    tone: s\n}) {\n    const i = s === \"warn\" ? \"text-[var(--warn)]\" : s === \"err\" ? \"text-[var(--err)]\" : \"text-[var(--ink)]\";\n    return n.jsxs(\"div\", {\n        className: \"flex flex-col items-start bg-[var(--rule-2)] rounded px-2 py-1\",\n        children: [n.jsx(\"span\", {\n            className: \"font-mono text-[9px] uppercase tracking-wider text-[var(--ink-3)]\",\n            children: e\n        }), n.jsxs(\"span\", {\n            className: \"flex items-baseline gap-0.5\",\n            children: [n.jsx(\"span\", {\n                className: `font-mono tabular-nums text-[14px] leading-tight ${i}`,\n                children: t\n            }), r && n.jsx(\"span\", {\n                className: \"font-mono text-[9px] text-[var(--ink-3)] tabular-nums\",\n                children: r\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "AV",
+    "exportName": "ProviderLogo",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "0953d1faa1b5d8ace92d85f19be46772342e6708b74780cfd637ac17af5449a6",
+    "before": "function AV({\n    provider: e,\n    size: t = 24,\n    className: r = \"\"\n}) {\n    const s = Z4[e];\n    return n.jsx(\"span\", {\n        className: `inline-flex shrink-0 items-center justify-center ${r}`,\n        style: {\n            width: t,\n            height: t,\n            color: s.logoColor\n        },\n        title: `${s.label} 账号`,\n        role: \"img\",\n        \"aria-label\": `${s.label} 账号`,\n        children: n.jsx(\"svg\", {\n            viewBox: \"0 0 24 24\",\n            width: t,\n            height: t,\n            fill: \"currentColor\",\n            \"aria-hidden\": \"true\",\n            children: n.jsx(\"path\", {\n                fillRule: s.fillRule,\n                clipRule: s.fillRule,\n                d: s.path\n            })\n        })\n    })\n}"
+  },
+  {
+    "name": "PV",
+    "exportName": "DockerLogo",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "8fbb487f518bf7725cb470b6abcd391e54c6e92336c957cf3508d546dd04c914",
+    "before": "function PV({\n    size: e = 20,\n    className: t = \"\"\n}) {\n    return n.jsx(\"span\", {\n        className: `inline-flex shrink-0 items-center justify-center ${t}`,\n        style: {\n            width: e,\n            height: e,\n            color: eF\n        },\n        title: \"Docker 内置运行时账号\",\n        role: \"img\",\n        \"aria-label\": \"Docker 内置运行时账号\",\n        children: n.jsx(\"svg\", {\n            viewBox: \"0 0 24 24\",\n            width: e,\n            height: e,\n            fill: \"currentColor\",\n            \"aria-hidden\": \"true\",\n            children: n.jsx(\"path\", {\n                d: TV\n            })\n        })\n    })\n}"
+  },
+  {
+    "name": "Eh",
+    "exportName": "AccountUsageBar",
+    "module": "/src/pages/accounts/account-components.tsx",
+    "sha256": "0455dfa24fa6d142d4a5f16780cecbfb527ce78316a3721daa7a728afcddb2b2",
+    "before": "function Eh({\n    label: e,\n    percentage: t,\n    color: r,\n    valueLabel: s\n}) {\n    const i = Math.min(100, Math.max(0, t ?? 0)),\n        a = tF(i, r);\n    return n.jsxs(\"div\", {\n        children: [n.jsxs(\"div\", {\n            className: \"flex justify-between text-[10px] mb-1\",\n            children: [n.jsx(\"span\", {\n                className: \"text-[var(--ink-3)]\",\n                children: e\n            }), n.jsx(\"span\", {\n                className: \"text-[var(--ink)] font-semibold tabular-nums\",\n                children: s ?? `${i.toFixed(1)}%`\n            })]\n        }), n.jsx(\"div\", {\n            className: \"h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden\",\n            children: n.jsx(\"div\", {\n                className: \"h-full rounded-full transition-all\",\n                style: {\n                    width: `${i}%`,\n                    background: a\n                }\n            })\n        })]\n    })\n}"
+  },
+  {
+    "name": "vT",
+    "exportName": "isExpiredAccessOnly",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "48019b68452fe693a229a7df0faf3c79df31cd776b25aa628f540de42a970ec6",
+    "before": "function vT(e) {\n    const t = (e ?? \"\").toLowerCase();\n    return (t.includes(\"access-only\") || t.includes(\"no refresh_token\")) && (t.includes(\"expired\") || t.includes(\"cannot refresh\") || t.includes(\"auto-recovery skipped\") || t.includes(\"not replaced\") || t.includes(\"rejected\"))\n}"
+  },
+  {
+    "name": "MV",
+    "exportName": "accountCreatedDate",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "4d2fb9e7de32dd3b56b960e0f5f8e386b6f2a0b65144119005306477ba5a7e5e",
+    "before": "function MV(e) {\n    if (!e) return \"-\";\n    const t = new Date(e);\n    if (Number.isNaN(t.getTime())) return \"-\";\n    const r = t.getFullYear(),\n        s = String(t.getMonth() + 1).padStart(2, \"0\"),\n        i = String(t.getDate()).padStart(2, \"0\");\n    return `${r}-${s}-${i}`\n}"
+  },
+  {
+    "name": "fd",
+    "exportName": "accountResetLabel",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "41308b49c44ea2363f0addfea5e36d2e3cd1a1bb31afeb1e5c29e65e620f94d9",
+    "before": "function fd(e) {\n    if (!e) return \"\";\n    const t = new Date(e).getTime() - Date.now();\n    if (t <= 0) return \"已重置\";\n    const r = Math.floor(t / 36e5),\n        s = Math.floor(t % 36e5 / 6e4);\n    return r >= 24 ? `${Math.floor(r/24)}天${r%24}时后重置` : r > 0 ? `${r}时${s}分后重置` : `${s}分钟后重置`\n}"
+  },
+  {
+    "name": "vu",
+    "exportName": "accountUsagePercent",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "811f66c9fc77ffb486885051309ec5d8e0a58500a62c445454352e22fb91d680",
+    "before": "function vu(e) {\n    return !e || e.utilization === null || e.utilization === void 0 ? 0 : Math.min(100, Math.max(0, e.utilization))\n}"
+  },
+  {
+    "name": "H4",
+    "exportName": "accountFableAccess",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "e52b4aaec59a03a6e591439a9a27f5713564446acab77403fb83eb3cf67ba014",
+    "before": "function H4(e, t) {\n    if (e != null && e.fable5_cooldown) {\n        const r = Math.max(1, Math.ceil((e.fable5_cooldown_remaining_seconds ?? 0) / 60));\n        return `${/credits/i.test(e.fable5_cooldown_reason??\"\")?\"需 Usage credits\":\"冷却中\"} · ${r} 分钟`\n    }\n    return (t == null ? void 0 : t.fable_access) === \"credits_required\" ? t.extra_usage_enabled === !1 ? \"需 Usage credits · 未启用\" : \"需 Usage credits\" : (t == null ? void 0 : t.fable_access) === \"unknown\" ? \"权限待确认\" : null\n}"
+  },
+  {
+    "name": "U4",
+    "exportName": "accountFableWindowLabel",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "79161609734e8e97ba39ce970f03f9bd95e53080d093718bff94768d9a3c6ac5",
+    "before": "function U4(e) {\n    return e ? e.is_active ? \"独立周额度\" : e.is_active === !1 ? \"当前未限额\" : \"额度状态未知\" : \"无数据\"\n}"
+  },
+  {
+    "name": "pl",
+    "exportName": "accountModelMoney",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "e3206a97afad88679232ca0bccbdc3cf496083f9c8b307d081fd30c508d75940",
+    "before": "const pl = JB;"
+  },
+  {
+    "name": "K4",
+    "exportName": "accountModelGeneratedAt",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "eb7b9483012d68fa1a6550039634d6f5d8e6d4d0372ab2574bf3630e612ac0a2",
+    "before": "function K4(e) {\n    return e ? `统计更新于 ${new Date(e).toLocaleString()}` : \"统计暂不可用\"\n}"
+  },
+  {
+    "name": "v0",
+    "exportName": "accountCostRequestLabel",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "434e21ffb38530b94e4df5dcedc5b915181abb4ca4d9ca681f2083908e17f17c",
+    "before": "function v0(e, t) {\n    const r = zx(e),\n        s = typeof t == \"number\" && Number.isFinite(t) ? Math.max(0, Math.floor(t)) : 0;\n    return r === null ? \"—\" : `${JB(r)} / ${s.toLocaleString()}次`\n}"
+  },
+  {
+    "name": "LV",
+    "exportName": "accountAvatarColor",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "75a16e3e2b7e0802beeb2a219b1e6951d8992788603f2c87f1215287c3bcc028",
+    "before": "function LV(e) {\n    switch (e) {\n        case \"max\":\n            return \"var(--accent)\";\n        case \"team\":\n            return \"var(--ok)\";\n        case \"enterprise\":\n            return \"var(--ink)\";\n        case \"pro\":\n        default:\n            return \"var(--info)\"\n    }\n}"
+  },
+  {
+    "name": "tF",
+    "exportName": "accountUsageColor",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "74bd072a6cfae56e25509afe25b056d61e38228246e4b37159382b4cc721acbb",
+    "before": "function tF(e, t) {\n    return e >= 90 ? \"var(--err)\" : e >= 70 ? \"var(--warn)\" : t\n}"
+  },
+  {
+    "name": "ml",
+    "exportName": "accountWindowColors",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "50adaae1868371382c71781ae6ccdfe1456c6f6594a66d618a72f72b50f03692",
+    "before": "const ml = {\n    five_hour: \"var(--info)\",\n    seven_day: \"var(--ink)\",\n    fable: \"var(--accent)\",\n    sonnet: \"var(--ok)\"\n};"
+  },
+  {
+    "name": "Z4",
+    "exportName": "accountProviderArtwork",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "fc33a1a4893007cc29d92b6d2d811a1cce08e80c7db2b91f18c320249605d696",
+    "before": "const Z4 = {\n    openai: {\n        label: \"Codex\",\n        logoColor: \"#2563eb\",\n        cornerColor: \"#111111\",\n        fillRule: \"evenodd\",\n        path: \"M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z\"\n    },\n    anthropic: {\n        label: \"Claude\",\n        logoColor: \"#d97757\",\n        cornerColor: \"#d94b3d\",\n        fillRule: \"nonzero\",\n        path: \"M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z\"\n    }\n};"
+  },
+  {
+    "name": "eF",
+    "exportName": "dockerArtworkColor",
+    "module": "/src/pages/accounts/account-display-helpers.ts",
+    "sha256": "e8ec8ffa585649b6082e5f4bc67a60fc7c10f7ba70f90c784b9530af90115cd2",
+    "before": "const eF = \"#2496ED\",\n    TV = \"M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.185-.186h-2.119a.186.186 0 00-.186.185v1.888c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288z\";",
+    "additionalExports": {
+      "TV": "dockerArtworkPath"
+    }
+  }
+]

@@ -3,18 +3,22 @@ set -euo pipefail
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$ROOT_DIR/src"
-PID_FILE="$APP_DIR/.data/server.pid"
-SIDECAR_PID_FILE="$APP_DIR/.data/sidecar.pid"
-SIDECAR_SCRIPT="$APP_DIR/sidecar/tls-sidecar.mjs"
-INFRA_DIR="$ROOT_DIR/infra"
-INFRA_COMPOSE="$INFRA_DIR/docker-compose.yml"
-INFRA_MARKER="$APP_DIR/.data/infra.started"
+RUNTIME_DIR="$ROOT_DIR/server/compat"
+DATA_DIR="${LOCAL_DATA_DIR:-$APP_DIR/.data}"
+PID_FILE="$DATA_DIR/server.pid"
+WEB_PID_FILE="$DATA_DIR/web.pid"
+VITE_SCRIPT="$ROOT_DIR/node_modules/vite/bin/vite.js"
+SIDECAR_PID_FILE="$DATA_DIR/sidecar.pid"
+SIDECAR_SCRIPT="$RUNTIME_DIR/bin/tls-sidecar.mjs"
+INFRA_DIR="$ROOT_DIR/docker/local"
+INFRA_COMPOSE="$INFRA_DIR/webhook-compose.yml"
+INFRA_MARKER="$DATA_DIR/infra.started"
 COMPOSE_BIN="${COMPOSE_BIN:-}"
 if [[ -z "$COMPOSE_BIN" ]]; then
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then COMPOSE_BIN="docker compose"; elif command -v docker-compose >/dev/null 2>&1; then COMPOSE_BIN="docker-compose"; fi
 fi
-WEBHOOK_RECEIVER_PID_FILE="$APP_DIR/.data/webhook-receiver.pid"
-WEBHOOK_RECEIVER_SCRIPT="$ROOT_DIR/infra/webhook-receiver.mjs"
+WEBHOOK_RECEIVER_PID_FILE="$DATA_DIR/webhook-receiver.pid"
+WEBHOOK_RECEIVER_SCRIPT="$ROOT_DIR/server/compat/bin/webhook-receiver.mjs"
 
 die() {
   printf 'Error: %s\n' "$*" >&2
@@ -26,7 +30,7 @@ process_command() {
 }
 
 is_server_process() {
-  [[ "$(process_command "$1")" == *"$APP_DIR/server.mjs"* ]]
+  [[ "$(process_command "$1")" == *"$RUNTIME_DIR/bin/server.mjs"* ]]
 }
 
 is_sidecar_process() {
@@ -80,6 +84,23 @@ stop_server() {
   done
 
   die "Could not stop server PID $SERVER_PID; PID file retained at $PID_FILE"
+}
+
+stop_web() {
+  if [[ ! -f "$WEB_PID_FILE" ]]; then printf 'Console not running (no PID file).\n'; return 0; fi
+  read -r WEB_PID < "$WEB_PID_FILE" || true
+  [[ "${WEB_PID:-}" =~ ^[1-9][0-9]*$ ]] || die "Invalid PID in $WEB_PID_FILE"
+  if ! kill -0 "$WEB_PID" 2>/dev/null; then unlink "$WEB_PID_FILE"; printf 'Console already stopped.\n'; return 0; fi
+  [[ "$(process_command "$WEB_PID")" == *"$VITE_SCRIPT"* ]] || die "PID $WEB_PID is not this project's console; refusing to signal it"
+  kill -TERM "$WEB_PID"
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if ! kill -0 "$WEB_PID" 2>/dev/null || [[ "$(process_command "$WEB_PID")" != *"$VITE_SCRIPT"* ]]; then
+      unlink "$WEB_PID_FILE"; printf 'Stopped console (PID %s).\n' "$WEB_PID"; return 0
+    fi
+    sleep 0.25
+  done
+  [[ "$(process_command "$WEB_PID")" != *"$VITE_SCRIPT"* ]] || kill -KILL "$WEB_PID"
+  unlink "$WEB_PID_FILE"
 }
 
 stop_sidecar() {
@@ -148,6 +169,7 @@ stop_infra() {
   unlink "$INFRA_MARKER" 2>/dev/null || true
 }
 
+stop_web
 stop_server
 stop_sidecar
 stop_webhook_receiver

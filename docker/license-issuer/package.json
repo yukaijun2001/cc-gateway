@@ -4,12 +4,19 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": "22.22.3"
   },
   "scripts": {
-    "start": "node issuer.mjs"
+    "start": "node dist/issuer.js",
+    "build": "tsc --noEmit && tsc",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2"
   }
 }

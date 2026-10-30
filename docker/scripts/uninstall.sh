@@ -11,7 +11,8 @@ Usage: ./docker_uninstall.sh [--env-file PATH] [--purge [--yes]]
   --help           Show help without changing anything.
 
 Default uninstall stops/removes this project's containers, networks and the
-two images built for it (claude-gateway:local, claude-license-issuer:local).
+three images built for it (claude-gateway:local, claude-gateway-web:local,
+claude-license-issuer:local).
 PostgreSQL/Redis/Kafka/Elasticsearch volumes, env files and secrets are retained,
 as are shared database/runtime images used by other projects.
 Even --purge preserves env files, secret files, source code and Docker Engine.

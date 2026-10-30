@@ -1,0 +1,29 @@
+{
+  "imports": "import { parseTlsProfileYaml, tlsProfileYamlFor, mergeTlsProfileYaml } from \"/assets/tls-profile-yaml.js?v=1\";\n",
+  "parts": [
+    "298-ute.js",
+    "319-Mte.js",
+    "352-Pre.js",
+    "356-Wre.js",
+    "359-Xv.js",
+    "362-hne.js",
+    "364-$h.js",
+    "376-Kne.js",
+    "603-cbe.js",
+    "604-dbe.js",
+    "606-DI.js",
+    "071-G9.js",
+    "080-fK.js",
+    "608-_be.js",
+    "616-Mbe.js",
+    "276-fee.js",
+    "262-GZ.js",
+    "140-fJ.js",
+    "044-Zq.js",
+    "046-l4.js",
+    "047-o4.js",
+    "078-dK.js",
+    "079-hK.js"
+  ],
+  "reason": "User-requested YAML read-back, direct editing and persistence in the existing TLS profile editor; restore readable contrast for the policy-template default badge; normalize malformed object-valued settings before rendering the existing system page; and honor the captured Kibana session response so an unconfigured adapter uses the existing error state instead of an unusable iframe. Captured baseline remains read-only. Container deployment labels runtime metric sources using the backend scope_note, to avoid presenting container network/filesystem observations as full host metrics. SMTP configuration is managed through a dedicated encrypted settings API with a real test-email action; alert delivery supports persisted email channels alongside captured webhook presets. Kafka test feedback checks actual publish acknowledgement rather than HTTP status alone. License verification configuration uses dedicated platform-admin GET/PUT APIs with encrypted server-side persistence, authoritative readback and signature status revalidation; this Docker deployment configuration form is an explicit user-requested local extension, not evidence of the target-site interface. Metrics response validation prevents malformed data from crashing the page; failed refreshes discard stale window statistics and expose the actual error instead of presenting zeros. Adds the target's sixth console role (vendor_role=agent / 总代理): console title, supplier menu entry, vendor identity labels, agent ownership filtering, batch agent-assignment dialog, and cascade suspend/enable of an agent's members on top of the captured vendor page. Adds the target's /admin/system-monitor page (cache-hit and TCP-link tabs) wired to the same bundle primitives, and the /admin/system-monitor/cache + /admin/system-monitor/network contracts. These pages and labels are ported from the live target bundle (evidence/01-target) rather than invented. Vendor auth-url requests omit inference_backend because the target rejects that field for vendor consoles; only the platform admin submits it. Admin overview KPIs render settled cost, average group multiplier, and cache-hit rate from the backend aliases. In-place stack migration: preserve captured UI markup and all existing store actions while moving auth, features, sidebar and theme data to Redux Toolkit and HTTP execution to createAsyncThunk; adapt console authentication boundaries to the existing snake_case backend contract."
+}

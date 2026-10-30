@@ -2,6 +2,20 @@
 
 这是由发行方独立运营的授权签发服务。RSA 签名私钥和 PostgreSQL 数据始终保存在发行方控制的基础设施上。客户的 Gateway 部署只接收验证公钥、绑定到确切客户／实例／应用的专属 API 凭证，以及一次性激活码。该服务与主项目分别部署：主项目默认使用 `18080` 端口，本授权服务默认使用 `8787` 端口。
 
+## 源码与本地构建
+
+实现位于 `src/issuer.ts`，独立启用 strict TypeScript；Docker 多阶段构建后运行 `dist/issuer.js`，运行依赖仍只有 `pg`。旧的 `node issuer.mjs ...` 命令保持兼容，避免破坏已有安装脚本。
+
+```bash
+npm ci
+npm run build
+npm test
+# 可选：在专门的临时 PostgreSQL 数据库验证真实事务和 CLI；不得填生产库。
+ISSUER_TEST_DATABASE_URL=postgresql://localhost/ISOLATED_TEST_DB npm test
+```
+
+未提供测试数据库时，两项 PostgreSQL 测试会明确跳过，不代表已验证数据库行为。
+
 ## 部署
 
 运行条件：已安装 Docker 的主机、Docker Compose v2、能够通过 HTTPS 访问公网 IP 查询服务，以及一个已开放的 TCP 端口（默认 `8787`）。本部署使用 `http://IP:PORT` 形式的 HTTP 地址；PostgreSQL 不向宿主机发布端口。HTTP 不加密传输中的 Bearer 凭证，因此应尽可能通过云防火墙将入站访问限制为 Gateway／客户端的 IP。

@@ -6,3 +6,4 @@ secrets
 test
 .issuer-e2e.*
 .installer-e2e.*
+dist

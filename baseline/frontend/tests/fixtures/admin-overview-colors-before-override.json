@@ -1,0 +1,6 @@
+{
+  "name": "AA",
+  "source": "baseline/frontend/source/parts/140-fJ.js",
+  "sha256": "99a1704986f8fb17def42d0bdde989107a65725a9cd5c82edc7c59068025e501",
+  "before": "const AA = [\"var(--accent)\", \"var(--info)\", \"var(--ok)\", \"var(--warn)\", \"var(--err)\", \"var(--ink-2)\"];"
+}

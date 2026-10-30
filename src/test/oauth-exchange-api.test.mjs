@@ -5,9 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleExtendedAdminApi } from "../backend/extended-api.mjs";
-import { claudeOAuthTlsProfile, oauthExchange, openSecret, sealSecret } from "../backend/integrations.mjs";
-import { JsonStore } from "../backend/store.mjs";
+import { handleExtendedAdminApi } from "../../server/compat/backend/extended-api.mjs";
+import { claudeOAuthTlsProfile, oauthExchange, openSecret, sealSecret } from "../../server/compat/backend/integrations.mjs";
+import { JsonStore } from "../../server/compat/backend/store.mjs";
 
 const TEST_KEY = "oauth-exchange-api-fixture-encryption-key";
 const FAKE_CODE = "fixture-authorization-code-never-real";

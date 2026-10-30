@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import * as migrated from '../dist/services/backend-service.js';
+import { COLLECTIONS } from '../dist/domain/schema.js';
+
+// A frozen copy of the actual pre-migration service, not a rewritten oracle.
+const source = JSON.parse(await readFile(new URL('./fixtures/backend-service-before-typescript.json', import.meta.url), 'utf8'));
+const originalLocation = new URL('../compat/backend/service.mjs', import.meta.url);
+const original = await import(`data:text/javascript;base64,${Buffer.from(source.replace(/from (["'])(\.\.?\/[^"']+)\1/g,
+  (_text, _quote, specifier) => `from ${JSON.stringify(new URL(specifier, originalLocation).href)}`)).toString('base64')}`);
+const now = Date.parse('2026-10-29T01:02:03.000Z');
+const env = { NODE_ENV: 'test', JWT_SECRET: 'service-migration-test-key-at-least-32-bytes' };
+const actors = [
+  { id: 'root', username: 'root', role: 'admin' },
+  { id: 'agent', username: 'agent', role: 'vendor', vendor_role: 'agent' },
+  { id: 'manager', username: 'manager', role: 'vendor', vendor_role: 'admin' },
+  { id: 'vendor', username: 'vendor', role: 'vendor', vendor_role: 'standard', parent_vendor_id: 'manager' },
+  { id: 'viewer', username: 'viewer', role: 'account_viewer' },
+  { id: 'user', username: 'user', role: 'user' },
+];
+function repository(extra = {}) {
+  const state = { schema_version: 1, updated_at: '2026-10-29', ...Object.fromEntries(COLLECTIONS.map(name => [name, []])),
+    users: actors.map(row => ({ ...row, email: `${row.id}@example.test`, permissions: [], status: 'active', login_kinds: ['user', 'admin'] })),
+    groups: [{ id: 'group', name: 'Assigned', owner_user_id: 'vendor', cost_multiplier: '0.500', vendor_assignable: true }, { id: 'default', name: 'Default', is_default: true }],
+    clients: [{ id: 'client', owner_user_id: 'user', group_id: 'group', name: 'Existing', status: 'active', token_hash: 'hidden', quota_usd: 20, spend_usd: 0, allowed_ips: [] }],
+    oauthAccounts: [{ id: 'account', owner_user_id: 'vendor', group_id: 'group', provider: 'anthropic', auth_kind: 'oauth', inference_backend: 'native', status: 'active', account_type: 'fable', access_token_enc: 'hidden', usage_windows: { seven_day: { utilization: 5 } } }, { id: 'not-claude', provider: 'other', status: 'active' }],
+    outboundProxies: [{ id: 'proxy', name: 'Existing', owner_user_id: 'vendor', host: '127.0.0.1', enabled: true }], ...structuredClone(extra) };
+  return {
+    state, async init() {}, async read() { return structuredClone(this.state); },
+    async collection(name) { return structuredClone(this.state[name] || []); },
+    async find(name, predicate = () => true) { return structuredClone((this.state[name] || []).filter(predicate)); },
+    async get(name, id) { return structuredClone(this.state[name]?.find(row => row.id === id) ?? null); },
+    async insert(name, row) { this.state[name].push(structuredClone(row)); return structuredClone(row); },
+    async update(name, id, update) { const i = this.state[name].findIndex(row => row.id === id); if (i < 0) throw new Error('not found'); const next = typeof update === 'function' ? update(this.state[name][i]) : { ...this.state[name][i], ...update }; this.state[name][i] = structuredClone(next); return structuredClone(next); },
+    async remove(name, id) { const i = this.state[name].findIndex(row => row.id === id); if (i < 0) throw new Error('not found'); return this.state[name].splice(i, 1)[0]; },
+    async transact(fn) { const copy = structuredClone(this.state); const result = await fn(copy); this.state = copy; return structuredClone(result); },
+  };
+}
+function stable(value, mapping = new Map()) {
+  if (typeof value === 'string') {
+    let kind;
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) kind = 'uuid';
+    else if (/^(sk-|verify_|eyJ)/.test(value)) kind = 'token';
+    else if (/^[0-9a-f]{64}$/.test(value)) kind = 'hash';
+    else if (/^\$2b\$12\$/.test(value)) kind = 'bcrypt';
+    if (kind) { if (!mapping.has(value)) mapping.set(value, `<${kind}-${mapping.size}>`); return mapping.get(value); }
+  }
+  if (value instanceof Map) return stable([...value], mapping);
+  if (Array.isArray(value)) return value.map(item => stable(item, mapping));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stable(item, mapping)]));
+  return value;
+}
+async function outcome(operation) {
+  try { return { value: await operation() }; }
+  catch (error) { return { error: { name: error.name, status: error.status, code: error.code, message: error.message, details: error.details } }; }
+}
+async function compare(operation, extra = {}) {
+  const results = [];
+  for (const implementation of [original, migrated]) {
+    const store = repository(extra), service = new implementation.BackendService(store, { env, clock: () => now });
+    const result = await outcome(() => operation(service, store));
+    results.push(stable({ result, state: store.state }));
+  }
+  assert.deepEqual(results[1], results[0]);
+  return results[1].result;
+}
+
+test('backend migration preserves six-role permission boundaries, projections and every local resource family', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  for (const actor of [null, ...actors]) {
+    const operations = [
+      s => s.listUsers(actor, { expand: 'clients' }), s => s.updateUser(actor, 'user', { permissions: ['read', 'read'] }),
+      s => s.setUserRole(actor, 'user', 'vendor'), s => s.setUserStatus(actor, 'user', 'disabled'),
+      s => s.listClients(actor), s => s.getClient(actor, 'client'), s => s.createClient(actor, { name: 'New' }),
+      s => s.updateClient(actor, 'client', { quota_usd: 3 }), s => s.setClientStatus(actor, 'client', 'disabled'),
+      s => s.deleteClient(actor, 'client'), s => s.rotateClient(actor, 'client'), s => s.approveClient(actor, 'client'),
+      s => s.listGroups(actor), s => s.createGroup(actor, { name: 'New', cost_multiplier: 0.5 }),
+      s => s.updateGroup(actor, 'group', { cost_multiplier: 2 }), s => s.deleteGroup(actor, 'group'),
+      s => s.listLogs(actor), s => s.usage(actor), s => s.vendorUsage(actor), s => s.listVendors(actor, { includeUsage: true }),
+      s => s.updateVendor(actor, 'vendor', { permissions: ['view', 'view'], status: 'active' }), s => s.deleteVendor(actor, 'vendor'),
+      s => s.listOAuthAccounts(actor), s => s.createOAuthAccount(actor, { email: 'new@example.test' }),
+      s => s.updateOAuthAccount(actor, 'account', { label: 'Updated' }), s => s.deleteOAuthAccount(actor, 'account'),
+      s => s.oauthAction(actor, 'account', 'clear-error'), s => s.oauthSummary(actor), s => s.oauthUsageWindows(actor),
+      s => s.oauthEffectiveCapacity(actor), s => s.listProxies(actor), s => s.createProxy(actor, { host: '127.0.0.1', password: 'must-not-persist' }),
+      s => s.updateProxy(actor, 'proxy', { name: 'Changed' }), s => s.deleteProxies(actor, ['proxy']), s => s.audit(actor), s => s.me(actor),
+    ];
+    for (const operation of operations) await compare(operation);
+  }
+});
+
+test('backend migration preserves validation order, invalid/coerced inputs and mutation/audit details', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const admin = actors[0], user = actors[5];
+  for (const role of [null, {}, 'unknown', 'user']) await compare(s => s.setUserRole(admin, 'user', role));
+  for (const status of [null, {}, 'unknown', 'disabled']) await compare(s => s.setClientStatus(admin, 'client', status));
+  for (const patch of [{ allowed_ips: ['127.0.0.1/32'], ip_allowlist_mode: 'enforce' }, { allowed_ips: [], ip_allowlist_mode: 'enforce' }, { allowed_ips: ['bad'] }, { allowed_ips: ['1.2.3.4/33'] }, { allowed_ips: ['::1/129'] }, { allowed_ips: 'not-array' }, { ip_allowlist_mode: {} }, { quota_usd: 'bad', quota_5h_usd: -4 }]) await compare(s => s.updateClient(admin, 'client', patch));
+  for (const patch of [{ permissions: {} }, { email: ' ROOT@EXAMPLE.TEST ' }, { username: ' ROOT ' }, { name: 'Retained' }]) await compare(s => s.updateUser(admin, 'user', patch));
+  for (const cost_multiplier of [-1, 0, 0.1, '0.5', 10, 11, 'bad']) {
+    await compare(s => s.createGroup(admin, { name: 'Test', cost_multiplier }));
+    await compare(s => s.updateGroup(admin, 'group', { cost_multiplier }));
+  }
+  for (const input of [{ provider: 'other' }, { auth_kind: 'api_key' }, { inference_backend: 'bad' }, { access_token: 'not-a-token' }]) await compare(s => s.createOAuthAccount(user, input));
+  await compare(s => s.updateMe(user, { username: ' User ', email: ' NEW@EXAMPLE.TEST ', role: 'admin', locale: 'en' }));
+  await compare(async s => { const group = await s.createGroup(admin, { name: 'New' }); const updated = await s.updateGroup(admin, group.id, { cost_multiplier: '0.25' }); const removed = await s.deleteGroup(admin, group.id); return { group, updated, removed, health: await s.health() }; });
+  await compare(async s => { const created = await s.createCollection('policyTemplates', { id: 'template', name: 'One' }); const updated = await s.updateCollection('policyTemplates', created.id, { name: 'Two' }); return { created, updated, removed: await s.deleteCollection('policyTemplates', created.id) }; });
+  await compare(s => s.updateCollection('oauthAccounts', 'not-claude', { label: 'Cannot expose' }));
+  await compare(s => s.listCollection('oauthAccounts', { query: 'example', sortBy: 'id', direction: 'desc', limit: 2 }));
+  await compare(s => s.deleteGroup(admin, 'default'));
+});
+
+test('backend migration preserves usage/cache/multiplier aggregation, blocked requests and log cursors', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  await compare(async s => {
+    const rows = [];
+    for (const input of [
+      { user_id: 'user', client_id: 'client', request_model: 'claude-opus', spend_usd: '2.5', official_usd: '5', input_tokens: '3', output_tokens: 4, cache_creation_input_tokens: 5, cache_read_input_tokens: 6, trace_id: 'one' },
+      { user_id: 'user', client_id: 'client', request_model: 'claude-sonnet', spend_usd: 0, blocked: true, trace_id: 'blocked', client_ip: '::ffff:192.0.2.1' },
+      { user_id: 'vendor', client_id: 'client', request_model: 'fable', spend_usd: 1.2, trace_id: 'two' },
+    ]) rows.push(await s.appendRequest(input));
+    rows.push(await s.appendUsage({ user_id: 'user', client_id: 'client', spend_usd: 0.25, created_at: '2026-10-28T02:00:00.000Z' }));
+    const first = await s.listLogs(actors[0], { limit: 1 });
+    return { rows, amounts: await s.clientUsageAmounts(), client: await s.getClient(actors[5], 'client'), clients: await s.listClients(actors[0]), first,
+      next: await s.listLogs(actors[0], { cursor_id: first.cursor?.id, limit: 1 }),
+      usage: await s.usage(actors[0], { since: '2026-10-28', until: '2026-11-01', granularity: 'day' }),
+      vendor: await s.vendorUsage(actors[3]), userLogs: await s.listLogs(actors[5]), blocked: await s.listLogs(actors[0], { blocked: 'true' }) };
+  });
+});
+
+test('backend migration preserves verification consumption, registration token binding and session revocation', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  await compare(async (s, store) => {
+    const issued = await s.issueEmailVerification(' USER@example.test ', { exposeCode: true, enforceCooldown: true });
+    const cooldown = await outcome(() => s.issueEmailVerification('user@example.test', { enforceCooldown: true }));
+    const wrong = await outcome(() => s.verifyCode('user@example.test', '999999'));
+    const logged = await s.verifyCode('user@example.test', issued.code);
+    assert.equal(logged.user.id, 'user');
+    assert.equal(store.state.sessions[0].token_hash, createHash('sha256').update(logged.access_token).digest('hex'));
+    const replay = await outcome(() => s.verifyCode('user@example.test', issued.code));
+    const resolved = await s.resolveSession(logged.access_token, { touch: true });
+    const refreshed = await s.refreshSession(logged.access_token);
+    assert.equal(await s.resolveSession(logged.access_token), null);
+    const revoked = await s.revokeSession(refreshed);
+    assert.equal(await s.resolveSession(refreshed), null);
+    return { issued, cooldown, wrong, logged, replay, resolved, refreshed, revoked };
+  });
+  await compare(async s => {
+    const issued = await s.issueEmailVerification('new@example.test', { exposeCode: true });
+    const verified = await s.verifyEmailCode('new@example.test', issued.code);
+    const mismatch = await outcome(() => s.register({ email: 'other@example.test', username: 'new', verified_token: verified.verified_token }));
+    const registered = await s.register({ email: 'new@example.test', username: 'new', verified_token: verified.verified_token });
+    const duplicate = await outcome(() => s.register({ email: 'new@example.test', username: 'new', verified_token: verified.verified_token }));
+    return { issued, verified, mismatch, registered, duplicate };
+  });
+  await compare(async (s, store) => { await s.issueEmailVerification('user@example.test'); store.state.users.find(row => row.id === 'user').status = 'disabled'; return outcome(() => s.verifyCode('user@example.test', '000000')); });
+  await compare(async s => { await s.issueEmailVerification('user@example.test'); const attempts = []; for (let n = 0; n < 6; n++) attempts.push(await outcome(() => s.verifyCode('user@example.test', '999999'))); return attempts; });
+});
+
+test('backend migration keeps password validation/bcrypt and initial-user bootstrap semantics', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
+  for (const value of [null, 'short', 'x'.repeat(129), '界'.repeat(25)]) {
+    assert.deepEqual(await outcome(() => migrated.hashPassword(value)), await outcome(() => original.hashPassword(value)));
+  }
+  for (const implementation of [original, migrated]) {
+    const hash = await implementation.hashPassword('password-for-migration');
+    assert.equal(await implementation.verifyPassword('password-for-migration', hash), true);
+    assert.equal(await implementation.verifyPassword('wrong', hash), false);
+  }
+  await compare(async s => {
+    const registered = await s.register({ username: 'new', email: 'new@example.test', password: 'password-for-migration' });
+    const logged = await s.login({ identifier: ' NEW@EXAMPLE.TEST ', password: 'password-for-migration' });
+    const wrong = await outcome(() => s.login({ identifier: 'new', password: 'wrong' }));
+    return { registered, logged, wrong };
+  });
+  const results = [];
+  for (const implementation of [original, migrated]) {
+    const store = repository({ users: [], groups: [] });
+    const service = new implementation.BackendService(store, { clock: () => now, env: { ...env, OFFLINE_ADMIN_ID: 'configured', OFFLINE_ADMIN_IDENTIFIER: 'operator', OFFLINE_ADMIN_ROLE: 'admin', OFFLINE_ADMIN_PASSWORD: 'password-for-migration' } });
+    await service.init(); await service.init();
+    assert.equal(store.state.users.length, 1); assert.equal(store.state.groups.length, 1);
+    results.push(stable(store.state));
+  }
+  assert.deepEqual(results[1], results[0]);
+});
+
+test('backend migration retains BillingService delegation arguments and exact returned identity', async () => {
+  const methods = ['listPlans', 'createPlan', 'updatePlan', 'deletePlan', 'listSubscriptions', 'previewSubscription', 'subscribe', 'activateOrder', 'getOrder', 'billing', 'listPendingOrders', 'previewGrantSubscription', 'grantSubscription', 'updateSubscription', 'revokeSubscription', 'adjustQuotaBalance', 'paymentConfiguration'];
+  for (const method of methods) {
+    const results = [];
+    for (const implementation of [original, migrated]) {
+      const service = new implementation.BackendService(repository(), { env, clock: () => now });
+      const calls = [], marker = { marker: method };
+      service.billingDomain[method] = function (...args) { assert.equal(this, service.billingDomain); calls.push(args); return marker; };
+      const returned = await service[method](actors[0], 'resource', { value: 'original' });
+      assert.equal(returned, marker); results.push(calls);
+    }
+    assert.deepEqual(results[1], results[0], method);
+  }
+});

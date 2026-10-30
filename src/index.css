@@ -1,0 +1,9 @@
+/* CSS-first Tailwind v4: generate theme/preflight from pinned framework source.
+ * Keep the existing cascade order and all original console visual rules. */
+@layer properties, theme, base, components, utilities;
+@import "tailwindcss" source(none);
+@import "./styles/properties.css";
+@import "./styles/theme.css";
+@import "./styles/base.css";
+@import "./styles/utilities.css";
+@import "./styles/console.css";

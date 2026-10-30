@@ -1,0 +1,177 @@
+[
+  {
+    "name": "si",
+    "exportName": "isVendor",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "a5aaa41cc717d9ab7a893a0e236967b4f828df4db9faee9be1e6a5b105b703e1",
+    "before": "function si(e) {\n    return (e == null ? void 0 : e.role) === \"vendor\"\n}"
+  },
+  {
+    "name": "Eu",
+    "exportName": "isVendorAdministrator",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "67b3054fd97f8e2b592c23c6887080e3f4b2be665028206fbcccc6f90ec723a8",
+    "before": "function Eu(e) {\n    return si(e) && (e == null ? void 0 : e.vendor_role) === \"admin\"\n}"
+  },
+  {
+    "name": "isVendorAgent",
+    "exportName": "isVendorAgent",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "e0ab7656beb20d5b520674d0eaa3e4fce885499cd5f6a9714b380ebd820923d3",
+    "before": "function isVendorAgent(e) {\n    return si(e) && (e == null ? void 0 : e.vendor_role) === \"agent\"\n}"
+  },
+  {
+    "name": "wk",
+    "exportName": "canManageVendors",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "1a6be09827513eb61fdbb26ef37e78e607476dcb6488d075238bbd338db6d244",
+    "before": "function wk(e) {\n    return (e == null ? void 0 : e.role) === \"admin\" || Eu(e) || isVendorAgent(e)\n}"
+  },
+  {
+    "name": "K9",
+    "exportName": "canViewPoolAccounts",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "11e681e313ed914b3bad06297c40585b568d6281aa2b2182961a7420d6ff614a",
+    "before": "function K9(e) {\n    return !si(e) || (e == null ? void 0 : e.can_view_pool_accounts) === !0\n}"
+  },
+  {
+    "name": "m4",
+    "exportName": "canViewAccountPolicy",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "399a8fe99c6c55dfad58f5751ed800c34139d1df2d5edf4de14beb5ad01eb0f7",
+    "before": "function m4(e) {\n    return !si(e) || (e == null ? void 0 : e.can_view_account_policy) !== !1\n}"
+  },
+  {
+    "name": "p4",
+    "exportName": "canEditAccountPolicy",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "0f8b423cd784d1897ebe6874c72e49c2ebd129c0f262040fdc4665e913748f07",
+    "before": "function p4(e) {\n    return !si(e) || (e == null ? void 0 : e.can_edit_account_policy) === !0\n}"
+  },
+  {
+    "name": "UB",
+    "exportName": "isAccountPolicyHiddenError",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "aac9c2a0c21a67f4d560aae24f88fa8b100e54f9d6db4afd59f66d61c755df3c",
+    "before": "function UB(e) {\n    return (e == null ? void 0 : e.code) === W9\n}"
+  },
+  {
+    "name": "V9",
+    "exportName": "isAccountPolicyReadOnlyError",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "b84113fe819361e92b5f52253bdb90de5e6e46585c817ef32c2807225fc8260b",
+    "before": "function V9(e) {\n    return (e == null ? void 0 : e.code) === J9\n}"
+  },
+  {
+    "name": "jk",
+    "exportName": "isAccountPolicyHidden",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "95028975b9db9c469b59ee9231150988584535d41dec22ca7273225b5d4d9993",
+    "before": "function jk(e) {\n    return (e == null ? void 0 : e.account_policy_visible) === !1\n}"
+  },
+  {
+    "name": "fy",
+    "exportName": "canViewAccountPool",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "02cbefba2417cec67f3b3d71024a8295245f6d4902ff91eee19304100c2b48be",
+    "before": "function fy(e) {\n    var t;\n    return (e == null ? void 0 : e.role) === \"admin\" || (e == null ? void 0 : e.role) === \"account_viewer\" || si(e) || !!((t = e == null ? void 0 : e.permissions) != null && t.includes(q9))\n}"
+  },
+  {
+    "name": "Y9",
+    "exportName": "canAccessAdminConsole",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "45888a08eff2703d19fb4e9bee09e823ededf84cc4d8496011d40de3513eadd8",
+    "before": "function Y9(e) {\n    return (e == null ? void 0 : e.role) === \"admin\" || si(e)\n}"
+  },
+  {
+    "name": "yl",
+    "exportName": "isPlatformAdministrator",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "bc29c0c460a00acb3e1fab726b1951f39228e26803af9a28fb88a06ebad915c8",
+    "before": "function yl(e) {\n    return (e == null ? void 0 : e.role) === \"admin\"\n}"
+  },
+  {
+    "name": "X9",
+    "exportName": "isSignedIn",
+    "module": "/src/permissions/console-access.ts",
+    "sha256": "81bc531fb6a88a222d0396799e8160e8841fbb1527e6ed245e037525746df224",
+    "before": "function X9(e) {\n    return !!e\n}"
+  },
+  {
+    "name": "kbe",
+    "exportName": "RequireSession",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "05488ebfb2d5c141923d6907ef5fb0ec620745f697347db93912653bb0894057",
+    "before": "function kbe() {\n    const {\n        user: e,\n        loading: t\n    } = Or();\n    return t ? n.jsx(\"div\", {\n        className: \"flex items-center justify-center h-screen text-[13px] text-[var(--mute)]\",\n        children: \"Loading…\"\n    }) : e ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/auth\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "Nbe",
+    "exportName": "RequireGuest",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "d0489b2dbcdd816a1f003bd1a60be2d9e07958c872e81da371826b8a4c8c14de",
+    "before": "function Nbe() {\n    const {\n        user: e,\n        loading: t\n    } = Or();\n    return t ? n.jsx(\"div\", {\n        className: \"flex items-center justify-center h-screen text-[13px] text-[var(--mute)]\",\n        children: \"Loading…\"\n    }) : e ? n.jsx(Ma, {\n        to: \"/\",\n        replace: !0\n    }) : n.jsx(mc, {})\n}"
+  },
+  {
+    "name": "Ebe",
+    "exportName": "RequirePlatformAdministrator",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "3187c01d0b9a0114c0308a93f5d252a584585a32a817b554358e74b19017343e",
+    "before": "function Ebe() {\n    const {\n        user: e\n    } = Or();\n    return yl(e) ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "Dbe",
+    "exportName": "RequireVendorManager",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "41ca2e3bbe7e9472fd7f1259b44f81ed5f8319524ce4fe7048e40bf7aba7b4e9",
+    "before": "function Dbe() {\n    const {\n        user: e\n    } = Or();\n    return wk(e) ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/admin/accounts\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "Obe",
+    "exportName": "RequireAccountPoolAccess",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "07320565f74cb5c3260b13fdf32eb30394c5a08db37b285bac0b8cc3765bb0ff",
+    "before": "function Obe() {\n    const {\n        user: e\n    } = Or();\n    return fy(e) ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "Abe",
+    "exportName": "RequireAdminConsole",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "652e67d54ca8887122ffb288a85a451c07d68902109940feb85e49f5ed761684",
+    "before": "function Abe() {\n    const {\n        user: e\n    } = Or();\n    return Y9(e) ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "Tbe",
+    "exportName": "RequireAccountOperator",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "36e31f54e8b4255a994e7197219b4f1baaf9acf5e567f40b5f6e7c1604393d74",
+    "before": "function Tbe() {\n    const {\n        user: e\n    } = Or();\n    return !yl(e) && !si(e) ? n.jsx(Ma, {\n        to: \"/\",\n        replace: !0\n    }) : n.jsx(mc, {})\n}"
+  },
+  {
+    "name": "Pbe",
+    "exportName": "RequireUserConsole",
+    "module": "/src/pages/route-guards.tsx",
+    "sha256": "3abc8ceaa708e58b079bd6e94182e4482a842a71b02f6924c4f48c0dc29e0ae9",
+    "before": "function Pbe() {\n    const {\n        user: e\n    } = Or();\n    return si(e) ? n.jsx(Ma, {\n        to: \"/admin/accounts\",\n        replace: !0\n    }) : X9(e) ? n.jsx(mc, {}) : n.jsx(Ma, {\n        to: \"/auth\",\n        replace: !0\n    })\n}"
+  },
+  {
+    "name": "ir",
+    "exportName": "ConsoleModal",
+    "module": "/src/components/console-overlays.tsx",
+    "sha256": "5ae5aeac2f5a90330a374ee5e1e6d5ff3c5ffd9e77cde78633606000a50f34b2",
+    "before": "function ir({\n    open: e,\n    title: t,\n    onClose: r,\n    children: s,\n    footer: i,\n    size: a = \"md\"\n}) {\n    const o = a === \"full\" ? \"max-w-none h-full max-h-none\" : a === \"lg\" ? \"max-w-3xl max-h-[85vh] sm:max-h-[80vh]\" : \"max-w-xl max-h-[85vh] sm:max-h-[80vh]\";\n    return p.useEffect(() => {\n        if (!e) return;\n        const u = document.body.style.overflow;\n        document.body.style.overflow = \"hidden\";\n        const d = h => {\n            h.key === \"Escape\" && (h.preventDefault(), h.stopPropagation(), r())\n        };\n        return window.addEventListener(\"keydown\", d, !0), () => {\n            window.removeEventListener(\"keydown\", d, !0), document.body.style.overflow = u\n        }\n    }, [e, r]), e ? uy.createPortal(n.jsxs(n.Fragment, {\n        children: [n.jsx(\"div\", {\n            className: \"fixed inset-0 bg-[var(--scrim)] z-[60]\",\n            onClick: r\n        }), n.jsx(\"div\", {\n            className: \"fixed inset-0 z-[70] flex items-center justify-center pointer-events-none p-2 sm:p-3\",\n            children: n.jsxs(\"div\", {\n                role: \"dialog\",\n                \"aria-modal\": \"true\",\n                className: `bg-card border border-border shadow-[var(--shadow-pop)] w-full ${o} flex flex-col pointer-events-auto rounded`,\n                children: [n.jsxs(\"div\", {\n                    className: \"flex items-center border-b border-border px-4 py-3\",\n                    children: [n.jsx(\"strong\", {\n                        className: \"flex-1 font-serif font-normal text-[16px]\",\n                        children: t\n                    }), n.jsx(\"button\", {\n                        type: \"button\",\n                        \"aria-label\": \"关闭\",\n                        onClick: r,\n                        className: \"text-muted-foreground hover:text-foreground w-8 h-8 grid place-items-center\",\n                        children: \"×\"\n                    })]\n                }), n.jsx(\"div\", {\n                    className: \"min-h-0 overflow-auto p-4 flex-1\",\n                    children: s\n                }), i && n.jsx(\"div\", {\n                    className: \"border-t border-border px-4 py-3 flex gap-2 justify-end\",\n                    children: i\n                })]\n            })\n        })]\n    }), document.body) : null\n}"
+  },
+  {
+    "name": "bd",
+    "exportName": "ConsoleDrawer",
+    "module": "/src/components/console-overlays.tsx",
+    "sha256": "55bcb1fa5f8d66dff9f63f8b64a9f32fe56eb230ac8f00c1674f0a097798ab74",
+    "before": "function bd({\n    open: e,\n    title: t,\n    onClose: r,\n    children: s,\n    footer: i,\n    width: a = 520\n}) {\n    return p.useEffect(() => {\n        if (!e) return;\n        const o = u => u.key === \"Escape\" && r();\n        return window.addEventListener(\"keydown\", o), () => window.removeEventListener(\"keydown\", o)\n    }, [e, r]), n.jsxs(n.Fragment, {\n        children: [n.jsx(\"div\", {\n            className: `fixed inset-0 bg-[var(--scrim)] z-40 transition-opacity ${e?\"opacity-100\":\"opacity-0 pointer-events-none\"}`,\n            onClick: r\n        }), n.jsxs(\"aside\", {\n            style: {\n                width: `min(100vw, ${a}px)`\n            },\n            \"aria-hidden\": !e,\n            inert: !e,\n            className: `fixed top-0 right-0 bottom-0 max-w-full bg-[var(--surface)] border-l border-[var(--rule)] z-50 flex flex-col transition-transform ${e?\"translate-x-0\":\"translate-x-full pointer-events-none\"}`,\n            children: [n.jsxs(\"div\", {\n                className: \"flex items-center border-b border-[var(--rule)] px-4 py-3\",\n                children: [n.jsx(\"strong\", {\n                    className: \"flex-1 font-serif font-normal text-[16px]\",\n                    children: t\n                }), n.jsx(\"button\", {\n                    type: \"button\",\n                    \"aria-label\": \"关闭\",\n                    onClick: r,\n                    className: \"grid size-11 place-items-center text-[var(--ink-3)] hover:text-[var(--ink)] sm:size-8\",\n                    children: \"×\"\n                })]\n            }), n.jsx(\"div\", {\n                className: \"overflow-auto p-4 flex-1\",\n                children: s\n            }), i && n.jsx(\"div\", {\n                className: \"border-t border-[var(--rule)] px-4 py-3 flex gap-2 justify-end\",\n                children: i\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "Ck",
+    "exportName": "ConsoleTooltip",
+    "module": "/src/components/console-overlays.tsx",
+    "sha256": "81d37700aa80009d49913093cebe9176771686911172551bd9f726f0e972737a",
+    "before": "function Ck({\n    content: e,\n    children: t\n}) {\n    const [r, s] = p.useState(!1);\n    return p.isValidElement(t) ? n.jsxs(\"span\", {\n        className: \"relative inline-block\",\n        onMouseEnter: () => s(!0),\n        onMouseLeave: () => s(!1),\n        children: [t, r && n.jsx(\"span\", {\n            className: \"absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full bg-[var(--ink)] text-[var(--bg)] font-mono text-[10px] px-2 py-1 rounded whitespace-nowrap z-50 shadow-[var(--shadow-pop)]\",\n            children: e\n        })]\n    }) : t\n}"
+  }
+]

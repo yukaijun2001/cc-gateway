@@ -1,6 +1,8 @@
 # Claude Gateway 项目
 
-这是 Claude Gateway 控制台项目。应用源码位于 `src/`，容器化部署文件位于 `docker/`。项目仅保留构建、运行和部署需要的文件及运维文档。
+这是 Claude Gateway 控制台项目。严格 TypeScript 前端位于 `src/`，API、业务、数据库与运行服务位于 `server/src/`，容器部署位于 `docker/`。
+
+本轮是**原地技术迁移**：保留原页面、CSS、角色权限和业务逻辑，不是另建控制台。前后端应用业务已迁入 strict TypeScript，生产前端使用静态模块组合；原页面片段仅作差分测试基线。Docker 使用 nginx 1.27.5 + Express + PostgreSQL 关系表，并保留原中间件与 worker。源码迁移、运行验收和未验证的外部服务分开记录，见 [迁移验收记录](docs/refactor/STATUS.md)。
 
 ## Docker 部署
 
@@ -25,7 +27,7 @@ cd /opt/cc-gateway-project
 ./docker_uninstall.sh
 ```
 
-只有明确要删除本项目持久化数据时才使用 `./docker_uninstall.sh --purge --yes`。全新数据库会初始化项目约定的五个账号；升级时保留已有密码和角色。本地 JSON 数据不会自动导入 Docker PostgreSQL。部署说明见 [`docker/README.md`](docker/README.md)，账号入口见 [`docs/DEVELOPMENT-ACCOUNTS.md`](docs/DEVELOPMENT-ACCOUNTS.md)。
+只有明确要删除本项目持久化数据时才使用 `./docker_uninstall.sh --purge --yes`。全新生产数据库仅初始化原超管，其余角色按原业务由上级创建；已有密码和角色不会被部署脚本重置。本地 JSON 数据不会自动导入 Docker PostgreSQL。当前关系表迁移针对已确认的空项目；检测到旧非空 `backend_state` 时会停止，不会自动清空或覆盖。部署说明见 [`docker/README.md`](docker/README.md)，账号入口见 [`docs/DEVELOPMENT-ACCOUNTS.md`](docs/DEVELOPMENT-ACCOUNTS.md)。
 
 ## 本地运行
 
@@ -38,29 +40,33 @@ cd /opt/cc-gateway-project
 
 ## 项目结构
 
-- `src/`：前端资源、后端实现、构建输入及内置 Claude Code 2.1.280 配置。
-- `docker/`：Compose 编排、Docker 镜像、部署脚本及运行服务。
+- `src/`：TypeScript 前端，以及 Claude Code 2.1.280 的内置模板和指纹配置。
+- `server/src/`：TypeScript API、领域/业务服务、SQL 迁移与运行服务。
+- `server/compat/`：保留原启动入口和模块路径的兼容层。
+- `baseline/frontend/`：冻结的前端回归基线、迁移差分和构建校验，不进入生产包。
+- `docker/`：Compose 编排、Docker 镜像、部署脚本、运行服务，以及本地中间件编排。
 - `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
-- `infra/`：本地 `start.sh` 使用的中间件编排和 Webhook 接收服务。
-- `docs/`：五角色初始化账号与登录入口说明。
+- `docs/`：六角色开发账号、生产初始化规则及迁移验证记录。
 - `docker_install.sh`、`docker_uninstall.sh`：云服务器部署和卸载入口。
 - `start.sh`、`stop.sh`：本地启动和停止入口。
 
 ## 构建检查
 
 ```bash
-cd src
 npm ci
+npm --prefix src ci
+npm --prefix server ci
+npm --prefix server run build
 npm run build
-npm run verify:fresh
+npm test
 ```
 
-`verify:fresh` 校验生成的前端产物与源码一致，不代表外部接口已通过实测。部署脚本保留健康和依赖检查；业务代理连接测试等运行功能也保留。不要删除 `src/fixtures/`、`src/source/`、真实环境配置、密钥或持久化数据卷。
+`npm run build` 对前端业务及静态组合入口执行 strict 类型检查，并验证单 JS/CSS、构建输入摘要与原 CSS 声明等价；原业务保留性由 `npm test` 的差分回归校验。后端由独立 server 构建检查。兼容启动文件、第三方包和冻结基线不属于待迁移业务实现；构建通过也不代表外部接口已通过实测。部署脚本保留健康和依赖检查；业务代理连接测试等运行功能也保留。不要删除 `src/fixtures/`、`baseline/frontend/source/`、真实环境配置、密钥或持久化数据卷。
 
 ## 专项说明
 
 - [应用源码与本地维护](src/README.md)：前后端模块、构建规则、配置和本地备份。
 - [容器部署与运维](docker/README.md)：服务器安装、升级、中间件和数据卷备份。
-- [初始化账号与登录入口](docs/DEVELOPMENT-ACCOUNTS.md)：五角色账号及初始化规则。
+- [初始化账号与登录入口](docs/DEVELOPMENT-ACCOUNTS.md)：六角色开发账号及生产初始化规则。
 - [独立授权签发服务](docker/license-issuer/README.md)：授权服务的部署与签发操作。
 - [系统与授权配置](docker/SYSTEM-LICENSE.md)、[TLS 传输](docker/TLS-TRANSPORT.md)、[部署验收清单](docker/ACCEPTANCE.md)：相应专项配置与验收要求。

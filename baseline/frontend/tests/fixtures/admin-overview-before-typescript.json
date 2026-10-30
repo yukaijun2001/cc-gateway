@@ -1,0 +1,75 @@
+[
+  {
+    "name": "_J",
+    "exportName": "AdminOverviewRoute",
+    "module": "/src/pages/admin-overview.tsx",
+    "sha256": "5e4d149e99266194eb36b0ac76b74212641692b20ca5046a12ba39df123efe1d",
+    "before": "function _J() {\n    const e = Or(t => t.user);\n    return n.jsx(yJ, {}, `${e==null?void 0:e.id}:${e==null?void 0:e.role}:${e==null?void 0:e.vendor_role}`)\n}"
+  },
+  {
+    "name": "yJ",
+    "exportName": "AdminOverviewPage",
+    "module": "/src/pages/admin-overview.tsx",
+    "sha256": "ae862661be5247efc5d242cf2f60322fa44b77684bfc62f9e1e4c418d6e8ce9a",
+    "before": "function yJ() {\n    const [e, t] = p.useState(\"time\"), [r, s] = p.useState(\"day\"), [i, a] = p.useState({}), [o, u] = p.useState(0), d = `${e}:${r}`, h = i[d] ?? null, [m, x] = p.useState(!0), [g, B] = p.useState(null);\n    return p.useEffect(() => {\n        let _ = !1;\n        x(!0), B(null);\n        const b = new URLSearchParams({\n            slice: e,\n            granularity: r\n        });\n        return monitoringResources.overview(b.toString()).then(y => {\n            _ || (a(j => ({\n                ...j,\n                [d]: y\n            })), x(!1))\n        }).catch(y => {\n            _ || (B((y == null ? void 0 : y.message) ?? \"加载失败\"), x(!1))\n        }), () => {\n            _ = !0\n        }\n    }, [e, r, o, d]), n.jsxs(\"div\", {\n        className: \"max-w-[1200px] mx-auto space-y-7\",\n        children: [n.jsxs(\"header\", {\n            children: [n.jsx(\"h1\", {\n                className: \"text-[26px] font-serif\",\n                children: \"总览\"\n            }), n.jsxs(\"p\", {\n                className: \"text-[13px] text-[var(--mute)] mt-1\",\n                children: [\"系统整体健康 · \", r === \"hour\" ? \"近 24 小时\" : \"近 7 天\", \" · 按分钟更新\"]\n            })]\n        }), n.jsx(Ok, {\n            report: h\n        }), (h == null ? void 0 : h.since) && (h == null ? void 0 : h.until) && n.jsxs(\"p\", {\n            className: \"font-mono text-[10px] text-[var(--ink-3)]\",\n            children: [new Date(h.since).toLocaleString(), \" → \", new Date(h.until).toLocaleString()]\n        }), n.jsx(\"button\", {\n            type: \"button\",\n            disabled: m,\n            onClick: () => u(_ => _ + 1),\n            className: \"border border-[var(--rule)] px-3 py-1.5 text-[12px] disabled:opacity-50\",\n            children: m ? \"正在获取统计…\" : g ? \"重试统计\" : \"刷新统计\"\n        }), g && n.jsx(\"div\", {\n            className: \"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]\",\n            children: g\n        }), m && !h && n.jsx(\"div\", {\n            className: \"text-[13px] text-[var(--mute)]\",\n            children: \"Loading…\"\n        }), h && n.jsxs(n.Fragment, {\n            children: [n.jsx(fJ, {\n                kpis: h.kpis\n            }), n.jsxs(\"section\", {\n                className: \"space-y-3\",\n                children: [n.jsxs(\"div\", {\n                    className: \"flex flex-wrap items-center justify-between gap-3\",\n                    children: [n.jsxs(\"div\", {\n                        className: \"flex items-center gap-2\",\n                        children: [n.jsx(\"span\", {\n                            className: \"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]\",\n                            children: \"切片\"\n                        }), n.jsx(_r, {\n                            value: e,\n                            options: vJ,\n                            onChange: t\n                        })]\n                    }), n.jsxs(\"div\", {\n                        className: \"flex items-center gap-2\",\n                        children: [n.jsx(\"span\", {\n                            className: \"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]\",\n                            children: \"粒度\"\n                        }), n.jsx(_r, {\n                            value: r,\n                            options: BJ,\n                            onChange: s\n                        })]\n                    })]\n                }), n.jsx(xJ, {\n                    series: h.series,\n                    granularity: r\n                })]\n            }), n.jsxs(\"section\", {\n                className: \"space-y-3\",\n                children: [n.jsx(\"h2\", {\n                    className: \"text-[14px] font-medium\",\n                    children: \"榜单\"\n                }), n.jsx(gJ, {\n                    top: h.top\n                })]\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "fJ",
+    "exportName": "AdminOverviewMetrics",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "4c9d51767842e8a46dd4c8d8ca577093617878b7f325231f4fb32343b5e7b70f",
+    "before": "function fJ({\n    kpis: e\n}) {\n    const cost = typeof e.totalCost === \"number\" ? `$${e.totalCost.toFixed(4)}` : \"—\";\n    const multiplier = typeof e.avgMultiplier === \"number\" ? `×${e.avgMultiplier.toFixed(3).replace(/\\.?0+$/, \"\")}` : \"—\";\n    const cache = typeof e.cacheHitRate === \"number\" ? `${(e.cacheHitRate * 100).toFixed(1)}%` : \"—\";\n    return n.jsxs(\"div\", {\n        className: \"space-y-2.5\",\n        children: [n.jsx(qn, {\n            cols: 3,\n            items: [{\n                label: \"总请求\",\n                value: zm(e.total)\n            }, {\n                label: \"成功率\",\n                value: (e.successRate * 100).toFixed(1) + \"%\"\n            }, {\n                label: \"被拦截\",\n                value: zm(e.blocked),\n                tone: e.blocked > 0 ? \"warn\" : \"\"\n            }]\n        }), n.jsx(qn, {\n            cols: 3,\n            items: [{\n                label: \"活跃账号\",\n                value: zm(e.activeAccounts)\n            }, {\n                label: \"活跃用户\",\n                value: zm(e.activeUsers)\n            }, {\n                label: \"总 Token\",\n                value: zm(e.totalTokens)\n            }]\n        }), n.jsx(qn, {\n            cols: 3,\n            items: [{\n                label: \"计费金额\",\n                value: cost\n            }, {\n                label: \"平均倍率\",\n                value: multiplier\n            }, {\n                label: \"缓存命中率\",\n                value: cache\n            }]\n        })]\n    })\n}"
+  },
+  {
+    "name": "mJ",
+    "exportName": "adminSeriesColor",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "d34127f4fc99b027da50bd436b21856fa081ef86a7fab27a2132510e3dddf9a7",
+    "before": "function mJ(e) {\n    let t = 0;\n    for (let r = 0; r < e.length; r++) t = t * 31 + e.charCodeAt(r) | 0;\n    return AA[Math.abs(t) % AA.length]\n}"
+  },
+  {
+    "name": "pJ",
+    "exportName": "formatAdminBucket",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "2ec51470ae44e8b1364ca920548c49c2ed7ec06b74648c405581eea84fb5227d",
+    "before": "function pJ(e, t) {\n    const r = new Date(e);\n    if (isNaN(r.getTime())) return String(e).slice(5, 16);\n    const s = i => String(i).padStart(2, \"0\");\n    return t === \"hour\" ? `${s(r.getMonth()+1)}-${s(r.getDate())} ${s(r.getHours())}:00` : `${s(r.getMonth()+1)}-${s(r.getDate())}`\n}"
+  },
+  {
+    "name": "xJ",
+    "exportName": "AdminOverviewChart",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "cc15377e0d145a03a67e649b03479b27e36d9ba36f16a7b2553f00275c1c1dba",
+    "before": "function xJ({\n    series: e,\n    granularity: t,\n    height: r = 260\n}) {\n    const {\n        xAxis: s,\n        multiSeries: i\n    } = p.useMemo(() => {\n        const o = [...new Set(e.map(h => String(h.t)))].sort(),\n            u = new Map;\n        for (const h of e) {\n            const m = String(h.t);\n            u.has(h.label) || u.set(h.label, new Map), u.get(h.label).set(m, Number(h.v) || 0)\n        }\n        const d = [...u.entries()].map(([h, m]) => ({\n            label: h,\n            color: mJ(h),\n            points: o.map(x => m.get(x) ?? 0)\n        }));\n        return {\n            xAxis: o,\n            multiSeries: d\n        }\n    }, [e]);\n    return s.length === 0 || i.length === 0 ? n.jsx(\"div\", {\n        className: \"border border-[var(--rule)] p-8 text-center text-[12px] text-[var(--ink-3)]\",\n        children: \"暂无数据\"\n    }) : n.jsx(xf, {\n        series: i,\n        xLabels: s,\n        height: r,\n        formatX: a => pJ(a, t)\n    })\n}"
+  },
+  {
+    "name": "jv",
+    "exportName": "AdminOverviewRankTable",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "a137b0f0eb60e9f507368dad9a7c58b17b915ca48fcec4de10f33af99c92996d",
+    "before": "function jv({\n    title: e,\n    rows: t,\n    emptyLabel: r\n}) {\n    const s = t.reduce((a, o) => Math.max(a, Number(o.v) || 0), 0) || 1,\n        i = t.map((a, o) => ({\n            ...a,\n            id: `${a.label}-${o}`\n        }));\n    return n.jsxs(\"section\", {\n        className: \"border border-[var(--rule)] bg-[var(--surface)] p-4\",\n        children: [n.jsx(\"h3\", {\n            className: \"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-3\",\n            children: e\n        }), n.jsx(Sr, {\n            rows: i,\n            emptyLabel: r,\n            columns: [{\n                key: \"label\",\n                header: \"名称\",\n                render: a => n.jsxs(\"div\", {\n                    className: \"flex items-center gap-2\",\n                    children: [n.jsx(\"span\", {\n                        className: \"truncate max-w-[240px]\",\n                        title: a.label,\n                        children: a.label || \"(空)\"\n                    }), n.jsx(\"span\", {\n                        className: \"inline-block h-[6px] bg-[var(--ink-2)] opacity-40\",\n                        style: {\n                            width: `${Math.max(4,Number(a.v)/s*80)}px`\n                        }\n                    })]\n                })\n            }, {\n                key: \"v\",\n                header: \"次数\",\n                className: \"text-right tabular-nums text-[var(--ink-2)]\",\n                render: a => Number(a.v).toLocaleString()\n            }]\n        })]\n    })\n}"
+  },
+  {
+    "name": "gJ",
+    "exportName": "AdminOverviewRankings",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "9d9bbbaedbf4de8803ad9030b9b4629bb0b401c90ee40f0b6ed5d52a4472ef90",
+    "before": "function gJ({\n    top: e\n}) {\n    return n.jsxs(\"div\", {\n        className: \"grid md:grid-cols-2 gap-4\",\n        children: [n.jsx(jv, {\n            title: \"Top 用户\",\n            rows: e.users ?? [],\n            emptyLabel: \"无用户数据\"\n        }), n.jsx(jv, {\n            title: \"Top 模型\",\n            rows: e.models ?? [],\n            emptyLabel: \"无模型数据\"\n        }), n.jsx(jv, {\n            title: \"Top 客户端\",\n            rows: e.clients ?? [],\n            emptyLabel: \"无客户端数据\"\n        }), n.jsx(jv, {\n            title: \"Top 拦截原因\",\n            rows: e.blocks ?? [],\n            emptyLabel: \"没有被拦截的请求\"\n        })]\n    })\n}"
+  },
+  {
+    "name": "zm",
+    "exportName": "formatAdminMetric",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "e2d69c30f36bf4ec312bfe598ff2f27e38d42a28ef2d600eb0e1e2d77df57fe1",
+    "before": "function zm(e) {\n    return Number(e ?? 0).toLocaleString()\n}"
+  },
+  {
+    "name": "vJ",
+    "exportName": "adminOverviewSlices",
+    "module": "/src/pages/admin-overview-components.tsx",
+    "sha256": "91c7704ee888c4196ad1a9c168f935dc189b19e6548aa7099e403fada9a2d345",
+    "before": "const vJ = [{\n        value: \"time\",\n        label: \"时间\"\n    }, {\n        value: \"group\",\n        label: \"账号组\"\n    }, {\n        value: \"account\",\n        label: \"OAuth 账号\"\n    }, {\n        value: \"user\",\n        label: \"用户\"\n    }, {\n        value: \"model\",\n        label: \"模型\"\n    }],\n    BJ = [{\n        value: \"day\",\n        label: \"按天\"\n    }, {\n        value: \"hour\",\n        label: \"按小时\"\n    }];",
+    "additionalExports": {
+      "BJ": "adminOverviewGranularities"
+    }
+  }
+]

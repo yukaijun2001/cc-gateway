@@ -1,0 +1,183 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import * as current from '../dist/domain/claude-gateway.js';
+import { sealSecret, openSecret } from '../dist/domain/integrations.js';
+const frozen = JSON.parse(await readFile(new URL('./fixtures/claude-gateway-before-typescript.json', import.meta.url), 'utf8'))['claude-gateway'];
+const location = new URL('../compat/backend/claude-gateway.mjs', import.meta.url);
+const source = frozen.replace(/from (['"])(\.\.?\/[^'"]+)\1/g, (_text, _quote, specifier) => `from ${JSON.stringify(new URL(specifier, location).href)}`);
+const baseline = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const NOW = Date.parse('2026-10-29T12:00:00Z');
+const model = 'claude-sonnet-4-5';
+const requestBody = { model, max_tokens: 64, messages: [{ role: 'user', content: 'hello' }] };
+const key = 'migration-test-key-not-a-secret';
+function setup(t) { t.mock.timers.enable({ apis: ['Date'], now: NOW }); const before = process.env.OAUTH_TOKEN_ENCRYPTION_KEY; process.env.OAUTH_TOKEN_ENCRYPTION_KEY = key; t.after(() => { if (before === undefined) delete process.env.OAUTH_TOKEN_ENCRYPTION_KEY; else process.env.OAUTH_TOKEN_ENCRYPTION_KEY = before; }); }
+function memory(extra = {}) {
+  return { state: { oauthAccounts: [], settings: [], modelPricing: [], billingFailures: [], groups: [{ id: 'g', cost_multiplier: .5 }], tlsProfiles: [], disguiseTemplates: [], outboundProxies: [], ...structuredClone(extra) },
+    async collection(name) { return structuredClone(this.state[name] || []); }, async find(name, fn) { return (await this.collection(name)).filter(fn); }, async get(name, id) { return (await this.collection(name)).find(row => row.id === id) || null; },
+    async update(name, id, fn) { const i = this.state[name].findIndex(row => row.id === id); if (i < 0) throw Error('missing row'); this.state[name][i] = structuredClone(await fn(structuredClone(this.state[name][i]))); return structuredClone(this.state[name][i]); },
+    async insert(name, row) { (this.state[name] ||= []).push(structuredClone(row)); return structuredClone(row); },
+    async transact(fn) { const draft = structuredClone(this.state); const result = await fn(draft); this.state = draft; return result; },
+  };
+}
+function account(id = 'a', extra = {}) { return { id, provider: 'anthropic', auth_kind: 'oauth', inference_backend: 'native', status: 'active', enabled: true, access_token_enc: sealSecret('upstream-' + id), group_ids: ['g'], ...extra }; }
+function sanitize(value, field = '') {
+  if (Array.isArray(value)) return value.map(v => sanitize(v));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([k, v]) => v !== undefined && k !== 'cleanup').map(([k, v]) => [k, sanitize(v, k)]));
+  if (typeof value === 'string' && /^(?:access_token_enc|refresh_token_enc)$/.test(field)) return openSecret(value);
+  if (typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(value)) return '<uuid>';
+  return value;
+}
+async function withServer(handler, run) {
+  const server = createServer((req, res) => Promise.resolve(handler(req, res)).catch(error => { res.writeHead(500); res.end(error.message); }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try { return await run(`http://127.0.0.1:${server.address().port}`); } finally { await new Promise(resolve => server.close(resolve)); }
+}
+function success() { return new Response(JSON.stringify({ id: 'message', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'pong' }], usage: { input_tokens: 100, output_tokens: 20, cache_creation_input_tokens: 40, cache_read_input_tokens: 50, cache_creation: { ephemeral_1h_input_tokens: 10 } } }), { headers: { 'content-type': 'application/json' } }); }
+async function runHttp(implementation, scenario = {}) {
+  implementation.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account()], ...scenario.state }); const logs = [], calls = [];
+  const gateway = implementation.createClaudeGateway({ store, backend: { async authenticateClientToken(token) { return token === 'test-key' ? { id: 'client', owner_user_id: 'user', group_id: 'g', ...scenario.client } : null; }, async appendRequest(row) { logs.push(structuredClone(row)); } }, env: { CLAUDE_UPSTREAM_RETRIES: '0', CLAUDE_UPSTREAM_TIMEOUT_MS: '1000', ...scenario.env }, licenseAccess: scenario.licenseAccess,
+    fetchImpl: async (url, options) => { calls.push({ url, headers: options.headers, body: JSON.parse(options.body), proxyUrl: options.proxyUrl, tlsProfile: options.tlsProfile, aborted: options.signal.aborted }); return scenario.response ? scenario.response(calls.length, options) : success(); },
+    runtimeFetchImpl: async (url, options) => { calls.push({ url: String(url).replace(/^http:\/\/runtime/, '<runtime>'), headers: options.headers, body: JSON.parse(options.body) }); return success(); },
+  });
+  if (scenario.configure) scenario.configure(gateway);
+  const wire = await withServer((req, res) => scenario.models ? gateway.handleModels(req, res) : gateway.handle(req, res, { countTokens: Boolean(scenario.countTokens), clientIp: scenario.clientIp || '127.0.0.1' }), async base => {
+    const response = await fetch(base + '/test', { method: scenario.method || (scenario.models ? 'GET' : 'POST'), headers: { 'content-type': 'application/json', 'x-api-key': scenario.token === undefined ? 'test-key' : scenario.token, ...scenario.headers }, ...(['GET', 'HEAD', 'OPTIONS'].includes(scenario.method || (scenario.models ? 'GET' : 'POST')) ? {} : { body: scenario.raw === undefined ? JSON.stringify(scenario.payload || requestBody) : scenario.raw }) });
+    const text = await response.text(); let body; try { body = JSON.parse(text); } catch { body = text; }
+    return { status: response.status, headers: Object.fromEntries([...response.headers].filter(([k]) => !['date', 'connection', 'keep-alive', 'transfer-encoding'].includes(k))), body };
+  });
+  return sanitize({ wire, calls, logs, state: store.state });
+}
+async function compareHttp(scenario) { const a = await runHttp(baseline, scenario), b = await runHttp(current, scenario); assert.deepEqual(b, a); return b; }
+
+test('Claude gateway migration preserves actual HTTP methods, auth, licenses, models and body validation', async t => {
+  setup(t);
+  for (const scenario of [
+    { method: 'OPTIONS' }, { method: 'GET' }, { token: '' }, { raw: '{bad' }, { raw: 'null' }, { raw: '[]' },
+    { payload: { ...requestBody, model: 'other' } }, { payload: { ...requestBody, model: 'claude-unknown' } }, { payload: { ...requestBody, messages: [] } }, { payload: { ...requestBody, max_tokens: 0 } }, { payload: { ...requestBody, stream: 'true' } },
+    { countTokens: true }, { countTokens: true, payload: { model, messages: requestBody.messages } },
+    { licenseAccess: async () => ({ allowed: false, reason: 'expired' }) }, { licenseAccess: async () => { throw Error('offline'); } }, { licenseAccess: async () => ({ allowed: true, limit_exceeded: true }) },
+    { models: true }, { models: true, method: 'HEAD' }, { models: true, method: 'OPTIONS' }, { models: true, method: 'POST' }, { models: true, token: '' }, { models: true, licenseAccess: async () => ({ allowed: false }) },
+  ]) await compareHttp(scenario);
+});
+
+test('Claude gateway migration preserves pool eligibility, transactional leases, limits and legacy fallback', async t => {
+  setup(t);
+  for (const transactional of [true, false]) {
+    const results = [];
+    for (const implementation of [baseline, current]) {
+      implementation.resetClaudeGatewayState();
+      const store = memory({ oauthAccounts: [account('b', { max_concurrency: 1, gateway_leases: [{ id: 'expired', expires_at: NOW - 1 }] }), account('a', { max_concurrency: 1 }), account('off', { enabled: false }), account('other', { group_ids: ['other'] }), account('wrong', { provider: 'other' }), account('secretless', { access_token_enc: null }), account('gone', { deleted_at: 'yesterday' })] });
+      if (!transactional) delete store.transact;
+      const gateway = implementation.createClaudeGateway({ store, env: {} });
+      const eligible = await gateway.accounts(), first = await gateway.selectAccount({ group_id: 'g' }), second = await gateway.selectAccount({ group_id: 'g' }), busy = await gateway.selectAccount({ group_id: 'g' });
+      await gateway.releaseAccount(first.account, first.leaseId); const again = await gateway.selectAccount({ group_id: 'g' }, second.account.id);
+      await gateway.releaseAccount(second.account, second.leaseId); await gateway.releaseAccount(again.account, again.leaseId);
+      results.push(sanitize({ eligible, first, second, busy, again, state: store.state }));
+    }
+    assert.deepEqual(results[1], results[0]); assert.equal(results[1].busy.reason, 'all_accounts_busy');
+  }
+  const empty = await compareHttp({ state: { oauthAccounts: [] } }); assert.equal(empty.wire.status, 503);
+});
+
+test('Claude gateway migration preserves actual HTTP usage settlement, group multiplier, logs and gate order', async t => {
+  setup(t);
+  const regular = await compareHttp({}); assert.equal(regular.wire.status, 200); assert.equal(regular.logs[0].billing_multiplier, .5); assert.ok(regular.logs[0].spend_usd > 0); assert.equal(regular.logs[0].cache_read_input_tokens, 50); assert.equal(regular.state.oauthAccounts[0].active_concurrency, 0);
+  for (const scenario of [
+    { client: { ip_allowlist_mode: 'enforce', allowed_ips: ['10.0.0.0/8'] } }, { client: { ip_allowlist_mode: 'monitor', allowed_ips: ['10.0.0.0/8'] } }, { client: { ip_allowlist_mode: 'enforce', allowed_ips: ['127.0.0.1'] } },
+    { state: { settings: [{ key: 'request_log_categories', value: { record_message_requests: false } }] } },
+    { configure: gateway => { gateway.inboundModeration = async () => ({ blocked: true, status: 403, code: 'content_moderation_blocked', error: 'blocked' }); } },
+    { state: { settings: [{ key: 'inbound_moderation_config', value: { enabled: true } }, { key: 'request_log_categories', value: { record_moderation_requests: false } }] } },
+    { countTokens: true, payload: { model, messages: requestBody.messages }, response: () => new Response('{"input_tokens":44}') },
+    { response: () => new Response('upstream-text') }, { configure: gateway => { gateway.store.find = async () => { throw Error('billing unavailable'); }; } },
+  ]) await compareHttp(scenario);
+});
+
+test('Claude gateway migration preserves failover, transport classification, templates and Docker inference envelope', async t => {
+  setup(t);
+  for (const status of [401, 429]) {
+    const result = await compareHttp({ state: { oauthAccounts: [account('a'), account('b')] }, env: { CLAUDE_UPSTREAM_RETRIES: '1' }, response: i => i === 1 ? new Response('{"type":"error","error":{"message":"retry"}}', { status }) : success() });
+    assert.equal(result.calls.length, 2); assert.equal(result.wire.status, 200); assert.ok(result.state.oauthAccounts.every(a => a.active_concurrency === 0));
+  }
+  for (const scenario of [
+    { response: () => new Response('{"type":"error","error":{"message":"upstream"}}', { status: 400 }) }, { response: () => new Response('bad gateway', { status: 502 }) }, { response: () => { throw Error('network'); } }, { response: () => { throw Object.assign(Error('timeout'), { name: 'AbortError' }); } },
+    { state: { oauthAccounts: [account('a', { outbound_proxy_mode: 'manual' })] } }, { state: { oauthAccounts: [account('a', { outbound_proxy_id: 'missing' })] } },
+    { env: { CLAUDE_UPSTREAM_TRANSPORT: 'utls' } },
+    { state: { oauthAccounts: [account('a', { options: {} })] } },
+    { state: { oauthAccounts: [account('a', { options: { canonicalCcMessages: false } })] } },
+    { state: { oauthAccounts: [account('a', { inference_backend: 'docker' })] } },
+    { state: { oauthAccounts: [account('a', { inference_backend: 'docker' })] }, env: { ACCOUNT_RUNTIME_CONTROLLER_URL: 'http://runtime', ACCOUNT_RUNTIME_CONTROL_TOKEN: 'x'.repeat(32) } },
+    { state: { oauthAccounts: [account('a', { cc_template_id: 'template', options: {} })], disguiseTemplates: [{ id: 'template', tls_profile_id: 'tls', tools: [], system_blocks: [], config: { headers: { 'User-Agent': 'client', 'x-claude-code-session-id': 'fixed' } } }], tlsProfiles: [{ id: 'tls', cipher_suites: [4865] }] }, env: { CLAUDE_UPSTREAM_TRANSPORT: 'utls' } },
+    { state: { oauthAccounts: [account('a', { outbound_proxy_id: 'proxy' })], outboundProxies: [{ id: 'proxy', status: 'active', protocol: 'http', host: '127.0.0.1', port: 1234 }] }, env: { CLAUDE_UPSTREAM_TRANSPORT: 'fetch' } },
+  ]) await compareHttp(scenario);
+});
+
+test('Claude gateway migration preserves streaming usage merging, TTFT, error semantics and billing exclusion', async t => {
+  setup(t);
+  const start = 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":100,"cache_creation_input_tokens":40,"cache_read_input_tokens":50,"cache_creation":{"ephemeral_1h_input_tokens":10}}}}\n\n';
+  const generated = 'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"pong"}}\n\n';
+  const end = 'data: {"type":"message_delta","usage":{"output_tokens":20}}\n\n';
+  for (const errorType of [null, 'rate_limit_error', 'overloaded_error', 'unrecognized_error']) for (const split of [1, 37]) {
+    const text = start + generated + end + (errorType ? `event: error\ndata: {"type":"error","error":{"type":"${errorType}"}}\n\n` : 'data: [DONE]\n\n');
+    const result = await compareHttp({ payload: { ...requestBody, stream: true }, response: () => new Response(new ReadableStream({ start(controller) { const bytes = Buffer.from(text); for (let i = 0; i < bytes.length; i += split) controller.enqueue(bytes.subarray(i, i + split)); controller.close(); } }), { headers: { 'content-type': 'text/event-stream' } }) });
+    assert.equal(result.wire.status, 200); assert.equal(result.wire.body, text); assert.equal(result.logs[0].status, errorType ? 'error' : 'success');
+    if (errorType) { assert.equal(result.logs[0].spend_usd, undefined); assert.equal(result.logs[0].first_token_ms, null); }
+    else { assert.equal(result.logs[0].input_tokens, 100); assert.equal(result.logs[0].output_tokens, 20); assert.equal(result.logs[0].cache_read_input_tokens, 50); assert.equal(result.logs[0].first_token_ms, 0); }
+  }
+});
+
+test('Claude gateway migration preserves token refresh and error responses against a loopback OAuth endpoint', async t => {
+  setup(t);
+  await withServer(async (req, res) => { let raw = ''; for await (const part of req) raw += part; const body = JSON.parse(raw); res.writeHead(body.refresh_token === 'bad' ? 429 : 200, { 'content-type': 'application/json' }); res.end(body.refresh_token === 'bad' ? '{"error":"rate_limit"}' : JSON.stringify({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600 })); }, async base => {
+    for (const refresh of [null, 'refresh', 'bad']) {
+      const results = [];
+      for (const implementation of [baseline, current]) {
+        const row = account('a', { token_expires_at: new Date(NOW - 1000).toISOString(), refresh_token_enc: refresh ? sealSecret(refresh) : null });
+        const store = memory({ oauthAccounts: [row] }); const gateway = implementation.createClaudeGateway({ store, env: { OAUTH_TOKEN_URL: base + '/token', OAUTH_HTTP_TRANSPORT: 'fetch' } });
+        const token = await gateway.tokenFor(row); results.push(sanitize({ token, row, state: store.state }));
+      }
+      assert.deepEqual(results[1], results[0]); assert.equal(results[1].token, refresh === 'refresh' ? 'new-access' : null);
+    }
+  });
+});
+
+
+test('Claude gateway migration preserves body limits, SSE backpressure, disconnect and partial-stream failures', async t => {
+  setup(t);
+  const regular = 'data: {"type":"content_block_delta","delta":{"text":"pong"}}\n\ndata: {"type":"message_delta","usage":{"input_tokens":3,"output_tokens":2}}\n\n';
+  async function exercise(implementation, mode) {
+    implementation.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account()] }), logs = [], events = [];
+    const gateway = implementation.createClaudeGateway({ store, backend: { async authenticateClientToken() { return { id: 'client', owner_user_id: 'user', group_id: 'g' }; }, async appendRequest(row) { logs.push(row); } }, env: { CLAUDE_UPSTREAM_RETRIES: '0' }, fetchImpl: async () => {
+      if (mode === 'partial-failure') {
+        let pulls = 0;
+        return new Response(new ReadableStream({ pull(controller) { if (pulls++ === 0) controller.enqueue(Buffer.from('data: {"type":"content_block_delta","delta":{"text":"partial"}}\n\n')); else controller.error(Error('broken stream')); } }), { headers: { 'content-type': 'text/event-stream' } });
+      }
+      return new Response(regular, { headers: { 'content-type': 'text/event-stream' } });
+    } });
+    const large = Buffer.alloc(2 * 1024 * 1024 + 1, 32);
+    const req = Readable.from([mode === 'actual-large' ? large : Buffer.from(JSON.stringify({ ...requestBody, stream: true }))]);
+    req.method = 'POST'; req.headers = { 'x-api-key': 'key', ...(mode === 'declared-large' ? { 'content-length': String(large.length) } : {}) };
+    const res = new EventEmitter(); res.headersSent = false; res.writableEnded = false; let writes = 0;
+    res.writeHead = (status, headers) => { res.headersSent = true; events.push({ kind: 'head', status, headers }); };
+    res.write = chunk => {
+      events.push({ kind: 'write', value: chunk.toString() }); writes++;
+      if (writes === 1 && ['drain', 'disconnect'].includes(mode)) { queueMicrotask(() => res.emit(mode === 'drain' ? 'drain' : 'close')); return false; }
+      return true;
+    };
+    res.end = body => { res.writableEnded = true; events.push({ kind: 'end', value: body?.toString() }); };
+    res.destroy = error => { events.push({ kind: 'destroy', message: error?.message }); };
+    await gateway.handle(req, res);
+    return sanitize({ state: store.state, logs, events, listeners: { close: res.listenerCount('close'), drain: res.listenerCount('drain') } });
+  }
+  for (const mode of ['declared-large', 'actual-large', 'drain', 'disconnect', 'partial-failure']) {
+    const a = await exercise(baseline, mode), b = await exercise(current, mode); assert.deepEqual(b, a, mode);
+    assert.equal(b.listeners.drain, 0);
+    if (mode.includes('large')) { assert.equal(b.events[0].status, 413); assert.equal(b.logs.length, 0); }
+    else { assert.equal(b.state.oauthAccounts[0].active_concurrency, 0); assert.equal(b.logs[0].status, mode === 'drain' ? 'success' : 'error'); }
+  }
+});

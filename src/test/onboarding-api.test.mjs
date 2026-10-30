@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 process.env.OAUTH_TOKEN_ENCRYPTION_KEY = "onboarding-api-test-key";
-const { handleExtendedAdminApi } = await import("../backend/extended-api.mjs");
+const { handleExtendedAdminApi } = await import("../../server/compat/backend/extended-api.mjs");
 const COLLECTIONS = ["users", "onboardingQueue", "onboardingTasks", "onboardingRuns", "onboardingEvents", "oauthAccounts", "outboundProxies", "settings", "policyTemplates", "disguiseTemplates"];
 class MemoryStore {
   constructor(seed = {}) { this.data = Object.fromEntries(COLLECTIONS.map((name) => [name, structuredClone(seed[name] || [])])); }

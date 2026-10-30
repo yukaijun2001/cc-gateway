@@ -1,0 +1,184 @@
+[
+  {
+    "name": "aj",
+    "exportName": "walletMoney",
+    "module": "/src/pages/billing/wallet-formatters.ts",
+    "sha256": "828dbf378c4f97561adf9a84c41a2ad66e25c4635aa79610c3f49adf5dfab8ae",
+    "before": "function aj(e, t = 2) {\n    return `$${e.toFixed(t)}`\n}"
+  },
+  {
+    "name": "ZK",
+    "exportName": "expiryDays",
+    "module": "/src/pages/billing/wallet-formatters.ts",
+    "sha256": "d7389ea4ff3e9bb301e0d403faca08baabeae7802e009035597cf51a5fdbb78d",
+    "before": "function ZK(e) {\n    if (!e) return null;\n    const t = new Date(e).getTime() - Date.now();\n    return Math.floor(t / (24 * 3600 * 1e3))\n}"
+  },
+  {
+    "name": "eW",
+    "exportName": "walletDate",
+    "module": "/src/pages/billing/wallet-formatters.ts",
+    "sha256": "5f1d79e6f49f9173edc75acc3a8945aa357d70f299b16097f55a0a7a264bf37b",
+    "before": "function eW(e) {\n    return e ? new Date(e).toLocaleDateString(\"zh-CN\") : \"—\"\n}"
+  },
+  {
+    "name": "rW",
+    "exportName": "windowResetLabel",
+    "module": "/src/pages/billing/wallet-formatters.ts",
+    "sha256": "1a918d9add0934a57408e4b1e029ebab3a409ecdb8dfd4aa830bfc1585d2f1b3",
+    "before": "function rW(e, t) {\n    if (!e) return \"尚未启用\";\n    const r = new Date(e).getTime();\n    if (!Number.isFinite(r)) return \"尚未启用\";\n    const i = r + tW[t] - Date.now();\n    if (i <= 0) return \"即将重置\";\n    const a = i / 36e5;\n    if (a < 1) return `${Math.max(1,Math.round(i/6e4))} 分钟后重置`;\n    if (a < 24) return `${Math.round(a)} 小时后重置`;\n    const o = Math.floor(a / 24),\n        u = Math.round(a - o * 24);\n    return u > 0 ? `${o} 天 ${u} 小时后重置` : `${o} 天后重置`\n}"
+  },
+  {
+    "name": "GB",
+    "exportName": "WalletLabel",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "457fd14f08e0890f87e5ce7b94b31695079f2de4f4a749f6f0953b2aaacd42ac",
+    "before": "function GB({\n    children: e\n}) {\n    return n.jsx(\"div\", {\n        className: \"text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]\",\n        children: e\n    })\n}"
+  },
+  {
+    "name": "ef",
+    "exportName": "WalletBadge",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "db123c19c9fd868b534ad371276dbd6ff97c620248c3fd888d07367922800468",
+    "before": "function ef({\n    tone: e,\n    children: t\n}) {\n    const r = {\n        ok: \"var(--ok)\",\n        mute: \"var(--ink-3)\",\n        warn: \"var(--warn)\",\n        err: \"var(--err)\",\n        accent: \"var(--accent)\"\n    } [e];\n    return n.jsx(\"span\", {\n        className: \"inline-flex items-center px-1.5 py-[1px] text-[10px] font-mono uppercase tracking-[0.08em] border rounded-sm\",\n        style: {\n            color: r,\n            borderColor: r\n        },\n        children: t\n    })\n}"
+  },
+  {
+    "name": "Ak",
+    "exportName": "WalletSummary",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "30928533d7e145b337d7ea3a5319b34d89fac6ec9d31c940bd09d6eb63c8ef82",
+    "before": "function Ak({\n    wallet: e,\n    onRecharge: t,\n    onSubscribe: r,\n    compact: s = !1\n}) {\n    const {\n        pool: i,\n        quota: a\n    } = e, o = i ? ZK(i.expires_at) : null, u = !!(i && o !== null && o < 0), d = !!(i && o !== null && o >= 0 && o <= 3), h = !!i && !u && (i.usable ?? !0), m = h ? \"pool\" : a ? \"quota\" : \"none\", x = !i && !a, g = s ? \"p-4\" : \"p-5\";\n    return x ? n.jsx(\"div\", {\n        className: `border border-[var(--rule)] bg-[var(--surface)] rounded ${g}`,\n        children: n.jsxs(\"div\", {\n            className: \"flex items-center justify-between flex-wrap gap-3\",\n            children: [n.jsxs(\"div\", {\n                children: [n.jsx(\"div\", {\n                    className: \"font-serif text-[20px] text-[var(--ink)]\",\n                    children: \"尚未开通任何套餐\"\n                }), n.jsx(\"div\", {\n                    className: \"text-[12px] text-[var(--ink-3)] mt-1\",\n                    children: \"订阅共享账号或充值个人余额后即可使用\"\n                })]\n            }), n.jsx(\"button\", {\n                type: \"button\",\n                onClick: r,\n                className: \"px-3 py-1.5 text-[12px] font-mono uppercase tracking-[0.08em] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-weak)] rounded-sm\",\n                children: \"去购买 →\"\n            })]\n        })\n    }) : n.jsxs(\"div\", {\n        className: `border border-[var(--rule)] bg-[var(--surface)] rounded ${g}`,\n        children: [n.jsxs(\"div\", {\n            className: \"grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 md:gap-5 items-stretch\",\n            children: [n.jsx(nW, {\n                pool: i,\n                poolUsable: h,\n                poolExpired: u,\n                poolExpiringSoon: d,\n                compact: s,\n                onSubscribe: r\n            }), n.jsx(iW, {\n                compact: s\n            }), n.jsx(aW, {\n                quota: a,\n                highlight: m === \"quota\",\n                compact: s,\n                onRecharge: t\n            })]\n        }), !s && n.jsx(lW, {\n            currentSource: m,\n            pool: i,\n            quota: a\n        })]\n    })\n}"
+  },
+  {
+    "name": "nW",
+    "exportName": "PoolWallet",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "165dbba23bfcd9270f8e706d9d07ad74e3c0c9c55053e334ceb0d8a336ba36cd",
+    "before": "function nW(e) {\n    const {\n        pool: t,\n        poolUsable: r,\n        poolExpired: s,\n        poolExpiringSoon: i,\n        compact: a,\n        onSubscribe: o\n    } = e;\n    if (!t) return n.jsxs(\"div\", {\n        className: \"border border-dashed border-[var(--rule)] rounded p-4 flex flex-col gap-3 min-h-[150px]\",\n        children: [n.jsx(GB, {\n            children: \"订阅 · pool\"\n        }), n.jsxs(\"div\", {\n            className: \"flex-1 flex flex-col justify-center\",\n            children: [n.jsx(\"div\", {\n                className: \"font-serif text-[22px] text-[var(--ink-3)] leading-tight\",\n                children: \"未订阅\"\n            }), n.jsx(\"div\", {\n                className: \"text-[12px] text-[var(--ink-3)] mt-2 leading-relaxed\",\n                children: \"订阅共享账号可获得 4 窗口固定额度, 优先于 quota 扣费\"\n            })]\n        }), n.jsx(\"button\", {\n            type: \"button\",\n            onClick: o,\n            className: \"self-start px-3 py-1.5 text-[12px] font-mono uppercase tracking-[0.08em] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-weak)] rounded-sm\",\n            children: \"订阅 →\"\n        })]\n    });\n    const u = t.caps,\n        d = u ? Object.entries(u).filter(([, m]) => m !== null) : [],\n        h = d.find(([, m]) => m.used >= m.limit);\n    return n.jsxs(\"div\", {\n        className: \"border border-[var(--rule)] rounded p-4 flex flex-col gap-3 min-h-[150px]\",\n        style: {\n            background: r ? \"transparent\" : \"var(--rule-2)\"\n        },\n        children: [n.jsxs(\"div\", {\n            className: \"flex items-center justify-between gap-2\",\n            children: [n.jsx(GB, {\n                children: \"订阅 · pool\"\n            }), n.jsxs(\"div\", {\n                className: \"flex items-center gap-1.5\",\n                children: [r ? n.jsx(ef, {\n                    tone: \"ok\",\n                    children: \"使用中\"\n                }) : n.jsx(ef, {\n                    tone: \"mute\",\n                    children: \"闲置\"\n                }), i && n.jsx(ef, {\n                    tone: \"warn\",\n                    children: \"即将到期\"\n                }), s && n.jsx(ef, {\n                    tone: \"mute\",\n                    children: \"已过期\"\n                })]\n            })]\n        }), n.jsxs(\"div\", {\n            className: \"flex items-baseline gap-2 flex-wrap\",\n            children: [n.jsx(\"span\", {\n                className: `font-serif leading-none ${a?\"text-[22px]\":\"text-[26px]\"} text-[var(--ink)]`,\n                children: t.plan_name\n            }), t.expires_at && n.jsxs(\"span\", {\n                className: \"text-[11px] font-mono text-[var(--ink-3)]\",\n                children: [\"到期 \", eW(t.expires_at)]\n            })]\n        }), d.length > 0 ? n.jsx(\"div\", {\n            className: \"space-y-2\",\n            children: d.map(([m, x]) => n.jsx(sW, {\n                kind: m,\n                limit: x.limit,\n                used: x.used,\n                windowStart: x.windowStart ?? null\n            }, m))\n        }) : n.jsx(\"div\", {\n            className: \"text-[11px] text-[var(--ink-3)]\",\n            children: \"此套餐未设置用量上限\"\n        }), !r && h && n.jsxs(\"div\", {\n            className: \"text-[11px] text-[var(--err)] font-mono\",\n            children: [E4[h[0]], \"用量已达上限, 将改扣 quota\"]\n        })]\n    })\n}"
+  },
+  {
+    "name": "sW",
+    "exportName": "QuotaWindowBar",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "53f0de3dfb5742e709bce1515467f935fdcb57b0878f4a89f85f82d506f7fadb",
+    "before": "function sW({\n    kind: e,\n    limit: t,\n    used: r,\n    windowStart: s\n}) {\n    const i = Math.min(100, Math.max(0, r / t * 100)),\n        a = r >= t,\n        o = i >= 80 && !a,\n        u = a ? \"var(--err)\" : o ? \"var(--warn)\" : \"var(--accent)\",\n        d = a ? \"var(--err)\" : \"var(--ink)\";\n    return n.jsxs(\"div\", {\n        children: [n.jsxs(\"div\", {\n            className: \"flex items-baseline justify-between text-[11px]\",\n            children: [n.jsx(\"span\", {\n                className: \"text-[var(--ink-3)] font-mono\",\n                children: E4[e]\n            }), n.jsxs(\"span\", {\n                className: \"font-mono tabular-nums\",\n                style: {\n                    color: d\n                },\n                children: [aj(r, r >= .01 ? 2 : 4), \" / \", aj(t)]\n            })]\n        }), n.jsx(\"div\", {\n            className: \"mt-1 h-[3px] bg-[var(--rule)] overflow-hidden rounded-sm\",\n            children: n.jsx(\"div\", {\n                style: {\n                    width: `${i}%`,\n                    background: u,\n                    height: \"100%\",\n                    transition: \"width 200ms ease\"\n                }\n            })\n        }), n.jsx(\"div\", {\n            className: \"mt-1 text-[10px] font-mono text-[var(--ink-3)]\",\n            children: rW(s, e)\n        })]\n    })\n}"
+  },
+  {
+    "name": "iW",
+    "exportName": "WalletFallbackArrow",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "7d8e1a807259d769e7a38c28c83021679267e1b2b5a401cf242a53beb5f3bbaa",
+    "before": "function iW({\n    compact: e\n}) {\n    return n.jsxs(\"div\", {\n        className: \"flex md:flex-col items-center justify-center gap-2 md:gap-1 py-1 md:py-0\",\n        children: [n.jsxs(\"div\", {\n            className: \"text-[14px] font-mono select-none\",\n            style: {\n                color: \"var(--ink-3)\"\n            },\n            \"aria-hidden\": \"true\",\n            children: [n.jsx(\"span\", {\n                className: \"hidden md:inline\",\n                children: \"→\"\n            }), n.jsx(\"span\", {\n                className: \"md:hidden\",\n                children: \"↓\"\n            })]\n        }), !e && n.jsxs(\"div\", {\n            className: \"text-[10px] font-mono leading-tight text-center text-[var(--ink-3)] uppercase tracking-[0.08em]\",\n            children: [n.jsx(\"span\", {\n                className: \"md:block\",\n                children: \"pool\"\n            }), n.jsx(\"span\", {\n                className: \"md:block\",\n                children: \" fallback\"\n            }), n.jsx(\"span\", {\n                className: \"md:block\",\n                children: \"quota\"\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "aW",
+    "exportName": "QuotaWallet",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "6db4c47477ff297d038a1f68ab4c5013c4ba36cfb6fd893007e0a827e3a4ef74",
+    "before": "function aW(e) {\n    const {\n        quota: t,\n        highlight: r,\n        compact: s,\n        onRecharge: i\n    } = e;\n    if (!t) return n.jsxs(\"div\", {\n        className: \"border border-dashed border-[var(--rule)] rounded p-4 flex flex-col gap-3 min-h-[150px]\",\n        children: [n.jsx(GB, {\n            children: \"按量 · quota\"\n        }), n.jsxs(\"div\", {\n            className: \"flex-1 flex flex-col justify-center\",\n            children: [n.jsx(\"div\", {\n                className: \"font-serif text-[22px] text-[var(--ink-3)] leading-tight\",\n                children: \"未充值\"\n            }), n.jsx(\"div\", {\n                className: \"text-[12px] text-[var(--ink-3)] mt-2 leading-relaxed\",\n                children: \"充值后作为兜底余额使用, 不过期\"\n            })]\n        }), n.jsx(\"button\", {\n            type: \"button\",\n            onClick: i,\n            className: \"self-start px-3 py-1.5 text-[12px] font-mono uppercase tracking-[0.08em] border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent-weak)] rounded-sm\",\n            children: \"充值 →\"\n        })]\n    });\n    const o = t.balance < 0 ? \"var(--err)\" : \"var(--ink)\";\n    return n.jsxs(\"div\", {\n        className: \"border border-[var(--rule)] rounded p-4 flex flex-col gap-3 min-h-[150px]\",\n        style: {\n            background: r ? \"transparent\" : \"var(--rule-2)\"\n        },\n        children: [n.jsxs(\"div\", {\n            className: \"flex items-center justify-between gap-2\",\n            children: [n.jsx(GB, {\n                children: \"按量 · quota\"\n            }), r ? n.jsx(ef, {\n                tone: \"ok\",\n                children: \"使用中\"\n            }) : n.jsx(ef, {\n                tone: \"mute\",\n                children: \"备用\"\n            })]\n        }), n.jsxs(\"div\", {\n            children: [n.jsx(\"div\", {\n                className: `font-serif tabular-nums leading-none ${s?\"text-[32px]\":\"text-[40px]\"}`,\n                style: {\n                    color: o\n                },\n                children: aj(t.balance)\n            }), n.jsx(\"div\", {\n                className: \"text-[12px] text-[var(--ink-2)] mt-1.5\",\n                children: t.plan_name\n            }), n.jsx(\"div\", {\n                className: \"text-[11px] font-mono text-[var(--ink-3)] mt-0.5\",\n                children: \"永久 · 不过期\"\n            })]\n        }), n.jsx(\"button\", {\n            type: \"button\",\n            onClick: i,\n            className: \"self-start text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--accent)] hover:underline\",\n            children: \"充值 / 升级 →\"\n        })]\n    })\n}"
+  },
+  {
+    "name": "lW",
+    "exportName": "WalletSource",
+    "module": "/src/pages/billing/wallet.tsx",
+    "sha256": "d8d9c00c42436c8a282350990c5049b4ff2bdf70916c0015448bbac4ba4be0af",
+    "before": "function lW(e) {\n    const {\n        currentSource: t,\n        pool: r,\n        quota: s\n    } = e, i = (r == null ? void 0 : r.plan_name) ?? \"订阅余额\", a = (s == null ? void 0 : s.plan_name) ?? \"按量余额\", o = t === \"pool\" ? i : t === \"quota\" ? a : null;\n    return n.jsxs(\"div\", {\n        className: \"mt-4 pt-3 border-t border-[var(--rule)] flex items-center justify-between flex-wrap gap-2\",\n        children: [n.jsx(\"div\", {\n            className: \"text-[11px] font-mono text-[var(--ink-3)]\",\n            children: o ? n.jsxs(n.Fragment, {\n                children: [\"下一次请求优先扣\", \" \", n.jsx(\"span\", {\n                    className: \"text-[var(--ink)]\",\n                    children: o\n                })]\n            }) : n.jsx(\"span\", {\n                children: \"当前无可扣费来源\"\n            })\n        }), n.jsx(\"div\", {\n            className: \"text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--ink-3)]\",\n            children: \"pool → quota\"\n        })]\n    })\n}"
+  },
+  {
+    "name": "DW",
+    "exportName": "currencyPrefix",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "8207d29835f5c2b459f9a4c9fce2d31672ff00470875105644461b4f9a691590",
+    "before": "function DW(e) {\n    switch ((e ?? \"\").toUpperCase()) {\n        case \"USD\":\n            return \"$ \";\n        case \"EUR\":\n            return \"€ \";\n        case \"GBP\":\n            return \"£ \";\n        case \"JPY\":\n            return \"¥ \";\n        case \"CNY\":\n        case \"RMB\":\n        case \"\":\n            return \"¥ \";\n        default:\n            return `${e} `\n    }\n}"
+  },
+  {
+    "name": "Pp",
+    "exportName": "billingMoney",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "3743f150be22920e54514662f4101d2e34c343c6e18c58262fe6a8131d4a8bd6",
+    "before": "function Pp(e, t) {\n    return `${DW(t)}${Number(e??0).toFixed(2)}`\n}"
+  },
+  {
+    "name": "o0",
+    "exportName": "billingDate",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "2457811e599135020dada5eb7a5b03c15e06577cfa13e89d823b72943e79005a",
+    "before": "function o0(e) {\n    if (!e) return \"—\";\n    const t = new Date(e);\n    return Number.isNaN(t.getTime()) ? \"—\" : t.toLocaleDateString(\"zh-CN\", {\n        year: \"numeric\",\n        month: \"2-digit\",\n        day: \"2-digit\"\n    })\n}"
+  },
+  {
+    "name": "OW",
+    "exportName": "billingTimestamp",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "61c3a9c9ac834f87ad0270ebe393d2c5c558248ecef3528e498ff23ca2d10a83",
+    "before": "function OW(e) {\n    if (!e) return \"—\";\n    const t = new Date(e);\n    return Number.isNaN(t.getTime()) ? \"—\" : t.toLocaleString(\"zh-CN\", {\n        year: \"numeric\",\n        month: \"2-digit\",\n        day: \"2-digit\",\n        hour: \"2-digit\",\n        minute: \"2-digit\"\n    })\n}"
+  },
+  {
+    "name": "AW",
+    "exportName": "planTypeLabel",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "012b4db0528b724923f6a5e0752a0f9bd456339d19ac9f02ad8251a382b3406a",
+    "before": "function AW(e) {\n    return e === \"quota\" ? \"额度\" : e === \"pool\" ? \"订阅\" : e\n}"
+  },
+  {
+    "name": "TW",
+    "exportName": "isQuotaPlan",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "4e7691ef7ae30a44a1d52f2ad9f85f134c8179de603bd7b8dccd25551983502f",
+    "before": "function TW(e) {\n    return e === \"quota\"\n}"
+  },
+  {
+    "name": "PW",
+    "exportName": "paymentTone",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "61c80bc1217e6b3f58c86601a221c268e328e950b4150e18f80d5659c73b4e4a",
+    "before": "function PW(e) {\n    return e === \"paid\" ? \"ok\" : e === \"pending\" ? \"warn\" : e === \"failed\" ? \"err\" : \"mute\"\n}"
+  },
+  {
+    "name": "MW",
+    "exportName": "paymentStatusLabel",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "e7942d239c62643b6938ca96c3e1e015a5b4eca223f37753ed83b0dc4c51221d",
+    "before": "function MW(e) {\n    return e === \"paid\" ? \"已支付\" : e === \"pending\" ? \"待支付\" : e === \"failed\" ? \"失败\" : e || \"-\"\n}"
+  },
+  {
+    "name": "LW",
+    "exportName": "subscriptionStatusLabel",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "c26c73fa5ac79ef063ab83ff03adbd2079794a69626c03aec9ad628ca8e77e1c",
+    "before": "function LW(e) {\n    return e === \"active\" ? \"进行中\" : e === \"pending\" ? \"待支付\" : e === \"cancelled\" ? \"已取消\" : e === \"merged\" ? \"已合并\" : e\n}"
+  },
+  {
+    "name": "RW",
+    "exportName": "subscriptionTone",
+    "module": "/src/pages/billing/billing-formatters.ts",
+    "sha256": "6359b5d20c0107f5273a78778a2c10ae9fb0cf75687347c8f0456c35541025f8",
+    "before": "function RW(e) {\n    return e === \"active\" ? \"ok\" : e === \"pending\" ? \"warn\" : e === \"merged\" ? \"info\" : \"mute\"\n}"
+  },
+  {
+    "name": "IW",
+    "exportName": "DailyBillingChart",
+    "module": "/src/pages/billing/billing-components.tsx",
+    "sha256": "4ce3cf6717b0a454677861ca1b09a045f1ab90460773ceb32449ea327a64ade1",
+    "before": "function IW({\n    daily: e,\n    maxDailySpend: t,\n    currency: r\n}) {\n    const [s, i] = p.useState(null), a = p.useRef(null), o = s !== null ? e[s] : null;\n    return n.jsxs(\"div\", {\n        className: \"relative\",\n        ref: a,\n        children: [n.jsx(\"div\", {\n            className: \"flex items-end gap-[2px] h-[80px]\",\n            onMouseLeave: () => i(null),\n            children: e.map((u, d) => {\n                const h = t > 0 ? Math.max(2, Math.round(u.spend_usd / t * 76)) : 2,\n                    m = u.topup_cny > 0,\n                    x = s === d;\n                return n.jsxs(\"div\", {\n                    onMouseEnter: () => i(d),\n                    className: \"flex-1 flex flex-col justify-end items-center gap-[2px] cursor-crosshair group\",\n                    children: [m && n.jsx(\"div\", {\n                        className: \"w-[60%] rounded-sm\",\n                        style: {\n                            height: \"4px\",\n                            background: x ? \"var(--ink)\" : \"var(--info)\"\n                        }\n                    }), n.jsx(\"div\", {\n                        className: `w-full rounded-t-sm transition-colors ${u.spend_usd>0?x?\"bg-[var(--ink)]\":\"bg-[var(--accent)]\":\"bg-[var(--rule)]\"}`,\n                        style: {\n                            height: `${h}px`\n                        }\n                    })]\n                }, u.day)\n            })\n        }), o && a.current && n.jsxs(\"div\", {\n            className: \"pointer-events-none absolute -top-2 z-10 min-w-[160px] rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[11px] shadow-[var(--shadow-pop)]\",\n            style: {\n                left: `${(s+.5)/e.length*100}%`,\n                transform: `translate(${s/e.length>.65?\"-100%\":\"0\"}, -100%)`\n            },\n            children: [n.jsx(\"div\", {\n                className: \"mb-1 text-[var(--ink-3)] font-mono tabular-nums\",\n                children: o.day\n            }), n.jsxs(\"div\", {\n                className: \"space-y-0.5 font-mono tabular-nums\",\n                children: [n.jsxs(\"div\", {\n                    className: \"flex items-center justify-between gap-3\",\n                    children: [n.jsxs(\"span\", {\n                        className: \"inline-flex items-center gap-1 text-[var(--ink-2)]\",\n                        children: [n.jsx(\"span\", {\n                            className: \"inline-block w-2 h-2 rounded-sm\",\n                            style: {\n                                background: \"var(--accent)\"\n                            }\n                        }), \"消耗\"]\n                    }), n.jsxs(\"span\", {\n                        children: [\"$ \", o.spend_usd.toFixed(4)]\n                    })]\n                }), n.jsxs(\"div\", {\n                    className: \"flex items-center justify-between gap-3\",\n                    children: [n.jsxs(\"span\", {\n                        className: \"inline-flex items-center gap-1 text-[var(--ink-2)]\",\n                        children: [n.jsx(\"span\", {\n                            className: \"inline-block w-2 h-2 rounded-sm\",\n                            style: {\n                                background: \"var(--info)\"\n                            }\n                        }), \"充值\"]\n                    }), n.jsx(\"span\", {\n                        children: Pp(o.topup_cny, r)\n                    })]\n                })]\n            })]\n        })]\n    })\n}"
+  },
+  {
+    "name": "FW",
+    "exportName": "BillingSection",
+    "module": "/src/pages/billing/billing-components.tsx",
+    "sha256": "a5f2821243b1b306f22b27770541f6238e643b8be9f91f6d243bb45ddda0a269",
+    "before": "function FW({\n    title: e,\n    children: t\n}) {\n    return n.jsxs(\"section\", {\n        className: \"p-5 rounded-[6px] border border-[var(--rule)] bg-[var(--surface)]\",\n        children: [n.jsx(\"h2\", {\n            className: \"text-[14px] font-medium mb-4 text-[var(--ink)]\",\n            children: e\n        }), t]\n    })\n}"
+  },
+  {
+    "name": "c0",
+    "exportName": "BillingMetric",
+    "module": "/src/pages/billing/billing-components.tsx",
+    "sha256": "d27d7d380dcc936e9e1c3c061cc1f63afcb6c5e56fba9e625afa4988e397d944",
+    "before": "function c0({\n    label: e,\n    value: t,\n    hint: r,\n    emphasize: s\n}) {\n    return n.jsxs(\"div\", {\n        children: [n.jsx(\"div\", {\n            className: \"text-[11px] font-mono uppercase tracking-wider text-[var(--ink-3)]\",\n            children: e\n        }), n.jsx(\"div\", {\n            className: `mt-1 tabular-nums ${s?\"text-[20px] font-medium text-[var(--ink)]\":\"text-[14px] text-[var(--ink-2)]\"}`,\n            children: t\n        }), r && n.jsx(\"div\", {\n            className: \"mt-1 text-[11px] text-[var(--mute)]\",\n            children: r\n        })]\n    })\n}"
+  },
+  {
+    "name": "$W",
+    "exportName": "BillingPage",
+    "module": "/src/pages/billing.tsx",
+    "sha256": "d2a829a4f5d741e25ae3c7ca6bf2e8f02d19ec17fa6c36c31cf92f17fe57e728",
+    "before": "function $W() {\n    var g, B;\n    const [e, t] = p.useState(null), [r, s] = p.useState(null);\n    if (p.useEffect(() => {\n            personalResources.listBilling().then(t).catch(_ => s(_.message || \"Failed to load billing\"))\n        }, []), r) return n.jsxs(\"div\", {\n        className: \"max-w-[1280px] mx-auto space-y-6\",\n        children: [n.jsxs(\"header\", {\n            children: [n.jsx(\"h1\", {\n                className: \"text-[26px] font-serif text-[var(--ink)]\",\n                children: \"账单\"\n            }), n.jsx(\"p\", {\n                className: \"text-[13px] text-[var(--mute)] mt-1\",\n                children: \"额度 · 订阅 · 充值流水\"\n            })]\n        }), n.jsxs(\"div\", {\n            className: \"p-6 rounded-[6px] border border-[var(--rule)] bg-[var(--surface)] text-[13px] text-[var(--err)]\",\n            children: [\"加载失败：\", r]\n        })]\n    });\n    if (!e) return n.jsxs(\"div\", {\n        className: \"max-w-[1280px] mx-auto space-y-6\",\n        children: [n.jsxs(\"header\", {\n            children: [n.jsx(\"h1\", {\n                className: \"text-[26px] font-serif text-[var(--ink)]\",\n                children: \"账单\"\n            }), n.jsx(\"p\", {\n                className: \"text-[13px] text-[var(--mute)] mt-1\",\n                children: \"额度 · 订阅 · 充值流水\"\n            })]\n        }), n.jsx(\"div\", {\n            className: \"text-[13px] text-[var(--mute)]\",\n            children: \"加载中…\"\n        })]\n    });\n    const i = e.activeSubscriptions ?? (e.activeSubscription ? [e.activeSubscription] : []),\n        {\n            balance: a\n        } = e,\n        o = e.dailyUsage ?? [],\n        u = o.reduce((_, b) => _ + (b.spend_usd ?? 0), 0),\n        d = o.reduce((_, b) => _ + (b.topup_cny ?? 0), 0),\n        h = u / 30,\n        m = o.reduce((_, b) => Math.max(_, b.spend_usd ?? 0), 0),\n        x = [{\n            key: \"created_at\",\n            header: \"时间\",\n            render: _ => n.jsx(\"span\", {\n                className: \"tabular-nums whitespace-nowrap text-[var(--ink-2)]\",\n                children: OW(_.paid_at ?? _.created_at)\n            })\n        }, {\n            key: \"out_trade_no\",\n            header: \"订单号\",\n            render: _ => n.jsx(\"span\", {\n                className: \"font-mono text-[11px] text-[var(--ink-2)]\",\n                children: _.out_trade_no || \"-\"\n            })\n        }, {\n            key: \"amount\",\n            header: \"金额\",\n            className: \"text-right\",\n            render: _ => n.jsx(\"span\", {\n                className: `tabular-nums font-medium ${_.amount>0&&_.status===\"paid\"?\"text-[var(--ok)]\":\"text-[var(--ink)]\"}`,\n                children: Pp(_.amount, a.currency)\n            })\n        }, {\n            key: \"status\",\n            header: \"状态\",\n            className: \"text-center\",\n            render: _ => n.jsx(he, {\n                tone: PW(_.status),\n                children: MW(_.status)\n            })\n        }, {\n            key: \"trade_no\",\n            header: \"交易号\",\n            render: _ => n.jsx(\"span\", {\n                className: \"font-mono text-[11px] text-[var(--ink-3)]\",\n                children: _.trade_no || \"-\"\n            })\n        }];\n    return n.jsxs(\"div\", {\n        className: \"max-w-[1280px] mx-auto space-y-8\",\n        children: [n.jsxs(\"header\", {\n            children: [n.jsx(\"h1\", {\n                className: \"text-[26px] font-serif text-[var(--ink)]\",\n                children: \"账单\"\n            }), n.jsx(\"p\", {\n                className: \"text-[13px] text-[var(--mute)] mt-1\",\n                children: \"额度 · 订阅 · 充值流水\"\n            })]\n        }), n.jsx(Ak, {\n            wallet: e.wallet\n        }), n.jsxs(FW, {\n            title: \"最近 30 天\",\n            children: [n.jsxs(\"div\", {\n                className: \"grid grid-cols-1 md:grid-cols-3 gap-6\",\n                children: [n.jsx(c0, {\n                    label: \"30 天消耗\",\n                    value: `$ ${u.toFixed(2)}`,\n                    emphasize: !0,\n                    hint: \"按 USD 记账（基于模型调用成本）\"\n                }), n.jsx(c0, {\n                    label: \"30 天充值\",\n                    value: `¥ ${d.toFixed(2)}`,\n                    hint: \"已支付订单金额合计\"\n                }), n.jsx(c0, {\n                    label: \"日均消耗\",\n                    value: `$ ${h.toFixed(2)}`,\n                    hint: \"30 天总消耗 ÷ 30\"\n                })]\n            }), o.length === 0 ? n.jsx(\"div\", {\n                className: \"mt-6 text-[12px] text-[var(--mute)]\",\n                children: \"暂无消费记录。\"\n            }) : n.jsxs(\"div\", {\n                className: \"mt-6\",\n                children: [n.jsx(IW, {\n                    daily: o,\n                    maxDailySpend: m,\n                    currency: a.currency\n                }), n.jsxs(\"div\", {\n                    className: \"mt-2 flex justify-between text-[10px] font-mono text-[var(--ink-3)]\",\n                    children: [n.jsx(\"span\", {\n                        children: (g = o[0]) == null ? void 0 : g.day\n                    }), n.jsx(\"span\", {\n                        children: (B = o[o.length - 1]) == null ? void 0 : B.day\n                    })]\n                }), n.jsxs(\"div\", {\n                    className: \"mt-2 flex items-center gap-4 text-[11px] text-[var(--mute)]\",\n                    children: [n.jsxs(\"span\", {\n                        className: \"inline-flex items-center gap-1.5\",\n                        children: [n.jsx(\"span\", {\n                            className: \"w-2 h-2 rounded-sm bg-[var(--accent)]\"\n                        }), \" 每日消耗 (USD)\"]\n                    }), n.jsxs(\"span\", {\n                        className: \"inline-flex items-center gap-1.5\",\n                        children: [n.jsx(\"span\", {\n                            className: \"w-2 h-2 rounded-sm bg-[var(--info)]\"\n                        }), \" 当日充值\"]\n                    })]\n                })]\n            })]\n        }), n.jsxs(\"section\", {\n            children: [n.jsx(\"h2\", {\n                className: \"text-[14px] font-medium mb-4 text-[var(--ink)]\",\n                children: \"账户记录\"\n            }), e.subscriptionHistory.length === 0 ? n.jsx(\"div\", {\n                className: \"text-[13px] text-[var(--mute)]\",\n                children: \"暂无记录。\"\n            }) : n.jsx(\"ul\", {\n                className: \"relative border-l border-[var(--rule)] pl-5 space-y-5\",\n                children: e.subscriptionHistory.map((_, b) => {\n                    const y = i.some(O => O.id === _.id),\n                        j = TW(_.plan_type),\n                        k = _.status === \"merged\",\n                        D = b === e.subscriptionHistory.length - 1;\n                    return n.jsxs(\"li\", {\n                        className: \"relative\",\n                        children: [n.jsx(\"span\", {\n                            className: \"absolute -left-[27px] top-[5px] w-[11px] h-[11px] rounded-full border-2 border-[var(--surface)]\",\n                            style: {\n                                background: y ? \"var(--accent)\" : k ? \"var(--info)\" : \"var(--ink-3)\"\n                            }\n                        }), n.jsxs(\"div\", {\n                            className: \"flex flex-wrap items-center gap-2 text-[13px]\",\n                            children: [n.jsx(\"span\", {\n                                className: \"font-medium text-[var(--ink)]\",\n                                children: _.plan_name\n                            }), n.jsx(he, {\n                                tone: j ? \"info\" : \"accent\",\n                                children: AW(_.plan_type)\n                            }), n.jsx(he, {\n                                tone: RW(_.status),\n                                children: LW(_.status)\n                            }), y && n.jsx(he, {\n                                tone: \"ok\",\n                                children: \"当前\"\n                            }), D && !k && n.jsx(\"span\", {\n                                className: \"text-[11px] text-[var(--mute)]\",\n                                children: j ? \"首次发放\" : \"首次订阅\"\n                            })]\n                        }), n.jsxs(\"div\", {\n                            className: \"mt-1 text-[12px] text-[var(--ink-3)] tabular-nums\",\n                            children: [o0(_.starts_at ?? _.created_at), !k && (j ? _.expires_at ? ` · 失效 ${o0(_.expires_at)}` : \"\" : ` → ${_.expires_at?o0(_.expires_at):\"无到期\"}`), n.jsx(\"span\", {\n                                className: \"mx-2 text-[var(--rule)]\",\n                                children: \"|\"\n                            }), n.jsxs(\"span\", {\n                                children: [\"金额 \", Pp(_.price, _.currency)]\n                            }), k ? n.jsxs(n.Fragment, {\n                                children: [n.jsx(\"span\", {\n                                    className: \"mx-2 text-[var(--rule)]\",\n                                    children: \"|\"\n                                }), n.jsxs(\"span\", {\n                                    className: \"text-[var(--info)]\",\n                                    children: [Pp(_.price, _.currency), \" 已并入当前额度\"]\n                                })]\n                            }) : n.jsxs(n.Fragment, {\n                                children: [n.jsx(\"span\", {\n                                    className: \"mx-2 text-[var(--rule)]\",\n                                    children: \"|\"\n                                }), n.jsxs(\"span\", {\n                                    children: [j ? \"余额\" : \"订阅余额\", \" \", Pp(_.balance ?? 0, _.currency)]\n                                })]\n                            })]\n                        })]\n                    }, _.id)\n                })\n            })]\n        }), n.jsxs(\"section\", {\n            children: [n.jsx(\"h2\", {\n                className: \"text-[14px] font-medium mb-4 text-[var(--ink)]\",\n                children: \"充值流水\"\n            }), n.jsx(\"div\", {\n                className: \"rounded-[6px] border border-[var(--rule)] bg-[var(--surface)] overflow-hidden\",\n                children: n.jsx(Sr, {\n                    rows: e.payments,\n                    columns: x,\n                    emptyLabel: \"暂无充值记录。\"\n                })\n            })]\n        })]\n    })\n}"
+  }
+]

@@ -1,4 +1,8 @@
 .DS_Store
+node_modules/
+dist/
+server/node_modules/
+server/dist/
 docker/.env
 docker/.env.*
 !docker/.env.example
@@ -10,10 +14,7 @@ docker/license-issuer/secrets/
 src/.data/
 src/node_modules/
 docker/license-issuer/node_modules/
-src/source/parts/
-src/source/*
-!src/source/local-overrides/
-src/source/local-overrides/*
-!src/source/local-overrides/*.js
-!src/source/local-overrides/manifest.json
-src/test/
+!baseline/frontend/source/local-overrides/
+baseline/frontend/source/local-overrides/*
+!baseline/frontend/source/local-overrides/*.js
+!baseline/frontend/source/local-overrides/manifest.json

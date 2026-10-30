@@ -19,7 +19,7 @@ cd /opt/cc-gateway-project
 ./docker_install.sh
 ```
 
-本项目控制台入口仅使用 HTTP，Caddy 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。授权签发服务现在与主项目使用同一份 Compose 编排：安装器先启动内部 `issuer-postgres`/`issuer`，再启动 Gateway，自动为该 Gateway 的持久 instance ID provision 专属 API Key、创建一次性激活码并完成在线激活。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`，授权服务优先发布 `8787`；若已被宿主机进程或其他 Docker 项目占用，会分别顺延选择后续可用端口并同步更新公网 issuer 身份。安装结束时会输出实际控制台 URL 和授权服务 URL，请在云安全组和服务器防火墙开放这两个端口。
+本项目控制台入口仅使用 HTTP，nginx 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。授权签发服务现在与主项目使用同一份 Compose 编排：安装器先启动内部 `issuer-postgres`/`issuer`，再启动 Gateway，自动为该 Gateway 的持久 instance ID provision 专属 API Key、创建一次性激活码并完成在线激活。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`，授权服务优先发布 `8787`；若已被宿主机进程或其他 Docker 项目占用，会分别顺延选择后续可用端口并同步更新公网 issuer 身份。安装结束时会输出实际控制台 URL 和授权服务 URL，请在云安全组和服务器防火墙开放这两个端口。
 
 地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。统一授权首次激活使用 `ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD`（默认本项目平台管理员初始凭据）；若该管理员已改密，请在执行安装时通过环境变量提供当前凭据。密码不会写入日志或镜像；正式部署后应修改初始管理员密码并重新运行安装。
 
@@ -40,10 +40,10 @@ cd /opt/cc-gateway-project
 脚本行为：
 
 1. 不存在配置时复制 `docker/.env.example`；默认首次部署自动探测公网 IPv4 并优先使用 HTTP 18080，授权签发服务使用另一个内部数据库、签名密钥和默认 8787 端口。显式 `--public-url` 仅初始化新配置。已有配置保留业务设置；仅 HTTP 入口配置在升级时会按需对齐，部署时更新 `APP_DEPLOYED_AT` 元数据。
-2. 只生成缺失的 PostgreSQL 密码、Redis 密码和 OAuth 加密密钥；不重置已有内容、账号密码或数据卷。
+2. 只生成缺失的 PostgreSQL 密码、Redis 密码、OAuth 加密密钥和 JWT 签名密钥；不重置已有内容、账号密码或数据卷。
 3. 缺少运行环境时，Ubuntu/Debian 使用 Docker 官方 apt 仓库，RHEL/CentOS/Rocky/Alma/Fedora 使用官方 dnf 仓库；macOS 优先 Homebrew 补齐 Docker、Compose、Buildx 和 Colima。macOS 需先具备 Homebrew。Linux 安装所需 root/sudo 权限由系统处理。
 4. 已可访问的 Docker daemon 不重启；缺少 daemon 才尝试启动 Docker 服务或 Colima。Colima 初次启动默认 4 CPU、8 GiB 内存、60 GiB 磁盘，可设置 `COLIMA_CPU`、`COLIMA_MEMORY`、`COLIMA_DISK`。
-5. 构建 Gateway 与授权签发镜像，先执行 issuer `up --wait`，再执行完整 Compose `up --wait`。Gateway 健康后，安装器自动读取 instance ID、调用内部 issuer 创建绑定凭证和一次性激活码、重建 Gateway 并验证 `access.allowed=true`。默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
+5. 构建 Gateway、nginx 前端与授权签发镜像，先执行 issuer `up --wait`，再执行完整 Compose `up --wait`。Gateway 健康后，安装器自动读取 instance ID、调用内部 issuer 创建绑定凭证和一次性激活码、重建 Gateway 并验证 `access.allowed=true`。默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
 6. 检查 Gateway 数据库/缓存 readiness、TLS profile，再执行真实部署验收程序。验收失败返回非零退出码并保留容器、卷和密钥供诊断。
 
 升级前先备份。替换源码后重跑相同命令即可；如果账号已经改密，使用：
@@ -61,14 +61,16 @@ cc-gateway-project/             # Git 仓库根目录
 ├── docker_install.sh          # 稳定部署入口
 ├── docker_uninstall.sh        # 稳定卸载入口
 ├── src/                      # 原应用源码、生产依赖和构建输入
+├── server/                   # Express/TypeScript API 与领域源码
+│   └── Dockerfile            # 唯一的生产 API Dockerfile（根目录为上下文）
+├── .env.example              # 本地源码开发占位示例；不是 Docker 配置
 └── docker/
-    ├── Dockerfile
     ├── compose.yml
-    ├── Caddyfile
+    ├── web.Dockerfile
     ├── .env.example
     ├── .env                  # 首次部署生成，不提交
     ├── secrets/              # 首次部署生成，不进入镜像
-    ├── scripts/              # 安装、卸载、环境引导及共享逻辑
+    ├── baseline/frontend/migration/              # 安装、卸载、环境引导及共享逻辑
     ├── services/             # Docker 指标代理、日志索引器
     ├── entrypoint.mjs
     ├── verify-deployment.mjs
@@ -77,8 +79,8 @@ cc-gateway-project/             # Git 仓库根目录
 
 | 服务 | Compose 内部地址 | 用途 | 默认暴露到宿主机 |
 | --- | --- | --- | --- |
-| Caddy | `caddy:80` | HTTP 入口、反向代理 | 优先 18080；冲突时自动选择可用端口 |
-| Gateway | `gateway:3000` | 全部前端、管理 API、Claude 数据面 | 否 |
+| nginx 1.27.5 | `web:80` | 静态前端、HTTP 入口、API/SSE 反向代理 | 优先 18080；冲突时自动选择可用端口 |
+| Gateway | `gateway:3000` / `api:3000` | Express 管理 API、Claude 数据面 | 否 |
 | License Issuer | `issuer:8787` | 当前 Compose 的在线签发、激活和撤销状态 | 优先 8787；冲突时自动选择可用端口 |
 | Issuer PostgreSQL | `issuer-postgres:5432` | 授权凭证、激活码和许可证状态 | 否 |
 | PostgreSQL | `postgres:5432` | 业务状态的权威存储 | 否 |
@@ -92,17 +94,17 @@ cc-gateway-project/             # Git 仓库根目录
 | 日志索引器 | `log-indexer:18100/healthz` | 实际访问 JSONL → Elasticsearch | 否 |
 | 账号 runtime controller | `account-runtime-controller:2376` | 校验的账号级 worker 生命周期/推理代理；与 Docker metrics proxy 分别挂载 Docker socket | 否 |
 
-容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。Caddy 和统一部署的 License Issuer 使用 HTTP 宿主机端口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。Issuer 同时加入私有 `issuer-backend` 网络（供 Gateway 调用）和非 internal 的 `issuer-public` 网络（让 Docker 的宿主机端口发布真正可达）。
+容器互访使用这些服务名，`127.0.0.1` 指向当前容器自身。nginx 和统一部署的 License Issuer 使用 HTTP 宿主机端口；不要开放 PostgreSQL、Redis、Kafka、Elasticsearch、Kibana 或 Docker API 端口。Issuer 同时加入私有 `issuer-backend` 网络（供 Gateway 调用）和非 internal 的 `issuer-public` 网络（让 Docker 的宿主机端口发布真正可达）。
 
-## 3. 五个保留账号
+## 3. Production administrator and console authentication
 
-五角色账号、初始密码和浏览器登录入口统一维护在 [初始化账号与登录入口](../docs/DEVELOPMENT-ACCOUNTS.md)，不在部署说明中重复列出。这些是本项目初始账号，不是目标站真实凭证。
+A fresh database retains the existing platform-administrator initialization behavior (`sys_wutong` and the project's existing initial credential). No new random bootstrap-password behavior is introduced by this refactor. The other five roles remain created by their permitted parent administrator; production disables development fixtures.
 
-Compose 显式开启账号初始化及 `LOCAL_AUTH_METHODS=password_login`，让普通用户和观察员可以使用初始密码；这与宿主机 `start.sh` 的验证码默认行为不同。账号仅在缺失且无标识冲突时初始化，再次启动不重置现有密码、角色或状态。普通供应商的父级为供应商管理员。公开部署应按需修改初始密码。
+Control-panel passwords use bcrypt; control-panel sessions use HS256 JWT. The persistent `docker/secrets/jwt_secret` is injected into `JWT_SECRET`; missing keys prevent production startup. `CORS_ORIGINS` is an explicit browser-origin whitelist (blank defaults to `PUBLIC_BASE_URL`). Claude `/v1/*` requests still use `sk-` API keys, not console JWTs.
 
 ## 4. PostgreSQL、Redis 和数据保留
 
-应用配置 `STORAGE_BACKEND=postgres`。现有领域模型通过 PostgreSQL `backend_state` 表的单行 JSONB 保存，写操作使用事务和行锁；并不是每个领域分别拆成关系表。账号、会话哈希、配置、日志元数据、告警和其他业务状态都使用同一存储适配器。
+`STORAGE_BACKEND=postgres` executes numbered SQL migrations from `server/src/db/migrations/` during initialization. Business entities use separate relational tables: users, groups, api_keys, oauth_accounts, oauth_credentials, model_pricing, usage_records, request_logs and settings. A failed migration prevents readiness; it is never reported as a successful empty database.
 
 Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际业务缓存包含运行时指标快照（1 秒 TTL），readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
 
@@ -114,11 +116,10 @@ Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是�
 | `elasticsearch-data` | HTTP 日志索引、Kibana 保存对象 |
 | `gateway-data` | Gateway 的访问日志文件等运行文件；**不是当前业务 JSON 主库** |
 | `log-indexer-state` | 日志消费 checkpoint |
-| `caddy-data` / `caddy-config` | Caddy 证书与运行配置 |
 
 卷名默认带 `claude-gateway_` 前缀；实际由 `COMPOSE_PROJECT_NAME` 决定。更换这个名字会使用另一组卷，表现为一个新实例，不能当作数据丢失后直接重新初始化。
 
-**旧 JSON 不会自动导入。** 本地 `src/.data/state.json`、历史日志及真实 Claude 账号不进入镜像。首次 PostgreSQL 部署是新数据库，加上默认目录、模板与五个账号；不会自动复制本机已有业务数据。若要迁移旧状态，先离线备份 JSON 和原 OAuth 加密密钥，做单独的状态迁移及核验；不要直接覆盖已运行的 PostgreSQL 状态行。
+**旧 JSON 不会自动导入。** 本地 `src/.data/state.json`、历史日志及真实 Claude 账号不进入镜像。首次 PostgreSQL 部署是新数据库，加上默认目录、模板与一个平台超管；不会自动复制本机已有业务数据。若要迁移旧状态，先离线备份 JSON 和原 OAuth 加密密钥，做单独的状态迁移及核验；不要直接覆盖已运行的 PostgreSQL 业务表。
 
 OAuth、Webhook 和部分集成凭据依赖 `oauth_token_encryption_key` 解密。仅备份数据库而丢失这个密钥，无法恢复这些加密内容。密钥轮换必须配合数据重新加密，不能直接替换文件。
 
@@ -156,7 +157,7 @@ chmod 444 docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
 当前安全边界：
 
 - 控制台仅提供 HTTP 入口，不发布宿主机 443。升级时会备份并清除旧 `CADDY_SITE_ADDRESS` / `HTTPS_PORT` 项，并将 `COOKIE_SECURE=false`；`PUBLIC_BASE_URL` 和 `HTTP_PORT` 会保持一致。上游 Claude HTTPS/TLS 传输和 TLS profile 属于出站鏈路，不会被这个入口设置改动。
-- Gateway 的 3000 端口不发布到宿主机，`TRUST_PROXY=true` 只在经 Caddy 的部署边界使用。
+- Gateway 的 3000 端口不发布到宿主机，`TRUST_PROXY=true` 只在经 nginx 的部署边界使用。
 - Elasticsearch/Kibana 内部安全认证关闭，仅位于 Compose 网络；Kibana 通过 Gateway 的管理员认证反代访问。需要外部/多租户 ES 时应单独启用 TLS 与服务认证。
 - Redpanda 内部 broker 默认无 TLS/SASL，只允许 Compose 网络访问；连接外部 broker 必须配置对应认证。
 - Docker socket 只挂到专用指标代理和账号 runtime controller，Gateway 与账号 worker 不挂载。指标代理按方法、路径和已列出的容器 ID 做只读允许列表；runtime controller 经过内部认证，限制可创建的镜像、网络、资源和本项目 worker 命名空间。`:ro` mount **不等于** Docker API 自带只读权限；这两个服务都属于高权限可信组件，不能对外发布。
@@ -322,7 +323,7 @@ Gateway 实际 HTTP 请求
   └─ /data/logs/http.ndjson → log-indexer → Elasticsearch → Kibana
 ```
 
-索引器 `services/log-indexer.mjs` 读取允许字段，不包含请求体、Authorization、Cookie 或 URL 查询参数。它创建 `Claude Gateway 请求日志` 数据视图及 `claude-gateway-access-*` 每日索引。系统日志视图当前采集 **Gateway HTTP 访问日志**；其他进程和中间件的标准输出及错误输出用 `dc logs` 查看，不应假定都已进入 Kibana。
+索引器源码 `server/src/runtime/log-indexer.ts`（容器运行 `server/dist/runtime/log-indexer.js`）读取允许字段，不包含请求体、Authorization、Cookie 或 URL 查询参数。它创建 `Claude Gateway 请求日志` 数据视图及 `claude-gateway-access-*` 每日索引。系统日志视图当前采集 **Gateway HTTP 访问日志**；其他进程和中间件的标准输出及错误输出用 `dc logs` 查看，不应假定都已进入 Kibana。
 
 ### 日志索引器参数
 
@@ -432,7 +433,7 @@ dc logs --tail=100 redpanda-init
 dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deployment.mjs
 ```
 
-`verify-deployment.mjs` 会登录五个初始账号、检查角色权限、写入并清理临时 PostgreSQL/Redis 标记、测试 Kafka ACK、Kibana 反代及菜单读取结构，并退出登录会话。它不替代逐控件浏览器测试、Webhook 真实接收、所有告警行为或 Claude 真实推理。
+`verify-deployment.mjs` 使用当前平台超管验证登录与身份、写入并清理临时 PostgreSQL/Redis 标记、测试 Kafka ACK、Kibana 反代、自动上号 worker 和菜单读取结构，并退出验证会话。生产空库只预置超管，不会因验收脚本补建其他角色；六角色专项测试记录在 `REFACTOR-VERIFICATION.md`。它不替代逐控件浏览器测试、Webhook 真实接收、所有告警行为或 Claude 真实推理。
 
 常见故障：
 
@@ -447,11 +448,11 @@ dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deplo
 | 日志页面空 | 发起实际 HTTP 请求后检查 indexer health、checkpoint、ES 文档及 Kibana 时间范围；无数据时不应生成伪造日志 |
 | Docker 指标不可用 | 宿主 `/var/run/docker.sock` 是否存在且代理可访问；rootless/custom socket 需修改对应挂载；macOS需检查 VM socket |
 | 改密后安装验收失败 | 默认凭据测试按设计失败；使用现有账号补验收或显式 `--skip-verify`，不要重置数据库 |
-| 控制台 HTTP 不可达 | 检查安装输出的实际端口、`PUBLIC_BASE_URL`/`HTTP_PORT`、Docker 已发布端口、云安全组/服务器防火墙及 Caddy 日志；内部readyz不能代替公网验证 |
+| 控制台 HTTP 不可达 | 检查安装输出的实际端口、`PUBLIC_BASE_URL`/`HTTP_PORT`、Docker 已发布端口、云安全组/服务器防火墙及 nginx 日志；内部readyz不能代替公网验证 |
 
 ## 11. 备份与还原
 
-备份最低组合是：**PostgreSQL dump + 同时点的 env 配置 + secrets（尤其 OAuth 加密密钥）**。按需备份 Elasticsearch、Kafka、Caddy 和访问日志卷。Redis 当前存缓存，可以重建，但仍应保留其配置/密码。备份文件含敏感业务数据，存入受控目录，离机备份需加密。
+备份最低组合是：**PostgreSQL dump + 同时点的 env 配置 + secrets（尤其 OAuth 加密密钥）**。按需备份 Elasticsearch、Kafka 和访问日志卷。Redis 当前存缓存，可以重建，但仍应保留其配置/密码。备份文件含敏感业务数据，存入受控目录，离机备份需加密。
 
 定义上节 `dc` 后，逻辑备份 PostgreSQL（可在线生成一致快照）：
 
@@ -519,3 +520,17 @@ dc up -d --wait --wait-timeout 900
 ```
 
 `--purge` 仍保留 env、secrets 和源码，避免加密密钥被意外连带删除。先完成并校验备份，再执行数据卷清理。
+
+## In-place stack refactor (2026-10)
+
+- Edge image: **nginx:1.27.5**, built by `docker/web.Dockerfile`; root `nginx.conf` serves the single Vite JS/CSS bundle directly. `/api/*` and `/v1/*` keep their paths and support unbuffered SSE. `/admin/kibana/*` still passes Gateway authorization.
+- Gateway image: **node:22.22.3-bookworm-slim**, built by `server/Dockerfile`; Express entrypoint is `/app/server/dist/index.js`. Original OAuth, uTLS, proxy, onboarding, billing and runtime modules remain under `/app/src/backend` as the image compatibility layout.
+- Gateway port **3000 is never published**. Host port `HTTP_PORT` (default 18080) is served only by nginx. The independent issuer retains its original configured host port.
+- Redis, both PostgreSQL databases, Redpanda, Elasticsearch/Kibana, TLS sidecar, account-runtime controller, Docker metrics and log-indexer remain containerized.
+- Reinstall using `./docker_install.sh --public-url http://152.53.83.250:18080` for a NEW configuration, or `./docker_install.sh` for an existing configuration. Do not delete database volumes or encryption keys during an upgrade.
+- Installer verification checks the initial/current **platform administrator**, not five pre-created role accounts. Full six-role UI/API acceptance requires creating those roles through their parent consoles.
+- Keep `jwt_secret` and `oauth_token_encryption_key` with the database backups. Rotating `jwt_secret` intentionally invalidates active console tokens but does not change model API keys.
+- Default uninstall removes this project's containers and its three built images (`claude-gateway:local`, `claude-gateway-web:local`, `claude-license-issuer:local`), retaining persistent volumes and secrets. `--purge --yes` deletes only this Compose project's data volumes; it does not run any global prune.
+
+
+The root `docker-compose.yml` includes the existing deployment with `project_directory: ./docker` and `docker/.env`; use it only after the installer has created that file and secrets, with `docker compose --env-file docker/.env -f docker-compose.yml ...`. The explicit env flag is required to preserve custom Compose project names and data-volume identity. The canonical manual command remains `docker-compose --env-file docker/.env -f docker/compose.yml ...` (or `docker compose` where the plugin is installed). Neither entrypoint targets the cloud server implicitly: execute it in `/opt/cc-gateway` on that server.

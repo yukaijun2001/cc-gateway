@@ -1,0 +1,10 @@
+# Convenience entrypoint. The installer uses docker/compose.yml directly so
+# existing --env-file paths, named volumes and service identities stay stable.
+# Always pass --env-file docker/.env so a custom project name cannot silently
+# select a different set of database volumes.
+name: ${COMPOSE_PROJECT_NAME:?Run docker compose --env-file docker/.env -f docker-compose.yml}
+include:
+  - path: ./docker/compose.yml
+    project_directory: ./docker
+    env_file:
+      - ./docker/.env

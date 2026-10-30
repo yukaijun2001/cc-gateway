@@ -6,12 +6,12 @@ import { randomUUID } from "node:crypto";
 // rest of the application. Set a deterministic test key before loading it.
 process.env.OAUTH_TOKEN_ENCRYPTION_KEY = "onboarding-worker-test-key";
 
-const { sealSecret } = await import("../backend/integrations.mjs");
+const { sealSecret } = await import("../../server/compat/backend/integrations.mjs");
 const {
   processOnboardingItem,
   processOnboardingQueue,
   startOnboardingWorker,
-} = await import("../backend/onboarding-worker.mjs");
+} = await import("../../server/compat/backend/onboarding-worker.mjs");
 
 function row(id, values = {}) {
   return { id, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...values };

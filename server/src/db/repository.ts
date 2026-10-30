@@ -1,0 +1,184 @@
+import { isDeepStrictEqual } from 'node:util';
+import { ENTITIES, CREDENTIAL_FIELDS, UUID_RE } from './entities.js';
+import type { PoolClient } from 'pg';
+import type { Entity } from './entities.js';
+
+export interface DomainRow { id: string; [key: string]: unknown }
+export interface DomainState { schema_version: number; created_at: string; updated_at: string; [key: string]: unknown }
+interface NumericFormat { sign: string; integer_width: number; fraction_width: number; exponent: string; before: string; after: string }
+interface DatabaseRow extends DomainRow { extras: Record<string, unknown>; field_names: string[]; string_fields: string[]; numeric_formats?: Record<string, NumericFormat> }
+
+const quote = (name: string) => `"${name}"`; // Names come exclusively from the static registry.
+const has = (row: DomainRow, name: string) => Object.hasOwn(row, name) && row[name] !== undefined;
+const numeric = (type: string) => type === 'bigint' || type.startsWith('numeric');
+const canonicalUuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const canonicalLinks = (value: unknown): value is string[] => Array.isArray(value) && value.every(canonicalUuid) && new Set(value).size === value.length;
+function canonicalValue(value: unknown, type: string): boolean {
+  if (value === undefined || value === null || type === 'jsonb') return true;
+  if (type === 'text') return typeof value === 'string';
+  if (type === 'boolean') return typeof value === 'boolean';
+  if (type === 'uuid') return canonicalUuid(value);
+  if (type === 'timestamptz') {
+    if (typeof value !== 'string') return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString() === value;
+  }
+  if (type === 'bigint') {
+    if (typeof value === 'number') return Number.isSafeInteger(value);
+    if (typeof value !== 'string' || !/^[+-]?\d+$/.test(value)) return false;
+    const integer = BigInt(value);
+    return integer >= -9223372036854775808n && integer <= 9223372036854775807n;
+  }
+  if (type.startsWith('numeric')) return typeof value === 'number' ? Number.isFinite(value) : typeof value === 'string' && numericFormat(value) !== undefined;
+  return true;
+}
+export function entityFor(name: string): Entity {
+  const entity = ENTITIES[name];
+  if (!entity) throw Object.assign(new Error(`Unknown collection: ${name}`), { code: 'unknown_collection' });
+  return entity;
+}
+function toDb(value: unknown, type: string): unknown {
+  if (value === undefined || value === null) return null;
+  if (type === 'jsonb') return JSON.stringify(value);
+  if (type === 'timestamptz') {
+    const date = new Date(value as string | number);
+    if (!Number.isFinite(date.getTime())) throw Object.assign(new Error('Invalid persisted timestamp'), { code: 'invalid_record' });
+    return date.toISOString();
+  }
+  return value;
+}
+function numericFormat(value: string): NumericFormat | undefined {
+  const match = value.match(/^(\s*)([+-]?)(\d*)(\.?)(\d*)([eE][+-]?\d+)?(\s*)$/);
+  if (!match || !`${match[3]}${match[5]}`) return undefined;
+  return { sign: match[2]!, integer_width: match[3]!.length, fraction_width: match[4] ? match[5]!.length : -1, exponent: match[6] || '', before: match[1]!, after: match[7]! };
+}
+function formattedNumeric(value: string, format?: NumericFormat): string {
+  if (!format) return value;
+  const match = value.match(/^(-?)(\d+)(?:\.(\d+))?$/);
+  if (!match) return value;
+  const digits = `${match[2]}${match[3] || ''}`;
+  const position = match[2]!.length - Number(format.exponent.slice(1) || 0);
+  let integer = position <= 0 ? '0' : position >= digits.length ? digits + '0'.repeat(position - digits.length) : digits.slice(0, position);
+  let fraction = position <= 0 ? '0'.repeat(-position) + digits : position >= digits.length ? '' : digits.slice(position);
+  integer = integer.replace(/^0+(?=\d)/, '');
+  if (!format.integer_width && integer === '0') integer = '';
+  integer = integer.padStart(format.integer_width, '0');
+  const width = Math.max(0, format.fraction_width);
+  // Unconstrained numeric is exact. Never silently truncate if representation
+  // metadata and a manually edited SQL value disagree.
+  if (/[^0]/.test(fraction.slice(width))) return value;
+  fraction = fraction.slice(0, width).padEnd(width, '0');
+  return `${format.before}${format.sign || match[1]}${integer}${format.fraction_width < 0 ? '' : `.${fraction}`}${format.exponent}${format.after}`;
+}
+function fromDb(value: unknown, type: string, isString: boolean, format?: NumericFormat): unknown {
+  if (value === null || value === undefined) return value;
+  if (type === 'timestamptz') return new Date(value as string).toISOString();
+  if (numeric(type)) return isString ? formattedNumeric(String(value), format) : Number(value);
+  return value;
+}
+function decode(row: DatabaseRow, entity: Entity): DomainRow {
+  const result: DomainRow = { ...row.extras, id: row.id };
+  const present = new Set(row.field_names || []), strings = new Set(row.string_fields || []);
+  for (const [name, type] of Object.entries(entity.columns)) if (!Object.hasOwn(row.extras, name) && (present.has(name) || row[name] !== null)) result[name] = fromDb(row[name], type, strings.has(name), row.numeric_formats?.[name]);
+  return result;
+}
+function encode(row: DomainRow, entity: Entity, ordinal: number): Record<string, unknown> {
+  if (!UUID_RE.test(row.id)) throw Object.assign(new Error('Business record id must be a UUID v4'), { code: 'invalid_record' });
+  // Generic legacy resource endpoints can hold noncanonical JSON values. Do
+  // not let PostgreSQL silently coerce them ("false" -> false, null -> [], or
+  // an offset date -> UTC). Only such exceptional fields use extras; their SQL
+  // column is NULL, so the business value is never duplicated.
+  const columns = Object.entries(entity.columns).filter(([name, type]) => canonicalValue(row[name], type));
+  const columnNames = new Set(columns.map(([name]) => name));
+  const arrays = Object.keys(entity.arrays || {}).filter(name => canonicalLinks(row[name]));
+  const credentials = entity.credentials ? CREDENTIAL_FIELDS.filter(name => canonicalValue(row[name], 'text')) : [];
+  const excluded = new Set(['id', ...columnNames, ...arrays, ...credentials]);
+  return {
+    id: row.id,
+    ...Object.fromEntries(Object.entries(entity.columns).map(([name, type]) => [name, columnNames.has(name) ? toDb(row[name], type) : null])),
+    field_names: [...columnNames, ...arrays].filter(name => has(row, name)),
+    string_fields: columns.filter(([name,type]) => numeric(type) && typeof row[name] === 'string').map(([name])=> name),
+    // Formatting only (scale/sign/exponent), not a second copy of the amount.
+    numeric_formats: JSON.stringify(Object.fromEntries(columns
+      .filter(([name, type]) => numeric(type) && typeof row[name] === 'string')
+      .map(([name]) => [name, numericFormat(row[name] as string)])
+      .filter(([, format]) => format !== undefined))),
+    ordinal,
+    extras: JSON.stringify(Object.fromEntries(Object.entries(row).filter(([name]) => !excluded.has(name)))),
+  };
+}
+
+export async function readCollection(client: PoolClient, name: string, id: string | null = null): Promise<DomainRow[]> {
+  const entity = entityFor(name);
+  if (id !== null && !UUID_RE.test(id)) return [];
+  const result = await client.query(`SELECT * FROM ${quote(entity.table)}${id === null ? '' : ' WHERE id = $1'} ORDER BY ordinal, id`, id === null ? [] : [id]);
+  const rows = result.rows.map((row: DatabaseRow) => decode(row, entity));
+  const byId = new Map(rows.map(row=>[row.id,row]));
+  for (const [field, [table, , targetCol]] of Object.entries(entity.arrays || {})) {
+    for (let i=0;i<rows.length;i++) if (!Object.hasOwn(result.rows[i].extras, field) && result.rows[i].field_names.includes(field)) rows[i]![field] = [];
+    const links = await client.query(`SELECT parent_id, ${quote(targetCol)} FROM ${quote(table)}${id === null ? '' : ' WHERE parent_id = $1'} ORDER BY ordinal`, id === null ? [] : [id]);
+    for (const link of links.rows) {
+      const row = byId.get(link.parent_id);
+      if (row) ((row[field] ||= []) as string[]).push(link[targetCol]);
+    }
+  }
+  if (entity.credentials) {
+    const credentials = await client.query(`SELECT * FROM oauth_credentials${id === null ? '' : ' WHERE account_id = $1'}`, id === null ? [] : [id]);
+    for (const credential of credentials.rows) {
+      const row = byId.get(credential.account_id);
+      if (row) for (const field of CREDENTIAL_FIELDS) if (credential.field_names.includes(field)) row[field] = credential[field];
+    }
+  }
+  return rows;
+}
+
+export async function readState(client: PoolClient): Promise<DomainState> {
+  const metadata = await client.query('SELECT schema_version, created_at, updated_at FROM gateway_metadata WHERE singleton = true');
+  const raw = metadata.rows[0] || {};
+  const state: DomainState = { schema_version: Number(raw.schema_version || 1), created_at: raw.created_at?.toISOString() || new Date().toISOString(), updated_at: raw.updated_at?.toISOString() || new Date().toISOString() };
+  for (const name of Object.keys(ENTITIES)) state[name] = await readCollection(client, name);
+  return state;
+}
+
+async function upsertRow(client: PoolClient, row: DomainRow, entity: Entity, ordinal: number): Promise<void> {
+  const data = encode(row, entity, ordinal), names = Object.keys(data);
+  await client.query(`INSERT INTO ${quote(entity.table)} (${names.map(quote).join(',')}) VALUES (${names.map((_,i)=>`$${i+1}`).join(',')}) ON CONFLICT(id) DO UPDATE SET ${names.filter(n=>n!=='id').map(name=>`${quote(name)}=EXCLUDED.${quote(name)}`).join(',')}`, Object.values(data));
+}
+async function writeRelations(client: PoolClient, row: DomainRow, entity: Entity): Promise<void> {
+  for (const [field, [table, , targetCol]] of Object.entries(entity.arrays || {})) {
+    await client.query(`DELETE FROM ${quote(table)} WHERE parent_id = $1`, [row.id]);
+    const links = canonicalLinks(row[field]) ? row[field] : [];
+    for (let index=0;index<links.length;index++) await client.query(`INSERT INTO ${quote(table)} (parent_id, ${quote(targetCol)}, ordinal) VALUES ($1,$2,$3)`, [row.id, links[index], index]);
+  }
+  if (entity.credentials) {
+    const fields = CREDENTIAL_FIELDS.filter(field=>has(row,field) && canonicalValue(row[field], 'text'));
+    if (!fields.length) { await client.query('DELETE FROM oauth_credentials WHERE account_id = $1', [row.id]); return; }
+    const names = ['account_id', ...CREDENTIAL_FIELDS, 'field_names'];
+    await client.query(`INSERT INTO oauth_credentials (${names.join(',')}) VALUES (${names.map((_,i)=>`$${i+1}`).join(',')}) ON CONFLICT(account_id) DO UPDATE SET ${names.filter(n=>n!=='account_id').map(n=>`${n}=EXCLUDED.${n}`).join(',')},updated_at=now()`, [row.id, ...CREDENTIAL_FIELDS.map(field=>fields.includes(field) ? row[field]??null : null), fields]);
+  }
+}
+
+/** Only insert/update/delete changed entities. Domain transactions stay atomic. */
+export async function writeStateDiff(client: PoolClient, before: Record<string, unknown>, after: Record<string, unknown>): Promise<void> {
+  for (const key of Object.keys(after)) {
+    if (!['schema_version','created_at','updated_at'].includes(key) && !ENTITIES[key]) throw Object.assign(new Error(`Unmapped persisted state key: ${key}`), { code:'unmapped_state' });
+  }
+  const changes: { row: DomainRow; entity: Entity; index: number }[] = [], removals: { id: string; entity: Entity }[] = [];
+  for (const [name, entity] of Object.entries(ENTITIES)) {
+    const previous = new Map(((before[name]||[]) as DomainRow[]).map((row,index)=>[row.id,{row,index}]));
+    const next = (after[name] || []) as DomainRow[], ids = new Set<string>();
+    for (let index=0;index<next.length;index++) {
+      const row = next[index]!;
+      if (ids.has(row.id)) throw Object.assign(new Error(`Duplicate record in ${name}`), { code:'duplicate_id' });
+      ids.add(row.id);
+      const existing = previous.get(row.id);
+      if (!existing || existing.index !== index || !isDeepStrictEqual(existing.row,row)) changes.push({row, entity, index});
+    }
+    for (const id of previous.keys()) if (!ids.has(id)) removals.push({id,entity});
+  }
+  // All parent rows first; the deferred foreign keys validate the final state.
+  for (const {row,entity,index} of changes) await upsertRow(client,row,entity,index);
+  for (const {row,entity} of changes) await writeRelations(client,row,entity);
+  for (const {id,entity} of removals.reverse()) await client.query(`DELETE FROM ${quote(entity.table)} WHERE id = $1`,[id]);
+  await client.query(`INSERT INTO gateway_metadata (singleton,schema_version,created_at,updated_at) VALUES (true,$1,$2,now()) ON CONFLICT(singleton) DO UPDATE SET schema_version=EXCLUDED.schema_version,updated_at=now()`, [after.schema_version, after.created_at || new Date().toISOString()]);
+}

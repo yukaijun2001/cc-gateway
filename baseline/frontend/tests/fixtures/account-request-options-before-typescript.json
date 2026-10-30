@@ -1,0 +1,53 @@
+[
+  {
+    "name": "kV",
+    "exportName": "promptEnvironmentKeys",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "d4f449bc6947de953db85bb337690df95ea237b5e42bfc96083f5a654fed8653",
+    "before": "const kV = [\"CWD\", \"PLATFORM\", \"SHELL\", \"OS_VERSION\", \"MODEL_MARKETING\", \"MODEL_ID\", \"CUTOFF\", \"MEMORY_DIR\", \"IS_GIT_REPO\"],\n    V4 = {\n        CWD: {\n            mode: \"passthrough\",\n            value: null\n        },\n        PLATFORM: {\n            mode: \"passthrough\",\n            value: null\n        },\n        SHELL: {\n            mode: \"passthrough\",\n            value: null\n        },\n        OS_VERSION: {\n            mode: \"passthrough\",\n            value: null\n        },\n        MODEL_MARKETING: {\n            mode: \"passthrough\",\n            value: null\n        },\n        MODEL_ID: {\n            mode: \"passthrough\",\n            value: null\n        },\n        CUTOFF: {\n            mode: \"passthrough\",\n            value: null\n        },\n        MEMORY_DIR: {\n            mode: \"passthrough\",\n            value: null\n        },\n        IS_GIT_REPO: {\n            mode: \"passthrough\",\n            value: null\n        }\n    },\n    Y4 = {\n        tools: !1,\n        systemBlocks: !1\n    },\n    X4 = [\"redact-thinking-2026-02-12\", \"server-side-fallback-2026-06-01\"],\n    Q4 = /^[A-Za-z0-9._-]+$/;",
+    "additionalExports": {
+      "V4": "defaultPromptEnvironment",
+      "Y4": "defaultPromptOverride",
+      "X4": "defaultBlockedBetaFlags",
+      "Q4": "accountBetaFlagPattern"
+    }
+  },
+  {
+    "name": "La",
+    "exportName": "defaultOAuthOptions",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "eaa653c414b3cd29d2071f96bbd8086dbf9a23434db729559ec8f57b1701ecd9",
+    "before": "const La = {\n        validate: {\n            body: !0,\n            shape: !0,\n            shapeAutoComplete: !0,\n            aggressiveDisguise: !0,\n            forceDisguiseNonCC: !1,\n            normalizeTemperature: !0,\n            model: !0,\n            fastMode: !0\n        },\n        clean: {\n            ccHeaders: !0,\n            passthroughHeaders: !1,\n            ccBetaFlags: !0,\n            systemText: !0,\n            metadata: !0,\n            thinkingHistoryPolicy: \"preserve\",\n            toolUseTrailing: !0,\n            capCacheControl: !0,\n            forceCacheTtl5m: !1,\n            passthroughMaxTokens: !0,\n            normalizeSystemToBlocks: !0,\n            canonicalizeNonCCTools: !1,\n            systemRewriteEnabled: !0,\n            systemRewriteRules: xy,\n            thirdPartyAppCompat: !1,\n            thirdPartyToolNameRewrite: !0,\n            convertOpenAIFunctionTools: !0,\n            blockedAnthropicBetaFlags: [...X4]\n        },\n        override: {\n            userAgent: {\n                mode: \"omit\",\n                value: null\n            },\n            anthropicVersion: {\n                mode: \"omit\",\n                value: null\n            },\n            anthropicBeta: {\n                mode: \"omit\",\n                value: null\n            },\n            extraHeaders: {}\n        },\n        promptOverride: Y4,\n        promptEnv: V4,\n        events: {\n            emitTengu: !0\n        },\n        pool: {\n            ignoreAccountErrorCooldown: !1,\n            heartbeatShortcut: !0\n        },\n        billing: {\n            accountSwitchCacheCredit: !1,\n            minCacheCreationTokens: 1e4,\n            maxCreditTokens: null,\n            maxCreditsPerSwitch: 1\n        },\n        canonicalCcMessages: !0\n    },\n    VB = {\n        validate: {\n            body: !0,\n            shape: !0,\n            shapeAutoComplete: !0,\n            aggressiveDisguise: !1,\n            forceDisguiseNonCC: !1,\n            normalizeTemperature: !1,\n            model: !0,\n            fastMode: !0\n        },\n        clean: {\n            ccHeaders: !0,\n            passthroughHeaders: !1,\n            ccBetaFlags: !0,\n            systemText: !0,\n            metadata: !0,\n            thinkingHistoryPolicy: \"preserve\",\n            toolUseTrailing: !0,\n            capCacheControl: !0,\n            forceCacheTtl5m: !1,\n            passthroughMaxTokens: !0,\n            normalizeSystemToBlocks: !0,\n            canonicalizeNonCCTools: !1,\n            systemRewriteEnabled: !0,\n            systemRewriteRules: xy,\n            thirdPartyAppCompat: !1,\n            thirdPartyToolNameRewrite: !0,\n            convertOpenAIFunctionTools: !0,\n            blockedAnthropicBetaFlags: [...X4]\n        },\n        override: {\n            userAgent: {\n                mode: \"omit\",\n                value: null\n            },\n            anthropicVersion: {\n                mode: \"omit\",\n                value: null\n            },\n            anthropicBeta: {\n                mode: \"omit\",\n                value: null\n            },\n            extraHeaders: {}\n        },\n        promptOverride: Y4,\n        promptEnv: V4,\n        events: {\n            emitTengu: !1\n        },\n        pool: {\n            ignoreAccountErrorCooldown: !1,\n            heartbeatShortcut: !0\n        },\n        billing: {\n            accountSwitchCacheCredit: !1,\n            minCacheCreationTokens: 1e4,\n            maxCreditTokens: null,\n            maxCreditsPerSwitch: 1\n        },\n        canonicalCcMessages: !1\n    };",
+    "additionalExports": {
+      "VB": "defaultApiKeyOptions"
+    }
+  },
+  {
+    "name": "Ol",
+    "exportName": "accountOptionsObject",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "5ccb9ff90b24ef58b4f555f1b2a6588d002d083101ad3369cdc314264f089614",
+    "before": "function Ol(e) {\n    return e && typeof e == \"object\" && !Array.isArray(e) ? e : {}\n}"
+  },
+  {
+    "name": "zd",
+    "exportName": "normalizeAccountRequestOptions",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "3997e56420319cd2e49344694c2f490ee9db5f69df1a77d5f9ee868b357aea33",
+    "before": "function zd(e, t = La) {\n    const r = Ol(e),\n        s = Ol(r.validate),\n        i = Ol(r.clean),\n        a = Ol(r.override),\n        o = Ol(r.events),\n        u = Ol(r.pool),\n        d = Ol(r.billing),\n        h = Object.fromEntries(kV.map(x => [x, {\n            mode: \"passthrough\",\n            value: null\n        }])),\n        m = Array.isArray(i.blockedAnthropicBetaFlags) ? [...new Set(i.blockedAnthropicBetaFlags.filter(x => typeof x == \"string\").map(x => x.trim()).filter(x => x.length <= 128 && Q4.test(x)))].slice(0, 64) : [...t.clean.blockedAnthropicBetaFlags];\n    return {\n        ...t,\n        ...r,\n        validate: {\n            ...t.validate,\n            ...s\n        },\n        clean: {\n            ...t.clean,\n            ...i,\n            blockedAnthropicBetaFlags: m\n        },\n        override: {\n            ...t.override,\n            ...a,\n            userAgent: {\n                ...t.override.userAgent,\n                ...Ol(a.userAgent)\n            },\n            anthropicVersion: {\n                ...t.override.anthropicVersion,\n                ...Ol(a.anthropicVersion)\n            },\n            anthropicBeta: {\n                ...t.override.anthropicBeta,\n                ...Ol(a.anthropicBeta)\n            },\n            extraHeaders: {\n                ...t.override.extraHeaders,\n                ...Ol(a.extraHeaders)\n            }\n        },\n        promptOverride: {\n            tools: !1,\n            systemBlocks: !1\n        },\n        promptEnv: h,\n        events: {\n            ...t.events,\n            ...o\n        },\n        pool: {\n            ...t.pool,\n            ...u\n        },\n        billing: {\n            ...t.billing,\n            ...d\n        },\n        canonicalCcMessages: typeof r.canonicalCcMessages == \"boolean\" ? r.canonicalCcMessages : t.canonicalCcMessages\n    }\n}"
+  },
+  {
+    "name": "ree",
+    "exportName": "applyAccountPolicyTemplate",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "b798c8b15cfb801eceea0912699e934323d2d422cf5b6e04a4a7f6b473939aef",
+    "before": "function ree(e, t, r) {\n    const s = r ? new Set(r) : null,\n        i = s ? t.group_ids.filter(o => s.has(o)) : [...t.group_ids],\n        a = s ? t.group_ids.filter(o => !s.has(o)) : [];\n    return {\n        policy: t.policy ? {\n            ...t.policy\n        } : {\n            ...e.policy\n        },\n        groupIds: i,\n        options: zd(t.account_options),\n        droppedGroupIds: a\n    }\n}"
+  },
+  {
+    "name": "Nee",
+    "exportName": "accountOptionsForKind",
+    "module": "/src/pages/accounts/request-options.ts",
+    "sha256": "956af9b73c3b965819722bfe53930036d81ccb2c6fb868c6e4c3226a95aa5a59",
+    "before": "function Nee(e, t) {\n    return zd(t, e === \"api_key\" ? VB : La)\n}"
+  }
+]

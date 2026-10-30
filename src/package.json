@@ -1,26 +1,26 @@
 {
-  "name": "claude-console-rebuild",
+  "name": "claude-gateway-runtime",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "node build.mjs",
-    "verify:fresh": "node build.mjs --check",
-    "start": "node server.mjs",
-    "start:sidecar": "node sidecar/tls-sidecar.mjs",
+    "build": "npm --prefix .. run build",
+    "verify:fresh": "node ../baseline/frontend/migration/verify-build.mjs",
+    "start": "node ../server/compat/bin/server.mjs",
+    "start:sidecar": "node ../server/compat/bin/tls-sidecar.mjs",
     "test": "node --test test/**/*.test.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.22.3"
   },
   "dependencies": {
-    "http-proxy-agent": "^9.1.0",
-    "https-proxy-agent": "^9.1.0",
+    "http-proxy-agent": "9.1.0",
+    "https-proxy-agent": "9.1.0",
     "js-yaml": "4.3.2",
     "kafkajs": "2.2.4",
     "nodemailer": "10.2.1",
-    "pg": "^8.13.1",
-    "redis": "^4.7.0",
-    "socks-proxy-agent": "^10.1.0"
+    "pg": "8.23.1",
+    "redis": "4.7.1",
+    "socks-proxy-agent": "10.1.0"
   }
 }

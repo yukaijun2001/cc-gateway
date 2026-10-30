@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as current from '../dist/domain/cc-request-rewrite.js';
+import { suppliedCcTemplatePayload, cliproxyApiCcTemplatePayload } from '../dist/domain/cc-template-payload.js';
+const frozen = JSON.parse(await readFile(new URL('./fixtures/cc-request-rewrite-before-typescript.json', import.meta.url), 'utf8'))['cc-request-rewrite'];
+const location = new URL('../compat/backend/cc-request-rewrite.mjs', import.meta.url);
+const source = frozen.replace(/from (['"])(\.\.?\/[^'"]+)\1/g, (_text, _quote, specifier) => `from ${JSON.stringify(new URL(specifier, location).href)}`);
+const baseline = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const template = { tools: [{ name: 'Read', input_schema: { type: 'object' } }], system_blocks: [{ type: 'text', text: 'sample instruction', cache_control: { type: 'ephemeral', ttl: '1h' } }], config: { headers: { 'User-Agent': 'sample/1', 'Anthropic-Beta': 'keep, redact-thinking-2026-02-12', 'x-claude-code-session-id': 'fixed-session' } } };
+const payload = { model: 'claude-sonnet-4-5', max_tokens: 32, messages: [{ role: 'user', content: 'hello' }] };
+function outcome(callback) { try { return { value: callback() }; } catch (error) { return { error: { name: error.name, message: error.message } }; } }
+function comparable(result) {
+  const copy = structuredClone(result);
+  const session = copy.value?.headers?.['x-claude-code-session-id'];
+  if (typeof session === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(session)) copy.value.headers['x-claude-code-session-id'] = '<fresh UUID>';
+  return copy;
+}
+function compare(input) {
+  const before = structuredClone(input);
+  const a = outcome(() => baseline.rewriteClaudeRequest(input));
+  const b = outcome(() => current.rewriteClaudeRequest(input));
+  assert.deepEqual(comparable(b), comparable(a));
+  assert.deepEqual(input, before, 'request/account/template must not be mutated');
+  return b.value;
+}
+
+// Four policy paths, captured bundled defaults and exceptions are compared to
+// the frozen implementation, not to a reimplementation of its rules.
+test('CC rewrite migration preserves passthrough, aggressive, canonical and third-party modes', () => {
+  for (const selected of [undefined, null, template, suppliedCcTemplatePayload(), cliproxyApiCcTemplatePayload()]) {
+    for (const options of [undefined, null, {}, { validate: { aggressiveDisguise: false } }, { clean: { thirdPartyAppCompat: true } }, { clean: { thirdPartyAppCompat: true, thirdPartyToolNameRewrite: false } }]) {
+      for (const account of [undefined, {}, { id: 'a', account_uuid: 'uuid', options: {} }]) {
+        compare({ payload: { ...payload, stream: true, metadata: { id: 'keep?' }, system: 'caller' }, template: selected, options, account });
+      }
+    }
+  }
+  for (const raw of [null, undefined, false, 'text', [], { messages: [] }]) for (const options of [null, {}]) compare({ payload: raw, template, options });
+  const result = compare({ payload, template, options: {} });
+  assert.equal(result.mode, 'aggressive'); assert.equal(result.payload.thinking.budget_tokens, 1024); assert.equal(result.payload.max_tokens, 1025);
+});
+
+test('CC rewrite preserves thinking, max tokens, temperatures, count tokens and history policies', () => {
+  for (const thinking of [undefined, { type: 'disabled' }, { type: 'enabled', budget_tokens: 32 }, { type: 'enabled', budget_tokens: 4096 }, { type: 'adaptive' }]) {
+    for (const max_tokens of [undefined, 0, 32, 4096, 100000, '1200']) for (const countTokens of [false, true]) {
+      for (const validate of [{}, { aggressiveDisguise: false }, { aggressiveDisguise: false, normalizeTemperature: false, shapeAutoComplete: false }]) {
+        compare({ payload: { ...payload, thinking, max_tokens, temperature: .2 }, template, options: { validate, clean: { passthroughMaxTokens: false } }, countTokens });
+      }
+    }
+  }
+  const messages = [{ role: 'assistant', content: [
+    { type: 'thinking', thinking: 'no signature' }, { type: 'thinking', signature: 'signature' }, { type: 'redacted_thinking' }, { type: 'redacted_thinking', data: 'data' },
+    { type: 'tool_use', name: 'Read', input: {} }, { type: 'text', text: 'tail' },
+  ] }];
+  for (const thinkingHistoryPolicy of ['preserve', 'legacy_cleanup', 'unknown']) for (const toolUseTrailing of [false, true]) {
+    compare({ payload: { ...payload, messages }, template, options: { validate: { aggressiveDisguise: false }, clean: { thinkingHistoryPolicy, toolUseTrailing } } });
+  }
+});
+
+test('CC rewrite preserves system rules, invalid persisted regex, cap, cache priority and billing header modes', t => {
+  const oldMode = process.env.CLAUDE_CC_BILLING_MODE; const oldSecret = process.env.CLAUDE_CC_ATTESTATION_SECRET;
+  t.after(() => { if (oldMode === undefined) delete process.env.CLAUDE_CC_BILLING_MODE; else process.env.CLAUDE_CC_BILLING_MODE = oldMode; if (oldSecret === undefined) delete process.env.CLAUDE_CC_ATTESTATION_SECRET; else process.env.CLAUDE_CC_ATTESTATION_SECRET = oldSecret; });
+  const rules = [{ find: 'replace', replace: 'replacement' }, { regex: true, find: 'HELLO', replace: 'hi', flags: 'gi' }, { regex: true, find: '(', replace: '' }, { find: 'disabled', replace: 'bad', enabled: false }, { find: '', replace: 'bad' }, { find: 'literal', replace: 3, flags: 'invalid' }].map(JSON.stringify).join('\n') + '\nnot JSON';
+  for (const system of ['replace HELLO literal disabled', ['HELLO', { type: 'text', text: 'replace' }, { type: 'image', source: 'preserve' }], null]) for (const normalizeSystemToBlocks of [false, true]) for (const systemText of [false, true]) {
+    compare({ payload: { ...payload, system }, template, options: { validate: { aggressiveDisguise: false }, clean: { systemRewriteRules: rules, normalizeSystemToBlocks, systemText } } });
+  }
+  const manyRules = Array.from({ length: 40 }, (_, i) => JSON.stringify({ find: `tag${i};`, replace: `done${i};` })).join('\n');
+  const capped = compare({ payload: { ...payload, system: 'tag31;tag32;' }, template, options: { validate: { aggressiveDisguise: false }, clean: { systemRewriteRules: manyRules } } });
+  assert.equal(capped.payload.system[0].text, 'done31;tag32;');
+  const cache = i => ({ type: 'text', text: String(i), cache_control: { type: 'ephemeral', ttl: '1h' } });
+  for (const capCacheControl of [false, true]) for (const forceCacheTtl5m of [false, true]) compare({ payload: { ...payload, messages: [{ role: 'user', content: [cache(1), cache(2), cache(3)] }], tools: [{ name: 'tool', ...cache(4) }], system: [cache(5), cache(6)] }, template, options: { validate: { aggressiveDisguise: false }, clean: { capCacheControl, forceCacheTtl5m } } });
+  for (const mode of ['off', 'forge', 'unknown', ' FORGE ']) for (const header of ['', 'Anthropic-billing-header: fixed']) {
+    process.env.CLAUDE_CC_BILLING_MODE = mode; process.env.CLAUDE_CC_ATTESTATION_SECRET = 'test-only';
+    compare({ payload, template: { ...template, system_blocks: header ? [{ type: 'text', text: header }] : [] }, account: { id: 'a' }, options: {} });
+  }
+});
+
+test('CC rewrite preserves canonical and compatibility tool names, nested schemas and response restoration', () => {
+  const tools = [
+    { type: 'function', function: { name: 'read', description: 'description', parameters: { type: 'object', properties: { filePath: { type: 'string' }, nestedThing: { type: 'array', items: { properties: { otherKey: { anyOf: [{ properties: { innerKey: { type: 'string' } } }] } } } } }, required: ['filePath'], $defs: { shared: { oneOf: [{ properties: { lowerKey: { type: 'string' } } }], allOf: [{ properties: { 'dash-key': {} } }] } } } } },
+    { name: 'session_create', input_schema: { properties: { someKey: {} } } }, { name: 'BASH', input_schema: { type: 'object' } }, { name: 'third party' }, { name: 'third-party' }, { name: '' }, null,
+  ];
+  for (const thirdPartyAppCompat of [false, true]) for (const convertOpenAIFunctionTools of [false, true]) {
+    const result = compare({ payload: { ...payload, tools }, template, options: { validate: { aggressiveDisguise: false }, clean: { canonicalizeNonCCTools: true, thirdPartyAppCompat, convertOpenAIFunctionTools } } });
+    const body = { type: 'message', content: [...result.toolMapping.keys()].map(name => ({ type: 'tool_use', name, input: { file_path: 'a', nested_object: { another_key: 'preserved by legacy rule' } } })), nested: { type: 'tool_use', name: 'Read', input: { file_path: 'b' } } };
+    const before = structuredClone(body);
+    assert.deepEqual(current.restoreClaudeResponse(body, result.toolMapping, result.restoreKeys), baseline.restoreClaudeResponse(body, result.toolMapping, result.restoreKeys)); assert.deepEqual(body, before);
+  }
+  const shared = { properties: { someKey: {} } }; const schema = { properties: { first: shared, second: shared } }; schema.self = schema;
+  compare({ payload: { ...payload, tools: [{ name: 'exec', input_schema: schema }] }, template, options: { validate: { aggressiveDisguise: false }, clean: { canonicalizeNonCCTools: true } } });
+  for (const raw of [null, [], 'text', { content: [] }]) for (const map of [null, undefined, new Map(), new Map([['Read', 'read']])]) assert.deepEqual(current.restoreClaudeResponse(raw, map, true), baseline.restoreClaudeResponse(raw, map, true));
+});
+
+test('CC rewrite preserves sensitive-header filters, overrides, beta filtering and session UUID generation', () => {
+  const inboundHeaders = { Authorization: 'do-not-forward', Cookie: 'do-not-forward', Host: 'do-not-forward', 'x-api-key': 'do-not-forward', 'X-Stainless-Lang': 'client', 'User-Agent': 'client', 'user-agent': 'lower', 'anthropic-beta': 'incoming,keep', 'x-other': ['one', 'two'], 'x-undefined': undefined };
+  for (const mode of ['omit', 'passthrough', 'override', 'append', 'unknown']) for (const ccHeaders of [false, true]) for (const canonicalCcMessages of [false, true]) {
+    compare({ payload, template, inboundHeaders, options: { canonicalCcMessages, clean: { passthroughHeaders: true, ccHeaders }, override: { userAgent: { mode, value: 'replacement' }, anthropicVersion: { mode, value: '2023-01-01' }, anthropicBeta: { mode, value: 'keep,blocked' }, extraHeaders: { authorization: 'do-not-forward', 'X-API-Key': 'do-not-forward', 'X-Extra': 7, 'x-empty': null } } } });
+  }
+  const simpleTemplate = { tools: [], system_blocks: [], config: { headers: { 'User-Agent': 'custom' } } };
+  const first = current.rewriteClaudeRequest({ payload, template: simpleTemplate, options: {} }); const second = current.rewriteClaudeRequest({ payload, template: simpleTemplate, options: {} });
+  assert.match(first.headers['x-claude-code-session-id'], /^[0-9a-f-]{36}$/); assert.notEqual(first.headers['x-claude-code-session-id'], second.headers['x-claude-code-session-id']);
+  compare({ payload, template: simpleTemplate, options: {} });
+});
+
+test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows and final tail semantics', () => {
+  const text = 'event: content_block_start\r\ndata: {"content_block":{"type":"tool_use","name":"Read","input":{"file_path":"a"}}}\r\n\r\ndata: invalid\ndata: [DONE]\n: comment\ndata: {"content":[{"type":"tool_use","name":"Bash"}]}';
+  for (const mapping of [undefined, new Map(), new Map([['Read', 'read'], ['Bash', 'shell']])]) for (const restoreKeys of [false, true]) for (const split of [1, 3, 7, 48, 2000]) {
+    const a = baseline.createSseRestorer(mapping, restoreKeys), b = current.createSseRestorer(mapping, restoreKeys);
+    assert.equal(b.active, a.active);
+    for (let i = 0; i < text.length; i += split) assert.equal(b.push(text.slice(i, i + split)), a.push(text.slice(i, i + split)));
+    assert.equal(b.flush(), a.flush()); assert.equal(b.flush(), a.flush());
+    assert.equal(b.push('\n'), a.push('\n'));
+  }
+});

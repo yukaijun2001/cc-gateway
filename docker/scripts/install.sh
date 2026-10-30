@@ -315,7 +315,7 @@ auto_configure_unified_license() {
   [[ -n "$admin_id" && -n "$admin_password" && -n "$customer_id" ]] || die "Issuer bootstrap identity/password/customer cannot be empty."
   log "Reading the Gateway instance identity before provisioning its unified license..."
   status_json="$(printf '%s\n%s\n' "$admin_id" "$admin_password" | compose exec -T gateway node -e '
-let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const token=lj.accessToken;const r=await fetch(base+"/api/admin/license/status",{headers:{authorization:`Bearer ${token}`}});const body=await r.json();process.stdout.write(JSON.stringify({instanceId:body.instanceId,ok:body.ok,status:body.status}));}catch{process.exit(22)}})'
+let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const token=lj.access_token;const r=await fetch(base+"/api/admin/license/status",{headers:{authorization:`Bearer ${token}`}});const body=await r.json();process.stdout.write(JSON.stringify({instanceId:body.instanceId,ok:body.ok,status:body.status}));}catch{process.exit(22)}})'
   )" || die "Could not log in to Gateway to read its license instance ID. Set ISSUER_BOOTSTRAP_ADMIN_ID/PASSWORD to the current platform administrator credentials; no license credential was changed."
   instance_id="$(printf '%s' "$status_json" | json_field_from_stdin instanceId)" || die "Gateway returned no stable license instance ID; no license credential was changed."
   [[ "$instance_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "Gateway returned an invalid license instance ID; no license credential was changed."
@@ -374,7 +374,7 @@ except Exception: raise SystemExit(1)')" || die "Issuer returned an invalid acti
   fi
   log "Activating the Gateway against the internal issuer endpoint..."
   status_json="$(printf '%s\n%s\n%s\n' "$admin_id" "$admin_password" "$activation_code" | compose exec -T gateway node -e '
-let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw,code]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const h={authorization:`Bearer ${lj.accessToken}`};const a=await fetch(base+"/api/admin/license/online",{method:"POST",headers:{...h,"content-type":"application/json"},body:JSON.stringify({authorization_code:code})});const aj=await a.json();const s=await fetch(base+"/api/admin/license/status",{headers:h});const sj=await s.json();process.stdout.write(JSON.stringify({activation:a.ok,activation_code:aj.code||null,activation_error:aj.code||aj.error||null,ok:sj.ok,status:sj.status,accessAllowed:sj.access?.allowed===true}));}catch{process.exit(22)}})'
+let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw,code]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const h={authorization:`Bearer ${lj.access_token}`};const a=await fetch(base+"/api/admin/license/online",{method:"POST",headers:{...h,"content-type":"application/json"},body:JSON.stringify({authorization_code:code})});const aj=await a.json();const s=await fetch(base+"/api/admin/license/status",{headers:h});const sj=await s.json();process.stdout.write(JSON.stringify({activation:a.ok,activation_code:aj.code||null,activation_error:aj.code||aj.error||null,ok:sj.ok,status:sj.status,accessAllowed:sj.access?.allowed===true}));}catch{process.exit(22)}})'
   )" || die "Gateway online license activation request failed; existing secrets were retained."
   if [[ "$(printf '%s' "$status_json" | json_field_from_stdin ok 2>/dev/null || true)" != true || "$(printf '%s' "$status_json" | json_field_from_stdin accessAllowed 2>/dev/null || true)" != true ]]; then
     # The service may have consumed a code before a failed response/persistence
@@ -404,6 +404,7 @@ write_secret_if_missing() {
 write_secret_if_missing postgres_password
 write_secret_if_missing redis_password
 write_secret_if_missing oauth_token_encryption_key
+write_secret_if_missing jwt_secret
 for name in kafka_sasl_username kafka_sasl_password kafka_api_key kibana_username kibana_password kibana_api_key license_public_key license_api_key; do write_secret_if_missing "$name" ""; done
 # The account-runtime controller is a narrowly scoped Docker control plane.
 # Generate its bearer secret once and retain it across upgrades.
@@ -428,7 +429,7 @@ if [[ -z "$source_revision" ]] && command -v git >/dev/null 2>&1; then
   source_revision="$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD 2>/dev/null || true)"
 fi
 [[ -z "$source_revision" || "$source_revision" =~ ^[a-fA-F0-9]{40}$ || "$source_revision" =~ ^[a-fA-F0-9]{64}$ ]] || die "APP_COMMIT must be a complete Git revision or empty."
-compose build --build-arg "APP_COMMIT=$source_revision" gateway issuer
+compose build --build-arg "APP_COMMIT=$source_revision" gateway issuer web
 # The unified deployment intentionally brings up the issuer first. Gateway is
 # started only in the following full-stack step, after the signing service and
 # its own database have passed health checks.
@@ -480,7 +481,7 @@ export APP_DEPLOYED_AT="$deployment_applied_at"
 apply_log="$(mktemp)"
 attempt=0
 while :; do
-  if compose up -d --wait --wait-timeout "$WAIT_TIMEOUT" >"$apply_log" 2>&1; then
+  if compose up -d --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT" >"$apply_log" 2>&1; then
     cat "$apply_log"
     break
   fi
@@ -524,7 +525,7 @@ Promise.all([
 if [[ "$SKIP_VERIFY" == 1 ]]; then
   log "Health/readiness, automatic onboarding Worker and TLS profile checks passed. Default-account, Kafka and Kibana functional acceptance was skipped (--skip-verify); it is not marked passed."
 else
-  log "Checking all five account roles, PostgreSQL/Redis/TLS, real Kafka publish and Kibana..."
+  log "Checking the platform administrator, PostgreSQL/Redis/TLS, real Kafka publish and Kibana..."
   if ! compose exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deployment.mjs; then
     diagnostics
     die "Functional verification failed. Containers/data were retained. If only an existing account password changed, rerun with --skip-verify; this does not claim functional acceptance."
@@ -539,8 +540,7 @@ issuer_origin="$(env_value ISSUER_ISSUER '')"
 [[ -z "$PUBLIC_IP_SOURCE" ]] || log "Public IP source: $PUBLIC_IP_SOURCE"
 log "Health: $base_url/healthz | Readiness: $base_url/readyz"
 log "Config: $ENV_FILE | Secrets: $SECRETS_DIR (contents retained on future runs)"
-log "Five console accounts are initialized only if absent; existing passwords/roles are never reset."
-log "Account paths/passwords: $PROJECT_ROOT/docs/DEVELOPMENT-ACCOUNTS.md"
+log "Only the platform administrator is initialized on a fresh production database; other roles are created by their parent administrator."
 if [[ "$base_url" == http://localhost || "$base_url" == http://localhost:* ]]; then
   log "PUBLIC_BASE_URL is still localhost. For cloud access, back up $ENV_FILE and update PUBLIC_BASE_URL; an existing configuration is not overwritten by --public-url."
 fi

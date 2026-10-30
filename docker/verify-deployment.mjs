@@ -74,7 +74,7 @@ export function verifyAccountLifecycleContract(result) {
 async function loadDependencies() {
   // In the image this file sits next to package.json; in a checkout it lives
   // in docker/ and resolves production dependencies through src/package.json.
-  for (const anchor of [new URL("./package.json", import.meta.url), new URL("../src/package.json", import.meta.url)]) {
+  for (const anchor of [new URL("./src/package.json", import.meta.url), new URL("./package.json", import.meta.url), new URL("../src/package.json", import.meta.url)]) {
     try {
       const require = createRequire(anchor);
       return { Pool: require("pg").Pool, createClient: require("redis").createClient };
@@ -124,8 +124,8 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     for (const account of ACCOUNTS) {
       stage = `login ${account.id}`;
       const login = await request(account.path, jsonPost({ identifier: account.id, password: account.password }));
-      check(login.status === 200 && typeof login.body?.accessToken === "string" && login.body.accessToken.length > 0, "Account login failed");
-      const headers = { authorization: `Bearer ${login.body.accessToken}` };
+      check(login.status === 200 && typeof login.body?.access_token === "string" && login.body.access_token.length > 0, "Account login failed");
+      const headers = { authorization: `Bearer ${login.body.access_token}` };
       cleanup.push({ label: `logout ${account.id}`, action: async () => {
         const result = await request("/api/auth/logout", jsonPost({}, headers));
         check(result.status === 200 && result.body?.ok === true, "Verification session cleanup failed");
@@ -198,18 +198,16 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     stage = "PostgreSQL and Redis write/read/cleanup";
     check(Boolean(env.DATABASE_URL), "DATABASE_URL is required for actual PostgreSQL verification");
     check(Boolean(env.REDIS_URL), "REDIS_URL is required for actual Redis verification");
-    const table = String(env.POSTGRES_STATE_TABLE || "backend_state");
-    check(/^[A-Za-z_][A-Za-z0-9_]*$/.test(table), "Invalid PostgreSQL state table name");
     const { Pool, createClient } = await dependencies();
     const pool = new Pool({ connectionString: env.DATABASE_URL, max: 2, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
     cleanup.push({ label: "PostgreSQL connection", action: () => pool.end() });
     const markerKey = `deployment_verify_${randomUUID().replace(/-/g, "")}`;
     const markerValue = randomUUID();
-    const markerQuery = `SELECT item->'value' AS value FROM "${table}", jsonb_array_elements(COALESCE(state->'settings', '[]'::jsonb)) AS item WHERE id = 1 AND item->>'key' = $1`;
+    const markerQuery = "SELECT value FROM settings WHERE key = $1";
     check((await pool.query(markerQuery, [markerKey])).rows.length === 0, "PostgreSQL verification marker collision");
     // Register cleanup before HTTP PUT: even a lost HTTP response may have committed.
     cleanup.push({ label: "PostgreSQL verification marker", action: async () => {
-      await pool.query(`UPDATE "${table}" SET state = jsonb_set(state, '{settings}', COALESCE((SELECT jsonb_agg(item ORDER BY ord) FROM jsonb_array_elements(COALESCE(state->'settings', '[]'::jsonb)) WITH ORDINALITY AS entries(item, ord) WHERE item->>'key' IS DISTINCT FROM $1), '[]'::jsonb)), updated_at = NOW() WHERE id = 1 AND EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(state->'settings', '[]'::jsonb)) AS item WHERE item->>'key' = $1)`, [markerKey]);
+      await pool.query("DELETE FROM settings WHERE key = $1 AND value = $2::jsonb", [markerKey, JSON.stringify(markerValue)]);
       check((await pool.query(markerQuery, [markerKey])).rows.length === 0, "PostgreSQL verification marker was not removed");
     } });
     const written = await request(`/api/admin/settings/${markerKey}`, { ...jsonPost({ value: markerValue }, authorization), method: "PUT" });
@@ -286,7 +284,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
       check((await request("/admin/kibana/api/status", { headers: session.headers })).status === 403, "Kibana proxy is accessible to a non-platform role");
       check((await request("/api/admin/system/components", { headers: session.headers })).status === 403, "System components are accessible to a non-platform role");
     }
-    passed("Kibana real status, reverse proxy and five-role access boundary");
+    passed("Kibana real status, administrator reverse proxy and anonymous access denial");
 
     stage = "twelve-menu read contracts";
     const menuChecks = [

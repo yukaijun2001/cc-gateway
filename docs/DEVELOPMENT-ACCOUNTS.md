@@ -52,7 +52,7 @@ ENABLE_DEVELOPMENT_ACCOUNTS=true node backend/seed-development-accounts.mjs \
 
 ## 启动时的集成接口
 
-模块 `src/backend/development-accounts.mjs` 不会因导入而写数据。服务器已在建立 `store`、完成 `backend.init()` 和本地目录种子后集成以下调用；`start.sh` 传入显式启用配置：
+模块 `server/compat/backend/development-accounts.mjs` 不会因导入而写数据。服务器已在建立 `store`、完成 `backend.init()` 和本地目录种子后集成以下调用；`start.sh` 传入显式启用配置：
 
 ```js
 import { initializeDevelopmentAccounts } from "./backend/development-accounts.mjs";

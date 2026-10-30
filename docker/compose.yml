@@ -23,7 +23,6 @@ x-app-environment: &app-environment
   POSTGRES_DB: ${POSTGRES_DB:-claude_gateway}
   POSTGRES_USER: ${POSTGRES_USER:-claude_gateway}
   POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-  POSTGRES_STATE_TABLE: backend_state
   POSTGRES_POOL_MAX: ${POSTGRES_POOL_MAX:-10}
   REDIS_HOST: redis
   REDIS_PORT: "6379"
@@ -33,7 +32,8 @@ x-app-environment: &app-environment
   ENABLE_DEVELOPMENT_ACCOUNTS: "false"
   ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION: "false"
   LOCAL_AUTH_METHODS: ${LOCAL_AUTH_METHODS:-password_login}
-  CORS_ORIGINS: ${PUBLIC_BASE_URL:-http://localhost:18080}
+  JWT_SECRET_FILE: /run/secrets/jwt_secret
+  CORS_ORIGINS: ${CORS_ORIGINS:-${PUBLIC_BASE_URL:-http://localhost:18080}}
   CONSOLE_PUBLIC_URL: ${PUBLIC_BASE_URL:-http://localhost:18080}
   TRUST_PROXY: "true"
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -118,7 +118,7 @@ services:
   gateway:
     build:
       context: ..
-      dockerfile: docker/Dockerfile
+      dockerfile: server/Dockerfile
       args:
         APP_COMMIT: ${APP_COMMIT:-}
     image: claude-gateway:local
@@ -128,6 +128,7 @@ services:
     environment: *app-environment
     secrets:
       - postgres_password
+      - jwt_secret
       - redis_password
       - oauth_token_encryption_key
       - license_public_key
@@ -151,13 +152,19 @@ services:
       kibana: { condition: service_healthy }
       issuer: { condition: service_healthy }
       docker-metrics-proxy: { condition: service_started }
-    networks: [edge, backend, docker-metrics, account-runtime, issuer-backend]
+    networks:
+      edge:
+        aliases: [api]
+      backend: {}
+      docker-metrics: {}
+      account-runtime: {}
+      issuer-backend: {}
     logging: *rotated-logging
     mem_limit: 768m
 
   tls-sidecar:
     image: claude-gateway:local
-    command: ["node", "docker-entrypoint.mjs", "node", "sidecar/tls-sidecar.mjs"]
+    command: ["node", "/app/docker-entrypoint.mjs", "node", "/app/server/dist/runtime/tls-sidecar.js"]
     restart: unless-stopped
     init: true
     environment:
@@ -199,7 +206,7 @@ services:
     secrets: [postgres_password]
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./scripts/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
+      - ./baseline/frontend/migration/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/gateway-postgres-credentials", "--check"]
       interval: 5s
@@ -224,7 +231,7 @@ services:
     secrets: [issuer_database_password]
     volumes:
       - issuer-postgres-data:/var/lib/postgresql/data
-      - ./scripts/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
+      - ./baseline/frontend/migration/postgres-credentials.sh:/usr/local/bin/gateway-postgres-credentials:ro
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/gateway-postgres-credentials", "--check"]
       interval: 5s
@@ -340,7 +347,7 @@ services:
     environment:
       KAFKA_TOPIC: ${KAFKA_TOPIC:-claude-console.events}
     volumes:
-      - ./scripts/redpanda-init.sh:/bootstrap/redpanda-init.sh:ro
+      - ./baseline/frontend/migration/redpanda-init.sh:/bootstrap/redpanda-init.sh:ro
     depends_on:
       redpanda: { condition: service_healthy }
     networks: [backend]
@@ -390,7 +397,7 @@ services:
   docker-metrics-proxy:
     image: claude-gateway:local
     user: "0:0"
-    command: ["node", "/app/docker-services/docker-metrics-proxy.mjs"]
+    command: ["node", "/app/server/dist/runtime/docker-metrics-proxy.js"]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -414,7 +421,7 @@ services:
   account-runtime-controller:
     image: claude-gateway:local
     user: "0:0"
-    command: ["node", "/app/docker-services/account-runtime-controller.mjs"]
+    command: ["node", "/app/server/dist/runtime/account-runtime-controller.js"]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -444,7 +451,7 @@ services:
 
   log-indexer:
     image: claude-gateway:local
-    command: ["node", "/app/docker-services/log-indexer.mjs"]
+    command: ["node", "/app/server/dist/runtime/log-indexer.js"]
     restart: unless-stopped
     init: true
     environment:
@@ -470,20 +477,29 @@ services:
       retries: 20
       start_period: 30s
 
-  caddy:
-    image: caddy:2.9-alpine
+  web:
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+    image: claude-gateway-web:local
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     restart: unless-stopped
     ports:
       - "${HTTP_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-18080}:80"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
     depends_on:
       gateway: { condition: service_healthy }
     networks: [edge]
     logging: *rotated-logging
     mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+      start_period: 10s
 
 volumes:
   gateway-data:
@@ -491,12 +507,12 @@ volumes:
   redis-data:
   redpanda-data:
   elasticsearch-data:
-  caddy-data:
-  caddy-config:
   log-indexer-state:
   issuer-postgres-data:
 
 secrets:
+  jwt_secret:
+    file: ${SECRETS_DIR:-./secrets}/jwt_secret
   postgres_password:
     file: ${SECRETS_DIR:-./secrets}/postgres_password
   redis_password:

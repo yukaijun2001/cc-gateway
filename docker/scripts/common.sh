@@ -61,7 +61,7 @@ remove_project_images() {
   # Remove only images built by this deployment. Shared database, queue, search,
   # proxy and base images may belong to another project on the same Docker host.
   local image id
-  for image in claude-gateway:local claude-license-issuer:local; do
+  for image in claude-gateway:local claude-gateway-web:local claude-license-issuer:local; do
     [[ "$image" =~ ^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "Invalid project image reference."
     while IFS= read -r id; do
       [[ -n "$id" ]] || continue
@@ -94,6 +94,7 @@ compose() {
   # stale values. Pin exactly the same settings with and without sudo.
   local entry_env=("SECRETS_DIR=$SECRETS_DIR"
     "PUBLIC_BASE_URL=$(env_value PUBLIC_BASE_URL http://localhost:18080)"
+    "CORS_ORIGINS=$(env_value CORS_ORIGINS '')"
     "HTTP_PORT=$(env_value HTTP_PORT 18080)"
     "HTTP_BIND_ADDRESS=$(env_value HTTP_BIND_ADDRESS 0.0.0.0)"
     "COOKIE_SECURE=$(env_value COOKIE_SECURE false)"
@@ -131,7 +132,11 @@ configure_http_entrypoint() {
   namespace="${COMPOSE_PROJECT_NAME:-$(env_value COMPOSE_PROJECT_NAME claude-gateway)}"
   arguments+=(--project "$namespace")
   [[ $# == 0 ]] || arguments+=(--start-after "$1")
-  own_ids="$(compose ps --quiet caddy)" || die "Cannot identify this deployment's Caddy container."
+  own_ids="$(compose ps --quiet web)" || die "Cannot identify this deployment's nginx container."
+  # During the one-time edge migration the old Caddy owns the same host port.
+  local legacy_ids
+  legacy_ids="$("${DOCKER_COMMAND[@]}" ps -q --filter "label=com.docker.compose.project=$namespace" --filter "label=com.docker.compose.service=caddy")"
+  [[ -z "$legacy_ids" ]] || own_ids="${own_ids}"$'\n'"${legacy_ids}"
   while IFS= read -r id; do
     [[ -z "$id" ]] || arguments+=(--self-container "$id")
   done <<< "$own_ids"
@@ -150,7 +155,7 @@ configure_http_entrypoint() {
 diagnostics() {
   [[ "$COMPOSE_READY" == 1 && -f "$ENV_FILE" ]] || return 0
   compose ps >&2 || true
-  compose logs --tail=60 gateway tls-sidecar postgres redis redpanda elasticsearch kibana issuer-postgres issuer >&2 || true
+  compose logs --tail=60 web gateway tls-sidecar postgres redis redpanda elasticsearch kibana issuer-postgres issuer >&2 || true
 }
 
 resolve_secrets_dir() {

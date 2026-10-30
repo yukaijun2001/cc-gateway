@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import yaml from "js-yaml";
-import { oauthConfig } from "../backend/integrations.mjs";
+import { oauthConfig } from "../../server/compat/backend/integrations.mjs";
 
 const root = new URL("../../", import.meta.url);
 const compose = yaml.load(readFileSync(new URL("docker/compose.yml", root), "utf8"));

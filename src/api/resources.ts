@@ -1,0 +1,14 @@
+import { requestJson, requestText } from '../store/preserved-console.ts';
+import { createClientsApi } from './clients.ts';
+import { createGroupsApi } from './groups.ts';
+import { createUsersApi } from './users.ts';
+import { createLicenseApi } from './license.ts';
+import { createSystemApi } from './system.ts';
+import { createDockerConsoleApi } from './docker-console.ts';
+const transport = { requestJson, requestText };
+export const clientResources = createClientsApi(transport);
+export const groupResources = createGroupsApi(transport);
+export const userResources = createUsersApi(transport);
+export const licenseResources = createLicenseApi(transport);
+export const systemResources = createSystemApi(transport);
+export const dockerConsoleResources = createDockerConsoleApi(transport);

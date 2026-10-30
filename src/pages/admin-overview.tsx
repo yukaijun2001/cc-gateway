@@ -1,0 +1,45 @@
+import { Fragment, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useAuth } from '../store/preserved-console.ts';
+import { monitoringResources } from '../api/extended-resources.ts';
+import { SegmentedControl } from '../components/console-controls.tsx';
+import { ReportFreshness } from './overview-helpers.tsx';
+import { AdminOverviewChart, AdminOverviewMetrics, AdminOverviewRankings, adminOverviewGranularities, adminOverviewSlices } from './admin-overview-components.tsx';
+import type { AdminOverviewReport } from './admin-overview-types.ts';
+export function AdminOverviewRoute() {
+  const user = useAuth(state => state.user);
+  return <AdminOverviewPage key={`${user?.id}:${user?.role}:${user?.vendor_role}`} />;
+}
+export function AdminOverviewPage() {
+  const [slice, setSlice] = useState('time');
+  const [granularity, setGranularity] = useState('day');
+  const [reports, setReports] = useState<Record<string, AdminOverviewReport>>({});
+  const [revision, setRevision] = useState(0);
+  const key = `${slice}:${granularity}`, report = reports[key] ?? null;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ReactNode>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true); setError(null);
+    const query = new URLSearchParams({ slice, granularity });
+    monitoringResources.overview(query.toString()).then(response => {
+      if (!cancelled) { setReports(previous => ({ ...previous, [key]: response })); setLoading(false); }
+    }).catch((failure: unknown) => {
+      if (!cancelled) { setError((failure as { message?: ReactNode } | null | undefined)?.message ?? '加载失败'); setLoading(false); }
+    });
+    return () => { cancelled = true; };
+  }, [slice, granularity, revision, key]);
+  return <div className="max-w-[1200px] mx-auto space-y-7">
+    <header><h1 className="text-[26px] font-serif">总览</h1><p className="text-[13px] text-[var(--mute)] mt-1">{'系统整体健康 · '}{granularity === 'hour' ? '近 24 小时' : '近 7 天'}{' · 按分钟更新'}</p></header>
+    <ReportFreshness report={report} />
+    {report?.since && report?.until && <p className="font-mono text-[10px] text-[var(--ink-3)]">{new Date(report.since).toLocaleString()}{' → '}{new Date(report.until).toLocaleString()}</p>}
+    <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="border border-[var(--rule)] px-3 py-1.5 text-[12px] disabled:opacity-50">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
+    {error && <div className="border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]">{error}</div>}
+    {loading && !report && <div className="text-[13px] text-[var(--mute)]">Loading…</div>}
+    {report && <Fragment>
+      <AdminOverviewMetrics kpis={report.kpis} />
+      <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">切片</span><SegmentedControl<string> value={slice} options={adminOverviewSlices} onChange={setSlice} /></div><div className="flex items-center gap-2"><span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">粒度</span><SegmentedControl<string> value={granularity} options={adminOverviewGranularities} onChange={setGranularity} /></div></div><AdminOverviewChart series={report.series} granularity={granularity} /></section>
+      <section className="space-y-3"><h2 className="text-[14px] font-medium">榜单</h2><AdminOverviewRankings top={report.top} /></section>
+    </Fragment>}
+  </div>;
+}

@@ -1,0 +1,245 @@
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import { clientResources, groupResources, userResources } from '../api/resources.ts';
+import type { ClientRecord } from '../api/clients.ts';
+import type { GroupRecord } from '../api/groups.ts';
+import type { UserRecord } from '../api/users.ts';
+import { ConsoleButton } from '../components/console-buttons.tsx';
+import { ConsoleBadge, ConsoleInput, ConsoleSelect, ConsoleToolbar, FieldLabel } from '../components/console-controls.tsx';
+
+export const USERS_PAGE_SIZE = 50;
+export interface UserWithClients extends UserRecord { clients?: ClientRecord[] | null }
+export interface UserToast { message: string; tone: string }
+export interface UserEditorProps {
+  user: UserWithClients;
+  onClose(): void;
+  onChange(): void;
+  onError?(message: string): void;
+}
+export interface UserClientRowProps {
+  user: UserWithClients;
+  groups: GroupRecord[];
+  onChange(): void;
+  onError?(message: string): void;
+}
+/** Bridge to the unchanged editor, label dictionaries and dialog instance. */
+export interface UsersPageDependencies {
+  UserEditor: ComponentType<UserEditorProps>;
+  roleLabels: Record<string, ReactNode>;
+  permissionLabels: Record<string, ReactNode>;
+  alert(message: string): unknown;
+  confirm(message: string, options: { danger: boolean }): Promise<boolean>;
+}
+
+export function userStatusBadge(status?: string) {
+  const tone = status === 'active' ? 'ok' : status === 'banned' ? 'err' : 'warn';
+  return <ConsoleBadge tone={tone}>{status}</ConsoleBadge>;
+}
+export function clientStatusBadge(status?: string) {
+  return status === 'active' ? <ConsoleBadge tone="ok">启用</ConsoleBadge>
+    : status === 'pending' ? <ConsoleBadge tone="warn">待审核</ConsoleBadge>
+      : status === 'suspended' ? <ConsoleBadge tone="err">已停用</ConsoleBadge>
+        : <ConsoleBadge tone="mute">{status}</ConsoleBadge>;
+}
+export function formatUserCreatedAt(value?: string | number | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+export function formatUserDateInput(value?: string | number | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function UsersToast({ toast, onClose }: { toast: UserToast | null; onClose(): void }) {
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(onClose, 3500);
+    return () => clearTimeout(timer);
+  }, [toast, onClose]);
+  if (!toast) return null;
+  const color = toast.tone === 'err' ? 'var(--err)' : 'var(--ok)';
+  return <div className="fixed top-6 right-6 z-[60]">
+    <div className="flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[12px]" style={{ borderColor: color, color }}>
+      <span>{toast.message}</span>
+      <button onClick={onClose} className="text-[var(--ink-3)] hover:text-[var(--ink)]">×</button>
+    </div>
+  </div>;
+}
+
+export function createUsersPageComponents({ UserEditor, roleLabels, permissionLabels, alert, confirm }: UsersPageDependencies) {
+  function userRoleBadge(role?: string) {
+    const tone = role === 'admin' ? 'accent' : role === 'account_viewer' ? 'info' : 'mute';
+    return <ConsoleBadge tone={tone}>{roleLabels[String(role)] ?? role}</ConsoleBadge>;
+  }
+  function userPermissionBadges(permissions?: string[] | null) {
+    const known = (permissions ?? []).filter(permission => permissionLabels[permission]);
+    return known.length === 0 ? null : <div className="mt-1 flex flex-wrap gap-1">
+      {known.map(permission => <ConsoleBadge key={permission} tone="info">{permissionLabels[permission]}</ConsoleBadge>)}
+    </div>;
+  }
+  function handleUserOperationError(error: unknown, callback?: (message: string) => void) {
+    const message = error instanceof Error ? error.message : '操作失败';
+    if (callback) callback(message); else alert(message);
+  }
+  function UserClientRow({ user, groups, onChange, onError }: UserClientRowProps) {
+    const [expanded, setExpanded] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [editing, setEditing] = useState(false);
+    async function ban() {
+      if (await confirm(`封禁 ${user.email}？
+该用户名下所有 client 将立刻失效。`, { danger: true })) {
+        setBusy(true);
+        try { await userResources.ban(user.id); onChange(); }
+        catch (error) { handleUserOperationError(error, onError); }
+        finally { setBusy(false); }
+      }
+    }
+    async function unban() {
+      setBusy(true);
+      try { await userResources.unban(user.id); onChange(); }
+      catch (error) { handleUserOperationError(error, onError); }
+      finally { setBusy(false); }
+    }
+    async function bindGroup(clientId: string, selected: string) {
+      setBusy(true);
+      try {
+        const groupId = selected === '' || selected === 'auto' ? null : selected;
+        await groupResources.bindClient(clientId, { groupId }); onChange();
+      } catch (error) { handleUserOperationError(error, onError); }
+      finally { setBusy(false); }
+    }
+    async function approve(clientId: string) {
+      setBusy(true);
+      try { await clientResources.approve(clientId); onChange(); }
+      catch (error) { handleUserOperationError(error, onError); }
+      finally { setBusy(false); }
+    }
+    async function reject(clientId: string, name: string) {
+      if (await confirm(`驳回并删除客户端「${name}」？此操作不可恢复。`, { danger: true })) {
+        setBusy(true);
+        try { await clientResources.reject(clientId); onChange(); }
+        catch (error) { handleUserOperationError(error, onError); }
+        finally { setBusy(false); }
+      }
+    }
+    async function suspend(clientId: string, name: string) {
+      if (await confirm(`停用客户端「${name}」？用户将无法继续使用该 client。`, { danger: true })) {
+        setBusy(true);
+        try { await clientResources.suspend(clientId); onChange(); }
+        catch (error) { handleUserOperationError(error, onError); }
+        finally { setBusy(false); }
+      }
+    }
+    async function activate(clientId: string) {
+      setBusy(true);
+      try { await clientResources.activate(clientId); onChange(); }
+      catch (error) { handleUserOperationError(error, onError); }
+      finally { setBusy(false); }
+    }
+    const clients = user.clients ?? [];
+    return <Fragment>
+      <tr className="border-b border-[var(--rule)]">
+        <td className="px-3 py-2 text-[var(--ink)]">{user.email}</td>
+        <td className="px-3 py-2 text-[var(--ink-2)]">{user.username}</td>
+        <td className="px-3 py-2">{userRoleBadge(user.role)}{userPermissionBadges(user.permissions)}</td>
+        <td className="px-3 py-2">{userStatusBadge(user.status)}</td>
+        <td className="px-3 py-2 tabular-nums text-[var(--ink-2)]">{clients.length}</td>
+        <td className="px-3 py-2">
+          <div className="flex flex-wrap gap-1.5 justify-end">
+            <ConsoleButton size="sm" variant="ghost" onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '展开'}</ConsoleButton>
+            <ConsoleButton size="sm" variant="default" disabled={busy} onClick={() => setEditing(true)}>编辑</ConsoleButton>
+            {user.status === 'active' ? <ConsoleButton size="sm" variant="danger" disabled={busy} onClick={ban}>封禁</ConsoleButton> : <ConsoleButton size="sm" variant="default" disabled={busy} onClick={unban}>解封</ConsoleButton>}
+          </div>
+        </td>
+      </tr>
+      {expanded && <tr>
+        <td colSpan={6} className="bg-[var(--rule-2)] px-4 py-3">
+          {clients.length === 0 ? <div className="text-[12px] text-[var(--ink-3)]">该用户没有 client。</div> : <table className="w-full text-[12px] border-collapse">
+            <thead>
+              <tr className="text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+                <th className="px-2 py-1.5">名称</th><th className="px-2 py-1.5">状态</th><th className="px-2 py-1.5">账号组</th><th className="px-2 py-1.5">创建时间</th><th className="px-2 py-1.5 text-right">操作</th>
+              </tr>
+            </thead>
+            <tbody>{clients.map(client => <tr key={client.id} className="border-t border-[var(--rule)]">
+              <td className="px-2 py-1.5 text-[var(--ink)]">{client.name}</td>
+              <td className="px-2 py-1.5">{clientStatusBadge(client.status)}</td>
+              <td className="px-2 py-1.5">
+                <ConsoleSelect value={client.group_id ?? ''} disabled={busy} onChange={event => bindGroup(client.id, event.target.value)}>
+                  <option value="">自动（auto）</option>{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
+                </ConsoleSelect>
+              </td>
+              <td className="px-2 py-1.5 text-[var(--ink-3)] tabular-nums">{formatUserCreatedAt(client.created_at)}</td>
+              <td className="px-2 py-1.5">
+                <div className="flex flex-wrap gap-1 justify-end">
+                  {client.status === 'pending' && <Fragment>
+                    <ConsoleButton size="sm" variant="primary" disabled={busy} onClick={() => approve(client.id)}>审核通过</ConsoleButton>
+                    <ConsoleButton size="sm" variant="danger" disabled={busy} onClick={() => reject(client.id, client.name)}>驳回</ConsoleButton>
+                  </Fragment>}
+                  {client.status === 'active' && <ConsoleButton size="sm" variant="danger" disabled={busy} onClick={() => suspend(client.id, client.name)}>停用</ConsoleButton>}
+                  {client.status === 'suspended' && <ConsoleButton size="sm" variant="default" disabled={busy} onClick={() => activate(client.id)}>启用</ConsoleButton>}
+                </div>
+              </td>
+            </tr>)}</tbody>
+          </table>}
+        </td>
+      </tr>}
+      {editing && <UserEditor user={user} onClose={() => setEditing(false)} onChange={onChange} onError={onError} />}
+    </Fragment>;
+  }
+
+  function UsersPage() {
+    const [users, setUsers] = useState<UserWithClients[]>([]);
+    const [groups, setGroups] = useState<GroupRecord[]>([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(1);
+    const [search, setSearch] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [toast, setToast] = useState<UserToast | null>(null);
+    const reload = useCallback(async () => {
+      setLoading(true);
+      try {
+        const query = new URLSearchParams({ expand: 'clients', page: String(page), limit: String(USERS_PAGE_SIZE) });
+        if (search.trim()) query.set('search', search.trim());
+        const [response, availableGroups] = await Promise.all([userResources.list(query.toString()), groupResources.list()]);
+        setUsers((response.users ?? []) as UserWithClients[]); setTotal(response.total ?? 0); setGroups(availableGroups.items ?? []);
+      } catch (error) {
+        setToast({ message: error instanceof Error ? error.message : '加载失败', tone: 'err' }); setUsers([]);
+      } finally { setLoading(false); }
+    }, [page, search]);
+    useEffect(() => { reload(); }, [reload]);
+    useEffect(() => { setPage(1); }, [search]);
+    const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
+    return <div className="max-w-[1200px] mx-auto space-y-6">
+      <header>
+        <h1 className="text-[26px] font-serif">用户与客户端</h1>
+        <p className="text-[13px] text-[var(--mute)] mt-1">{'管理账号状态、角色与 client 分组 · 共 '}{total}{' 个用户'}</p>
+      </header>
+      <ConsoleToolbar><FieldLabel label="搜索"><ConsoleInput value={search} onChange={event => setSearch(event.target.value)} placeholder="邮箱或用户名…" className="w-[240px]" /></FieldLabel></ConsoleToolbar>
+      <div className="border border-[var(--rule)] rounded bg-[var(--surface)] overflow-x-auto">
+        <table className="w-full border-collapse text-[12px] min-w-[720px]">
+          <thead><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+            <th className="px-3 py-2">邮箱</th><th className="px-3 py-2">用户名</th><th className="px-3 py-2">角色</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">Clients</th><th className="px-3 py-2 text-right">操作</th>
+          </tr></thead>
+          <tbody>
+            {users.map(user => <UserClientRow key={user.id} user={user} groups={groups} onChange={reload} onError={message => setToast({ message, tone: 'err' })} />)}
+            {users.length === 0 && !loading && <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--ink-3)]">没有用户。</td></tr>}
+            {users.length === 0 && loading && <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--ink-3)]">加载中…</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {pages > 1 && <div className="flex items-center justify-center gap-3">
+        <ConsoleButton size="sm" variant="default" disabled={page <= 1 || loading} onClick={() => setPage(value => Math.max(1, value - 1))}>上一页</ConsoleButton>
+        <span className="text-[12px] text-[var(--ink-3)] tabular-nums">{page}{' / '}{pages}</span>
+        <ConsoleButton size="sm" variant="default" disabled={page >= pages || loading} onClick={() => setPage(value => Math.min(pages, value + 1))}>下一页</ConsoleButton>
+      </div>}
+      <UsersToast toast={toast} onClose={() => setToast(null)} />
+    </div>;
+  }
+  return { UsersPage, UserClientRow, UsersToast, userRoleBadge, userPermissionBadges, handleUserOperationError };
+}

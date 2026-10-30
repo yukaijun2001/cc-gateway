@@ -1,0 +1,2900 @@
+{
+  "description": "Frozen 235 active page calls before strict TypeScript resource endpoint extraction.",
+  "calls": [
+    {
+      "part": "072-nK.js",
+      "before": "Q(\"/admin/settings/console-identifier\")",
+      "after": "settingsResources.listConsoleIdentifier()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "listConsoleIdentifier"
+    },
+    {
+      "part": "080-fK.js",
+      "before": "Q(\"/auth/admin-login\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    identifier: e,\n                    email: e,\n                    password: r\n                })\n            })",
+      "after": "profileResources.adminLogin({\n                    identifier: e,\n                    email: e,\n                    password: r\n                })",
+      "inputs": [
+        {
+          "start": 94,
+          "end": 210
+        }
+      ],
+      "resource": "profile",
+      "operation": "adminLogin"
+    },
+    {
+      "part": "088-IK.js",
+      "before": "Q(\"/admin/vendors\")",
+      "after": "vendorsResources.list()",
+      "inputs": [],
+      "resource": "vendors",
+      "operation": "list"
+    },
+    {
+      "part": "088-IK.js",
+      "before": "Q(`/me/usage?${pe}`)",
+      "after": "personalResources.usage(pe)",
+      "inputs": [
+        {
+          "start": 15,
+          "end": 17
+        }
+      ],
+      "resource": "personal",
+      "operation": "usage"
+    },
+    {
+      "part": "088-IK.js",
+      "before": "Q(`/me/logs?${pe}`)",
+      "after": "personalResources.logs(pe)",
+      "inputs": [
+        {
+          "start": 14,
+          "end": 16
+        }
+      ],
+      "resource": "personal",
+      "operation": "logs"
+    },
+    {
+      "part": "103-uW.js",
+      "before": "Q(`/me/dashboard?window=${t}`)",
+      "after": "personalResources.dashboard(t)",
+      "inputs": [
+        {
+          "start": 26,
+          "end": 27
+        }
+      ],
+      "resource": "personal",
+      "operation": "dashboard"
+    },
+    {
+      "part": "109-xW.js",
+      "before": "Q(`/me/logs?${j.toString()}`)",
+      "after": "personalResources.logs(j.toString())",
+      "inputs": [
+        {
+          "start": 14,
+          "end": 26
+        }
+      ],
+      "resource": "personal",
+      "operation": "logs"
+    },
+    {
+      "part": "119-EW.js",
+      "before": "Q(\"/groups\")",
+      "after": "personalResources.groups()",
+      "inputs": [],
+      "resource": "personal",
+      "operation": "groups"
+    },
+    {
+      "part": "124-$W.js",
+      "before": "Q(\"/me/billing\")",
+      "after": "personalResources.listBilling()",
+      "inputs": [],
+      "resource": "personal",
+      "operation": "listBilling"
+    },
+    {
+      "part": "126-qW.js",
+      "before": "Q(\"/subscription/pending\")",
+      "after": "subscriptionsResources.pending()",
+      "inputs": [],
+      "resource": "subscriptions",
+      "operation": "pending"
+    },
+    {
+      "part": "129-JW.js",
+      "before": "Q(\"/plans\")",
+      "after": "subscriptionsResources.plans()",
+      "inputs": [],
+      "resource": "subscriptions",
+      "operation": "plans"
+    },
+    {
+      "part": "129-JW.js",
+      "before": "Q(\"/subscription\")",
+      "after": "subscriptionsResources.current()",
+      "inputs": [],
+      "resource": "subscriptions",
+      "operation": "current"
+    },
+    {
+      "part": "129-JW.js",
+      "before": "Q(\"/me/dashboard?window=7d\")",
+      "after": "personalResources.dashboardWeek()",
+      "inputs": [],
+      "resource": "personal",
+      "operation": "dashboardWeek"
+    },
+    {
+      "part": "130-ZW.js",
+      "before": "Q(\"/subscription/preview\", {\n            method: \"POST\",\n            body: JSON.stringify({\n                plan_id: e\n            })\n        })",
+      "after": "subscriptionsResources.preview({\n                plan_id: e\n            })",
+      "inputs": [
+        {
+          "start": 90,
+          "end": 132
+        }
+      ],
+      "resource": "subscriptions",
+      "operation": "preview"
+    },
+    {
+      "part": "130-ZW.js",
+      "before": "Q(\"/plans\")",
+      "after": "subscriptionsResources.plans()",
+      "inputs": [],
+      "resource": "subscriptions",
+      "operation": "plans"
+    },
+    {
+      "part": "130-ZW.js",
+      "before": "Q(\"/subscription/subscribe\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        plan_id: e,\n                        pay_type: S,\n                        ...r ? {\n                            out_trade_no: r\n                        } : {}\n                    })\n                })",
+      "after": "subscriptionsResources.subscribe({\n                        plan_id: e,\n                        pay_type: S,\n                        ...r ? {\n                            out_trade_no: r\n                        } : {}\n                    })",
+      "inputs": [
+        {
+          "start": 108,
+          "end": 312
+        }
+      ],
+      "resource": "subscriptions",
+      "operation": "subscribe"
+    },
+    {
+      "part": "138-oJ.js",
+      "before": "Q(\"/subscription/activate\", {\n                    method: \"POST\",\n                    body: JSON.stringify(r)\n                })",
+      "after": "subscriptionsResources.activate(r)",
+      "inputs": [
+        {
+          "start": 107,
+          "end": 108
+        }
+      ],
+      "resource": "subscriptions",
+      "operation": "activate"
+    },
+    {
+      "part": "138-oJ.js",
+      "before": "Q(`/subscription/order/${encodeURIComponent(s)}`)",
+      "after": "subscriptionsResources.order(encodeURIComponent(s))",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 46
+        }
+      ],
+      "resource": "subscriptions",
+      "operation": "order"
+    },
+    {
+      "part": "138-oJ.js",
+      "before": "Q(`/subscription/order/${encodeURIComponent(s)}`)",
+      "after": "subscriptionsResources.order(encodeURIComponent(s))",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 46
+        }
+      ],
+      "resource": "subscriptions",
+      "operation": "order"
+    },
+    {
+      "part": "139-hJ.js",
+      "before": "Q(\"/auth/me\", {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        username: g\n                    })\n                })",
+      "after": "profileResources.updateMe({\n                        username: g\n                    })",
+      "inputs": [
+        {
+          "start": 94,
+          "end": 153
+        }
+      ],
+      "resource": "profile",
+      "operation": "updateMe"
+    },
+    {
+      "part": "144-yJ.js",
+      "before": "Q(`/admin/overview?${b.toString()}`)",
+      "after": "monitoringResources.overview(b.toString())",
+      "inputs": [
+        {
+          "start": 21,
+          "end": 33
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "overview"
+    },
+    {
+      "part": "164-W4.js",
+      "before": "Q(`/admin/oauth-accounts/model-usage?${B}`, {\n                    signal: x.signal\n                })",
+      "after": "oauthAccountsResources.listModelUsageValue(B, x.signal)",
+      "inputs": [
+        {
+          "start": 39,
+          "end": 40
+        },
+        {
+          "start": 74,
+          "end": 82
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "listModelUsageValue"
+    },
+    {
+      "part": "259-r6.js",
+      "before": "Q(`/admin/oauth-accounts/${t}/reauthorize`, {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        oauth_flow: h === \"setup_token\" ? \"setup_token\" : \"login\"\n                    })\n                })",
+      "after": "oauthAccountsResources.reauthorize(t, {\n                        oauth_flow: h === \"setup_token\" ? \"setup_token\" : \"login\"\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        },
+        {
+          "start": 123,
+          "end": 228
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "reauthorize"
+    },
+    {
+      "part": "259-r6.js",
+      "before": "Q(`/admin/oauth-accounts/${t}/reauthorize/${L}`, {\n                method: \"POST\",\n                body: JSON.stringify(H)\n            })",
+      "after": "oauthAccountsResources.completeReauthorization(t, L, H)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        },
+        {
+          "start": 44,
+          "end": 45
+        },
+        {
+          "start": 120,
+          "end": 121
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "completeReauthorization"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${e}`)",
+      "after": "oauthAccountsResources.get(e)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "get"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${e}/session-slots`)",
+      "after": "oauthAccountsResources.listByIdSessionSlots(e)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "listByIdSessionSlots"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${e}/disguise-status`)",
+      "after": "oauthAccountsResources.listByIdDisguiseStatus(e)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "listByIdDisguiseStatus"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(\"/admin/cc-disguise-templates\")",
+      "after": "disguiseTemplatesResources.list()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        status: Be\n                    })\n                })",
+      "after": "oauthAccountsResources.update(g.account.id, {\n                        status: Be\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 123,
+          "end": 181
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "update"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/refresh`, {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        force: Be\n                    })\n                })",
+      "after": "oauthAccountsResources.refresh(g.account.id, {\n                        force: Be\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 130,
+          "end": 187
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "refresh"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/pull-identity`, {\n                    method: \"POST\"\n                })",
+      "after": "oauthAccountsResources.pullIdentity(g.account.id)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "pullIdentity"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/refresh-usage`, {\n                    method: \"POST\"\n                })",
+      "after": "oauthAccountsResources.refreshUsage(g.account.id)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "refreshUsage"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/clear-error`, {\n                    method: \"POST\"\n                })",
+      "after": "oauthAccountsResources.clearError(g.account.id)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "clearError"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/purge`, { method: \"POST\" })",
+      "after": "oauthAccountsResources.purge(g.account.id)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "purge"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        group_ids: I,\n                        group_id: I[0] ?? null\n                    })\n                })",
+      "after": "oauthAccountsResources.update(g.account.id, {\n                        group_ids: I,\n                        group_id: I[0] ?? null\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 123,
+          "end": 231
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "update"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify(Be)\n                })",
+      "after": "oauthAccountsResources.update(g.account.id, Be)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 123,
+          "end": 125
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "update"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        docker_machine_auth_code: De.trim().toUpperCase() || null\n                    })\n                })",
+      "after": "oauthAccountsResources.update(g.account.id, {\n                        docker_machine_auth_code: De.trim().toUpperCase() || null\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 123,
+          "end": 228
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "update"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/inference-backend`, {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        inference_backend: Be\n                    })\n                })",
+      "after": "oauthAccountsResources.setInferenceBackend(g.account.id, {\n                        inference_backend: Be\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 140,
+          "end": 209
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "setInferenceBackend"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/disguise-template`, {\n                    method: \"DELETE\"\n                })",
+      "after": "oauthAccountsResources.removeDisguiseTemplate(g.account.id)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "removeDisguiseTemplate"
+    },
+    {
+      "part": "262-GZ.js",
+      "before": "Q(`/admin/oauth-accounts/${g.account.id}/cc-template`, {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        template_id: Be\n                    })\n                })",
+      "after": "oauthAccountsResources.setTemplate(g.account.id, {\n                        template_id: Be\n                    })",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 39
+        },
+        {
+          "start": 133,
+          "end": 196
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "setTemplate"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/cc-disguise-templates\")",
+      "after": "disguiseTemplatesResources.list()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/account-policy-templates\")",
+      "after": "policyTemplatesResources.list()",
+      "inputs": [],
+      "resource": "policyTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/import-by-session-key/proxy-preview\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    session_key_count: Zr.length,\n                    inference_backend: je\n                })\n            })",
+      "after": "oauthAccountsResources.createImportBySessionKeyProxyPreview({\n                    session_key_count: Zr.length,\n                    inference_backend: je\n                })",
+      "inputs": [
+        {
+          "start": 134,
+          "end": 245
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createImportBySessionKeyProxyPreview"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/auth-url\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        ...Ni(),\n                        provider: B,\n                        oauth_flow: re === \"setup_token\" ? \"setup_token\" : \"login\",\n                        name: le || null,\n                        ...i ? {\n                            inference_backend: je\n                        } : {},\n                        ...o ? {} : {\n                            options: Yt\n                        },\n                        ...ki()\n                    })\n                })",
+      "after": "oauthAccountsResources.authorize({\n                        ...Ni(),\n                        provider: B,\n                        oauth_flow: re === \"setup_token\" ? \"setup_token\" : \"login\",\n                        name: le || null,\n                        ...i ? {\n                            inference_backend: je\n                        } : {},\n                        ...o ? {} : {\n                            options: Yt\n                        },\n                        ...ki()\n                    })",
+      "inputs": [
+        {
+          "start": 115,
+          "end": 586
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "authorize"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/exchange\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    code: ee,\n                    pending_state: Re,\n                    name: le || void 0,\n                    inference_backend: je,\n                    cc_template_id: B === \"anthropic\" ? Yh(cr) : void 0,\n                    ...Ni(),\n                    ...Gt()\n                })\n            })",
+      "after": "oauthAccountsResources.exchange({\n                    code: ee,\n                    pending_state: Re,\n                    name: le || void 0,\n                    inference_backend: je,\n                    cc_template_id: B === \"anthropic\" ? Yh(cr) : void 0,\n                    ...Ni(),\n                    ...Gt()\n                })",
+      "inputs": [
+        {
+          "start": 107,
+          "end": 408
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "exchange"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/import-rt\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        name: le.trim(),\n                        refresh_token: Ze.trim(),\n                        access_token: Qe.trim() || void 0,\n                        inference_backend: je,\n                        ...Ni(),\n                        cc_template_id: Yh(cr),\n                        ...ki(ee, Xe),\n                        ...Gt()\n                    })\n                })",
+      "after": "oauthAccountsResources.importRefreshToken({\n                        name: le.trim(),\n                        refresh_token: Ze.trim(),\n                        access_token: Qe.trim() || void 0,\n                        inference_backend: je,\n                        ...Ni(),\n                        cc_template_id: Yh(cr),\n                        ...ki(ee, Xe),\n                        ...Gt()\n                    })",
+      "inputs": [
+        {
+          "start": 116,
+          "end": 488
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "importRefreshToken"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/api-key\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        name: le.trim(),\n                        provider: B,\n                        api_base_url: pe.trim(),\n                        api_key: wt.trim(),\n                        simulate_fingerprint: ht,\n                        inference_backend: je,\n                        ...ki(ee, Xe),\n                        ...Ni(),\n                        ...Gt()\n                    })\n                })",
+      "after": "oauthAccountsResources.importApiKey({\n                        name: le.trim(),\n                        provider: B,\n                        api_base_url: pe.trim(),\n                        api_key: wt.trim(),\n                        simulate_fingerprint: ht,\n                        inference_backend: je,\n                        ...ki(ee, Xe),\n                        ...Ni(),\n                        ...Gt()\n                    })",
+      "inputs": [
+        {
+          "start": 114,
+          "end": 509
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "importApiKey"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/import-by-session-key/batch\", {\n                    method: \"POST\",\n                    body: JSON.stringify(oT({\n                        sessionKeys: ee,\n                        convertToSi: re === \"session_key_si\",\n                        outboundProxyMode: b,\n                        outboundProxyId: j,\n                        assignedProxyIds: b === \"auto\" ? K.map(Xe => Xe.proxy.id) : void 0,\n                        ccTemplateId: Yh(cr),\n                        groupIds: Zt,\n                        namePrefix: xt,\n                        policy: Gt(),\n                        options: o ? void 0 : Yt,\n                        inferenceBackend: je,\n                        overwriteExisting: Wt,\n                        replaceOutboundProxy: Wt && rt\n                    }))\n                })",
+      "after": "oauthAccountsResources.importSessionKeys(oT({\n                        sessionKeys: ee,\n                        convertToSi: re === \"session_key_si\",\n                        outboundProxyMode: b,\n                        outboundProxyId: j,\n                        assignedProxyIds: b === \"auto\" ? K.map(Xe => Xe.proxy.id) : void 0,\n                        ccTemplateId: Yh(cr),\n                        groupIds: Zt,\n                        namePrefix: xt,\n                        policy: Gt(),\n                        options: o ? void 0 : Yt,\n                        inferenceBackend: je,\n                        overwriteExisting: Wt,\n                        replaceOutboundProxy: Wt && rt\n                    }))",
+      "inputs": [
+        {
+          "start": 134,
+          "end": 806
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "importSessionKeys"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/import-by-session-key/batch\", {\n                    method: \"POST\",\n                    body: JSON.stringify(oT({\n                        sessionKeys: Xe,\n                        convertToSi: st,\n                        outboundProxyMode: en,\n                        outboundProxyId: en === \"manual\" ? j : \"\",\n                        assignedProxyIds: Ve,\n                        preferredProxyIds: nn,\n                        excludeProxyIds: Rt ? Ae.map(tn => tn.proxy_id ?? null) : void 0,\n                        ccTemplateId: Yh(cr),\n                        groupIds: Zt,\n                        namePrefix: xt,\n                        policy: Gt(),\n                        options: o ? void 0 : Yt,\n                        inferenceBackend: je,\n                        overwriteExisting: Be || Wt,\n                        replaceOutboundProxy: Be ? Rt : Wt && rt\n                    }))\n                })",
+      "after": "oauthAccountsResources.importSessionKeys(oT({\n                        sessionKeys: Xe,\n                        convertToSi: st,\n                        outboundProxyMode: en,\n                        outboundProxyId: en === \"manual\" ? j : \"\",\n                        assignedProxyIds: Ve,\n                        preferredProxyIds: nn,\n                        excludeProxyIds: Rt ? Ae.map(tn => tn.proxy_id ?? null) : void 0,\n                        ccTemplateId: Yh(cr),\n                        groupIds: Zt,\n                        namePrefix: xt,\n                        policy: Gt(),\n                        options: o ? void 0 : Yt,\n                        inferenceBackend: je,\n                        overwriteExisting: Be || Wt,\n                        replaceOutboundProxy: Be ? Rt : Wt && rt\n                    }))",
+      "inputs": [
+        {
+          "start": 134,
+          "end": 916
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "importSessionKeys"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(`/admin/outbound-proxies/${ee.id}/test`, {\n                method: \"POST\",\n                body: JSON.stringify({})\n            })",
+      "after": "outboundProxiesResources.createByIdTest(ee.id, {})",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 34
+        },
+        {
+          "start": 114,
+          "end": 116
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "createByIdTest"
+    },
+    {
+      "part": "276-fee.js",
+      "before": "Q(\"/admin/oauth-accounts/import-by-session-key/proxy-preview\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            session_key_count: Zr.length,\n                            inference_backend: je\n                        })\n                    })",
+      "after": "oauthAccountsResources.createImportBySessionKeyProxyPreview({\n                            session_key_count: Zr.length,\n                            inference_backend: je\n                        })",
+      "inputs": [
+        {
+          "start": 150,
+          "end": 285
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createImportBySessionKeyProxyPreview"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/usage-windows?ids=${encodeURIComponent(lt.join(\",\"))}`)",
+      "after": "oauthAccountsResources.listUsageWindowsIdsValue(encodeURIComponent(lt.join(\",\")))",
+      "inputs": [
+        {
+          "start": 45,
+          "end": 77
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "listUsageWindowsIdsValue"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/usage-windows/all\")",
+      "after": "oauthAccountsResources.listUsageWindowsAll()",
+      "inputs": [],
+      "resource": "oauthAccounts",
+      "operation": "listUsageWindowsAll"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/today-summary\")",
+      "after": "oauthAccountsResources.listTodaySummary()",
+      "inputs": [],
+      "resource": "oauthAccounts",
+      "operation": "listTodaySummary"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/vendors\")",
+      "after": "vendorsResources.list()",
+      "inputs": [],
+      "resource": "vendors",
+      "operation": "list"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/pool-summary\")",
+      "after": "oauthAccountsResources.listPoolSummary()",
+      "inputs": [],
+      "resource": "oauthAccounts",
+      "operation": "listPoolSummary"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/effective-capacity\")",
+      "after": "oauthAccountsResources.listEffectiveCapacity()",
+      "inputs": [],
+      "resource": "oauthAccounts",
+      "operation": "listEffectiveCapacity"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/bulk-refresh/${gt.id}`)",
+      "after": "oauthAccountsResources.getBulkRefreshById(gt.id)",
+      "inputs": [
+        {
+          "start": 40,
+          "end": 45
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "getBulkRefreshById"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/bulk-inference-backend/${je.id}`)",
+      "after": "oauthAccountsResources.getBulkInferenceBackendById(je.id)",
+      "inputs": [
+        {
+          "start": 50,
+          "end": 55
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "getBulkInferenceBackendById"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/bulk-system-rewrite\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        account_ids: ur.map(U => U.id),\n                        mode: br,\n                        enabled: Fr,\n                        rules: Nt\n                    })\n                })",
+      "after": "oauthAccountsResources.createBulkSystemRewrite({\n                        account_ids: ur.map(U => U.id),\n                        mode: br,\n                        enabled: Fr,\n                        rules: Nt\n                    })",
+      "inputs": [
+        {
+          "start": 126,
+          "end": 310
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createBulkSystemRewrite"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/bulk-update\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        account_ids: ur.map(be => be.id),\n                        updates: U\n                    })\n                })",
+      "after": "oauthAccountsResources.createBulkUpdate({\n                        account_ids: ur.map(be => be.id),\n                        updates: U\n                    })",
+      "inputs": [
+        {
+          "start": 118,
+          "end": 234
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createBulkUpdate"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/bulk-assign-owner\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        account_ids: ur.map(U => U.id),\n                        owner_user_id: zr || null\n                    })\n                })",
+      "after": "oauthAccountsResources.createBulkAssignOwner({\n                        account_ids: ur.map(U => U.id),\n                        owner_user_id: zr || null\n                    })",
+      "inputs": [
+        {
+          "start": 124,
+          "end": 253
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createBulkAssignOwner"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/bulk-refresh\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        account_ids: ur.map(Vt => Vt.id),\n                        include_disabled: be,\n                        force: U\n                    })\n                })",
+      "after": "oauthAccountsResources.createBulkRefresh({\n                        account_ids: ur.map(Vt => Vt.id),\n                        include_disabled: be,\n                        force: U\n                    })",
+      "inputs": [
+        {
+          "start": 119,
+          "end": 279
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createBulkRefresh"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/bulk-refresh/${qe.run_id}`)",
+      "after": "oauthAccountsResources.getBulkRefreshById(qe.run_id)",
+      "inputs": [
+        {
+          "start": 40,
+          "end": 49
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "getBulkRefreshById"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(\"/admin/oauth-accounts/bulk-inference-backend\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            account_ids: ur.map(Ka => Ka.id),\n                            target_backend: U\n                        })\n                    })",
+      "after": "oauthAccountsResources.createBulkInferenceBackend({\n                            account_ids: ur.map(Ka => Ka.id),\n                            target_backend: U\n                        })",
+      "inputs": [
+        {
+          "start": 137,
+          "end": 272
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createBulkInferenceBackend"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/bulk-inference-backend/${rn.run_id}`)",
+      "after": "oauthAccountsResources.getBulkInferenceBackendById(rn.run_id)",
+      "inputs": [
+        {
+          "start": 50,
+          "end": 59
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "getBulkInferenceBackendById"
+    },
+    {
+      "part": "282-Dee.js",
+      "before": "Q(`/admin/oauth-accounts/bulk-inference-backend/${Ca}`)",
+      "after": "oauthAccountsResources.getBulkInferenceBackendById(Ca)",
+      "inputs": [
+        {
+          "start": 50,
+          "end": 52
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "getBulkInferenceBackendById"
+    },
+    {
+      "part": "291-Lee.js",
+      "before": "Q(\"/admin/archived-accounts/owners\")",
+      "after": "archivedAccountsResources.listOwners()",
+      "inputs": [],
+      "resource": "archivedAccounts",
+      "operation": "listOwners"
+    },
+    {
+      "part": "291-Lee.js",
+      "before": "Q(`/admin/archived-accounts?${$}`, {\n            signal: P.signal\n        })",
+      "after": "archivedAccountsResources.listValue($, P.signal)",
+      "inputs": [
+        {
+          "start": 30,
+          "end": 31
+        },
+        {
+          "start": 57,
+          "end": 65
+        }
+      ],
+      "resource": "archivedAccounts",
+      "operation": "listValue"
+    },
+    {
+      "part": "291-Lee.js",
+      "before": "Q(`/admin/archived-accounts/${P.id}`)",
+      "after": "archivedAccountsResources.getById(P.id)",
+      "inputs": [
+        {
+          "start": 30,
+          "end": 34
+        }
+      ],
+      "resource": "archivedAccounts",
+      "operation": "getById"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/outbound-proxies?${Je.toString()}`)",
+      "after": "outboundProxiesResources.listValue(Je.toString())",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 42
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "listValue"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(\"/admin/settings\")",
+      "after": "settingsResources.list()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "list"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/outbound-proxies/${ne.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        status: je\n                    })\n                })",
+      "after": "outboundProxiesResources.updateById(ne.id, {\n                        status: je\n                    })",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 34
+        },
+        {
+          "start": 118,
+          "end": 176
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "updateById"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(\"/admin/vendors\")",
+      "after": "vendorsResources.list()",
+      "inputs": [],
+      "resource": "vendors",
+      "operation": "list"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/outbound-proxies/${ne.id}/vendor-grants`)",
+      "after": "outboundProxiesResources.listByIdVendorGrants(ne.id)",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 34
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "listByIdVendorGrants"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/outbound-proxies/${pe.id}/vendor-grants`, {\n                        method: \"PUT\",\n                        body: JSON.stringify({\n                            vendor_ids: it,\n                            proxy_assign_once: Wt\n                        })\n                    })",
+      "after": "outboundProxiesResources.setByIdVendorGrants(pe.id, {\n                            vendor_ids: it,\n                            proxy_assign_once: Wt\n                        })",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 34
+        },
+        {
+          "start": 138,
+          "end": 259
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "setByIdVendorGrants"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(\"/admin/outbound-proxies/delete-batch\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            ids: je,\n                            account_action: ne\n                        })\n                    })",
+      "after": "outboundProxiesResources.createDeleteBatch({\n                            ids: je,\n                            account_action: ne\n                        })",
+      "inputs": [
+        {
+          "start": 129,
+          "end": 240
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "createDeleteBatch"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/outbound-proxies/${ne.id}/test`, {\n                    method: \"POST\",\n                    body: JSON.stringify({})\n                })",
+      "after": "outboundProxiesResources.createByIdTest(ne.id, {})",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 34
+        },
+        {
+          "start": 122,
+          "end": 124
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "createByIdTest"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(\"/admin/outbound-proxies/import\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            text: ne\n                        })\n                    })",
+      "after": "outboundProxiesResources.createImport({\n                            text: ne\n                        })",
+      "inputs": [
+        {
+          "start": 123,
+          "end": 187
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "createImport"
+    },
+    {
+      "part": "293-Uee.js",
+      "before": "Q(`/admin/settings/${_T}`, {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: Je\n                    })\n                })",
+      "after": "settingsResources.setValue(_T, {\n                        value: Je\n                    })",
+      "inputs": [
+        {
+          "start": 21,
+          "end": 23
+        },
+        {
+          "start": 105,
+          "end": 162
+        }
+      ],
+      "resource": "settings",
+      "operation": "setValue"
+    },
+    {
+      "part": "294-Gee.js",
+      "before": "Q(\"/admin/proxy-error-events/settings\")",
+      "after": "proxyErrorsResources.listSettings()",
+      "inputs": [],
+      "resource": "proxyErrors",
+      "operation": "listSettings"
+    },
+    {
+      "part": "294-Gee.js",
+      "before": "Q(`/admin/proxy-error-events/summary?${N()}`)",
+      "after": "proxyErrorsResources.listSummaryValue(N())",
+      "inputs": [
+        {
+          "start": 39,
+          "end": 42
+        }
+      ],
+      "resource": "proxyErrors",
+      "operation": "listSummaryValue"
+    },
+    {
+      "part": "294-Gee.js",
+      "before": "Q(\"/admin/proxy-error-events/settings\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        level: s,\n                        retention_days: G\n                    })\n                })",
+      "after": "proxyErrorsResources.setSettings({\n                        level: s,\n                        retention_days: G\n                    })",
+      "inputs": [
+        {
+          "start": 118,
+          "end": 217
+        }
+      ],
+      "resource": "proxyErrors",
+      "operation": "setSettings"
+    },
+    {
+      "part": "297-Wee.js",
+      "before": "Q(\"/admin/proxy-error-events/settings\")",
+      "after": "proxyErrorsResources.listSettings()",
+      "inputs": [],
+      "resource": "proxyErrors",
+      "operation": "listSettings"
+    },
+    {
+      "part": "297-Wee.js",
+      "before": "Q(`/admin/proxy-error-events/summary?${K}`)",
+      "after": "proxyErrorsResources.listSummaryValue(K)",
+      "inputs": [
+        {
+          "start": 39,
+          "end": 40
+        }
+      ],
+      "resource": "proxyErrors",
+      "operation": "listSummaryValue"
+    },
+    {
+      "part": "297-Wee.js",
+      "before": "Q(`/admin/proxy-error-events?${P}`)",
+      "after": "proxyErrorsResources.listValue(P)",
+      "inputs": [
+        {
+          "start": 31,
+          "end": 32
+        }
+      ],
+      "resource": "proxyErrors",
+      "operation": "listValue"
+    },
+    {
+      "part": "298-ute.js",
+      "before": "Q(\"/admin/account-policy-templates\")",
+      "after": "policyTemplatesResources.list()",
+      "inputs": [],
+      "resource": "policyTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "298-ute.js",
+      "before": "Q(`/admin/account-policy-templates/${S.id}`, {\n                    method: \"DELETE\"\n                })",
+      "after": "policyTemplatesResources.removeById(S.id)",
+      "inputs": [
+        {
+          "start": 37,
+          "end": 41
+        }
+      ],
+      "resource": "policyTemplates",
+      "operation": "removeById"
+    },
+    {
+      "part": "298-ute.js",
+      "before": "Q(`/admin/account-policy-templates/${S.id}/set-default`, {\n                        method: \"POST\"\n                    })",
+      "after": "policyTemplatesResources.createByIdSetDefault(S.id)",
+      "inputs": [
+        {
+          "start": 37,
+          "end": 41
+        }
+      ],
+      "resource": "policyTemplates",
+      "operation": "createByIdSetDefault"
+    },
+    {
+      "part": "301-Bte.js",
+      "before": "Q(\"/admin/oauth-accounts/import-by-session-key/proxy-preview\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    session_key_count: 1\n                })\n            })",
+      "after": "oauthAccountsResources.createImportBySessionKeyProxyPreview({\n                    session_key_count: 1\n                })",
+      "inputs": [
+        {
+          "start": 134,
+          "end": 194
+        }
+      ],
+      "resource": "oauthAccounts",
+      "operation": "createImportBySessionKeyProxyPreview"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(`/admin/sk-onboarding/queue?status=${Hr.join(\",\")}&page=${g}&page_size=100${st}`)",
+      "after": "onboardingResources.listQueueStatusValuePageValuePageSize100Value(Hr.join(\",\"), g, st)",
+      "inputs": [
+        {
+          "start": 39,
+          "end": 51
+        },
+        {
+          "start": 60,
+          "end": 61
+        },
+        {
+          "start": 78,
+          "end": 80
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "listQueueStatusValuePageValuePageSize100Value"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/tasks\")",
+      "after": "onboardingResources.listTasks()",
+      "inputs": [],
+      "resource": "onboarding",
+      "operation": "listTasks"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/runs?limit=200\")",
+      "after": "onboardingResources.listRunsLimit200()",
+      "inputs": [],
+      "resource": "onboarding",
+      "operation": "listRunsLimit200"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/queue-events?limit=200\")",
+      "after": "onboardingResources.listQueueEventsLimit200()",
+      "inputs": [],
+      "resource": "onboarding",
+      "operation": "listQueueEventsLimit200"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/cc-disguise-templates\")",
+      "after": "disguiseTemplatesResources.list()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/outbound-proxies?limit=1000&available_for_binding=1\")",
+      "after": "outboundProxiesResources.listLimit1000AvailableForBinding1()",
+      "inputs": [],
+      "resource": "outboundProxies",
+      "operation": "listLimit1000AvailableForBinding1"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/queue\", {\n                            method: \"POST\",\n                            body: JSON.stringify({\n                                session_keys: it,\n                                task_id: Te || null\n                            })\n                        })",
+      "after": "onboardingResources.createQueue({\n                                session_keys: it,\n                                task_id: Te || null\n                            })",
+      "inputs": [
+        {
+          "start": 127,
+          "end": 260
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "createQueue"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(`/admin/sk-onboarding/queue/${se.id}/prebind`, {\n                    method: \"POST\"\n                })",
+      "after": "onboardingResources.createQueueByIdPrebind(se.id)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 37
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "createQueueByIdPrebind"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/queue/retry\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            ids: q,\n                            rebind_proxy: ke\n                        })\n                    })",
+      "after": "onboardingResources.createQueueRetry({\n                            ids: q,\n                            rebind_proxy: ke\n                        })",
+      "inputs": [
+        {
+          "start": 125,
+          "end": 233
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "createQueueRetry"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(\"/admin/sk-onboarding/queue/delete\", {\n                        method: \"POST\",\n                        body: JSON.stringify({\n                            ids: se\n                        })\n                    })",
+      "after": "onboardingResources.createQueueDelete({\n                            ids: se\n                        })",
+      "inputs": [
+        {
+          "start": 126,
+          "end": 189
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "createQueueDelete"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(`/admin/sk-onboarding/queue/${se.id}`, {\n                        method: \"DELETE\"\n                    })",
+      "after": "onboardingResources.removeQueueById(se.id)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 37
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "removeQueueById"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(`/admin/sk-onboarding/queue/${Z.id}/config`, {\n                        method: \"PATCH\",\n                        body: JSON.stringify(Ue)\n                    })",
+      "after": "onboardingResources.updateQueueByIdConfig(Z.id, Ue)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 36
+        },
+        {
+          "start": 135,
+          "end": 137
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "updateQueueByIdConfig"
+    },
+    {
+      "part": "314-Ste.js",
+      "before": "Q(`/admin/sk-onboarding/tasks/${se}`, {\n                        method: \"DELETE\"\n                    })",
+      "after": "onboardingResources.removeTasksById(se)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 34
+        }
+      ],
+      "resource": "onboarding",
+      "operation": "removeTasksById"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(\"/admin/cc-disguise-templates\")",
+      "after": "disguiseTemplatesResources.list()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(\"/admin/tls-profiles\")",
+      "after": "tlsProfilesResources.list()",
+      "inputs": [],
+      "resource": "tlsProfiles",
+      "operation": "list"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(\"/admin/cc-disguise-templates/system/default\")",
+      "after": "disguiseTemplatesResources.listSystemDefault()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "listSystemDefault"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(`/admin/cc-disguise-templates/${ve.id}`)",
+      "after": "disguiseTemplatesResources.getById(ve.id)",
+      "inputs": [
+        {
+          "start": 34,
+          "end": 39
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "getById"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(`/admin/cc-disguise-templates/${g.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify(ct)\n                })",
+      "after": "disguiseTemplatesResources.updateById(g.id, ct)",
+      "inputs": [
+        {
+          "start": 34,
+          "end": 38
+        },
+        {
+          "start": 122,
+          "end": 124
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "updateById"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(\"/admin/cc-disguise-templates\", {\n                    method: \"POST\",\n                    body: JSON.stringify(ct)\n                })",
+      "after": "disguiseTemplatesResources.create(ct)",
+      "inputs": [
+        {
+          "start": 113,
+          "end": 115
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "create"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(`/admin/cc-disguise-templates/${ve.id}/clone`, {\n                    method: \"POST\",\n                    body: JSON.stringify({})\n                })",
+      "after": "disguiseTemplatesResources.createByIdClone(ve.id, {})",
+      "inputs": [
+        {
+          "start": 34,
+          "end": 39
+        },
+        {
+          "start": 128,
+          "end": 130
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "createByIdClone"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(`/admin/cc-disguise-templates/${ve.id}/set-default`, {\n                        method: \"POST\"\n                    })",
+      "after": "disguiseTemplatesResources.createByIdSetDefault(ve.id)",
+      "inputs": [
+        {
+          "start": 34,
+          "end": 39
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "createByIdSetDefault"
+    },
+    {
+      "part": "317-Ote.js",
+      "before": "Q(`/admin/cc-disguise-templates/${H.id}`, {\n                            method: \"DELETE\"\n                        })",
+      "after": "disguiseTemplatesResources.removeById(H.id)",
+      "inputs": [
+        {
+          "start": 34,
+          "end": 38
+        }
+      ],
+      "resource": "disguiseTemplates",
+      "operation": "removeById"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(\"/admin/tls-profiles\")",
+      "after": "tlsProfilesResources.list()",
+      "inputs": [],
+      "resource": "tlsProfiles",
+      "operation": "list"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(\"/admin/tls-profiles\")",
+      "after": "tlsProfilesResources.list()",
+      "inputs": [],
+      "resource": "tlsProfiles",
+      "operation": "list"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(\"/admin/tls-profiles\", {\n                    method: \"POST\",\n                    body: JSON.stringify(H)\n                })",
+      "after": "tlsProfilesResources.create(H)",
+      "inputs": [
+        {
+          "start": 104,
+          "end": 105
+        }
+      ],
+      "resource": "tlsProfiles",
+      "operation": "create"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(`/admin/tls-profiles/${re.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        is_default: !0\n                    })\n                })",
+      "after": "tlsProfilesResources.updateById(re.id, {\n                        is_default: !0\n                    })",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 30
+        },
+        {
+          "start": 114,
+          "end": 176
+        }
+      ],
+      "resource": "tlsProfiles",
+      "operation": "updateById"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(`/admin/tls-profiles/${m}`, {\n                method: \"PATCH\",\n                body: JSON.stringify(H)\n            })",
+      "after": "tlsProfilesResources.updateById(m, H)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 26
+        },
+        {
+          "start": 102,
+          "end": 103
+        }
+      ],
+      "resource": "tlsProfiles",
+      "operation": "updateById"
+    },
+    {
+      "part": "319-Mte.js",
+      "before": "Q(`/admin/tls-profiles/${X.id}`, {\n                method: \"DELETE\"\n            })",
+      "after": "tlsProfilesResources.removeById(X.id)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 29
+        }
+      ],
+      "resource": "tlsProfiles",
+      "operation": "removeById"
+    },
+    {
+      "part": "323-$te.js",
+      "before": "Q(\"/admin/claude-openai-model-mappings\")",
+      "after": "modelMappingsResources.list()",
+      "inputs": [],
+      "resource": "modelMappings",
+      "operation": "list"
+    },
+    {
+      "part": "323-$te.js",
+      "before": "Q(`/admin/claude-openai-model-mappings/${u.id}`, {\n                    method: \"PATCH\",\n                    body: Y\n                })",
+      "after": "modelMappingsResources.updateByIdSerialized(u.id, Y)",
+      "inputs": [
+        {
+          "start": 41,
+          "end": 45
+        },
+        {
+          "start": 114,
+          "end": 115
+        }
+      ],
+      "resource": "modelMappings",
+      "operation": "updateByIdSerialized"
+    },
+    {
+      "part": "323-$te.js",
+      "before": "Q(\"/admin/claude-openai-model-mappings\", {\n                    method: \"POST\",\n                    body: Y\n                })",
+      "after": "modelMappingsResources.createSerialized(Y)",
+      "inputs": [
+        {
+          "start": 105,
+          "end": 106
+        }
+      ],
+      "resource": "modelMappings",
+      "operation": "createSerialized"
+    },
+    {
+      "part": "323-$te.js",
+      "before": "Q(`/admin/claude-openai-model-mappings/${E.id}`, {\n                    method: \"DELETE\"\n                })",
+      "after": "modelMappingsResources.removeById(E.id)",
+      "inputs": [
+        {
+          "start": 41,
+          "end": 45
+        }
+      ],
+      "resource": "modelMappings",
+      "operation": "removeById"
+    },
+    {
+      "part": "326-Gte.js",
+      "before": "Q(\"/admin/plans\")",
+      "after": "plansResources.list()",
+      "inputs": [],
+      "resource": "plans",
+      "operation": "list"
+    },
+    {
+      "part": "326-Gte.js",
+      "before": "Q(`/admin/plans/subscriptions/${E.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        balance: Number(k)\n                    })\n                })",
+      "after": "plansResources.updateSubscriptionsById(E.id, {\n                        balance: Number(k)\n                    })",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 36
+        },
+        {
+          "start": 120,
+          "end": 186
+        }
+      ],
+      "resource": "plans",
+      "operation": "updateSubscriptionsById"
+    },
+    {
+      "part": "326-Gte.js",
+      "before": "Q(`/admin/plans/subscriptions/${I.id}`, {\n                    method: \"DELETE\"\n                })",
+      "after": "plansResources.removeSubscriptionsById(I.id)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 36
+        }
+      ],
+      "resource": "plans",
+      "operation": "removeSubscriptionsById"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(\"/admin/plans\")",
+      "after": "plansResources.list()",
+      "inputs": [],
+      "resource": "plans",
+      "operation": "list"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(`/admin/plans/${E}`, {\n                method: \"PATCH\",\n                body: JSON.stringify({\n                    recommended: !1\n                })\n            })",
+      "after": "plansResources.updateById(E, {\n                    recommended: !1\n                })",
+      "inputs": [
+        {
+          "start": 18,
+          "end": 19
+        },
+        {
+          "start": 95,
+          "end": 150
+        }
+      ],
+      "resource": "plans",
+      "operation": "updateById"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(`/admin/plans/${o.id}`, {\n                method: \"PATCH\",\n                body: JSON.stringify(M)\n            })",
+      "after": "plansResources.updateById(o.id, M)",
+      "inputs": [
+        {
+          "start": 18,
+          "end": 22
+        },
+        {
+          "start": 98,
+          "end": 99
+        }
+      ],
+      "resource": "plans",
+      "operation": "updateById"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(\"/admin/plans\", {\n                method: \"POST\",\n                body: JSON.stringify(M)\n            })",
+      "after": "plansResources.create(M)",
+      "inputs": [
+        {
+          "start": 89,
+          "end": 90
+        }
+      ],
+      "resource": "plans",
+      "operation": "create"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(`/admin/plans/${S.id}`, {\n                method: \"DELETE\"\n            })",
+      "after": "plansResources.removeById(S.id)",
+      "inputs": [
+        {
+          "start": 18,
+          "end": 22
+        }
+      ],
+      "resource": "plans",
+      "operation": "removeById"
+    },
+    {
+      "part": "329-Wte.js",
+      "before": "Q(`/admin/plans/${S.id}`, {\n                method: \"PATCH\",\n                body: JSON.stringify({\n                    enabled: !S.enabled\n                })\n            })",
+      "after": "plansResources.updateById(S.id, {\n                    enabled: !S.enabled\n                })",
+      "inputs": [
+        {
+          "start": 18,
+          "end": 22
+        },
+        {
+          "start": 98,
+          "end": 157
+        }
+      ],
+      "resource": "plans",
+      "operation": "updateById"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(\"/admin/invoices/model-pricing\")",
+      "after": "invoicesResources.listModelPricing()",
+      "inputs": [],
+      "resource": "invoices",
+      "operation": "listModelPricing"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(`/admin/invoices/model-pricing/${o.id}`, {\n                method: \"PATCH\",\n                body: JSON.stringify({\n                    input_mtok: Number(m.input_mtok),\n                    output_mtok: Number(m.output_mtok),\n                    cache_read_mtok: Number(m.cache_read_mtok),\n                    cache_write_mtok: Number(m.cache_write_mtok),\n                    cache_write_1h_mtok: Number(m.cache_write_1h_mtok),\n                    effective_from: m.effective_from,\n                    ...P\n                })\n            })",
+      "after": "invoicesResources.updateModelPricingById(o.id, {\n                    input_mtok: Number(m.input_mtok),\n                    output_mtok: Number(m.output_mtok),\n                    cache_read_mtok: Number(m.cache_read_mtok),\n                    cache_write_mtok: Number(m.cache_write_mtok),\n                    cache_write_1h_mtok: Number(m.cache_write_1h_mtok),\n                    effective_from: m.effective_from,\n                    ...P\n                })",
+      "inputs": [
+        {
+          "start": 35,
+          "end": 39
+        },
+        {
+          "start": 115,
+          "end": 525
+        }
+      ],
+      "resource": "invoices",
+      "operation": "updateModelPricingById"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(\"/admin/invoices/model-pricing\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    model_pattern: m.model_pattern,\n                    input_mtok: Number(m.input_mtok),\n                    output_mtok: Number(m.output_mtok),\n                    cache_read_mtok: Number(m.cache_read_mtok),\n                    cache_write_mtok: Number(m.cache_write_mtok),\n                    cache_write_1h_mtok: Number(m.cache_write_1h_mtok),\n                    effective_from: m.effective_from,\n                    ...P\n                })\n            })",
+      "after": "invoicesResources.createModelPricing({\n                    model_pattern: m.model_pattern,\n                    input_mtok: Number(m.input_mtok),\n                    output_mtok: Number(m.output_mtok),\n                    cache_read_mtok: Number(m.cache_read_mtok),\n                    cache_write_mtok: Number(m.cache_write_mtok),\n                    cache_write_1h_mtok: Number(m.cache_write_1h_mtok),\n                    effective_from: m.effective_from,\n                    ...P\n                })",
+      "inputs": [
+        {
+          "start": 106,
+          "end": 568
+        }
+      ],
+      "resource": "invoices",
+      "operation": "createModelPricing"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(`/admin/invoices/model-pricing/${P.id}`, {\n                method: \"DELETE\"\n            })",
+      "after": "invoicesResources.removeModelPricingById(P.id)",
+      "inputs": [
+        {
+          "start": 35,
+          "end": 39
+        }
+      ],
+      "resource": "invoices",
+      "operation": "removeModelPricingById"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(\"/admin/invoices/billing-evaluation-failures\")",
+      "after": "invoicesResources.listBillingEvaluationFailures()",
+      "inputs": [],
+      "resource": "invoices",
+      "operation": "listBillingEvaluationFailures"
+    },
+    {
+      "part": "330-Jte.js",
+      "before": "Q(\"/admin/invoices/model-pricing/preview\", {\n                                        method: \"POST\",\n                                        body: JSON.stringify({\n                                            billing_expression: m.billing_expression,\n                                            tokens: P.tokens ?? P,\n                                            request: P.request\n                                        })\n                                    })",
+      "after": "invoicesResources.createModelPricingPreview({\n                                            billing_expression: m.billing_expression,\n                                            tokens: P.tokens ?? P,\n                                            request: P.request\n                                        })",
+      "inputs": [
+        {
+          "start": 162,
+          "end": 421
+        }
+      ],
+      "resource": "invoices",
+      "operation": "createModelPricingPreview"
+    },
+    {
+      "part": "331-Yte.js",
+      "before": "Q(\"/admin/plans/subscriptions\")",
+      "after": "plansResources.listSubscriptions()",
+      "inputs": [],
+      "resource": "plans",
+      "operation": "listSubscriptions"
+    },
+    {
+      "part": "331-Yte.js",
+      "before": "Q(\"/admin/plans\")",
+      "after": "plansResources.list()",
+      "inputs": [],
+      "resource": "plans",
+      "operation": "list"
+    },
+    {
+      "part": "331-Yte.js",
+      "before": "Q(\"/admin/plans/subscriptions/grant\", {\n                    method: \"POST\",\n                    body: JSON.stringify(E)\n                })",
+      "after": "plansResources.createSubscriptionsGrant(E)",
+      "inputs": [
+        {
+          "start": 117,
+          "end": 118
+        }
+      ],
+      "resource": "plans",
+      "operation": "createSubscriptionsGrant"
+    },
+    {
+      "part": "331-Yte.js",
+      "before": "Q(`/admin/plans/subscriptions/${E.id}`, {\n                method: \"DELETE\"\n            })",
+      "after": "plansResources.removeSubscriptionsById(E.id)",
+      "inputs": [
+        {
+          "start": 32,
+          "end": 36
+        }
+      ],
+      "resource": "plans",
+      "operation": "removeSubscriptionsById"
+    },
+    {
+      "part": "337-tre.js",
+      "before": "Q(\"/admin/campaigns\")",
+      "after": "campaignsResources.list()",
+      "inputs": [],
+      "resource": "campaigns",
+      "operation": "list"
+    },
+    {
+      "part": "337-tre.js",
+      "before": "Q(`/admin/campaigns/${S}/stats`)",
+      "after": "campaignsResources.listByIdStats(S)",
+      "inputs": [
+        {
+          "start": 22,
+          "end": 23
+        }
+      ],
+      "resource": "campaigns",
+      "operation": "listByIdStats"
+    },
+    {
+      "part": "337-tre.js",
+      "before": "Q(`/admin/campaigns/${m.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify(ue)\n                })",
+      "after": "campaignsResources.updateById(m.id, ue)",
+      "inputs": [
+        {
+          "start": 22,
+          "end": 26
+        },
+        {
+          "start": 110,
+          "end": 112
+        }
+      ],
+      "resource": "campaigns",
+      "operation": "updateById"
+    },
+    {
+      "part": "337-tre.js",
+      "before": "Q(\"/admin/campaigns\", {\n                    method: \"POST\",\n                    body: JSON.stringify(ue)\n                })",
+      "after": "campaignsResources.create(ue)",
+      "inputs": [
+        {
+          "start": 101,
+          "end": 103
+        }
+      ],
+      "resource": "campaigns",
+      "operation": "create"
+    },
+    {
+      "part": "337-tre.js",
+      "before": "Q(`/admin/campaigns/${k.id}`, {\n                        method: \"DELETE\"\n                    })",
+      "after": "campaignsResources.removeById(k.id)",
+      "inputs": [
+        {
+          "start": 22,
+          "end": 26
+        }
+      ],
+      "resource": "campaigns",
+      "operation": "removeById"
+    },
+    {
+      "part": "348-bre.js",
+      "before": "Q(`/admin/request-logs?${Ue}`)",
+      "after": "monitoringResources.requestLogs(Ue)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 27
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "requestLogs"
+    },
+    {
+      "part": "348-bre.js",
+      "before": "Q(`/admin/request-logs/${Z}?created_at=${encodeURIComponent(le)}`)",
+      "after": "monitoringResources.getRequestLogsByIdCreatedAtValue(Z, encodeURIComponent(le))",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 26
+        },
+        {
+          "start": 41,
+          "end": 63
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "getRequestLogsByIdCreatedAtValue"
+    },
+    {
+      "part": "348-bre.js",
+      "before": "Q(\"/admin/request-logs\", {\n                    method: \"DELETE\"\n                })",
+      "after": "monitoringResources.clearRequestLogs()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "clearRequestLogs"
+    },
+    {
+      "part": "352-Pre.js",
+      "before": "Q(\"/admin/log-export/kafka\")",
+      "after": "logExportResources.listKafka()",
+      "inputs": [],
+      "resource": "logExport",
+      "operation": "listKafka"
+    },
+    {
+      "part": "352-Pre.js",
+      "before": "Q(\"/admin/log-export/kafka/status\")",
+      "after": "logExportResources.listKafkaStatus()",
+      "inputs": [],
+      "resource": "logExport",
+      "operation": "listKafkaStatus"
+    },
+    {
+      "part": "352-Pre.js",
+      "before": "Q(\"/admin/log-export/kafka\", {\n                        method: \"PUT\",\n                        body: JSON.stringify(re)\n                    })",
+      "after": "logExportResources.setKafka(re)",
+      "inputs": [
+        {
+          "start": 115,
+          "end": 117
+        }
+      ],
+      "resource": "logExport",
+      "operation": "setKafka"
+    },
+    {
+      "part": "352-Pre.js",
+      "before": "Q(\"/admin/log-export/kafka/test\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        generation: e.generation\n                    })\n                })",
+      "after": "logExportResources.createKafkaTest({\n                        generation: e.generation\n                    })",
+      "inputs": [
+        {
+          "start": 113,
+          "end": 185
+        }
+      ],
+      "resource": "logExport",
+      "operation": "createKafkaTest"
+    },
+    {
+      "part": "353-Hre.js",
+      "before": "Q(`/admin/moderation-logs?${G.toString()}`)",
+      "after": "monitoringResources.moderationLogs(G.toString())",
+      "inputs": [
+        {
+          "start": 28,
+          "end": 40
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "moderationLogs"
+    },
+    {
+      "part": "354-Gre.js",
+      "before": "Q(`/admin/usage/keys?${S}`)",
+      "after": "monitoringResources.keyUsage(S)",
+      "inputs": [
+        {
+          "start": 23,
+          "end": 24
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "keyUsage"
+    },
+    {
+      "part": "356-Wre.js",
+      "before": "Q(`/admin/metrics?window=${e}`)",
+      "after": "monitoringResources.metrics(e)",
+      "inputs": [
+        {
+          "start": 27,
+          "end": 28
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "metrics"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/rules\")",
+      "after": "alertsResources.listRules()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listRules"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/channels\")",
+      "after": "alertsResources.listChannels()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listChannels"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/channels\")",
+      "after": "alertsResources.listChannels()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listChannels"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/summary\")",
+      "after": "alertsResources.listSummary()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listSummary"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/rules\")",
+      "after": "alertsResources.listRules()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listRules"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/deliveries?limit=100\")",
+      "after": "alertsResources.listDeliveriesLimit100()",
+      "inputs": [],
+      "resource": "alerts",
+      "operation": "listDeliveriesLimit100"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/rules/${S.id}`, {\n                    method: \"PUT\",\n                    body: ke\n                })",
+      "after": "alertsResources.setRulesByIdSerialized(S.id, ke)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 29
+        },
+        {
+          "start": 96,
+          "end": 98
+        }
+      ],
+      "resource": "alerts",
+      "operation": "setRulesByIdSerialized"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/rules\", {\n                    method: \"POST\",\n                    body: ke\n                })",
+      "after": "alertsResources.createRulesSerialized(ke)",
+      "inputs": [
+        {
+          "start": 89,
+          "end": 91
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createRulesSerialized"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/rules/${q.id}`, {\n                        method: \"DELETE\"\n                    })",
+      "after": "alertsResources.removeRulesById(q.id)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 29
+        }
+      ],
+      "resource": "alerts",
+      "operation": "removeRulesById"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/channels/${R.id}`, { method: \"PUT\", body: JSON.stringify(payload) })",
+      "after": "alertsResources.setChannelsById(R.id, payload)",
+      "inputs": [
+        {
+          "start": 28,
+          "end": 32
+        },
+        {
+          "start": 74,
+          "end": 81
+        }
+      ],
+      "resource": "alerts",
+      "operation": "setChannelsById"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/channels\", { method: \"POST\", body: JSON.stringify(payload) })",
+      "after": "alertsResources.createChannels(payload)",
+      "inputs": [
+        {
+          "start": 67,
+          "end": 74
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createChannels"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/channels/${R.id}`, {\n                    method: \"PUT\",\n                    body: ke\n                })",
+      "after": "alertsResources.setChannelsByIdSerialized(R.id, ke)",
+      "inputs": [
+        {
+          "start": 28,
+          "end": 32
+        },
+        {
+          "start": 99,
+          "end": 101
+        }
+      ],
+      "resource": "alerts",
+      "operation": "setChannelsByIdSerialized"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(\"/admin/alerts/channels\", {\n                    method: \"POST\",\n                    body: ke\n                })",
+      "after": "alertsResources.createChannelsSerialized(ke)",
+      "inputs": [
+        {
+          "start": 92,
+          "end": 94
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createChannelsSerialized"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/channels/${q.id}/test`, {\n                    method: \"POST\"\n                })",
+      "after": "alertsResources.createChannelsByIdTest(q.id)",
+      "inputs": [
+        {
+          "start": 28,
+          "end": 32
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createChannelsByIdTest"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/channels/${q.id}`, {\n                        method: \"DELETE\"\n                    })",
+      "after": "alertsResources.removeChannelsById(q.id)",
+      "inputs": [
+        {
+          "start": 28,
+          "end": 32
+        }
+      ],
+      "resource": "alerts",
+      "operation": "removeChannelsById"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/rules/${q.id}/ack`, {\n                    method: \"POST\"\n                })",
+      "after": "alertsResources.createRulesByIdAck(q.id)",
+      "inputs": [
+        {
+          "start": 25,
+          "end": 29
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createRulesByIdAck"
+    },
+    {
+      "part": "362-hne.js",
+      "before": "Q(`/admin/alerts/deliveries/${q.id}/retry`, {\n                    method: \"POST\"\n                })",
+      "after": "alertsResources.createDeliveriesByIdRetry(q.id)",
+      "inputs": [
+        {
+          "start": 30,
+          "end": 34
+        }
+      ],
+      "resource": "alerts",
+      "operation": "createDeliveriesByIdRetry"
+    },
+    {
+      "part": "363-vne.js",
+      "before": "Q(`/admin/audit?${E.toString()}`)",
+      "after": "monitoringResources.audit(E.toString())",
+      "inputs": [
+        {
+          "start": 18,
+          "end": 30
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "audit"
+    },
+    {
+      "part": "364-$h.js",
+      "before": "Q(\"/admin/settings/smtp\")",
+      "after": "settingsResources.listSmtp()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "listSmtp"
+    },
+    {
+      "part": "364-$h.js",
+      "before": "Q(\"/admin/settings\")",
+      "after": "settingsResources.list()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "list"
+    },
+    {
+      "part": "364-$h.js",
+      "before": "Q(\"/admin/settings/smtp\", { method: \"PUT\", body: JSON.stringify({ host: s.smtp_host ?? \"\", port: s.smtp_port ?? \"587\", secure: (s.smtp_secure ?? \"false\") === \"true\", require_tls: true, username: s.smtp_user ?? \"\", password: s.smtp_pass ?? \"\", clear_password: smtpClearPassword, from: s.smtp_from ?? \"\" }) })",
+      "after": "settingsResources.setSmtp({ host: s.smtp_host ?? \"\", port: s.smtp_port ?? \"587\", secure: (s.smtp_secure ?? \"false\") === \"true\", require_tls: true, username: s.smtp_user ?? \"\", password: s.smtp_pass ?? \"\", clear_password: smtpClearPassword, from: s.smtp_from ?? \"\" })",
+      "inputs": [
+        {
+          "start": 64,
+          "end": 303
+        }
+      ],
+      "resource": "settings",
+      "operation": "setSmtp"
+    },
+    {
+      "part": "364-$h.js",
+      "before": "Q(`/admin/settings/${B.key}`, {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: s[B.key] ?? \"\"\n                    })\n                })",
+      "after": "settingsResources.setValue(B.key, {\n                        value: s[B.key] ?? \"\"\n                    })",
+      "inputs": [
+        {
+          "start": 21,
+          "end": 26
+        },
+        {
+          "start": 108,
+          "end": 177
+        }
+      ],
+      "resource": "settings",
+      "operation": "setValue"
+    },
+    {
+      "part": "364-$h.js",
+      "before": "Q(\"/admin/settings/smtp/test\", { method: \"POST\", body: JSON.stringify({ recipient: smtpRecipient || s.smtp_from || \"\" }) })",
+      "after": "settingsResources.createSmtpTest({ recipient: smtpRecipient || s.smtp_from || \"\" })",
+      "inputs": [
+        {
+          "start": 70,
+          "end": 119
+        }
+      ],
+      "resource": "settings",
+      "operation": "createSmtpTest"
+    },
+    {
+      "part": "365-Bne.js",
+      "before": "Q(\"/admin/settings/inbound-moderation\")",
+      "after": "settingsResources.listInboundModeration()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "listInboundModeration"
+    },
+    {
+      "part": "365-Bne.js",
+      "before": "Q(\"/admin/settings/inbound-moderation\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        enabled: t.enabled,\n                        api_base_url: t.api_base_url,\n                        model: t.model,\n                        endpoint: t.endpoint,\n                        policy_mode: t.policy_mode,\n                        contextual_relaxation_enabled: t.contextual_relaxation_enabled,\n                        category_rules: t.category_rules,\n                        api_key: a,\n                        clear_api_key: u\n                    })\n                })",
+      "after": "settingsResources.setInboundModeration({\n                        enabled: t.enabled,\n                        api_base_url: t.api_base_url,\n                        model: t.model,\n                        endpoint: t.endpoint,\n                        policy_mode: t.policy_mode,\n                        contextual_relaxation_enabled: t.contextual_relaxation_enabled,\n                        category_rules: t.category_rules,\n                        api_key: a,\n                        clear_api_key: u\n                    })",
+      "inputs": [
+        {
+          "start": 118,
+          "end": 600
+        }
+      ],
+      "resource": "settings",
+      "operation": "setInboundModeration"
+    },
+    {
+      "part": "366-_ne.js",
+      "before": "Q(\"/admin/settings/request-log-categories\")",
+      "after": "settingsResources.listRequestLogCategories()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "listRequestLogCategories"
+    },
+    {
+      "part": "366-_ne.js",
+      "before": "Q(\"/admin/settings/request-log-categories\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        record_derived_requests: t.record_derived_requests,\n                        record_moderation_requests: t.record_moderation_requests,\n                        record_message_requests: t.record_message_requests\n                    })\n                })",
+      "after": "settingsResources.setRequestLogCategories({\n                        record_derived_requests: t.record_derived_requests,\n                        record_moderation_requests: t.record_moderation_requests,\n                        record_message_requests: t.record_message_requests\n                    })",
+      "inputs": [
+        {
+          "start": 122,
+          "end": 378
+        }
+      ],
+      "resource": "settings",
+      "operation": "setRequestLogCategories"
+    },
+    {
+      "part": "367-yne.js",
+      "before": "Q(\"/admin/settings/console-identifier\")",
+      "after": "settingsResources.listConsoleIdentifier()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "listConsoleIdentifier"
+    },
+    {
+      "part": "367-yne.js",
+      "before": "Q(\"/admin/settings/console_identifier\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: e.trim()\n                    })\n                })",
+      "after": "settingsResources.setConsoleIdentifier({\n                        value: e.trim()\n                    })",
+      "inputs": [
+        {
+          "start": 118,
+          "end": 181
+        }
+      ],
+      "resource": "settings",
+      "operation": "setConsoleIdentifier"
+    },
+    {
+      "part": "368-wne.js",
+      "before": "Q(\"/admin/settings\")",
+      "after": "settingsResources.list()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "list"
+    },
+    {
+      "part": "368-wne.js",
+      "before": "Q(`/admin/settings/${bP}`, {\n                        method: \"PUT\",\n                        body: JSON.stringify({\n                            value: JSON.stringify(j)\n                        })\n                    })",
+      "after": "settingsResources.setValue(bP, {\n                            value: JSON.stringify(j)\n                        })",
+      "inputs": [
+        {
+          "start": 21,
+          "end": 23
+        },
+        {
+          "start": 113,
+          "end": 193
+        }
+      ],
+      "resource": "settings",
+      "operation": "setValue"
+    },
+    {
+      "part": "369-jne.js",
+      "before": "Q(\"/admin/settings\")",
+      "after": "settingsResources.list()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "list"
+    },
+    {
+      "part": "369-jne.js",
+      "before": "Q(`/admin/settings/${wP}`, {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: t\n                })\n            })",
+      "after": "settingsResources.setValue(wP, {\n                    value: t\n                })",
+      "inputs": [
+        {
+          "start": 21,
+          "end": 23
+        },
+        {
+          "start": 97,
+          "end": 145
+        }
+      ],
+      "resource": "settings",
+      "operation": "setValue"
+    },
+    {
+      "part": "371-kne.js",
+      "before": "Q(\"/admin/invoices/model-pricing?source=license\")",
+      "after": "invoicesResources.listModelPricingSourceLicense()",
+      "inputs": [],
+      "resource": "invoices",
+      "operation": "listModelPricingSourceLicense"
+    },
+    {
+      "part": "371-kne.js",
+      "before": "Q(`/admin/invoices/model-pricing/${h.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        enabled: x.enabled,\n                        input_mtok: Number(x.input_mtok),\n                        output_mtok: Number(x.output_mtok),\n                        cache_read_mtok: Number(x.cache_read_mtok),\n                        cache_write_mtok: Number(x.cache_write_mtok),\n                        cache_write_1h_mtok: Number(x.cache_write_1h_mtok),\n                        effective_from: x.effective_from,\n                        effort_enabled: x.effort_enabled,\n                        effort_levels: x.effort_levels,\n                        default_effort: x.default_effort,\n                        inject_default_effort: x.inject_default_effort\n                    })\n                })",
+      "after": "invoicesResources.updateModelPricingById(h.id, {\n                        enabled: x.enabled,\n                        input_mtok: Number(x.input_mtok),\n                        output_mtok: Number(x.output_mtok),\n                        cache_read_mtok: Number(x.cache_read_mtok),\n                        cache_write_mtok: Number(x.cache_write_mtok),\n                        cache_write_1h_mtok: Number(x.cache_write_1h_mtok),\n                        effective_from: x.effective_from,\n                        effort_enabled: x.effort_enabled,\n                        effort_levels: x.effort_levels,\n                        default_effort: x.default_effort,\n                        inject_default_effort: x.inject_default_effort\n                    })",
+      "inputs": [
+        {
+          "start": 35,
+          "end": 39
+        },
+        {
+          "start": 123,
+          "end": 823
+        }
+      ],
+      "resource": "invoices",
+      "operation": "updateModelPricingById"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings\")",
+      "after": "settingsResources.list()",
+      "inputs": [],
+      "resource": "settings",
+      "operation": "list"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/cny_to_usd_rate\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setCnyToUsdRate({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 107,
+          "end": 164
+        }
+      ],
+      "resource": "settings",
+      "operation": "setCnyToUsdRate"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/request_log_detail_mode\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: Ne\n                    })\n                })",
+      "after": "settingsResources.setRequestLogDetailMode({\n                        value: Ne\n                    })",
+      "inputs": [
+        {
+          "start": 123,
+          "end": 180
+        }
+      ],
+      "resource": "settings",
+      "operation": "setRequestLogDetailMode"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/request_log_retention_days\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setRequestLogRetentionDays({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 118,
+          "end": 175
+        }
+      ],
+      "resource": "settings",
+      "operation": "setRequestLogRetentionDays"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/usage_refresh_enabled\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: Zt ? \"true\" : \"false\"\n                })\n            })",
+      "after": "settingsResources.setUsageRefreshEnabled({\n                    value: Zt ? \"true\" : \"false\"\n                })",
+      "inputs": [
+        {
+          "start": 113,
+          "end": 181
+        }
+      ],
+      "resource": "settings",
+      "operation": "setUsageRefreshEnabled"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/usage_refresh_interval_minutes\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setUsageRefreshIntervalMinutes({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 122,
+          "end": 179
+        }
+      ],
+      "resource": "settings",
+      "operation": "setUsageRefreshIntervalMinutes"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/network_error_same_account_retries\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setNetworkErrorSameAccountRetries({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 126,
+          "end": 183
+        }
+      ],
+      "resource": "settings",
+      "operation": "setNetworkErrorSameAccountRetries"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/network_error_after_same_account_policy\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: Et\n                })\n            })",
+      "after": "settingsResources.setNetworkErrorAfterSameAccountPolicy({\n                    value: Et\n                })",
+      "inputs": [
+        {
+          "start": 131,
+          "end": 180
+        }
+      ],
+      "resource": "settings",
+      "operation": "setNetworkErrorAfterSameAccountPolicy"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/network_error_max_retries\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(Ke)\n                })\n            })",
+      "after": "settingsResources.setNetworkErrorMaxRetries({\n                    value: String(Ke)\n                })",
+      "inputs": [
+        {
+          "start": 117,
+          "end": 174
+        }
+      ],
+      "resource": "settings",
+      "operation": "setNetworkErrorMaxRetries"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/network_error_header_timeout_seconds\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(sn)\n                })\n            })",
+      "after": "settingsResources.setNetworkErrorHeaderTimeoutSeconds({\n                    value: String(sn)\n                })",
+      "inputs": [
+        {
+          "start": 128,
+          "end": 185
+        }
+      ],
+      "resource": "settings",
+      "operation": "setNetworkErrorHeaderTimeoutSeconds"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/selection_detached_fallback_enabled\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: Ys > 0 ? \"true\" : \"false\"\n                })\n            })",
+      "after": "settingsResources.setSelectionDetachedFallbackEnabled({\n                    value: Ys > 0 ? \"true\" : \"false\"\n                })",
+      "inputs": [
+        {
+          "start": 127,
+          "end": 199
+        }
+      ],
+      "resource": "settings",
+      "operation": "setSelectionDetachedFallbackEnabled"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/selection_detached_fallback_attempts\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(Ys)\n                })\n            })",
+      "after": "settingsResources.setSelectionDetachedFallbackAttempts({\n                    value: String(Ys)\n                })",
+      "inputs": [
+        {
+          "start": 128,
+          "end": 185
+        }
+      ],
+      "resource": "settings",
+      "operation": "setSelectionDetachedFallbackAttempts"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/network_error_first_token_timeout_seconds\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(ut)\n                })\n            })",
+      "after": "settingsResources.setNetworkErrorFirstTokenTimeoutSeconds({\n                    value: String(ut)\n                })",
+      "inputs": [
+        {
+          "start": 133,
+          "end": 190
+        }
+      ],
+      "resource": "settings",
+      "operation": "setNetworkErrorFirstTokenTimeoutSeconds"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/messages_missing_stream_policy\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: xn\n                    })\n                })",
+      "after": "settingsResources.setMessagesMissingStreamPolicy({\n                        value: xn\n                    })",
+      "inputs": [
+        {
+          "start": 130,
+          "end": 187
+        }
+      ],
+      "resource": "settings",
+      "operation": "setMessagesMissingStreamPolicy"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/force_cache_ttl_5m_all\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: Ot ? \"true\" : \"false\"\n                    })\n                })",
+      "after": "settingsResources.setForceCacheTtl5mAll({\n                        value: Ot ? \"true\" : \"false\"\n                    })",
+      "inputs": [
+        {
+          "start": 122,
+          "end": 198
+        }
+      ],
+      "resource": "settings",
+      "operation": "setForceCacheTtl5mAll"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/server_web_search_side_query_normalize_enabled\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: ea ? \"true\" : \"false\"\n                })\n            })",
+      "after": "settingsResources.setServerWebSearchSideQueryNormalizeEnabled({\n                    value: ea ? \"true\" : \"false\"\n                })",
+      "inputs": [
+        {
+          "start": 138,
+          "end": 206
+        }
+      ],
+      "resource": "settings",
+      "operation": "setServerWebSearchSideQueryNormalizeEnabled"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/server_web_search_side_query_model\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: fe\n                })\n            })",
+      "after": "settingsResources.setServerWebSearchSideQueryModel({\n                    value: fe\n                })",
+      "inputs": [
+        {
+          "start": 126,
+          "end": 175
+        }
+      ],
+      "resource": "settings",
+      "operation": "setServerWebSearchSideQueryModel"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/auth_enabled_methods\", {\n                    method: \"PUT\",\n                    body: JSON.stringify({\n                        value: JSON.stringify(Li)\n                    })\n                })",
+      "after": "settingsResources.setAuthEnabledMethods({\n                        value: JSON.stringify(Li)\n                    })",
+      "inputs": [
+        {
+          "start": 120,
+          "end": 193
+        }
+      ],
+      "resource": "settings",
+      "operation": "setAuthEnabledMethods"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/prebill_usd\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setPrebillUsd({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 103,
+          "end": 160
+        }
+      ],
+      "resource": "settings",
+      "operation": "setPrebillUsd"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/settings/client_quota_5h_limit_percent\", {\n                method: \"PUT\",\n                body: JSON.stringify({\n                    value: String(fe)\n                })\n            })",
+      "after": "settingsResources.setClientQuota5hLimitPercent({\n                    value: String(fe)\n                })",
+      "inputs": [
+        {
+          "start": 121,
+          "end": 178
+        }
+      ],
+      "resource": "settings",
+      "operation": "setClientQuota5hLimitPercent"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/system/info\")",
+      "after": "monitoringResources.systemInfo()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "systemInfo"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/system/components\")",
+      "after": "monitoringResources.systemComponents()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "systemComponents"
+    },
+    {
+      "part": "376-Kne.js",
+      "before": "Q(\"/admin/system/reload\", {\n                method: \"POST\"\n            })",
+      "after": "monitoringResources.reload()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "reload"
+    },
+    {
+      "part": "593-qye.js",
+      "before": "Q(\"/admin/network-quality\")",
+      "after": "monitoringResources.networkQuality()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "networkQuality"
+    },
+    {
+      "part": "603-cbe.js",
+      "before": "Q(`/admin/host-metrics?intervalMs=${j}`)",
+      "after": "monitoringResources.hostMetrics(j)",
+      "inputs": [
+        {
+          "start": 36,
+          "end": 37
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "hostMetrics"
+    },
+    {
+      "part": "604-dbe.js",
+      "before": "Q(\"/admin/kibana/session\", {\n                method: \"POST\"\n            })",
+      "after": "monitoringResources.kibanaSession()",
+      "inputs": [],
+      "resource": "monitoring",
+      "operation": "kibanaSession"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(\"/admin/vendors\")",
+      "after": "vendorsResources.list()",
+      "inputs": [],
+      "resource": "vendors",
+      "operation": "list"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/vendors?include_usage=true${Ot?\"&model_refresh=1\":\"\"}`)",
+      "after": "vendorsResources.listIncludeUsageTrueValue(Ot?\"&model_refresh=1\":\"\")",
+      "inputs": [
+        {
+          "start": 38,
+          "end": 62
+        }
+      ],
+      "resource": "vendors",
+      "operation": "listIncludeUsageTrueValue"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(\"/admin/account-policy-templates\")",
+      "after": "policyTemplatesResources.list()",
+      "inputs": [],
+      "resource": "policyTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(\"/admin/cc-disguise-templates\")",
+      "after": "disguiseTemplatesResources.list()",
+      "inputs": [],
+      "resource": "disguiseTemplates",
+      "operation": "list"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/outbound-proxies?${Ht.toString()}`)",
+      "after": "outboundProxiesResources.listValue(Ht.toString())",
+      "inputs": [
+        {
+          "start": 29,
+          "end": 42
+        }
+      ],
+      "resource": "outboundProxies",
+      "operation": "listValue"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/vendors/${Zt.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        proxy_ids: Ar,\n                        proxy_assign_once: Jt\n                    })\n                })",
+      "after": "vendorsResources.updateById(Zt.id, {\n                        proxy_ids: Ar,\n                        proxy_assign_once: Jt\n                    })",
+      "inputs": [
+        {
+          "start": 20,
+          "end": 25
+        },
+        {
+          "start": 109,
+          "end": 217
+        }
+      ],
+      "resource": "vendors",
+      "operation": "updateById"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(\"/admin/vendors\", {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        username: q.trim(),\n                        email: ke.trim(),\n                        password: kt,\n                        ...vendorPlatform ? ag ? {\n                            vendor_role: o === \"admin\" ? \"admin\" : \"standard\"\n                        } : {} : {\n                            vendor_role: o,\n                            parent_vendor_id: o === \"standard\" && d || null,\n                            ...o !== \"agent\" && (o === \"admin\" || !d) ? {\n                                agent_id: assignAgentId || null\n                            } : {},\n                            policy_template_ids: Xn,\n                            cc_template_ids: on,\n                            group_ids: cr,\n                            can_view_pool_accounts: Hr\n                        },\n                        ...OI({\n                            actor: ag ? \"agent\" : a ? \"vendor_admin\" : \"admin\",\n                            choice: zt,\n                            delegate: Ne,\n                            vendorRole: o,\n                            manage: jt\n                        })\n                    })\n                })",
+      "after": "vendorsResources.create({\n                        username: q.trim(),\n                        email: ke.trim(),\n                        password: kt,\n                        ...vendorPlatform ? ag ? {\n                            vendor_role: o === \"admin\" ? \"admin\" : \"standard\"\n                        } : {} : {\n                            vendor_role: o,\n                            parent_vendor_id: o === \"standard\" && d || null,\n                            ...o !== \"agent\" && (o === \"admin\" || !d) ? {\n                                agent_id: assignAgentId || null\n                            } : {},\n                            policy_template_ids: Xn,\n                            cc_template_ids: on,\n                            group_ids: cr,\n                            can_view_pool_accounts: Hr\n                        },\n                        ...OI({\n                            actor: ag ? \"agent\" : a ? \"vendor_admin\" : \"admin\",\n                            choice: zt,\n                            delegate: Ne,\n                            vendorRole: o,\n                            manage: jt\n                        })\n                    })",
+      "inputs": [
+        {
+          "start": 99,
+          "end": 1235
+        }
+      ],
+      "resource": "vendors",
+      "operation": "create"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/vendors/${X.id}`, {\n                    method: \"PATCH\",\n                    body: JSON.stringify({\n                        email: ke.trim(),\n                        status: Cn,\n                        ...vendorPlatform ? ag ? {\n                            vendor_role: o === \"admin\" ? \"admin\" : \"standard\"\n                        } : {} : {\n                            vendor_role: o,\n                            parent_vendor_id: o === \"standard\" && d || null,\n                            ...o !== \"agent\" && (o === \"admin\" || !d) ? {\n                                agent_id: assignAgentId || null\n                            } : {},\n                            policy_template_ids: Xn,\n                            cc_template_ids: on,\n                            group_ids: cr,\n                            can_view_pool_accounts: Hr\n                        },\n                        ...!vendorPlatform && (X == null ? void 0 : X.vendor_role) === \"agent\" && applyToMembers && Cn !== X.status ? {\n                            apply_status_to_members: !0\n                        } : {},\n                        ...OI({\n                            actor: ag ? \"agent\" : a ? \"vendor_admin\" : \"admin\",\n                            choice: zt,\n                            delegate: Ne,\n                            vendorRole: o,\n                            manage: jt\n                        })\n                    })\n                })",
+      "after": "vendorsResources.updateById(X.id, {\n                        email: ke.trim(),\n                        status: Cn,\n                        ...vendorPlatform ? ag ? {\n                            vendor_role: o === \"admin\" ? \"admin\" : \"standard\"\n                        } : {} : {\n                            vendor_role: o,\n                            parent_vendor_id: o === \"standard\" && d || null,\n                            ...o !== \"agent\" && (o === \"admin\" || !d) ? {\n                                agent_id: assignAgentId || null\n                            } : {},\n                            policy_template_ids: Xn,\n                            cc_template_ids: on,\n                            group_ids: cr,\n                            can_view_pool_accounts: Hr\n                        },\n                        ...!vendorPlatform && (X == null ? void 0 : X.vendor_role) === \"agent\" && applyToMembers && Cn !== X.status ? {\n                            apply_status_to_members: !0\n                        } : {},\n                        ...OI({\n                            actor: ag ? \"agent\" : a ? \"vendor_admin\" : \"admin\",\n                            choice: zt,\n                            delegate: Ne,\n                            vendorRole: o,\n                            manage: jt\n                        })\n                    })",
+      "inputs": [
+        {
+          "start": 20,
+          "end": 24
+        },
+        {
+          "start": 108,
+          "end": 1422
+        }
+      ],
+      "resource": "vendors",
+      "operation": "updateById"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/vendors/${X.id}/password`, {\n                    method: \"POST\",\n                    body: JSON.stringify({\n                        password: kt\n                    })\n                })",
+      "after": "vendorsResources.createByIdPassword(X.id, {\n                        password: kt\n                    })",
+      "inputs": [
+        {
+          "start": 20,
+          "end": 24
+        },
+        {
+          "start": 116,
+          "end": 176
+        }
+      ],
+      "resource": "vendors",
+      "operation": "createByIdPassword"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(\"/admin/vendors/agent-assignment\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    vendor_ids: H,\n                    agent_id: assignAgentId || null\n                })\n            })",
+      "after": "vendorsResources.createAgentAssignment({\n                    vendor_ids: H,\n                    agent_id: assignAgentId || null\n                })",
+      "inputs": [
+        {
+          "start": 108,
+          "end": 214
+        }
+      ],
+      "resource": "vendors",
+      "operation": "createAgentAssignment"
+    },
+    {
+      "part": "608-_be.js",
+      "before": "Q(`/admin/vendors/${ce.id}`, {\n                    method: \"DELETE\"\n                })",
+      "after": "vendorsResources.removeById(ce.id)",
+      "inputs": [
+        {
+          "start": 20,
+          "end": 25
+        }
+      ],
+      "resource": "vendors",
+      "operation": "removeById"
+    },
+    {
+      "part": "609-bbe.js",
+      "before": "Q(`/admin/vendors/${e}`)",
+      "after": "vendorsResources.getById(e)",
+      "inputs": [
+        {
+          "start": 20,
+          "end": 21
+        }
+      ],
+      "resource": "vendors",
+      "operation": "getById"
+    },
+    {
+      "part": "612-Sbe.js",
+      "before": "Q(\"/admin/vendors\")",
+      "after": "vendorsResources.list()",
+      "inputs": [],
+      "resource": "vendors",
+      "operation": "list"
+    },
+    {
+      "part": "612-Sbe.js",
+      "before": "Q(`/admin/vendor-usage/queries/${o}?page=${K}&account_page=${I}`, {\n                    signal: $e.signal\n                })",
+      "after": "vendorUsageResources.getQueriesByIdPageValueAccountPageValue(o, K, I, $e.signal)",
+      "inputs": [
+        {
+          "start": 33,
+          "end": 34
+        },
+        {
+          "start": 43,
+          "end": 44
+        },
+        {
+          "start": 61,
+          "end": 62
+        },
+        {
+          "start": 96,
+          "end": 105
+        }
+      ],
+      "resource": "vendorUsage",
+      "operation": "getQueriesByIdPageValueAccountPageValue"
+    },
+    {
+      "part": "612-Sbe.js",
+      "before": "Q(\"/admin/vendor-usage/queries\", {\n                method: \"POST\",\n                body: JSON.stringify({\n                    ...h === \"all\" ? {\n                        range: \"all\"\n                    } : {\n                        since: $e,\n                        until: Qe\n                    },\n                    granularity: b,\n                    ...t && u ? {\n                        owner_user_id: u\n                    } : {}\n                })\n            })",
+      "after": "vendorUsageResources.createQueries({\n                    ...h === \"all\" ? {\n                        range: \"all\"\n                    } : {\n                        since: $e,\n                        until: Qe\n                    },\n                    granularity: b,\n                    ...t && u ? {\n                        owner_user_id: u\n                    } : {}\n                })",
+      "inputs": [
+        {
+          "start": 104,
+          "end": 455
+        }
+      ],
+      "resource": "vendorUsage",
+      "operation": "createQueries"
+    },
+    {
+      "part": "612-Sbe.js",
+      "before": "Q(`/admin/vendor-usage/queries/${o}`, {\n                method: \"DELETE\"\n            })",
+      "after": "vendorUsageResources.removeQueriesById(o)",
+      "inputs": [
+        {
+          "start": 33,
+          "end": 34
+        }
+      ],
+      "resource": "vendorUsage",
+      "operation": "removeQueriesById"
+    },
+    {
+      "part": "616-Mbe.js",
+      "before": "Q(`/admin/system-monitor/cache?hours=${e}`)",
+      "after": "monitoringResources.cache(e)",
+      "inputs": [
+        {
+          "start": 39,
+          "end": 40
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "cache"
+    },
+    {
+      "part": "616-Mbe.js",
+      "before": "Q(`/admin/system-monitor/network?windowMinutes=${e}`)",
+      "after": "monitoringResources.network(e)",
+      "inputs": [
+        {
+          "start": 49,
+          "end": 50
+        }
+      ],
+      "resource": "monitoring",
+      "operation": "network"
+    }
+  ]
+}

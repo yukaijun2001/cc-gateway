@@ -45,7 +45,7 @@ def choose_port(bind, start, containers, project, own_ids):
     bindings = []
     for container in containers:
         own = (container.get("id") in own_ids and container.get("project") == project
-               and container.get("service") == "caddy")
+               and container.get("service") in ("web", "caddy"))
         for endpoint, mappings in (container.get("ports") or {}).items():
             if not endpoint.endswith("/tcp"):
                 continue
@@ -62,7 +62,7 @@ def choose_port(bind, start, containers, project, own_ids):
         # visible to the probe, so a changed bind address must move elsewhere.
         if matching and not any(own and address == bind for address, own in matching):
             continue
-        # An unchanged running Caddy legitimately owns its existing socket.
+        # An unchanged running HTTP entrypoint legitimately owns its existing socket.
         # Never exempt another project's containers or an expanded bind address.
         if any(own and address == bind for address, own in matching):
             return port

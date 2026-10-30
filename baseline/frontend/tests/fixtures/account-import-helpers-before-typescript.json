@@ -1,0 +1,202 @@
+[
+  {
+    "name": "c3",
+    "exportName": "accountPolicyStepLabels",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "26d66b2232563b10e71e8768498b5853f9630efa79439fd7cf0550da4091d095",
+    "before": "function c3(e) {\n    return e ? {\n        stepLabel: \"策略\",\n        heading: \"策略\"\n    } : {\n        stepLabel: \"分组\",\n        heading: \"分组与伪装\"\n    }\n}"
+  },
+  {
+    "name": "yV",
+    "exportName": "vendorImportPolicy",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "18e54b333a61fb66107c9d2bb9f742870c21387f77211e49bb7012ebe2103653",
+    "before": "function yV(e) {\n    const t = {\n        group_ids: e.groupIds,\n        policy_template_id: e.policyTemplateId || void 0\n    };\n    return e.policyVisible ? {\n        max_rpm: e.policy.max_rpm,\n        max_tpm: e.policy.max_tpm,\n        max_concurrent: e.policy.max_concurrent,\n        max_sessions: e.maxSessions,\n        ...t\n    } : t\n}"
+  },
+  {
+    "name": "CV",
+    "exportName": "visibleTemplatePolicy",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "3106f1fc59fcebbea013afe4c8b0610b259d59f1816e0c14d2dd5a0de285620d",
+    "before": "function CV(e, t) {\n    return e && t.policy ? t.policy : null\n}"
+  },
+  {
+    "name": "wV",
+    "exportName": "accountAuthBackend",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "febbe73ec7bfeb50e77c0e1af96c93b003c9fa15955fb65e35fca4b658df79d0",
+    "before": "function wV(e) {\n    return e === \"api_key\" ? {\n        authKind: \"api_key\",\n        inferenceBackend: \"native\"\n    } : {\n        authKind: \"oauth\",\n        inferenceBackend: e === \"oauth_docker\" ? \"docker\" : \"native\"\n    }\n}"
+  },
+  {
+    "name": "AZ",
+    "exportName": "siTokenPattern",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "a2168a9b9b2ea477542d3859d39e3a29d7c4d558ed6e4695d5d08b287a0cb5d3",
+    "before": "const AZ = /sk-ant-si-[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+/;"
+  },
+  {
+    "name": "QF",
+    "exportName": "parseSiTokens",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "35f0bf2d0cd57b35030151e82681faeadb25265f381bbf24e4d7f33abaf55308",
+    "before": "function QF(e) {\n    const t = [],\n        r = [];\n    return e.split(/\\r?\\n/).forEach((s, i) => {\n        const a = s.trim();\n        if (!a) return;\n        const o = AZ.exec(a),\n            u = o ? a.slice(0, o.index).replace(/[\\s,，|｜;；:\\t]+$/g, \"\").trim() : \"\";\n        if (!o || o.index + o[0].length !== a.length || o[0].length > 32768 || u.length > 64) {\n            r.push(i + 1);\n            return\n        }\n        t.push({\n            name: u || `si-${String(t.length+1).padStart(3,\"0\")}`,\n            accessToken: o[0]\n        })\n    }), {\n        entries: t,\n        invalidLines: r\n    }\n}"
+  },
+  {
+    "name": "TZ",
+    "exportName": "siTokenImportPayload",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "a1cdf2518132aa02a2e26ac08e5bfc61ecb425e3d7a050b91787b4c720fd1895",
+    "before": "function TZ(e) {\n    var t, r, s;\n    return {\n        ...e.policy ?? {},\n        items: e.entries.map(i => ({\n            name: i.name,\n            access_token: i.accessToken\n        })),\n        outbound_proxy_mode: e.outboundProxyMode,\n        ...e.outboundProxyMode === \"manual\" && ((t = e.outboundProxyId) != null && t.trim()) ? {\n            outbound_proxy_id: e.outboundProxyId.trim()\n        } : {},\n        inference_backend: \"native\",\n        ...e.overwriteExisting ? {\n            overwrite_existing: !0\n        } : {},\n        ...e.overwriteExisting && e.replaceOutboundProxy ? {\n            replace_outbound_proxy: !0\n        } : {},\n        ...(r = e.ccTemplateId) != null && r.trim() ? {\n            cc_template_id: e.ccTemplateId.trim()\n        } : {},\n        ...(s = e.groupIds) != null && s.length ? {\n            group_ids: e.groupIds\n        } : {},\n        ...e.options && typeof e.options == \"object\" ? {\n            options: e.options\n        } : {}\n    }\n}"
+  },
+  {
+    "name": "PZ",
+    "exportName": "accessTokenPattern",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "6f16814c8d15e2fe3d8c17c5dad47d69f12456bb3298500b7acf03c9243cffb5",
+    "before": "const PZ = /sk-ant-oat01-[A-Za-z0-9_-]{20,}/;"
+  },
+  {
+    "name": "ZF",
+    "exportName": "parseAccessTokens",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "5b72233685c59f0f966bd84cca3b32a4a24bace4fc47c4c31d25833cc702ed55",
+    "before": "function ZF(e) {\n    const t = [],\n        r = [];\n    return e.split(/\\r?\\n/).forEach((i, a) => {\n        const o = i.trim();\n        if (!o) return;\n        const u = PZ.exec(o);\n        if (!u || u.index + u[0].length !== o.length) {\n            r.push(a + 1);\n            return\n        }\n        const d = o.slice(0, u.index).replace(/[\\s,，|｜;；:\\t]+$/g, \"\").trim();\n        if (d.length > 64) {\n            r.push(a + 1);\n            return\n        }\n        t.push({\n            name: d || `oat-${String(t.length+1).padStart(3,\"0\")}`,\n            accessToken: u[0]\n        })\n    }), {\n        entries: t,\n        invalidLines: r\n    }\n}"
+  },
+  {
+    "name": "s_",
+    "exportName": "defaultTokenExpiry",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "81fa246c911da453e36167d47826d0f4ec73202631f193d10b740f4654ef7a7a",
+    "before": "function s_(e = new Date) {\n    const t = new Date(e);\n    t.setFullYear(t.getFullYear() + 1);\n    const r = s => String(s).padStart(2, \"0\");\n    return `${t.getFullYear()}-${r(t.getMonth()+1)}-${r(t.getDate())}T${r(t.getHours())}:${r(t.getMinutes())}`\n}"
+  },
+  {
+    "name": "MZ",
+    "exportName": "accessTokenImportPayload",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "dc880f9a520461bc3b484fcb404e28e486d983fceef02b90e7721ac0e2ccf46a",
+    "before": "function MZ(e) {\n    var i, a, o;\n    const t = {\n            items: e.entries.map(u => ({\n                name: u.name,\n                access_token: u.accessToken\n            })),\n            expires_at: e.expiresAt,\n            outbound_proxy_mode: e.outboundProxyMode,\n            inference_backend: \"native\",\n            ...e.policy ?? {}\n        },\n        r = (i = e.outboundProxyId) == null ? void 0 : i.trim();\n    e.outboundProxyMode === \"manual\" && r && (t.outbound_proxy_id = r);\n    const s = (a = e.ccTemplateId) == null ? void 0 : a.trim();\n    return s && (t.cc_template_id = s), (o = e.groupIds) != null && o.length && (t.group_ids = e.groupIds), e.options && typeof e.options == \"object\" && (t.options = e.options), t\n}"
+  },
+  {
+    "name": "e6",
+    "exportName": "parseSessionKeys",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "fbee5b2b2c3ec239d367bb29cdc73656e17d9125e1ecaf76e72359265800bd70",
+    "before": "function e6(e) {\n    const t = new Set,\n        r = [];\n    for (const s of e.split(/[\\s,，;；]+/)) {\n        const i = s.trim();\n        !i || t.has(i) || (t.add(i), r.push(i))\n    }\n    return r\n}"
+  },
+  {
+    "name": "oT",
+    "exportName": "sessionKeyImportPayload",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "8795de9e6ad994e8a869caafd5e8443de62e14f6b7570146ea7274feaa431759",
+    "before": "function oT(e) {\n    var x, g, B, _, b;\n    const t = (x = e.outboundProxyId) == null ? void 0 : x.trim(),\n        r = e.outboundProxyMode ?? (t ? \"manual\" : \"direct\"),\n        s = (e.assignedProxyIds ?? []).map(y => y.trim()).filter(Boolean),\n        i = ((g = e.excludeProxyIds) == null ? void 0 : g.map(y => (y == null ? void 0 : y.trim()) || null)) ?? [],\n        a = ((B = e.preferredProxyIds) == null ? void 0 : B.map(y => (y == null ? void 0 : y.trim()) || null)) ?? [],\n        o = {\n            mode: \"auto\"\n        };\n    i.length === e.sessionKeys.length && (o.exclude_ids = i), a.length === e.sessionKeys.length && (o.preferred_ids = a);\n    const u = e.policy ?? {},\n        d = {\n            session_keys: e.sessionKeys,\n            proxy_source: r === \"auto\" && s.length === e.sessionKeys.length ? {\n                mode: \"assigned\",\n                assigned_ids: s\n            } : r === \"auto\" ? o : t ? {\n                mode: \"existing\",\n                existing_ids: [t]\n            } : {\n                mode: \"direct\"\n            },\n            ...u\n        },\n        h = (_ = e.ccTemplateId) == null ? void 0 : _.trim();\n    h && (d.cc_template_id = h), e.groupIds && e.groupIds.length > 0 && (d.group_ids = e.groupIds);\n    const m = (b = e.namePrefix) == null ? void 0 : b.trim();\n    return m && (d.name_prefix = m), e.options && typeof e.options == \"object\" && (d.options = e.options), e.inferenceBackend && (d.inference_backend = e.inferenceBackend), e.overwriteExisting && (d.overwrite_existing = !0), e.overwriteExisting && e.replaceOutboundProxy && (d.replace_outbound_proxy = !0), e.convertToSi && (d.convert_to_si = !0), d\n}"
+  },
+  {
+    "name": "LZ",
+    "exportName": "accountImportStatus",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "119464895813548ee9c714c1a252d072ca7f8c14a6a37531ced6fb031c360a2e",
+    "before": "function LZ(e) {\n    if (e.status) return e.status;\n    if (e.ok) return \"imported\";\n    if (e.duplicate) return \"duplicate\";\n    const t = (e.error ?? \"\").toLowerCase();\n    return t.includes(\"session_stale_relogin\") || t.includes(\"session is not fresh enough to grant elevated access\") ? \"reauth_required\" : t.includes(\"sessionkey invalid\") || t.includes(\"account_session_invalid\") || t.includes(\"account has no organizations\") ? \"sk_invalid\" : t.includes(\"license_quota_exceeded\") || t.includes(\"license_invalid\") ? \"quota_blocked\" : /proxy|econn|etimedout|socket|connect|tunnel|cloudflare|curl-impersonate/.test(t) ? \"proxy_failed\" : \"failed\"\n}"
+  },
+  {
+    "name": "Iv",
+    "exportName": "isRetryableImportStatus",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "87b113f45479e4d5b13a8f2fd6a4df27357bdf7ddeae843faa28a30d6443b926",
+    "before": "function Iv(e) {\n    return e === \"failed\" || e === \"proxy_failed\" || e === \"quota_blocked\" || e === \"sk_invalid\" || e === \"reauth_required\" || e === \"paused\"\n}"
+  },
+  {
+    "name": "L0",
+    "exportName": "accountImportSummary",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "f8696c55d4f73f3e5db6efd13de1824add283b99cd08ca22b803e82c23faee42",
+    "before": "function L0(e) {\n    var s, i;\n    const t = e.ok > 0,\n        r = ((i = (s = e.results) == null ? void 0 : s.find(a => !a.ok && a.error)) == null ? void 0 : i.error) ?? null;\n    return {\n        succeeded: t,\n        title: t ? \"SK 导入成功\" : \"SK 导入失败\",\n        firstError: r\n    }\n}"
+  },
+  {
+    "name": "gx",
+    "exportName": "normalizeOAuthCallback",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "3c6e0f6395dc398bac85c0e6cffcac62673f9013fc3d0161fbdeb5fe6a6e8767",
+    "before": "function gx(e) {\n    const t = e.trim();\n    if (!t || t.includes(\"#\")) return t;\n    try {\n        const r = new URL(t),\n            s = r.searchParams.get(\"code\"),\n            i = r.searchParams.get(\"state\");\n        return s && i ? `${s}#${i}` : t\n    } catch {\n        return t\n    }\n}"
+  },
+  {
+    "name": "RZ",
+    "exportName": "oauthCallbackState",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "dd1144a1489d93f1f6fe0b7b03358afa940c7b8115b7e41654b19c54c969215b",
+    "before": "function RZ(e) {\n    const t = gx(e),\n        r = t.indexOf(\"#\");\n    if (r <= 0 || r >= t.length - 1) return null;\n    const s = t.slice(0, r).trim(),\n        i = t.slice(r + 1).trim();\n    return s && i ? i : null\n}"
+  },
+  {
+    "name": "Fv",
+    "exportName": "matchesOAuthState",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "d6e99098a1ac0928af78c865350875a4f55d94ae2117c92c6139a4a99232ab71",
+    "before": "function Fv(e, t) {\n    const r = t.trim();\n    return r.length > 0 && RZ(e) === r\n}"
+  },
+  {
+    "name": "t6",
+    "exportName": "accountAuthModes",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "88cb2e4252a9f8e6b81fc20e7e8c2ac5427bcb76608630ed02b42f734bce6c94",
+    "before": "function t6(e, t) {\n    return e === \"openai\" ? [{\n        value: \"new\",\n        label: \"新登录\"\n    }] : [{\n        value: \"new\",\n        label: \"新登录\"\n    }, ...t === \"native\" ? [{\n        value: \"setup_token\",\n        label: \"自动 OAT\"\n    }, {\n        value: \"access_token\",\n        label: \"手动 OAT\"\n    }, {\n        value: \"si_token\",\n        label: \"SI 会话 Token\"\n    }] : [], {\n        value: \"import\",\n        label: \"导入 RT / AT\"\n    }, {\n        value: \"session_key\",\n        label: \"导入 SK\"\n    }, ...t === \"native\" ? [{\n        value: \"session_key_si\",\n        label: \"SK → SI\"\n    }] : []]\n}"
+  },
+  {
+    "name": "df",
+    "exportName": "accountImportStatusLabel",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "6235daea836162f160e4ed2564f5b65b18c0d8c1a3a812078ad72473c21670de",
+    "before": "function df(e) {\n    return e === \"pending\" ? \"待上号\" : e === \"running\" ? \"处理中\" : e === \"imported\" ? \"已导入\" : e === \"duplicate\" ? \"重复\" : e === \"proxy_failed\" ? \"代理失败\" : e === \"quota_blocked\" ? \"额度阻塞\" : e === \"sk_invalid\" ? \"SK 异常\" : e === \"reauth_required\" ? \"需要重新登录\" : e === \"paused\" ? \"暂停\" : \"失败\"\n}"
+  },
+  {
+    "name": "Zj",
+    "exportName": "accountImportStatusTone",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "bd5fd89394aec07e33fcc538a17fa65e52e6de8d6f873fdbcc662220bffb4ca2",
+    "before": "function Zj(e) {\n    return e === \"pending\" ? \"warn\" : e === \"running\" ? \"mute\" : e === \"imported\" ? \"ok\" : \"err\"\n}"
+  },
+  {
+    "name": "tee",
+    "exportName": "defaultPolicyTemplate",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "499b2e436bea37b97a5f64170aa411f19f0820053efef17a3e77b1afbbf7e5b3",
+    "before": "function tee(e) {\n    for (const t of e)\n        if (t.is_default) return t;\n    return null\n}"
+  },
+  {
+    "name": "Yh",
+    "exportName": "selectedCcTemplate",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "c445ea63d2ecf62954f41c723cf99b89b538e37ae9c364ae8a983a099bb773a4",
+    "before": "function Yh(e) {\n    return e.trim() || void 0\n}"
+  },
+  {
+    "name": "nee",
+    "exportName": "isValidCcTemplate",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "c6b22529d75f9b22770b0241d4b575c82c4f15cbab1b56d0774e50de9463c88b",
+    "before": "function nee(e, t) {\n    const r = Yh(e);\n    return r ? t.some(s => s.id === r) : t.some(s => s.is_default)\n}"
+  },
+  {
+    "name": "see",
+    "exportName": "defaultCcTemplateLabel",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "5871a270be118934ce77879277ca24eee47ca358529abbada6d53e6585155e90",
+    "before": "function see(e) {\n    const t = e.find(r => r.is_default);\n    return t ? `使用默认模板（当前：${t.name}）` : \"尚未设置默认模板\"\n}"
+  },
+  {
+    "name": "iee",
+    "exportName": "accountCreateSteps",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "9ab613694e2407e995bbf162abed7d93ddfd9f10f28bdf006424b03fcc4f49f6",
+    "before": "const $0 = \"该回调来自旧授权链接，请使用页面最新生成的授权链接重新授权\",\n    iee = {\n        1: \"基础\",\n        2: \"凭证\",\n        3: \"模板\",\n        4: \"策略\",\n        5: \"结果\"\n    },\n    aee = [\"imported\", \"duplicate\", \"failed\", \"proxy_failed\", \"quota_blocked\", \"sk_invalid\", \"reauth_required\"];",
+    "additionalExports": {
+      "$0": "staleOAuthCallbackMessage",
+      "aee": "accountImportStatuses"
+    }
+  },
+  {
+    "name": "H0",
+    "exportName": "accountOverwriteDescription",
+    "module": "/src/pages/accounts/import-helpers.ts",
+    "sha256": "7b334057b4b9f34a07bf27aa71dbfe636f823dbd0693558800ced8d17dd592e2",
+    "before": "function H0(e) {\n    return e.authKind === \"api_key\" ? {\n        identity: \"同厂商、同 API Base URL，且账号名相同（或 API Key 相同）\",\n        action: \"替换原 API Key，保留手动停用状态\"\n    } : e.oauthMode === \"session_key\" || e.oauthMode === \"session_key_si\" ? {\n        identity: \"Anthropic 组织 UUID 与账号 UUID 同时相同\",\n        action: \"逐条替换重复账号的 OAuth 凭据，保留手动停用状态\"\n    } : e.provider === \"openai\" ? {\n        identity: \"OpenAI Account ID 相同\",\n        action: \"替换原 OAuth 登录凭据，保留手动停用状态\"\n    } : {\n        identity: \"Anthropic 组织 UUID 与账号 UUID 同时相同\",\n        action: e.oauthMode === \"import\" ? \"替换原 Refresh Token / Access Token，保留手动停用状态\" : \"替换原 OAuth 登录凭据，保留手动停用状态\"\n    }\n}"
+  }
+]
