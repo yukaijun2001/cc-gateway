@@ -65,16 +65,8 @@ function bucketLabel(timestamp: number, granularity: string) {
 }
 
 async function computeResult(store: UsageQueryStore, task: UsageQuery): Promise<UsageQueryResult> {
-  const vendors = await store.collection('vendors');
-  const owners = new Set([task.owner_user_id]);
-  if (task.actor_role === 'vendor' && task.actor_vendor_role === 'agent') {
-    const members = vendors.filter((vendor) => !vendor.deleted_at && vendor.agent_id === task.owner_user_id);
-    const memberIds = new Set(members.map((vendor) => vendor.id));
-    for (const vendor of members) owners.add(vendor.id);
-    for (const vendor of vendors) if (!vendor.deleted_at && memberIds.has(vendor.parent_vendor_id)) owners.add(vendor.id);
-  } else if (task.actor_role === 'vendor' && task.actor_vendor_role === 'admin') {
-    for (const vendor of vendors) if (!vendor.deleted_at && vendor.parent_vendor_id === task.owner_user_id) owners.add(vendor.id);
-  }
+  const actor = task.actor_role === 'admin' ? null : (await store.collection('vendors')).find((vendor) => vendor.id === task.owner_user_id);
+  const canViewPool = task.actor_role === 'vendor' && actor?.can_view_pool_accounts === true;
   const input = task.input;
   const since = input.range === 'all' ? -Infinity : Date.parse(input.since as string);
   const until = input.range === 'all' ? Infinity : Date.parse(input.until as string);
@@ -89,7 +81,7 @@ async function computeResult(store: UsageQueryStore, task: UsageQuery): Promise<
     const account = accounts.get(row.account_id);
     if (row.account_id && !account && task.actor_role !== 'admin') return false;
     const rowOwner = account?.owner_user_id ?? (row.account_id ? null : row.user_id);
-    if (task.actor_role !== 'admin' && !owners.has(rowOwner)) return false;
+    if (task.actor_role !== 'admin' && rowOwner !== task.owner_user_id && !(canViewPool && !rowOwner)) return false;
     return !input.owner_user_id || rowOwner === input.owner_user_id;
   });
   const buckets = new Map<string, UsageRow[]>(), byAccount = new Map<string, UsageRow[]>();
@@ -161,18 +153,8 @@ export async function handleVendorUsageQueries(ctx: UsageQueryContext, tail: str
     }
     if (body.range !== 'all' && (!Number.isFinite(since) || !Number.isFinite(until))) return json(res, 400, { error: '请填写有效的开始时间和结束时间' });
     if (since > until) [since, until] = [until, since];
-    const vendors = await store.collection('vendors');
-    const owners = new Set([u.id]);
-    if (u.role === 'vendor' && u.vendor_role === 'agent') {
-      const members = vendors.filter((vendor) => !vendor.deleted_at && vendor.agent_id === u.id);
-      const memberIds = new Set(members.map((vendor) => vendor.id));
-      for (const vendor of members) owners.add(vendor.id);
-      for (const vendor of vendors) if (!vendor.deleted_at && memberIds.has(vendor.parent_vendor_id)) owners.add(vendor.id);
-    } else if (u.role === 'vendor' && u.vendor_role === 'admin') {
-      for (const vendor of vendors) if (!vendor.deleted_at && vendor.parent_vendor_id === u.id) owners.add(vendor.id);
-    }
     const owner = body.owner_user_id ? String(body.owner_user_id) : null;
-    if (owner && u.role !== 'admin' && !owners.has(owner)) return error(res, 403, 'forbidden', 'Cannot query this vendor');
+    if (owner && u.role !== 'admin' && owner !== u.id) return error(res, 403, 'forbidden', 'Cannot query this vendor');
     const createdAt = nowIso();
     const input: UsageQueryInput = body.range === 'all' ? { range: 'all', granularity } : { since: new Date(since).toISOString(), until: new Date(until).toISOString(), granularity };
     if (owner) input.owner_user_id = owner;

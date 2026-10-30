@@ -121,14 +121,15 @@ export async function handleNewBuildApi({ req, res, url, store, u, json, error, 
         const toValue = url.searchParams.get("created_to");
         const from = fromValue === "" ? null : fromValue;
         const to = toValue === "" ? null : toValue;
-        const inScope = (row: BackendRecord) => u?.role === "admin" || row.owner_user_id === u?.id || (u?.role === "vendor" && u.vendor_role === "admin" && vendors.some(v => v.id === row.owner_user_id && v.parent_vendor_id === u.id));
+        const inScope = (row: BackendRecord) => u?.role === "admin" || row.owner_user_id === u?.id || (u?.role === "vendor" && u.can_view_pool_accounts === true && !row.owner_user_id);
         let rows = (await store.collection("oauthAccounts")).filter(x => Boolean(x.deleted_at) && inScope(x));
         // Target parity (probed 2026-10-25): `owner` is a validation gate, not a
         // free-form filter.  Platform ownership is rejected outright, and any id
         // outside the caller's supplier roster is 400 rather than an empty page.
         if (owner === "__platform__") return json(res, 400, { error: "不能查询平台归属" }) ?? true;
         if (owner) {
-          const roster = new Set([u?.id, ...vendors.filter(v => u?.role === "admin" || v.parent_vendor_id === u?.id).map(v => v.id)].filter(Boolean));
+          const roster = new Set([u?.id].filter(Boolean));
+          if (u?.role === "admin") for (const vendor of vendors) roster.add(vendor.id);
           if (!roster.has(owner)) return json(res, 400, { error: "供应商筛选无效" }) ?? true;
           rows = rows.filter(x => x.owner_user_id === owner);
         }
@@ -159,19 +160,13 @@ export async function handleNewBuildApi({ req, res, url, store, u, json, error, 
         const captured = await replicaSummary(store, "owners");
         if (captured && Array.isArray(captured.items)) return json(res, 200, captured) ?? true;
         const [rows, users, vendors] = await Promise.all([store.collection("oauthAccounts"),store.collection("users"),store.collection("vendors")]);
-        const ownerIds = new Set(rows.filter(x => x.deleted_at && (u?.role === "admin" || x.owner_user_id === u?.id || (u?.vendor_role === "admin" && vendors.some(v=>v.id===x.owner_user_id&&v.parent_vendor_id===u.id)))).map(x=>x.owner_user_id).filter(Boolean));
-        // Target parity: a vendor administrator's owner filter is the full
-        // supplier roster (every child vendor), not only owners that happen to
-        // have an archived row right now.  Admin scope keeps archived owners.
-        if (u?.role === "vendor" && u?.vendor_role === "admin") {
-          for (const vendor of vendors) if (vendor.id !== u.id && vendor.parent_vendor_id === u.id) ownerIds.add(vendor.id);
-        }
+        const ownerIds = new Set(rows.filter(x => x.deleted_at && (u?.role === "admin" || x.owner_user_id === u?.id || (u?.role === "vendor" && u.can_view_pool_accounts === true && !x.owner_user_id))).map(x=>x.owner_user_id).filter(Boolean));
         return json(res, 200, { items: [...ownerIds].map(id=>{const o=users.find(x=>x.id===id)||vendors.find(x=>x.id===id);return o?{id,username:o.username}:null}).filter(Boolean) }) ?? true;
       }
       if (archived.rest.length === 1) {
         const id = decoded(archived.rest[0]!);
         const [row, users, vendors] = await Promise.all([store.get("oauthAccounts",id),store.collection("users"),store.collection("vendors")]);
-        const allowed = row && row.deleted_at && (u?.role === "admin" || row.owner_user_id === u?.id || (u?.vendor_role === "admin" && vendors.some(v=>v.id===row.owner_user_id&&v.parent_vendor_id===u.id)));
+        const allowed = row && row.deleted_at && (u?.role === "admin" || row.owner_user_id === u?.id || (u?.role === "vendor" && u.can_view_pool_accounts === true && !row.owner_user_id));
         // Target body for a well-formed but unknown/unscoped id is a single
         // `error` key with the Chinese message (probed 2026-10-25).
         if (!allowed) return json(res, 404, { error: "归档账号不存在" }) ?? true;

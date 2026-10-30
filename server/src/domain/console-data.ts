@@ -1,8 +1,7 @@
 import type { VendorScopeIdentity } from './vendor-scope.js';
-import type { ConsoleRecord, ConsoleObjectView, ConsoleStore, UsageNormalizer, ConsoleUsageApiContext, PublicKeyUsageApiContext, AccountDtoOptions, ScopeStore, UsageSummary, TimelineBucket, ConsoleUsageBucket, NormalizedConsoleLog, AccountConsoleView, AccountListStats } from './console-data-contracts.js';
+import type { ConsoleRecord, ConsoleObjectView, ConsoleStore, UsageNormalizer, ConsoleUsageApiContext, PublicKeyUsageApiContext, AccountDtoOptions, UsageSummary, TimelineBucket, ConsoleUsageBucket, NormalizedConsoleLog, AccountConsoleView, AccountListStats } from './console-data-contracts.js';
 import { createHash } from 'node:crypto';
 import { priceModelUsage } from './default-model-pricing.js';
-import { vendorOwnerIds } from './vendor-scope.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
 const num=(v: unknown)=>Number.isFinite(Number(v))?Number(v):0;
@@ -498,11 +497,18 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
   const capturedUsage=await replicaSummary(store,'usage',u);
   for(const bucket of (capturedUsage as ConsoleObjectView | null)?.buckets||[])if(bucket.client_name&&bucket.client_id&&!usageClientIds.has(bucket.client_name))usageClientIds.set(bucket.client_name,bucket.client_id);
  }
- const owners=await vendorOwnerIds(store as unknown as ScopeStore,u),accountOwners=new Map(accounts.map(row=>[row.id,row.owner_user_id]));
+ const accountOwners=new Map(accounts.map(row=>[row.id,row.owner_user_id]));
  const ownerOf=(row: ConsoleRecord)=>row.account_id||row.oauth_account_id?accountOwners.get(row.account_id||row.oauth_account_id)??null:row.user_id;
- // 供应商看自己及下级名下账号；普通用户和观察员只看自己令牌产生的记录。
- // 观察员的账号池是只读视图，不能把全站用量混进个人用量页。
- let rows=u.role==='admin'?allRows:(u.role==='vendor'?allRows.filter(v=>owners.has(ownerOf(v) as string)):allRows.filter(v=>v.user_id===u.id));
+ const visibleAccount=(row: ConsoleRecord)=>{
+  const accountId=row.account_id||row.oauth_account_id;
+  if(!accountId) return ownerOf(row)===u.id;
+  const account=accounts.find(item=>item.id===accountId);
+  if(!account||account.deleted_at) return false;
+  // 未勾选“查看总可用账号”时，供应商各级都只能看到自己名下账号的用量。
+  return account.owner_user_id===u.id||(u.can_view_pool_accounts===true&&!account.owner_user_id);
+ };
+ // 普通用户和观察员只看自己令牌产生的记录。观察员的账号池是只读视图，不能把全站用量混进个人用量页。
+ let rows=u.role==='admin'?allRows:(u.role==='vendor'?allRows.filter(visibleAccount):allRows.filter(v=>v.user_id===u.id));
  if(p==='/me/usage'&&usageClientIds.size)rows=rows.map(row=>row.client_id?row:{...row,client_id:usageClientIds.get(row.client_name)||null});
  const range=params.get('range');const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null),until=params.get('until');
  const exact=params.get('created_at');if(exact)rows=rows.filter(v=>Date.parse((v.created_at) as string)>=Date.parse(exact)&&Date.parse((v.created_at) as string)<Date.parse(exact)+1000);

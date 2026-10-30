@@ -1202,10 +1202,7 @@ export class BackendService {
     if (!canManageAccounts(actor)) fail(403, "forbidden", "Account pool access denied");
     let rows = (await this.store.collection("oauthAccounts")).filter(isClaudeAccount);
     if (isVendor(actor)) {
-      const childIds = isVendorAdmin(actor)
-        ? new Set((await this.store.find("users", (item) => item.role === "vendor" && item.parent_vendor_id === actor.id)).map((item) => item.id))
-        : new Set();
-      rows = rows.filter((item) => !item.owner_user_id || item.owner_user_id === actor.id || childIds.has(item.owner_user_id));
+      rows = rows.filter((item) => item.owner_user_id === actor.id || (actor.can_view_pool_accounts === true && !item.owner_user_id));
     }
     if (options.status) rows = rows.filter((item) => item.status === options.status);
     if (options.group) rows = rows.filter((item) => item.group_id === options.group);

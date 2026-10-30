@@ -128,15 +128,18 @@ async function probeHttp(url: unknown, timeoutMs = 3000) {
   }
 }
 
-function accountVisible(account: Row, user: Row, owners: Set<unknown> | null = null) {
+function accountVisible(account: Row, user: Row, _owners: Set<unknown> | null = null) {
   if (!isSupportedClaudeAccount(account)) return false;
   if (isAdmin(user) || isAccountPoolObserver(user)) return true;
   if (!isVendor(user)) return false;
-  return owners?.has(account?.owner_user_id) || account?.owner_user_id === user.id || (user.can_view_pool_accounts === true && !account?.owner_user_id);
+  // "查看总可用账号" 不打勾时，供应商、供应商管理员和总代理都只能看自己名下的账号。
+  // 勾选后额外看到平台总池里没有归属的可用账号，仍然看不到下级或其他供应商的账号。
+  return account?.owner_user_id === user.id || (user.can_view_pool_accounts === true && !account?.owner_user_id);
 }
 
 function accountWritable(account: Row, user: Row, owners: Set<unknown> | null = null) {
-  return isSupportedClaudeAccount(account) && !isAccountPoolObserver(user) && (isAdmin(user) || (isVendor(user) && (owners?.has(account?.owner_user_id) || account?.owner_user_id === user.id)));
+  // 查看和修改使用同一边界：未勾选只处理自己的账号，勾选也只能额外处理无归属总池账号。
+  return isSupportedClaudeAccount(account) && !isAccountPoolObserver(user) && (isAdmin(user) || accountVisible(account, user, owners));
 }
 
 function proxyVisible(proxy: BackendRecord, user: Row) {
@@ -595,7 +598,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       // Account observers may inspect every pool account, but rows that are not
       // tied to an account belong to another operator and stay out of scope.
       if(isAccountPoolObserver(u)) return Boolean(v.account_id);
-      return owners.has(owner as string);
+      const visibleAccounts = accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners));
+      return v.account_id ? visibleAccounts.some((item) => item.id === v.account_id) : owner === u.id;
     });
     const summary: BackendRecord=todaySummary(selected); summary.report_generated_at=summary.generated_at; summary.report_stale=summary.report_stale ?? false; delete summary.generated_at; delete summary.total_requests; delete summary.total_tokens;
     return json(res,200,summary);
@@ -1161,7 +1165,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
       const ts = Date.parse((row.created_at || row.createdAt || row.timestamp || "") as string);
       return Number.isFinite(ts) && ts >= startMs && ts <= endMs;
     };
-    const rows: BackendRecord[]=(await consoleUsageRows(store)).filter(inRange).filter(row=>row.account_id?visibleIds.has(row.account_id):(isAdmin(u)||owners.has(row.user_id as string))).map(row=>({...row,requests:Number(row.request_count??1),tokens:row.total_tokens,cost:row.cost}));
+    const rows: BackendRecord[]=(await consoleUsageRows(store)).filter(inRange).filter(row=>row.account_id?visibleIds.has(row.account_id):(isAdmin(u)||row.user_id===u.id)).map(row=>({...row,requests:Number(row.request_count??1),tokens:row.total_tokens,cost:row.cost}));
     const empty = () => ({ requests: 0, tokens: 0, cost: 0, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model_usage: { opus: 0, fable: 0 } });
     const add = (target: ReturnType<typeof empty>, row: BackendRecord) => {
       target.requests += Number(row.requests || row.request_count || 0);

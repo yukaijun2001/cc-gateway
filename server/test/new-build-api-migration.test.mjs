@@ -37,7 +37,7 @@ test('new-build migration preserves archived-account DTOs, six-role scope, owner
   t.mock.timers.enable({ apis: ['Date'], now: NOW });
   for (const user of roles) for (const pathname of ['/admin/archived-accounts', '/api/admin/archived-accounts/owners', '/admin/archived-accounts/' + archived, '/admin/archived-accounts/' + other, '/admin/archived-accounts/unknown', '/admin/archived-accounts/owners/extra', '/admin/archived-accounts/' + archived + '/extra']) for (const method of ['GET', 'HEAD', 'POST']) await compare(pathname, { user, method });
   for (const query of ['owner=__platform__', 'owner=unknown', 'owner=vendor', 'query=Claude', 'created_from=2026-10-02&created_to=2026-10-02', 'created_from=bad', 'created_to=bad', 'created_from=', 'page=0', 'page=1.1', 'page=2', 'page_size=10', 'page_size=50']) for (const user of [roles[0], roles[2]]) await compare('/admin/archived-accounts?' + query, { user });
-  const roster = await compare('/admin/archived-accounts/owners', { user: roles[2] }); assert.deepEqual(roster.responses[0].body.items.map(row => row.id), ['vendor', 'child']);
+  const roster = await compare('/admin/archived-accounts/owners', { user: roles[2] }); assert.deepEqual(roster.responses[0].body.items.map(row => row.id), []);
   await compare('/admin/archived-accounts/owners', { state: { settings: [{ id: 's', key: 'replica_summaries', value: { owners: { items: [{ id: 'captured', custom: true }] } } }] } });
   const dto = await compare('/admin/archived-accounts/' + archived); assert.equal(dto.responses[0].body.access_token_enc, undefined);
 });
