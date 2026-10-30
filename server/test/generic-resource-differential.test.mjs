@@ -24,4 +24,8 @@ test('generic resource migration preserves rows, status codes, actions, projecti
   await createGenericResourceHandler(now.deps)({method:'POST'},{},{id:'a',role:'admin'},url);
   assert.deepEqual(now.output,old.output);assert.deepEqual(now.state,old.state);
  }
+ const listed=fixture(),url=new URL('http://localhost/api/admin/users?expand=clients&page=1&limit=50');
+ await createGenericResourceHandler(listed.deps)({method:'GET'},{},{id:'actor',role:'admin'},url);
+ assert.equal(listed.output[0][2].users.length,2);
+ assert.equal(listed.output[0][2].total,2);
 });
