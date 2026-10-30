@@ -73,7 +73,7 @@ export function ConsoleLayout() {
                     }, {
                         value: "admin",
                         label: "管理视角"
-                    }]} onChange={b => i(b)} />}</div>}{<nav className={"flex-1 overflow-y-auto pb-4"}>{m.map(b => <div className={"mb-1"} key={b.title}>{<div className={"px-5 pt-3 pb-1 text-[10px] text-muted-foreground uppercase tracking-[0.14em] font-medium"}>{b.title}</div>}{b.items.map(y => <NavLink to={y.path} end={y.path === "/" || y.path === "/admin"} onClick={_} className={({
+                    }]} onChange={b => { i(b); r(b === "admin" ? "/admin" : "/", { replace: true }); }} />}</div>}{<nav className={"flex-1 overflow-y-auto pb-4"}>{m.map(b => <div className={"mb-1"} key={b.title}>{<div className={"px-5 pt-3 pb-1 text-[10px] text-muted-foreground uppercase tracking-[0.14em] font-medium"}>{b.title}</div>}{b.items.map(y => <NavLink to={y.path} end={y.path === "/" || y.path === "/admin"} onClick={_} className={({
                             isActive: j
                         }) => `block px-5 py-1.5 text-[13px] border-l-[2.5px] transition-colors ${j?"border-primary bg-secondary text-primary font-medium":"border-transparent text-muted-foreground hover:text-foreground"}`} key={y.path}>{y.label}</NavLink>)}</div>)}</nav>}{<div className={"px-5 py-4 border-t border-border"}>{<div className={"text-[13px] font-medium truncate"}>{e == null ? void 0 : e.username}</div>}{<div className={"text-[11px] text-muted-foreground truncate"}>{e == null ? void 0 : e.email}</div>}{<div className={"flex items-center gap-3 mt-2"}>{<button onClick={async () => {
                             await t(), r("/auth")
