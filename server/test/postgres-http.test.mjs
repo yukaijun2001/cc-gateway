@@ -85,8 +85,25 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
     assert.equal((await call("/api/admin/groups", { method: "POST", token: tokens[index], body: { name: "forbidden" } })).status, 403);
     assert.equal((await call(`/api/admin/groups/${group.data.id}`, { method: "PATCH", token: tokens[index], body: { cost_multiplier: 2 } })).status, 403);
   }
-  const key = await call("/api/clients", { method: "POST", token: tokens[5], body: { name: `${prefix}-api`, group_id: groups[0].id } });
+  const key = await call("/api/clients", { method: "POST", token: tokens[5], body: { name: `${prefix}-api` } });
   assert.equal(key.status, 201); assert.match(key.data.token, /^sk-/);
+  assert.equal(key.data.token_preview, `${key.data.token.slice(0, 10)}…`);
+  const assigned = await call(`/api/clients/${key.data.id}`, { method: "PATCH", token: tokens[5], body: { group_id: groups[0].id } });
+  assert.equal(assigned.status, 200);
+  const ownKeys = await call("/api/clients", { token: tokens[5] });
+  const listedKey = ownKeys.data.find(item => item.id === key.data.id);
+  assert.equal(listedKey.group_name, groups[0].name);
+  assert.equal(listedKey.token_preview, `${key.data.token.slice(0, 10)}…`);
+  assert.equal(listedKey.token, undefined);
+  assert.equal(listedKey.token_hash, undefined);
+  const pending = await call("/api/admin/clients/pending", { token: tokens[0] });
+  assert.equal(pending.data.find(item => item.id === key.data.id).group_name, groups[0].name);
+  assert.equal(pending.data.find(item => item.id === key.data.id).token_preview, listedKey.token_preview);
+  assert.equal((await call("/api/clients", { token: tokens[4] })).data.some(item => item.id === key.data.id), false);
+  const dbKey = (await runtime.store.pool.query("SELECT token_prefix, token_hash, extras FROM api_keys WHERE id=$1", [key.data.id])).rows[0];
+  assert.equal(dbKey.token_prefix, key.data.token.slice(0, 10));
+  assert.notEqual(dbKey.token_hash, key.data.token);
+  assert.equal(dbKey.extras.token, undefined);
   const approved = await call(`/api/admin/clients/${key.data.id}/approve`, { method: "POST", token: tokens[0], body: {} });
   assert.equal(approved.status, 200);
   await runtime.store.insert("oauthAccounts", { id: randomUUID(), provider: "anthropic", auth_kind: "oauth", inference_backend: "native", status: "active", enabled: true,
@@ -118,6 +135,14 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   assert.ok(Number(detail.data.used_usd) > 0);
   const dashboard = await call("/api/me/dashboard", { token: tokens[5] });
   assert.equal(dashboard.status, 200);
+  const rotated = await call(`/api/clients/${key.data.id}/rotate`, { method: "POST", token: tokens[5] });
+  assert.equal(rotated.status, 200);
+  assert.equal(rotated.data.token_preview, `${rotated.data.token.slice(0, 10)}…`);
+  assert.equal((await call("/v1/models", { token: key.data.token })).status, 401);
+  assert.equal((await call("/v1/models", { token: rotated.data.token })).status, 200);
+  const reloaded = await call("/api/clients", { token: tokens[5] });
+  assert.equal(reloaded.data.find(item => item.id === key.data.id).token_preview, rotated.data.token_preview);
+  assert.equal((await runtime.store.pool.query("SELECT token_prefix FROM api_keys WHERE id=$1", [key.data.id])).rows[0].token_prefix, rotated.data.token.slice(0, 10));
   console.log(JSON.stringify({ verified_roles: names, upstream_requests: received.length, usage_rows: usage.length,
     client_used_usd: detail.data.used_usd, postgres: true, controlled_upstream: true }));
 });

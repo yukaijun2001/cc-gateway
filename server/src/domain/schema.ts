@@ -379,7 +379,7 @@ export function publicClient(client: null | undefined, usageRows?: unknown): nul
 export function publicClient(client: DomainRecord | null | undefined, usageRows?: unknown): PublicClient | null;
 export function publicClient(client: DomainRecord | null | undefined, usageRows: unknown = null): PublicClient | null {
   if (!client) return null;
-  const { token_hash: _tokenHash, token_salt: _tokenSalt, ...safe } = client;
+  const { token_hash: _tokenHash, token_salt: _tokenSalt, token: _rawToken, token_prefix: prefix, token_preview: _preview, ...safe } = client;
   const stored = Number(safe.used_usd ?? safe.spend_usd ?? 0);
   let used = Number.isFinite(stored) ? stored : 0;
   if (Array.isArray(usageRows)) {
@@ -390,7 +390,10 @@ export function publicClient(client: DomainRecord | null | undefined, usageRows:
     }, 0);
     if (summed > used) used = summed;
   }
-  return { ...safe, used_usd: Number.isFinite(used) ? used : 0 };
+  // Persist only a short prefix, never the full token. Legacy hash-only keys
+  // have no recoverable preview and remain valid until explicitly rotated.
+  const preview = typeof prefix === "string" && prefix.startsWith("sk-") && prefix.length > 3 ? `${prefix.slice(0, 10)}…` : null;
+  return { ...safe, ...(preview ? { token_preview: preview } : {}), used_usd: Number.isFinite(used) ? used : 0 };
 }
 
 export function publicOAuthAccount(account: DomainRecord): DomainRecord;

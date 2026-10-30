@@ -134,8 +134,26 @@ test('management handlers preserve role gates, approvals, group assignment and u
     const actual = await createManagementHttpHandler(after.deps)({ method }, {}, actor, url);
     const description = [actor.role, actor.vendor_role, method, path, JSON.stringify(body)].join(' ');
     assert.deepEqual(actual, expected, description);
+    // The pending-client DTO now joins its assigned group name. All other
+    // output and call ordering remains compared against the frozen handler.
+    if (actor.role === 'admin' && path === '/admin/clients/pending' && method === 'GET') {
+      before.output[0][2] = before.output[0][2].map(row => ({ ...row, group_name: null }));
+      before.calls.splice(1, 0, ['collection', 'groups']);
+    }
     assert.deepEqual(after.output, before.output, description + ' output');
     assert.deepEqual(after.calls, before.calls, description + ' call order');
     assert.deepEqual(after.rows, before.rows, description + ' stored values');
   }
+});
+
+test('pending-client HTTP displays assigned group names without revealing credential hashes', async () => {
+  const h = managementHarness();
+  h.rows.clients[0].group_id = 'group';
+  h.rows.clients[0].token_hash = 'private';
+  h.rows.groups[0].name = '分组 A';
+  h.deps.publicClient = ({ token_hash, ...safe }) => safe;
+  await createManagementHttpHandler(h.deps)({ method: 'GET' }, {}, { id: 'a', role: 'admin' }, new URL('http://localhost/api/admin/clients/pending'));
+  const client = h.output[0][2][0];
+  assert.equal(client.group_name, '分组 A');
+  assert.equal('token_hash' in client, false);
 });

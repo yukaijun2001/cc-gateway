@@ -486,7 +486,7 @@ export function ClientTokenPreview({
     return n.jsx("code", {
         className: "font-mono text-[12px] text-[var(--ink-2)]",
         title: "完整令牌只在创建或轮换时显示一次；丢失请轮换",
-        children: e || "—"
+        children: e || "未保存预览"
     })
 }
 

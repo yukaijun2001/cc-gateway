@@ -776,8 +776,9 @@ export class BackendService {
     let items = await this.store.collection("clients");
     if (!all && !isAdmin(actor)) items = items.filter((item) => item.owner_user_id === actor.id);
     if (!includeDeleted) items = items.filter((item) => !item.deleted_at);
-    const amounts = await this.clientUsageAmounts();
-    return items.map((item) => publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }));
+    const [amounts, groups] = await Promise.all([this.clientUsageAmounts(), this.store.collection("groups")]);
+    const names = new Map(groups.filter((group) => !group.deleted_at).map((group) => [group.id, group.name ?? null]));
+    return items.map((item) => ({ ...publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }), group_name: names.get(item.group_id) ?? null }));
   }
 
   async getClient(actor: Actor, id: unknown) {
@@ -785,8 +786,8 @@ export class BackendService {
     const client = await this.store.get("clients", id);
     if (!client || client.deleted_at) fail(404, "client_not_found", "Client not found");
     if (!isAdmin(actor) && client.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
-    const amounts = await this.clientUsageAmounts();
-    return publicClient({ ...client, spend_usd: Math.max(asNumber(client.spend_usd), asNumber(amounts.get(client.id))) });
+    const [amounts, group] = await Promise.all([this.clientUsageAmounts(), client.group_id ? this.store.get("groups", client.group_id) : null]);
+    return { ...publicClient({ ...client, spend_usd: Math.max(asNumber(client.spend_usd), asNumber(amounts.get(client.id))) }), group_name: group && !group.deleted_at ? group.name ?? null : null };
   }
 
   async createClient(actor: Actor, input: BackendRecord = {}) {
@@ -805,6 +806,7 @@ export class BackendService {
       ip_allowlist_mode: "off",
       allowed_ips: [],
       token_hash: hashToken(rawToken),
+      token_prefix: rawToken.slice(0, 10),
       token_created_at: iso(this.clock),
     });
     await this.store.insert("clients", client);
@@ -855,7 +857,7 @@ export class BackendService {
     if (!isAdmin(actor) && current.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
     if (["suspended", "deleted"].includes(current.status as string)) fail(409, "invalid_client_state", "Cannot rotate this client");
     const rawToken = `sk-${randomBytes(24).toString("base64url")}`;
-    const updated = await this.updateCollection("clients", id, { token_hash: hashToken(rawToken), token_created_at: iso(this.clock) }, { actor, auditAction: "rotate_client" });
+    const updated = await this.updateCollection("clients", id, { token_hash: hashToken(rawToken), token_prefix: rawToken.slice(0, 10), token_created_at: iso(this.clock) }, { actor, auditAction: "rotate_client" });
     return { ...publicClient(updated), token: rawToken };
   }
 

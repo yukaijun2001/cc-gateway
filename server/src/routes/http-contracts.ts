@@ -48,7 +48,7 @@ export interface ClientHttpDependencies extends CommonHttpDependencies {
 }
 export interface ManagementRecord extends Record<string, unknown> { id?: unknown }
 export interface ManagementStore {
-  collection(name: 'users'): Promise<ManagementRecord[]>;
+  collection(name: 'users' | 'groups'): Promise<ManagementRecord[]>;
   find(name: 'clients', predicate: (row: ManagementRecord) => boolean): Promise<ManagementRecord[]>;
   get(name: 'clients' | 'groups', id: unknown): Promise<ManagementRecord | null>;
   update(name: 'clients', id: string, update: (row: ManagementRecord) => ManagementRecord): Promise<ManagementRecord>;

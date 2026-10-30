@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import * as migrated from '../dist/services/backend-service.js';
 import { COLLECTIONS } from '../dist/domain/schema.js';
+import { createClientHttpHandler } from '../dist/routes/client-http.js';
 
 // A frozen copy of the actual pre-migration service, not a rewritten oracle.
 const source = JSON.parse(await readFile(new URL('./fixtures/backend-service-before-typescript.json', import.meta.url), 'utf8'));
@@ -52,6 +53,21 @@ function stable(value, mapping = new Map()) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stable(item, mapping)]));
   return value;
 }
+function withoutClientDisplayMetadata(value) {
+  if (Array.isArray(value)) return value.map(withoutClientDisplayMetadata);
+  if (!value || typeof value !== 'object') return value;
+  if (value instanceof Map) return new Map([...value].map(([key, item]) => [key, withoutClientDisplayMetadata(item)]));
+  const copy = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutClientDisplayMetadata(item)]));
+  // The new DTO and persisted prefix are deliberate additions; preserve the
+  // legacy differential check for every other client and audit field.
+  if ('owner_user_id' in copy && 'group_id' in copy && 'quota_usd' in copy && 'name' in copy) {
+    delete copy.group_name;
+    delete copy.token_preview;
+    delete copy.token_prefix;
+  }
+  if (copy.action === 'rotate_client' && Array.isArray(copy.details?.fields)) copy.details.fields = copy.details.fields.filter(field => field !== 'token_prefix');
+  return copy;
+}
 async function outcome(operation) {
   try { return { value: await operation() }; }
   catch (error) { return { error: { name: error.name, status: error.status, code: error.code, message: error.message, details: error.details } }; }
@@ -61,11 +77,64 @@ async function compare(operation, extra = {}) {
   for (const implementation of [original, migrated]) {
     const store = repository(extra), service = new implementation.BackendService(store, { env, clock: () => now });
     const result = await outcome(() => operation(service, store));
-    results.push(stable({ result, state: store.state }));
+    results.push(stable(withoutClientDisplayMetadata({ result, state: store.state })));
   }
   assert.deepEqual(results[1], results[0]);
   return results[1].result;
 }
+
+test('client list HTTP exposes the assigned group name, follows renames, and preserves user isolation', async () => {
+  const store = repository({ clients: [
+    { id: 'mine', owner_user_id: 'user', name: 'Mine', status: 'active', group_id: 'group', token_hash: 'private' },
+    { id: 'auto', owner_user_id: 'user', name: 'Auto', status: 'active', group_id: null, token_hash: 'private' },
+    { id: 'other', owner_user_id: 'vendor', name: 'Other', status: 'active', group_id: 'default', token_hash: 'private' },
+  ] });
+  const backend = new migrated.BackendService(store, { env, clock: () => now });
+  const output = [];
+  const handler = createClientHttpHandler({ backend, json: (_res, status, value) => output.push({ status, value }),
+    error: (_res, status, code) => { throw new Error(`${status} ${code}`); },
+    readJson: async () => ({}), backendError: (_res, cause) => { throw cause; } });
+  const list = async actor => { await handler({ method: 'GET' }, {}, actor, new URL('http://localhost/api/clients')); return output.pop(); };
+  let reply = await list(actors[5]);
+  assert.equal(reply.status, 200);
+  assert.deepEqual(reply.value.map(client => client.id), ['mine', 'auto']);
+  assert.equal(reply.value[0].group_name, 'Assigned');
+  assert.equal(reply.value[1].group_name, null);
+  assert.ok(reply.value.every(client => !('token_hash' in client)));
+  await store.update('groups', 'group', { name: 'Renamed' });
+  reply = await list(actors[5]);
+  assert.equal(reply.value[0].group_name, 'Renamed');
+  assert.equal((await list(actors[0])).value.find(client => client.id === 'other').group_name, 'Default');
+});
+
+test('new and rotated client tokens persist only a short preview while legacy keys remain usable', async () => {
+  const store = repository();
+  const legacyToken = 'sk-fixture-legacy';
+  await store.update('clients', 'client', { token_hash: createHash('sha256').update(legacyToken).digest('hex') });
+  const backend = new migrated.BackendService(store, { env, clock: () => now });
+  const admin = actors[0];
+  const created = await backend.createClient(admin, { name: 'New', group_id: 'group' });
+  const raw = created.token;
+  assert.match(raw, /^sk-/);
+  assert.equal(created.token_preview, `${raw.slice(0, 10)}…`);
+  assert.equal((await store.get('clients', created.id)).token_prefix, raw.slice(0, 10));
+  assert.equal('token' in (await store.get('clients', created.id)), false);
+  let listed = (await backend.listClients(admin)).find(client => client.id === created.id);
+  assert.equal(listed.group_name, 'Assigned');
+  assert.equal(listed.token_preview, `${raw.slice(0, 10)}…`);
+  assert.equal('token' in listed, false);
+  assert.equal('token_hash' in listed, false);
+  assert.equal((await backend.authenticateClientToken(raw)).id, created.id);
+  assert.equal((await backend.getClient(admin, 'client')).token_preview ?? null, null, 'hash-only legacy keys cannot be reconstructed');
+  assert.equal((await backend.authenticateClientToken(legacyToken)).id, 'client');
+  const rotated = await backend.rotateClient(admin, created.id);
+  assert.notEqual(rotated.token, raw);
+  assert.equal(rotated.token_preview, `${rotated.token.slice(0, 10)}…`);
+  assert.equal(await backend.authenticateClientToken(raw), null);
+  assert.equal((await backend.authenticateClientToken(rotated.token)).id, created.id);
+  listed = (await backend.listClients(admin)).find(client => client.id === created.id);
+  assert.equal(listed.token_preview, `${rotated.token.slice(0, 10)}…`);
+});
 
 test('backend migration preserves six-role permission boundaries, projections and every local resource family', async t => {
   t.mock.timers.enable({ apis: ['Date'], now });

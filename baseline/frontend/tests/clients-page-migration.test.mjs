@@ -46,6 +46,18 @@ function button(tree,text){const b=nodes(tree,components.ConsoleButton).find(n=>
 function modal(tree,title){return nodes(tree,components.ConsoleModal).find(n=>n.props.title===title);}
 const row={id:'client-1',name:'Client <&>',status:'active',token_preview:'sk-...abc',created_at:'2026-10-30T02:00:00.000Z',owner_username:'user',owner_email:'user@unit.test',group_name:'group',group_id:'group-1',quota_usd:'10',used_usd:'5',quota_5h_usd:1,quota_7d_usd:5,ip_allowlist_mode:'monitor',allowed_ips:['1.2.3.4']};
 const groups=[{id:'group-1',name:'group',cost_multiplier:'0.5'}];
+test('legacy token without a saved preview is explained instead of displayed as a dash',()=>{
+ const h=harness(true);
+ const markup=renderToStaticMarkup(h.render('CW',{preview:null}));
+ assert.match(markup,/未保存预览/);
+ assert.match(markup,/完整令牌只在创建或轮换时显示一次/);
+});
+test('client table renders the assigned group supplied by the API',()=>{
+ const h=harness(true,pageState());
+ const table=nodes(h.render(),components.ConsoleTable)[0];
+ const group=table.props.columns.find(column=>column.key==='group');
+ assert.match(renderToStaticMarkup(group.render(row)),/>group</);
+});
 function pageState({loading=false,tab='mine',name='',create=false,deleting=null,rotate=null,reveal=null,edit=null}={}){return [[row],[{...row,status:'pending'}],loading,tab,null,create,name,'',false,reveal,deleting,false,rotate,false,null,edit,groups];}
 function editState({name=row.name,group=row.group_id,quota='10',mode='override',five='1',week='5',ipmode='monitor',ips='1.2.3.4',saving=false,error=''}={}){return [name,group,quota,mode,five,week,ipmode,ips,saving,error];}
 async function compare(operation,initial=[],behavior={}){

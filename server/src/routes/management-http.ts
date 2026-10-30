@@ -11,8 +11,10 @@ export function createManagementHttpHandler({ backend, store, json, error, readJ
   if (!admin(u)) return error(res, 403, "forbidden", "Platform administrator role required");
   if (p === "/admin/clients/pending" && req.method === "GET") {
     const users = await store.collection("users");
+    const groups = await store.collection("groups");
+    const groupNames = new Map(groups.filter((group) => !group.deleted_at).map((group) => [group.id, group.name ?? null]));
     const rows = await store.find("clients", (x) => x.status === "pending" && !x.deleted_at);
-    return json(res, 200, rows.map((client) => { const owner = users.find((x) => x.id === client.owner_user_id); return { ...publicClient(client), owner_username: owner?.username || null, owner_email: owner?.email || null }; }));
+    return json(res, 200, rows.map((client) => { const owner = users.find((x) => x.id === client.owner_user_id); return { ...publicClient(client), group_name: groupNames.get(client.group_id) ?? null, owner_username: owner?.username || null, owner_email: owner?.email || null }; }));
   }
   let match = p.match(/^\/admin\/clients\/([^/]+)\/(approve|reject)$/);
   if (match && req.method === "POST") {

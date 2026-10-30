@@ -1,6 +1,6 @@
 import type { ResourceTransport, MutationResult, ItemsResult } from './resource-transport.ts';
 export interface ClientRecord {
-  id: string; name: string; status?: string; owner_user_id?: string | null; group_id?: string | null;
+  id: string; name: string; status?: string; owner_user_id?: string | null; group_id?: string | null; group_name?: string | null; token_preview?: string | null;
   quota_usd?: number | string | null; quota_5h_usd?: number | string; quota_7d_usd?: number | string;
   used_usd?: number | string; spend_usd?: number | string; allowed_ips?: string[]; ip_allowlist_mode?: string;
   created_at?: string; token?: string; [field: string]: unknown;
