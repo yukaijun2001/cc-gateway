@@ -204,7 +204,10 @@ export function modelUsage(rows: ConsoleRecord[],accountIds: unknown[]) {
  };
  const ids=new Set(accountIds);
  const accounts=Object.fromEntries<ReturnType<typeof view>>(accountIds.map(id=>[id as PropertyKey,view(rows.filter(v=>v.account_id===id))]));
- const scoped=ids.size?rows.filter(v=>ids.has(v.account_id)):rows;
+ // An empty visible-account scope means this operator owns no accounts.
+ // It must not fall back to every usage row, or a newly created agent sees
+ // other operators' Opus/Fable spend on an empty account pool.
+ const scoped=rows.filter(v=>ids.has(v.account_id));
  const hasUsage = scoped.some((row) => num(row.cost) || num(row.request_count??1));
  return {accounts,summary:hasUsage ? view(scoped) : null,generated_at:hasUsage ? new Date().toISOString() : null};
 }

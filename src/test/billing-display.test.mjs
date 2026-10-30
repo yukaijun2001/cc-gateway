@@ -147,9 +147,13 @@ test("pool dashboard summary uses real cache and multiplier data", async () => {
   assert.equal(summary.upstream_cache_read, 300);
   assert.equal(summary.upstream_cache_write, 18044);
   assert.equal(summary.avg_multiplier, (0.2 * 1 + 0.08 * 1.5) / 0.28);
-  const models = modelUsage([writeOnly, cached], []);
+  const models = modelUsage([writeOnly, cached], ["deleted-account"]);
   assert.equal(models.summary.today.opus, 0.12);
   assert.ok(models.generated_at);
+  const emptyScope = modelUsage([writeOnly, cached], []);
+  assert.equal(emptyScope.accounts && Object.keys(emptyScope.accounts).length, 0);
+  assert.equal(emptyScope.summary, null);
+  assert.equal(emptyScope.generated_at, null);
 });
 
 test("a request log and its traceless usage copy count once at the group multiplier", async (t) => {
