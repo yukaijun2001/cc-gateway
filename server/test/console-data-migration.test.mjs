@@ -153,7 +153,13 @@ test('console data preserves windows, cache denominators, zero usage and account
   rows.push({ ...logs[0], created_at: 'invalid' });
   for (const selection of [[], rows, [{ cost: 0, request_count: 0 }], [{ cost: 0 }], [{ input_tokens: 0, cache_read: 0, cache_write: 0 }]]) {
     await compare('usageSummary', selection); await compare('todaySummary', selection);
-    for (const ids of [[], ['acct-a'], ['missing'], ['acct-a', 'acct-a'], [null, undefined, 123]]) await compare('modelUsage', selection, ids);
+    for (const ids of [['acct-a'], ['missing'], ['acct-a', 'acct-a'], [null, undefined, 123]]) await compare('modelUsage', selection, ids);
+    // Empty account scope is intentionally no longer compared with the frozen
+    // implementation: that version treated "no visible accounts" as every row.
+    const emptyScope = await outcome(() => migrated.modelUsage(selection, []));
+    assert.equal(emptyScope.value.summary, null);
+    assert.equal(emptyScope.value.generated_at, null);
+    assert.deepEqual(emptyScope.value.accounts, {});
     for (const account of [{ id: 'acct-a' }, { id: 'acct-b' }, {}]) {
       await compare('accountCostWindows', account, selection);
       await compare('usageWindowEntry', account, selection);

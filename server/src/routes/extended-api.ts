@@ -589,7 +589,14 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     const captured = await replicaSummary(store, "today", u);
     if (captured && !url.searchParams.has("since") && !url.searchParams.has("until")) return json(res, 200, captured);
     const rows=await consoleUsageRows(store), ownerByAccount=new Map<unknown, unknown>(accounts.map(a=>[a.id,a.owner_user_id]));
-    const selected=rows.filter(v=>isAdmin(u)||isAccountPoolObserver(u)||owners.has((v.account_id?ownerByAccount.get(v.account_id):v.user_id) as string));
+    const selected=rows.filter(v=>{
+      if(isAdmin(u)) return true;
+      const owner=v.account_id?ownerByAccount.get(v.account_id):v.user_id;
+      // Account observers may inspect every pool account, but rows that are not
+      // tied to an account belong to another operator and stay out of scope.
+      if(isAccountPoolObserver(u)) return Boolean(v.account_id);
+      return owners.has(owner as string);
+    });
     const summary: BackendRecord=todaySummary(selected); summary.report_generated_at=summary.generated_at; summary.report_stale=summary.report_stale ?? false; delete summary.generated_at; delete summary.total_requests; delete summary.total_tokens;
     return json(res,200,summary);
   }
