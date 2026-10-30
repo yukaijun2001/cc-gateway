@@ -58,9 +58,9 @@ resolve_secrets_dir
 compose config --quiet
 
 log "Fetching origin/$current_branch without changing local data or configuration..."
-git -C "$PROJECT_ROOT" fetch --ff-only origin "$current_branch"
+git -C "$PROJECT_ROOT" fetch origin "$current_branch"
 before="$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD)"
-git -C "$PROJECT_ROOT" merge --ff-only "origin/$current_branch"
+git -C "$PROJECT_ROOT" merge --ff-only "FETCH_HEAD"
 after="$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD)"
 log "Source updated: $before -> $after"
 
