@@ -23,7 +23,7 @@ test('relational PostgreSQL roundtrip, UUIDs, credentials, rollback, concurrency
     const generated = (await store.pool.query("SELECT data_type FROM information_schema.columns WHERE table_schema=$1 AND table_name='users' AND column_name='id'",[schema])).rows[0];
     assert.equal(generated.data_type, 'uuid');
     assert.equal((await store.pool.query("SELECT to_regclass('backend_state') AS name")).rows[0].name,null);
-    assert.equal((await store.pool.query('SELECT count(*)::int AS n FROM schema_migrations')).rows[0].n,1);
+    assert.equal((await store.pool.query('SELECT count(*)::int AS n FROM schema_migrations')).rows[0].n,2);
     const user = defaultUser({ username: 'relational-test', email: 'relational@test.invalid', password_hash: '$2b$test', discount_rate: '0.50' });
     const group = defaultGroup({cost_multiplier:'0.500'});
     const apiKey = defaultClient({owner_user_id:user.id,group_id:group.id,spend_usd:0});
