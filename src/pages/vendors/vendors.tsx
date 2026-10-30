@@ -55,7 +55,7 @@ function VendorsPage() {
         [ke, wt] = p.useState(""),
         [kt, it] = p.useState(""),
         [Cn, xt] = p.useState("active"),
-        [Hr, ht] = p.useState(!0),
+        [Hr, ht] = p.useState(!1),
         [zt, Wt] = p.useState("inherit"),
         [Ne, rt] = p.useState(!1),
         [jt, Yt] = p.useState<VendorPolicyManage|null>(null),
@@ -146,11 +146,11 @@ function VendorsPage() {
         }))
     }, [Je]);
     const wn = p.useCallback(() => {
-        P || (W(null), L(null), pe(""), wt(""), it(""), xt("active"), ht(!0), Wt("inherit"), rt(!1), Fr([]), br([]), gr([]))
+        P || (W(null), L(null), pe(""), wt(""), it(""), xt("active"), ht(!1), Wt("inherit"), rt(!1), Fr([]), br([]), gr([]))
     }, [P]);
 
     function Zr() {
-        u("standard"), h(""), setAssignAgentId(""), setApplyToMembers(!1), L(null), pe(""), wt(""), it(""), xt("active"), ht(!0), Fr([]), br(Yr.filter(ce => ce.is_default).map(ce => ce.id)), gr([]), W("create")
+        u("standard"), h(""), setAssignAgentId(""), setApplyToMembers(!1), L(null), pe(""), wt(""), it(""), xt("active"), ht(!1), Fr([]), br(Yr.filter(ce => ce.is_default).map(ce => ce.id)), gr([]), W("create")
     }
 
     function Pr(ce:VendorRecord) {
