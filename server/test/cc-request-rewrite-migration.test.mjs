@@ -16,6 +16,14 @@ function comparable(result) {
   if (typeof session === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(session)) copy.value.headers['x-claude-code-session-id'] = '<fresh UUID>';
   return copy;
 }
+function withoutCountTokenLimit(result) {
+  if (result?.value?.payload && Object.hasOwn(result.value.payload, 'max_tokens')) {
+    const payload = { ...result.value.payload };
+    delete payload.max_tokens;
+    return { ...result, value: { ...result.value, payload } };
+  }
+  return result;
+}
 function compare(input) {
   const before = structuredClone(input);
   const a = outcome(() => baseline.rewriteClaudeRequest(input));
@@ -44,7 +52,12 @@ test('CC rewrite preserves thinking, max tokens, temperatures, count tokens and 
   for (const thinking of [undefined, { type: 'disabled' }, { type: 'enabled', budget_tokens: 32 }, { type: 'enabled', budget_tokens: 4096 }, { type: 'adaptive' }]) {
     for (const max_tokens of [undefined, 0, 32, 4096, 100000, '1200']) for (const countTokens of [false, true]) {
       for (const validate of [{}, { aggressiveDisguise: false }, { aggressiveDisguise: false, normalizeTemperature: false, shapeAutoComplete: false }]) {
-        compare({ payload: { ...payload, thinking, max_tokens, temperature: .2 }, template, options: { validate, clean: { passthroughMaxTokens: false } }, countTokens });
+        const input = { payload: { ...payload, thinking, max_tokens, temperature: .2 }, template, options: { validate, clean: { passthroughMaxTokens: false } }, countTokens };
+        if (countTokens) {
+          const before = structuredClone(input);
+          assert.deepEqual(withoutCountTokenLimit(outcome(() => current.rewriteClaudeRequest(input))), withoutCountTokenLimit(outcome(() => baseline.rewriteClaudeRequest(input))));
+          assert.deepEqual(input, before, 'request/account/template must not be mutated');
+        } else compare(input);
       }
     }
   }
@@ -100,6 +113,28 @@ test('CC rewrite preserves sensitive-header filters, overrides, beta filtering a
   const first = current.rewriteClaudeRequest({ payload, template: simpleTemplate, options: {} }); const second = current.rewriteClaudeRequest({ payload, template: simpleTemplate, options: {} });
   assert.match(first.headers['x-claude-code-session-id'], /^[0-9a-f-]{36}$/); assert.notEqual(first.headers['x-claude-code-session-id'], second.headers['x-claude-code-session-id']);
   compare({ payload, template: simpleTemplate, options: {} });
+});
+
+test('CC rewrite relocates request-only fields found inside content before forwarding', () => {
+  const misplaced = {
+    model: 'claude-sonnet-5-5',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'hello', max_tokens: 2048, safeguards: { mode: 'standard' }, cache_control: { type: 'ephemeral', max_tokens: 8 } }] }],
+    system: [{ type: 'text', text: 'instructions', safeguards: [{ type: 'cyber' }] }],
+    tools: [{ name: 'Read', max_tokens: 16, input_schema: { type: 'object', properties: { path: { safeguards: true } } } }],
+  };
+  const result = current.rewriteClaudeRequest({ payload: misplaced, template: null, options: null });
+  assert.equal(result.payload.max_tokens, 2048);
+  assert.deepEqual(result.payload.safeguards, { mode: 'standard' });
+  assert.equal(JSON.stringify(result.payload).includes('"max_tokens":2048,"safeguards"'), true);
+  assert.equal(JSON.stringify({ messages: result.payload.messages, system: result.payload.system, tools: result.payload.tools }).includes('max_tokens'), false);
+  assert.equal(JSON.stringify({ messages: result.payload.messages, system: result.payload.system, tools: result.payload.tools }).includes('safeguards'), false);
+  const preserved = current.rewriteClaudeRequest({ payload: { ...misplaced, max_tokens: 4096, safeguards: { mode: 'caller' } }, template: null, options: null });
+  const normalized = current.rewriteClaudeRequest({ payload: misplaced, template, options: { validate: { aggressiveDisguise: false } } });
+  assert.equal(normalized.payload.max_tokens, 2048);
+  assert.deepEqual(normalized.payload.safeguards, { mode: 'standard' });
+  assert.equal(JSON.stringify({ messages: normalized.payload.messages, system: normalized.payload.system, tools: normalized.payload.tools }).includes('max_tokens'), false);
+  assert.equal(preserved.payload.max_tokens, 4096);
+  assert.deepEqual(preserved.payload.safeguards, { mode: 'caller' });
 });
 
 test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows and final tail semantics', () => {

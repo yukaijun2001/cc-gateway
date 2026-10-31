@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
 import { DEFAULT_ACCOUNT_OPTIONS, normalizeAccountOptions } from "./account-policy-templates.js";
-import { createSseRestorer, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
+import { createSseRestorer, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
 import { categoryEnabled, readRequestLogCategories } from "./request-log-settings.js";
@@ -74,6 +74,9 @@ function sendJson(res: GatewayResponse, status: number, value: unknown, headers:
 }
 function sendError(res: GatewayResponse, status: number, type: string, message: unknown, extra: GatewayRecord = {}) {
   return sendJson(res, status, { type: "error", error: { type, message }, ...extra });
+}
+function clientCancelled(cause: GatewayFailure | null | undefined) {
+  return String(cause?.message || "") === "client_disconnected";
 }
 function bearer(req: GatewayRequest) {
   const raw = req.headers.authorization || req.headers["x-api-key"] || "";
@@ -375,7 +378,8 @@ export class ClaudeGateway {
       const cause = failure(caught);
       clearTimeout(timeout); signal?.removeEventListener?.("abort", onAbort);
       if (cause?.code === "account_runtime_unavailable") return { response: null, error: cause.code, status: 503 };
-      return { response: null, error: cause?.name === "AbortError" ? "upstream_timeout" : "upstream_request_failed", status: cause?.name === "AbortError" ? 504 : 502 };
+      if (cause?.name === "AbortError") return { response: null, error: "upstream_timeout", status: 504 };
+      return { response: null, error: "upstream_request_failed", status: 502 };
     }
   }
 
@@ -395,13 +399,15 @@ export class ClaudeGateway {
           last_error: error || null,
           last_used_at: now,
         };
+        const previousError = String(old.error_message || old.last_error || "");
+        const clearStaleCancellation = !error && /^(?:aborted|client_disconnected|client_cancelled)$/i.test(previousError);
         const usageWindows = old.usage_windows && typeof old.usage_windows === "object" ? old.usage_windows : {};
         const day = now.slice(0, 10);
         const window = usageWindows[day] && typeof usageWindows[day] === "object" ? usageWindows[day] : {};
         usageWindows[day] = { ...window, requests: asInt(window.requests) + 1, ...Object.fromEntries(["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].map((key) => [key, asInt(window[key]) + asInt(usage[key])])) };
         // active_concurrency is released separately in finally; preserving the
         // persisted value here avoids racing a second request's lease.
-        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: "upstream_error", error_message: String(error).slice(0, 500) } : {}) }, { create: false });
+        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: "upstream_error", error_message: String(error).slice(0, 500) } : clearStaleCancellation ? { error_code: null, error_message: null } : {}) }, { create: false });
       });
     } catch { /* metrics cannot turn a successful upstream response into failure */ }
   }
@@ -518,6 +524,10 @@ export class ClaudeGateway {
       return sendError(res, cause.status || 400, cause.code || "invalid_request_error", cause.status === 413 ? "Request body is too large" : "Request body must be valid JSON");
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return sendError(res, 400, "invalid_request_error", "Request body must be an object");
+    const callerSuppliedMaxTokens = Object.hasOwn(payload, "max_tokens");
+    relocateMisplacedRequestFields(payload, payload);
+    if (countTokens && !callerSuppliedMaxTokens) delete payload.max_tokens;
+    if (countTokens) delete payload.safeguards;
     if (typeof payload.model !== "string" || !/^claude-[A-Za-z0-9._:-]{1,150}$/.test(payload.model)) return sendError(res, 400, "invalid_request_error", "A Claude model is required");
     if (!isPublicClaudeModel(payload.model, this.env)) return sendError(res, 400, "invalid_request_error", "Requested model is not available");
     if (!Array.isArray(payload.messages) || !payload.messages.length) return sendError(res, 400, "invalid_request_error", "messages are required");
@@ -628,8 +638,10 @@ export class ClaudeGateway {
       if (!response) {
         completedLatencyMs = Date.now() - started;
         await done();
-        await this.updateAccountMetrics(account, {}, { statusCode: result.status || 502, error: result.error, latencyMs: completedLatencyMs, concurrent: getActive(account) });
-        await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "error", status_code: result.status || 502, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: result.error, account_id: account.id, oauth_account_id: account.id });
+        const cancelled = result.cancelled === true || result.error === "client_cancelled";
+        if (!cancelled) await this.updateAccountMetrics(account, {}, { statusCode: result.status || 502, error: result.error, latencyMs: completedLatencyMs, concurrent: getActive(account) });
+        await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: cancelled ? "cancelled" : "error", status_code: result.status || 502, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: result.error, account_id: account.id, oauth_account_id: account.id });
+        if (cancelled) return;
         return sendError(res, result.status || 502, "api_error", result.error || "Claude upstream request failed", { request_id: traceId });
       }
       if (!response.ok) {
@@ -731,19 +743,24 @@ export class ClaudeGateway {
       completedLatencyMs ??= Date.now() - started;
       await done();
       const streamFailure = streamObservation?.error;
-      const failureStatus = streamFailure?.status || cause?.status || 502;
-      const failureType = streamFailure?.type || cause?.code || "gateway_error";
-      await this.updateAccountMetrics(account, {}, { statusCode: failureStatus, error: streamFailure?.type || cause?.message || "gateway_error", latencyMs: completedLatencyMs, concurrent: getActive(account) });
+      const cancelled = !streamFailure && clientCancelled(cause);
+      const failureStatus = streamFailure?.status || (cancelled ? 499 : cause?.status || 502);
+      const failureType = streamFailure?.type || (cancelled ? "client_cancelled" : cause?.code || "gateway_error");
+      const failureMessage = streamFailure?.type || (cancelled ? null : cause?.message || "gateway_error");
+      if (!cancelled) await this.updateAccountMetrics(account, {}, { statusCode: failureStatus, error: failureMessage, latencyMs: completedLatencyMs, concurrent: getActive(account) });
       const upstreamFailed = Boolean(result?.response);
       await this.logRequestIfEnabled(countTokens ? "derived" : "message", {
-        ...logBase, request_model: payload.model, status: "error", status_code: failureStatus,
-        latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), blocked: !upstreamFailed,
+        ...logBase, request_model: payload.model, status: cancelled ? "cancelled" : "error", status_code: failureStatus,
+        latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), blocked: !upstreamFailed && !cancelled,
         block_source: upstreamFailed ? "up" : "gw", block_reason: failureType,
-        ...(streamFailure ? { upstream_http_status: result!.response!.status, upstream_error_type: streamFailure.type, error_message: streamFailure.type } : {}),
+        ...(streamFailure ? { upstream_http_status: result!.response!.status, upstream_error_type: streamFailure.type, error_message: streamFailure.type } : cancelled ? { error_message: "client_cancelled" } : {}),
         account_id: account.id, oauth_account_id: account.id,
       });
-      if (!res.headersSent) return sendError(res, cause?.status || 502, cause?.code || "api_error", cause?.status ? cause.message : "Claude gateway request failed", { request_id: traceId });
-      try { res.destroy(cause as Error); } catch { /* noop */ }
+      if (cancelled || res.headersSent) {
+        try { res.destroy(cause as Error); } catch { /* noop */ }
+        return;
+      }
+      return sendError(res, cause?.status || 502, cause?.code || "api_error", cause?.status ? cause.message : "Claude gateway request failed", { request_id: traceId });
     } finally {
       clearTimeout(totalTimeout);
       result?.cleanup?.();

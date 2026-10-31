@@ -275,6 +275,24 @@ function normalizeMaxTokens(payload: RewritePayloadView, options: NormalizedAcco
   payload.max_tokens = present ? Math.min(cap, Math.max(1024, payload.max_tokens!)) : cap;
 }
 
+const REQUEST_ONLY_CONTENT_FIELDS = ["max_tokens", "safeguards"] as const;
+
+function hoistRequestFields(target: RewriteRecord, source: RewriteRecord) {
+  for (const field of REQUEST_ONLY_CONTENT_FIELDS) {
+    if (!Object.hasOwn(source, field)) continue;
+    if (target[field] === undefined) target[field] = source[field];
+    delete source[field];
+  }
+}
+
+export function relocateMisplacedRequestFields(value: unknown, target: RewriteRecord, seen = new WeakSet<object>()) {
+  if (!isObject(value) && !Array.isArray(value)) return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (isObject(value) && value !== target) hoistRequestFields(target, value);
+  for (const nested of Object.values(value)) relocateMisplacedRequestFields(nested, target, seen);
+}
+
 function thinkingActive(payload: RewritePayloadView) {
   return isObject(payload?.thinking) && ["enabled", "adaptive"].includes(String(payload.thinking.type));
 }
@@ -401,8 +419,18 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
     if (options.clean.capCacheControl) capCacheControl(body);
     normalizeTemperature(body, options);
-    if (!countTokens) normalizeMaxTokens(body, options);
   }
+  if (isObject(body)) relocateMisplacedRequestFields(body, body);
+  // Count-token requests reject safeguards. A top-level max_tokens remains
+  // owned by the caller; only values recovered from content are removed.
+  if (countTokens && isObject(body)) {
+    const callerSuppliedMaxTokens = Object.hasOwn(payload ?? {}, "max_tokens");
+    if (!callerSuppliedMaxTokens) delete body.max_tokens;
+    delete body.safeguards;
+  }
+  // Recover request fields before filling defaults. Otherwise a missing
+  // top-level max_tokens becomes the model cap and hides the caller's value.
+  if (canonical && !countTokens) normalizeMaxTokens(body, options);
 
   const headers: Record<string, string> = {
     accept: "application/json",

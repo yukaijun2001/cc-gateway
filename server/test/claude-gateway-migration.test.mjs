@@ -175,9 +175,50 @@ test('Claude gateway migration preserves body limits, SSE backpressure, disconne
     return sanitize({ state: store.state, logs, events, listeners: { close: res.listenerCount('close'), drain: res.listenerCount('drain') } });
   }
   for (const mode of ['declared-large', 'actual-large', 'drain', 'disconnect', 'partial-failure']) {
-    const a = await exercise(baseline, mode), b = await exercise(current, mode); assert.deepEqual(b, a, mode);
+    const a = await exercise(baseline, mode), b = await exercise(current, mode);
+    if (mode !== 'disconnect') assert.deepEqual(b, a, mode);
     assert.equal(b.listeners.drain, 0);
     if (mode.includes('large')) { assert.equal(b.events[0].status, 413); assert.equal(b.logs.length, 0); }
-    else { assert.equal(b.state.oauthAccounts[0].active_concurrency, 0); assert.equal(b.logs[0].status, mode === 'drain' ? 'success' : 'error'); }
+    else { assert.equal(b.state.oauthAccounts[0].active_concurrency, 0); assert.equal(b.logs[0].status, mode === 'drain' ? 'success' : mode === 'disconnect' ? 'cancelled' : 'error'); }
+    if (mode === 'disconnect') {
+      assert.equal(b.state.oauthAccounts[0].usage, undefined);
+      assert.equal(b.state.oauthAccounts[0].error_message ?? null, null);
+      assert.equal(b.logs[0].status, 'cancelled');
+      assert.equal(b.logs[0].error_message, 'client_cancelled');
+      assert.equal(a.state.oauthAccounts[0].usage.last_error, 'client_disconnected');
+    }
   }
+});
+
+test('client cancellation and abort do not persist an account error, while upstream timeout does', async t => {
+  setup(t);
+  async function exercise(mode) {
+    current.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account('a', { error_code: 'upstream_error', error_message: 'aborted', usage: { last_error: 'aborted', requests: 1 } })] });
+    const logs = [];
+    const gateway = current.createClaudeGateway({ store, backend: { async authenticateClientToken() { return { id: 'client', owner_user_id: 'user', group_id: 'g' }; }, async appendRequest(row) { logs.push(row); } }, env: { CLAUDE_UPSTREAM_RETRIES: '0', CLAUDE_UPSTREAM_TIMEOUT_MS: '1000' }, fetchImpl: async (_url, options) => {
+      if (mode === 'timeout') throw Object.assign(Error('The operation was aborted'), { name: 'AbortError' });
+      if (mode === 'abort') { options.signal.dispatchEvent(new Event('abort')); throw new DOMException('aborted', 'AbortError'); }
+      return success();
+    } });
+    const req = Readable.from([Buffer.from(JSON.stringify(requestBody))]);
+    req.method = 'POST'; req.headers = { 'x-api-key': 'key' };
+    if (mode === 'abort') req.aborted = true;
+    const res = new EventEmitter(); res.headersSent = false; res.writableEnded = false;
+    res.writeHead = () => { res.headersSent = true; }; res.end = () => { res.writableEnded = true; }; res.destroy = () => {};
+    await gateway.handle(req, res);
+    return { account: store.state.oauthAccounts[0], log: logs[0] };
+  }
+  const timeout = await exercise('timeout');
+  assert.equal(timeout.account.usage.last_error, 'upstream_timeout');
+  assert.equal(timeout.account.error_message, 'upstream_timeout');
+  assert.equal(timeout.log.status, 'error');
+  const abort = await exercise('abort');
+  assert.equal(abort.account.usage.last_error, 'upstream_timeout');
+  assert.equal(abort.account.error_message, 'upstream_timeout');
+  assert.equal(abort.log.status, 'error');
+  const successResult = await exercise('success');
+  assert.equal(successResult.account.usage.last_error, null);
+  assert.equal(successResult.account.error_message, null);
+  assert.equal(successResult.log.status, 'success');
 });
