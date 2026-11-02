@@ -124,17 +124,18 @@ test('CC rewrite relocates request-only fields found inside content before forwa
   };
   const result = current.rewriteClaudeRequest({ payload: misplaced, template: null, options: null });
   assert.equal(result.payload.max_tokens, 2048);
-  assert.deepEqual(result.payload.safeguards, { mode: 'standard' });
-  assert.equal(JSON.stringify(result.payload).includes('"max_tokens":2048,"safeguards"'), true);
+  assert.equal(Object.hasOwn(result.payload, 'safeguards'), false);
+  assert.equal(JSON.stringify(result.payload).includes('safeguards'), false);
   assert.equal(JSON.stringify({ messages: result.payload.messages, system: result.payload.system, tools: result.payload.tools }).includes('max_tokens'), false);
   assert.equal(JSON.stringify({ messages: result.payload.messages, system: result.payload.system, tools: result.payload.tools }).includes('safeguards'), false);
   const preserved = current.rewriteClaudeRequest({ payload: { ...misplaced, max_tokens: 4096, safeguards: { mode: 'caller' } }, template: null, options: null });
   const normalized = current.rewriteClaudeRequest({ payload: misplaced, template, options: { validate: { aggressiveDisguise: false } } });
   assert.equal(normalized.payload.max_tokens, 2048);
-  assert.deepEqual(normalized.payload.safeguards, { mode: 'standard' });
+  assert.equal(Object.hasOwn(normalized.payload, 'safeguards'), false);
   assert.equal(JSON.stringify({ messages: normalized.payload.messages, system: normalized.payload.system, tools: normalized.payload.tools }).includes('max_tokens'), false);
   assert.equal(preserved.payload.max_tokens, 4096);
-  assert.deepEqual(preserved.payload.safeguards, { mode: 'caller' });
+  assert.equal(Object.hasOwn(preserved.payload, 'safeguards'), false);
+  assert.equal(JSON.stringify(preserved.payload).includes('safeguards'), false);
 });
 
 test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows and final tail semantics', () => {

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SettlementInput } from '../services/request-billing.js';
 export type GatewayFetch = (url: string, options: RequestInit & {proxyUrl?: string; tlsProfile?: unknown}) => Promise<Response>;
 export type GatewayRecord = Record<string, unknown>;
-export interface GatewayLease { id?: string; expires_at?: number }
+export interface GatewayLease { id?: string; expires_at?: number; derived_session_id?: string; created_at?: string; last_used_at?: string; reuse_count?: number }
 /** Internal views preserve existing property operations on persisted rows.
  * They do not add validation or coerce JSON at the runtime boundary. */
 export interface GatewayRow extends GatewayRecord {
@@ -29,7 +29,7 @@ export interface GatewayOptions {
   runtimeFetchImpl?: typeof fetch; licenseAccess?: (() => Promise<GatewayRecord>) | null;
   env?: NodeJS.ProcessEnv;
 }
-export interface AccountSelection { account: GatewayRow | null; leaseId?: string; reason?: string; retryAfter?: number }
+export interface AccountSelection { account: GatewayRow | null; leaseId?: string; sessionId?: string; reason?: string; retryAfter?: number }
 export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string> }
 export interface UpstreamResult { response: Response | null; error?: string; status?: number; cancelled?: boolean; cleanup?: () => void }
 export interface GatewayFailure { name?: string; message?: string; status?: number; code?: string }

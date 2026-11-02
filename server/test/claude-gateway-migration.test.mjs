@@ -77,7 +77,8 @@ test('Claude gateway migration preserves pool eligibility, transactional leases,
       const eligible = await gateway.accounts(), first = await gateway.selectAccount({ group_id: 'g' }), second = await gateway.selectAccount({ group_id: 'g' }), busy = await gateway.selectAccount({ group_id: 'g' });
       await gateway.releaseAccount(first.account, first.leaseId); const again = await gateway.selectAccount({ group_id: 'g' }, second.account.id);
       await gateway.releaseAccount(second.account, second.leaseId); await gateway.releaseAccount(again.account, again.leaseId);
-      results.push(sanitize({ eligible, first, second, busy, again, state: store.state }));
+      const comparable = value => JSON.parse(JSON.stringify(sanitize(value), (key, item) => ['derived_session_id', 'created_at', 'last_used_at', 'reuse_count', 'sessionId'].includes(key) ? undefined : item));
+      results.push(comparable({ eligible, first, second, busy, again, state: store.state }));
     }
     assert.deepEqual(results[1], results[0]); assert.equal(results[1].busy.reason, 'all_accounts_busy');
   }
@@ -221,4 +222,35 @@ test('client cancellation and abort do not persist an account error, while upstr
   assert.equal(successResult.account.usage.last_error, null);
   assert.equal(successResult.account.error_message, null);
   assert.equal(successResult.log.status, 'success');
+});
+
+test('active session slots keep a displayable session id from caller metadata or a fresh gateway id', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account()] });
+  const calls = [];
+  const gateway = current.createClaudeGateway({
+    store,
+    backend: { async authenticateClientToken() { return { id: 'client', owner_user_id: 'user', group_id: 'g' }; } },
+    env: { CLAUDE_UPSTREAM_RETRIES: '0', CLAUDE_UPSTREAM_TIMEOUT_MS: '1000' },
+    fetchImpl: async (_url, options) => {
+      calls.push(JSON.parse(options.body));
+      const lease = structuredClone(store.state.oauthAccounts[0].gateway_leases?.[0]);
+      calls[0].activeLease = lease;
+      assert.equal(typeof lease?.derived_session_id, 'string');
+      assert.equal(lease.derived_session_id.length > 0, true);
+      assert.equal(typeof lease.created_at, 'string');
+      assert.equal(lease.last_used_at, lease.created_at);
+      assert.equal(lease.reuse_count, 0);
+      return success();
+    },
+  });
+  const payload = { ...requestBody, metadata: { user_id: JSON.stringify({ session_id: 'caller-session-1' }) } };
+  const req = Readable.from([Buffer.from(JSON.stringify(payload))]);
+  req.method = 'POST'; req.headers = { 'x-api-key': 'key' };
+  const res = new EventEmitter(); res.headersSent = false; res.writableEnded = false;
+  res.writeHead = () => { res.headersSent = true; }; res.end = () => { res.writableEnded = true; }; res.destroy = () => {};
+  await gateway.handle(req, res);
+  assert.equal(calls[0].activeLease.derived_session_id, 'caller-session-1');
+  assert.equal(calls[0].metadata.user_id.includes('caller-session-1'), true);
 });

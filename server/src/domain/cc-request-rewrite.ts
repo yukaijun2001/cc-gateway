@@ -275,21 +275,26 @@ function normalizeMaxTokens(payload: RewritePayloadView, options: NormalizedAcco
   payload.max_tokens = present ? Math.min(cap, Math.max(1024, payload.max_tokens!)) : cap;
 }
 
-const REQUEST_ONLY_CONTENT_FIELDS = ["max_tokens", "safeguards"] as const;
+const REQUEST_FIELDS_TO_HOIST = ["max_tokens"] as const;
+const REQUEST_FIELDS_TO_STRIP = ["safeguards"] as const;
 
-function hoistRequestFields(target: RewriteRecord, source: RewriteRecord) {
-  for (const field of REQUEST_ONLY_CONTENT_FIELDS) {
+function sanitizeNestedRequestFields(target: RewriteRecord, source: RewriteRecord) {
+  for (const field of REQUEST_FIELDS_TO_HOIST) {
     if (!Object.hasOwn(source, field)) continue;
     if (target[field] === undefined) target[field] = source[field];
     delete source[field];
   }
+  // The public Messages API rejects safeguards at every JSON location with
+  // "Extra inputs are not permitted". Clients sometimes place it beside text
+  // content; strip it instead of forwarding a request Anthropic cannot parse.
+  for (const field of REQUEST_FIELDS_TO_STRIP) delete source[field];
 }
 
 export function relocateMisplacedRequestFields(value: unknown, target: RewriteRecord, seen = new WeakSet<object>()) {
   if (!isObject(value) && !Array.isArray(value)) return;
   if (seen.has(value)) return;
   seen.add(value);
-  if (isObject(value) && value !== target) hoistRequestFields(target, value);
+  if (isObject(value) && value !== target) sanitizeNestedRequestFields(target, value);
   for (const nested of Object.values(value)) relocateMisplacedRequestFields(nested, target, seen);
 }
 
@@ -421,12 +426,11 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     normalizeTemperature(body, options);
   }
   if (isObject(body)) relocateMisplacedRequestFields(body, body);
-  // Count-token requests reject safeguards. A top-level max_tokens remains
-  // owned by the caller; only values recovered from content are removed.
+  // Anthropic rejects this beta field at the public Messages API root too.
+  if (isObject(body)) delete body.safeguards;
   if (countTokens && isObject(body)) {
     const callerSuppliedMaxTokens = Object.hasOwn(payload ?? {}, "max_tokens");
     if (!callerSuppliedMaxTokens) delete body.max_tokens;
-    delete body.safeguards;
   }
   // Recover request fields before filling defaults. Otherwise a missing
   // top-level max_tokens becomes the model cap and hides the caller's value.

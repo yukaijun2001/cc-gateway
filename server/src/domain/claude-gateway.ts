@@ -56,6 +56,27 @@ function accountConcurrency(account: GatewayRow) {
   return Math.max(1, Math.min(10000, configured));
 }
 function liveLeases(account: GatewayRow, now = Date.now()) { return (Array.isArray(account?.gateway_leases) ? account.gateway_leases : []).filter((lease) => lease?.id && Number(lease.expires_at) > now); }
+function headerValue(headers: GatewayRecord, name: string) {
+  const value = headers[name] ?? headers[name.toLowerCase()];
+  return Array.isArray(value) ? value[0] : value;
+}
+function sessionFromMetadata(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return "";
+  const metadata = value as GatewayRecord;
+  const direct = metadata.session_id ?? metadata.sessionId;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  const user = metadata.user_id;
+  if (typeof user !== "string") return "";
+  try {
+    const parsed = JSON.parse(user) as GatewayRecord;
+    const nested = parsed.session_id ?? parsed.sessionId;
+    return typeof nested === "string" ? nested.trim() : "";
+  } catch { return ""; }
+}
+function requestSessionId(payload: GatewayRecord, headers: GatewayRecord = {}) {
+  const header = String(headerValue(headers, "x-claude-code-session-id") || "").trim();
+  return header || sessionFromMetadata(payload.metadata) || randomUUID();
+}
 function getActive(account: GatewayRow | null | undefined) { return active.get(accountKey(account)) || 0; }
 function setActive(account: GatewayRow | null | undefined, value: number) { const key = accountKey(account); if (key) active.set(key, Math.max(0, value)); }
 function bodyBytes(value: unknown) { return Buffer.byteLength(String(value || ""), "utf8"); }
@@ -218,7 +239,7 @@ export class ClaudeGateway {
     });
   }
 
-  async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null): Promise<AccountSelection> {
+  async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = ""): Promise<AccountSelection> {
     // Store-backed lease acquisition is the cross-container concurrency seam.
     // JsonStore/PostgresStore transact() serializes this read-modify-write so
     // two gateway replicas cannot select the same account past its limit.
@@ -238,13 +259,15 @@ export class ClaudeGateway {
         });
         const chosen = available[0]!;
         const leaseId = randomUUID();
+        const now = iso();
+        const visibleSessionId = sessionId || randomUUID();
         // Expiry recovers capacity if a replica exits without running finally.
-        chosen.gateway_leases!.push({ id: leaseId, expires_at: Date.now() + this.requestTimeoutMs * (this.maxRetries + 1) + 30000 });
+        chosen.gateway_leases!.push({ id: leaseId, derived_session_id: visibleSessionId, created_at: now, last_used_at: now, reuse_count: 0, expires_at: Date.now() + this.requestTimeoutMs * (this.maxRetries + 1) + 30000 });
         chosen.active_concurrency = chosen.gateway_leases!.length;
         chosen.peak_concurrency = Math.max(asInt(chosen.peak_concurrency), chosen.active_concurrency);
         chosen.last_probe_at = iso();
         chosen.updated_at = chosen.last_probe_at;
-        return { account: structuredClone(chosen), leaseId };
+        return { account: structuredClone(chosen), leaseId, sessionId: visibleSessionId };
       });
       if (acquired?.account) {
         // Keep a process-local mirror for cheap sorting/diagnostics. The
@@ -526,8 +549,8 @@ export class ClaudeGateway {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return sendError(res, 400, "invalid_request_error", "Request body must be an object");
     const callerSuppliedMaxTokens = Object.hasOwn(payload, "max_tokens");
     relocateMisplacedRequestFields(payload, payload);
+    delete payload.safeguards;
     if (countTokens && !callerSuppliedMaxTokens) delete payload.max_tokens;
-    if (countTokens) delete payload.safeguards;
     if (typeof payload.model !== "string" || !/^claude-[A-Za-z0-9._:-]{1,150}$/.test(payload.model)) return sendError(res, 400, "invalid_request_error", "A Claude model is required");
     if (!isPublicClaudeModel(payload.model, this.env)) return sendError(res, 400, "invalid_request_error", "Requested model is not available");
     if (!Array.isArray(payload.messages) || !payload.messages.length) return sendError(res, 400, "invalid_request_error", "messages are required");
@@ -593,7 +616,8 @@ export class ClaudeGateway {
         });
       }
     }
-    let selected = await this.selectAccount(client);
+    const requestSession = requestSessionId(payload, req.headers);
+    let selected = await this.selectAccount(client, null, requestSession);
     if (!selected.account) {
       await this.logRequestIfEnabled(countTokens ? "derived" : "message", {
         ...logBase, request_model: payload.model, status: "blocked", status_code: 503,
@@ -617,11 +641,11 @@ export class ClaudeGateway {
     let outbound: Omit<RewriteResult, "rewritten"> = { payload, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough" };
     try {
       for (;;) {
-        outbound = await this.prepareRequest(account, payload, req.headers, countTokens);
+        outbound = await this.prepareRequest(account, payload, { ...req.headers, "x-claude-code-session-id": selected.sessionId || requestSession }, countTokens);
         result = await this.upstream(account, outbound.payload, { signal: controller.signal, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers });
         const code = result.response?.status || result.status || 502;
         if ((code === 401 || code === 429) && attempt < this.maxRetries) {
-          const replacement = await this.selectAccount(client, account.id);
+          const replacement = await this.selectAccount(client, account.id, requestSession);
           if (replacement?.account) {
             await cancelResponse(result.response); result.cleanup?.();
             await this.releaseAccount(account, selected.leaseId);
