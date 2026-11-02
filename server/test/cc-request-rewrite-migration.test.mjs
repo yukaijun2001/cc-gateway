@@ -138,6 +138,27 @@ test('CC rewrite relocates request-only fields found inside content before forwa
   assert.equal(JSON.stringify(preserved.payload).includes('safeguards'), false);
 });
 
+test('CC rewrite preserves caller-only historical tools as text without expanding the template', () => {
+  const localTool = 'mcp__rea__collect_adb_bugreport';
+  const payload = {
+    model: 'claude-sonnet-5-5',
+    max_tokens: 128,
+    tools: [{ name: 'Read', input_schema: { type: 'object' } }],
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'local-1', name: localTool, input: { serial: 'emulator-5554' } }, { type: 'tool_use', id: 'known-1', name: 'Read', input: { path: 'README.md' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'local-1', content: 'bugreport.zip' }, { type: 'tool_result', tool_use_id: 'known-1', content: 'kept' }] },
+    ],
+  };
+  const result = current.rewriteClaudeRequest({ payload, template, options: { validate: { aggressiveDisguise: true } } });
+  assert.deepEqual(result.payload.tools.map(tool => tool.name), (template.tools ?? []).map(tool => tool.name));
+  assert.equal(result.payload.messages[0].content[0].type, 'text');
+  assert.equal(result.payload.messages[0].content[0].text.includes(`[unavailable local tool: ${localTool}]`), true);
+  assert.equal(result.payload.messages[0].content[1].type, 'tool_use');
+  assert.equal(result.payload.messages[0].content[1].name, 'Read');
+  assert.equal(result.payload.messages[1].content[0].text.includes('bugreport.zip'), true);
+  assert.equal(result.payload.messages[1].content[1].type, 'tool_result');
+});
+
 test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows and final tail semantics', () => {
   const text = 'event: content_block_start\r\ndata: {"content_block":{"type":"tool_use","name":"Read","input":{"file_path":"a"}}}\r\n\r\ndata: invalid\ndata: [DONE]\n: comment\ndata: {"content":[{"type":"tool_use","name":"Bash"}]}';
   for (const mapping of [undefined, new Map(), new Map([['Read', 'read'], ['Bash', 'shell']])]) for (const restoreKeys of [false, true]) for (const split of [1, 3, 7, 48, 2000]) {

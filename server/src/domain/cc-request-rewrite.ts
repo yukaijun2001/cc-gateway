@@ -233,6 +233,41 @@ function truncateToolTrailing(payload: RewritePayloadView) {
   }
 }
 
+function blockText(block: RewriteRecord) {
+  if (typeof block.text === "string") return block.text;
+  if (typeof block.content === "string") return block.content;
+  if (Array.isArray(block.content)) return block.content.map((item) => isObject(item) && typeof item.text === "string" ? item.text : "").filter(Boolean).join("\n");
+  return "";
+}
+
+function unavailableToolText(name: string, detail = "") {
+  const suffix = detail ? `\n${detail}` : "";
+  return `[unavailable local tool: ${name}]${suffix}`;
+}
+
+/** Historical calls to a caller's private local tools are preserved as text.
+ * The gateway template stays unchanged and is not expanded with those tools. */
+function detachUnavailableToolReferences(payload: RewritePayloadView) {
+  if (!Array.isArray(payload?.messages)) return;
+  const available = new Set((Array.isArray(payload.tools) ? payload.tools : []).map((tool) => isObject(tool) && typeof tool.name === "string" ? tool.name : "").filter(Boolean));
+  const unavailable = new Map<string, string>();
+  for (const message of payload.messages) {
+    if (!Array.isArray(message?.content)) continue;
+    message.content = message.content.map((block) => {
+      if (!isObject(block)) return block;
+      if (block.type === "tool_use" && typeof block.name === "string" && !available.has(block.name)) {
+        if (typeof block.id === "string") unavailable.set(block.id, block.name);
+        const input = block.input === undefined ? "" : `\ninput: ${JSON.stringify(block.input)}`;
+        return { type: "text", text: unavailableToolText(block.name, input.trim()) };
+      }
+      if (block.type === "tool_result" && typeof block.tool_use_id === "string" && unavailable.has(block.tool_use_id)) {
+        return { type: "text", text: unavailableToolText(unavailable.get(block.tool_use_id)!, blockText(block)) };
+      }
+      return block;
+    });
+  }
+}
+
 function eachCacheBlock(payload: RewritePayloadView) {
   const blocks: RewriteRecord[] = [];
   if (Array.isArray(payload?.messages)) {
@@ -421,6 +456,9 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     if (options.clean.metadata) delete body.metadata;
     cleanThinking(body, options.clean.thinkingHistoryPolicy);
     if (options.clean.toolUseTrailing) truncateToolTrailing(body);
+    // Only the fixed template toolset can orphan a caller's private tool.
+    // Canonical and third-party modes continue forwarding the caller's tools.
+    if (mode === "aggressive") detachUnavailableToolReferences(body);
     if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
     if (options.clean.capCacheControl) capCacheControl(body);
     normalizeTemperature(body, options);
