@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import * as current from '../dist/domain/claude-gateway.js';
+import { suppliedCcTemplatePayload } from '../dist/domain/cc-template-payload.js';
 import { sealSecret, openSecret } from '../dist/domain/integrations.js';
 const frozen = JSON.parse(await readFile(new URL('./fixtures/claude-gateway-before-typescript.json', import.meta.url), 'utf8'))['claude-gateway'];
 const location = new URL('../compat/backend/claude-gateway.mjs', import.meta.url);
@@ -42,7 +43,7 @@ async function runHttp(implementation, scenario = {}) {
   const store = memory({ oauthAccounts: [account()], ...scenario.state }); const logs = [], calls = [];
   const gateway = implementation.createClaudeGateway({ store, backend: { async authenticateClientToken(token) { return token === 'test-key' ? { id: 'client', owner_user_id: 'user', group_id: 'g', ...scenario.client } : null; }, async appendRequest(row) { logs.push(structuredClone(row)); } }, env: { CLAUDE_UPSTREAM_RETRIES: '0', CLAUDE_UPSTREAM_TIMEOUT_MS: '1000', ...scenario.env }, licenseAccess: scenario.licenseAccess,
     fetchImpl: async (url, options) => { calls.push({ url, headers: options.headers, body: JSON.parse(options.body), proxyUrl: options.proxyUrl, tlsProfile: options.tlsProfile, aborted: options.signal.aborted }); return scenario.response ? scenario.response(calls.length, options) : success(); },
-    runtimeFetchImpl: async (url, options) => { calls.push({ url: String(url).replace(/^http:\/\/runtime/, '<runtime>'), headers: options.headers, body: JSON.parse(options.body) }); return success(); },
+    runtimeFetchImpl: async (url, options) => { calls.push({ url: String(url).replace(/^http:\/\/runtime/, '<runtime>'), headers: options.headers, body: JSON.parse(options.body) }); return scenario.runtimeResponse ? scenario.runtimeResponse(calls.length, options) : success(); },
   });
   if (scenario.configure) scenario.configure(gateway);
   const wire = await withServer((req, res) => scenario.models ? gateway.handleModels(req, res) : gateway.handle(req, res, { countTokens: Boolean(scenario.countTokens), clientIp: scenario.clientIp || '127.0.0.1' }), async base => {
@@ -253,4 +254,120 @@ test('active session slots keep a displayable session id from caller metadata or
   await gateway.handle(req, res);
   assert.equal(calls[0].activeLease.derived_session_id, 'caller-session-1');
   assert.equal(calls[0].metadata.user_id.includes('caller-session-1'), true);
+});
+
+test('outbound HTTP reconciles nested ToolSearch references for every policy, endpoint and inference transport', async t => {
+  setup(t);
+  const missingTool = 'mcp__rea__collect_adb_bugreport';
+  const template = { id: 'reference-template', ...suppliedCcTemplatePayload() };
+  const templateBefore = structuredClone(template);
+  assert.equal(template.tools.length, 11);
+  assert.ok(template.tools.some(tool => tool.name === 'ToolSearch'));
+  const policies = [
+    { name: 'aggressive', options: { validate: { aggressiveDisguise: true } } },
+    { name: 'canonical', options: { validate: { aggressiveDisguise: false }, clean: { canonicalizeNonCCTools: true } } },
+    { name: 'third_party', options: { clean: { thirdPartyAppCompat: true, thirdPartyToolNameRewrite: true } } },
+    { name: 'passthrough', options: { canonicalCcMessages: false } },
+  ];
+  function contentBlocks(messages) {
+    const found = [];
+    function visit(blocks) {
+      for (const block of Array.isArray(blocks) ? blocks : []) {
+        if (!block || typeof block !== 'object') continue;
+        found.push(block);
+        if (Array.isArray(block.content)) visit(block.content);
+      }
+    }
+    for (const message of messages) visit(message.content);
+    return found;
+  }
+  for (const policy of policies) for (const inferenceBackend of ['native', 'docker']) for (const countTokens of [false, true]) {
+    const label = `${policy.name}/${inferenceBackend}/${countTokens ? 'count_tokens' : 'messages'}`;
+    const readName = policy.name === 'canonical' ? 'read' : 'Read';
+    // This reference-shaped object is ordinary tool input, not a content block.
+    const input = { file_path: 'README.md', data: { type: 'tool_reference', tool_name: missingTool, content: [{ type: 'tool_reference', tool_name: missingTool }] } };
+    const payload = {
+      model,
+      ...(!countTokens ? { max_tokens: 128 } : {}),
+      tools: [
+        { name: 'ToolSearch', input_schema: { type: 'object', properties: { query: { type: 'string' } } } },
+        { name: readName, input_schema: { type: 'object', properties: { file_path: { type: 'string' }, data: { type: 'object', examples: [{ type: 'tool_reference', tool_name: missingTool }] } } } },
+      ],
+      messages: [
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'search-id', name: 'ToolSearch', input: { query: 'bugreport' } }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'search-id', content: [
+          { type: 'tool_reference', tool_name: missingTool },
+          { type: 'tool_reference', tool_name: readName },
+          { type: 'text', text: 'Keep this search context.' },
+        ] }] },
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'read-id', name: readName, input }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'read-id', content: 'README contents' }] },
+      ],
+    };
+    const before = structuredClone(payload);
+    let validations = 0;
+    const validateUpstream = (_attempt, options) => {
+      validations++;
+      const sent = JSON.parse(options.body);
+      const available = new Set(sent.tools.map(tool => tool.name));
+      const blocks = contentBlocks(sent.messages);
+      const orphan = blocks.find(block => block.type === 'tool_reference' && !available.has(block.tool_name));
+      if (orphan) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `Tool reference '${orphan.tool_name}' not found in available tools` } }), { status: 400 });
+      const expectedRead = policy.name === 'third_party' ? 'CompatRead' : policy.name === 'canonical' ? 'Read' : readName;
+      const expectedSearch = policy.name === 'third_party' ? 'CompatToolSearch' : 'ToolSearch';
+      assert.ok(blocks.some(block => block.type === 'tool_reference' && block.tool_name === expectedRead), `${label}: keep available reference`);
+      assert.ok(blocks.some(block => block.type === 'text' && block.text.includes(missingTool)), `${label}: preserve unavailable reference as text`);
+      const search = blocks.find(block => block.type === 'tool_use' && block.id === 'search-id');
+      assert.equal(search?.name, expectedSearch, `${label}: history follows renamed ToolSearch`);
+      const read = blocks.find(block => block.type === 'tool_use' && block.id === 'read-id');
+      assert.equal(read?.name, expectedRead, `${label}: history follows renamed Read`);
+      assert.deepEqual(read.input, input, `${label}: do not rewrite ordinary tool JSON`);
+      const searchResult = blocks.find(block => block.type === 'tool_result' && block.tool_use_id === 'search-id');
+      assert.ok(searchResult, `${label}: keep valid tool result envelope`);
+      assert.ok(searchResult.content.some(block => block.text === 'Keep this search context.'), `${label}: preserve unrelated result text`);
+      if (policy.name === 'aggressive') assert.deepEqual(sent.tools.map(tool => tool.name), template.tools.map(tool => tool.name), `${label}: keep exactly 11 template tools`);
+      else assert.equal(sent.tools.length, 2, `${label}: do not add tools`);
+      if (countTokens) assert.equal(Object.hasOwn(sent, 'max_tokens'), false, `${label}: count endpoint has no output limit`);
+      return countTokens ? new Response('{"input_tokens":44}') : success();
+    };
+    const result = await runHttp(current, {
+      payload,
+      countTokens,
+      state: {
+        oauthAccounts: [account('a', { inference_backend: inferenceBackend, options: policy.options, ...(policy.name !== 'passthrough' ? { cc_template_id: template.id } : {}) })],
+        disguiseTemplates: [template],
+      },
+      env: { ACCOUNT_RUNTIME_CONTROLLER_URL: 'http://runtime', ACCOUNT_RUNTIME_CONTROL_TOKEN: 'x'.repeat(32) },
+      response: validateUpstream,
+      runtimeResponse: validateUpstream,
+    });
+    assert.equal(result.wire.status, 200, `${label}: ${JSON.stringify(result.wire.body)}`);
+    assert.equal(validations, 1, `${label}: validate actual native/Docker outbound body`);
+    assert.equal(result.calls.length, 1, label);
+    if (inferenceBackend === 'docker') {
+      assert.match(result.calls[0].url, /^<runtime>\/v1\/accounts\/[a-f0-9]+\/messages$/, label);
+      assert.equal(result.calls[0].headers['x-anthropic-endpoint'].endsWith(countTokens ? '/messages/count_tokens' : '/messages'), true, label);
+    } else assert.equal(result.calls[0].url.endsWith(countTokens ? '/messages/count_tokens' : '/messages'), true, label);
+    assert.deepEqual(result.state.disguiseTemplates, [templateBefore], `${label}: no persisted template edits`);
+    assert.deepEqual(payload, before, `${label}: no caller payload mutation`);
+  }
+});
+
+test('successful inference clears a stale gateway tool-reference error without deleting history or unrelated account faults', async t => {
+  setup(t);
+  const previous = "Tool reference 'mcp__rea__collect_adb_bugreport' not found in available tools";
+  const historical = { id: 'old-failure', status_code: 400, error_message: previous };
+  const result = await runHttp(current, { state: {
+    oauthAccounts: [account('a', { error_code: 'upstream_error', error_message: previous, last_error: previous, usage: { last_error: previous } })],
+    requestLogs: [historical],
+  } });
+  assert.equal(result.wire.status, 200);
+  assert.equal(result.state.oauthAccounts[0].error_message, null);
+  assert.equal(result.state.oauthAccounts[0].error_code, null);
+  assert.equal(result.state.oauthAccounts[0].last_error, null);
+  assert.equal(result.state.oauthAccounts[0].usage.last_error, null);
+  assert.deepEqual(result.state.requestLogs, [historical]);
+  const unrelated = await runHttp(current, { state: { oauthAccounts: [account('a', { error_code: 'identity_pending', error_message: 'Identity not synchronized' })] } });
+  assert.equal(unrelated.state.oauthAccounts[0].error_code, 'identity_pending');
+  assert.equal(unrelated.state.oauthAccounts[0].error_message, 'Identity not synchronized');
 });

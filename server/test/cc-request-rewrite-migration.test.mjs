@@ -155,8 +155,8 @@ test('CC rewrite preserves caller-only historical tools as text without expandin
   assert.equal(result.payload.messages[0].content[0].text.includes(`[unavailable local tool: ${localTool}]`), true);
   assert.equal(result.payload.messages[0].content[1].type, 'tool_use');
   assert.equal(result.payload.messages[0].content[1].name, 'Read');
-  assert.equal(result.payload.messages[1].content[0].text.includes('bugreport.zip'), true);
-  assert.equal(result.payload.messages[1].content[1].type, 'tool_result');
+  assert.equal(result.payload.messages[1].content.some(block => block.text === 'bugreport.zip'), true);
+  assert.equal(result.payload.messages[1].content.find(block => block.tool_use_id === 'known-1').type, 'tool_result');
 });
 
 test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows and final tail semantics', () => {
@@ -168,4 +168,98 @@ test('CC SSE restorer preserves CRLF, split JSON, non-data lines, invalid rows a
     assert.equal(b.flush(), a.flush()); assert.equal(b.flush(), a.flush());
     assert.equal(b.push('\n'), a.push('\n'));
   }
+});
+
+test('CC rewrite normalizes missing tool_reference blocks against the final toolset', () => {
+  const local = 'mcp__rea__collect_adb_bugreport';
+  const sample = {
+    model: 'claude-sonnet-4-5', max_tokens: 1200,
+    tools: [{ name: 'ToolSearch', input_schema: { type: 'object' } }],
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'search-1', name: 'ToolSearch', input: { query: local } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'search-1', content: [{ type: 'tool_reference', tool_name: local }] }] },
+    ],
+  };
+  const before = structuredClone(sample);
+  const searchTemplate = { ...template, tools: [...template.tools, sample.tools[0]] };
+  const result = current.rewriteClaudeRequest({ payload: sample, template: searchTemplate, options: { validate: { aggressiveDisguise: true } } });
+  const resultBlock = result.payload.messages[1].content[0];
+  assert.equal(resultBlock.type, 'tool_result');
+  assert.equal(resultBlock.tool_use_id, 'search-1');
+  assert.equal(resultBlock.content[0].type, 'text', "Tool reference 'mcp__rea__collect_adb_bugreport' not found in available tools");
+  assert.match(resultBlock.content[0].text, /mcp__rea__collect_adb_bugreport/);
+  assert.deepEqual(result.payload.tools, searchTemplate.tools);
+  assert.deepEqual(sample, before);
+});
+
+test('tool_reference repair covers all rewrite modes and count_tokens without expanding the 11-tool template', () => {
+  const local = 'mcp__rea__collect_adb_bugreport';
+  const realTemplate = suppliedCcTemplatePayload();
+  assert.equal(realTemplate.tools.length, 11);
+  const tools = structuredClone(realTemplate.tools);
+  assert.ok(tools.some(tool => tool.name === 'ToolSearch'));
+  const sample = {
+    model: 'claude-sonnet-4-5',
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'search', name: 'ToolSearch', input: { query: local, data: { type: 'tool_reference', tool_name: local } } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'search', content: [{ type: 'tool_reference', tool_name: local }, { type: 'tool_reference', tool_name: 'Read' }, { type: 'text', text: `plain ${local}` }] }] },
+    ], tools,
+  };
+  for (const options of [{ validate: { aggressiveDisguise: true } }, { validate: { aggressiveDisguise: false } }, { clean: { thirdPartyAppCompat: true } }, null]) for (const countTokens of [false, true]) {
+    const before = structuredClone(sample);
+    const result = current.rewriteClaudeRequest({ payload: sample, template: options ? realTemplate : null, options, countTokens });
+    const blocks = result.payload.messages[1].content[0].content;
+    assert.equal(blocks[0].type, 'text', `${result.mode} must remove the orphan reference`);
+    assert.match(blocks[0].text, /mcp__rea__collect_adb_bugreport/);
+    assert.equal(blocks[1].type, 'tool_reference');
+    assert.ok(result.payload.tools.some(tool => tool.name === blocks[1].tool_name));
+    assert.equal(blocks[2].text, `plain ${local}`);
+    assert.deepEqual(result.payload.messages[0].content[0].input, before.messages[0].content[0].input);
+    assert.deepEqual(sample, before);
+    assert.equal(result.payload.tools.length, 11);
+  }
+  assert.deepEqual(realTemplate.tools, tools);
+});
+
+test('server search results retain a valid typed reference array, including an empty search result', () => {
+  const sample = {
+    tools: [{ name: 'Read' }],
+    messages: [{ role: 'assistant', content: [
+      { type: 'server_tool_use', id: 'srv-1', name: 'tool_search_tool_regex', input: { pattern: '.*' } },
+      { type: 'tool_search_tool_result', tool_use_id: 'srv-1', content: { type: 'tool_search_tool_search_result', tool_references: [{ type: 'tool_reference', tool_name: 'gone' }, { type: 'tool_reference', tool_name: 'Read' }] } },
+      { type: 'tool_search_tool_result', tool_use_id: 'srv-2', content: { type: 'tool_search_tool_search_result', tool_references: [{ type: 'tool_reference', tool_name: 'gone' }] } },
+    ] }],
+  };
+  current.reconcileToolReferences(sample);
+  assert.deepEqual(sample.messages[0].content[1].content.tool_references, [{ type: 'tool_reference', tool_name: 'Read' }]);
+  assert.deepEqual(sample.messages[0].content[2].content.tool_references, []);
+  assert.equal(sample.messages[0].content[1].tool_use_id, 'srv-1');
+});
+
+test('available renamed tools keep references and call/result pairing instead of becoming unavailable', () => {
+  const sample = {
+    tools: [{ name: 'CompatTool' }],
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', name: 'original_tool', id: 'call-1', input: { untouched: true } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call-1', content: [{ type: 'tool_reference', tool_name: 'original_tool' }] }] },
+    ],
+  };
+  current.reconcileToolReferences(sample, new Map([['CompatTool', 'original_tool']]));
+  assert.equal(sample.messages[0].content[0].name, 'CompatTool');
+  assert.equal(sample.messages[1].content[0].tool_use_id, 'call-1');
+  assert.deepEqual(sample.messages[1].content[0].content, [{ type: 'tool_reference', tool_name: 'CompatTool' }]);
+});
+
+test('detaching unavailable local calls preserves text, image, document and error results', () => {
+  const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'test-image' } };
+  const document = { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'report' } };
+  const sample = { ...payload, messages: [
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'private-1', name: 'private_tool', input: { path: 'report' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'private-1', is_error: true, content: [{ type: 'text', text: 'partial report' }, image, document] }] },
+  ] };
+  const result = current.rewriteClaudeRequest({ payload: sample, template, options: {} });
+  const blocks = result.payload.messages[1].content;
+  assert.match(blocks[0].text, /Tool returned an error/);
+  assert.deepEqual(blocks.slice(1), [{ type: 'text', text: 'partial report' }, image, document]);
+  assert.equal(result.payload.messages[0].content[0].type, 'text');
 });

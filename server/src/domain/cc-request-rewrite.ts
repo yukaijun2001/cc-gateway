@@ -233,16 +233,53 @@ function truncateToolTrailing(payload: RewritePayloadView) {
   }
 }
 
-function blockText(block: RewriteRecord) {
-  if (typeof block.text === "string") return block.text;
-  if (typeof block.content === "string") return block.content;
-  if (Array.isArray(block.content)) return block.content.map((item) => isObject(item) && typeof item.text === "string" ? item.text : "").filter(Boolean).join("\n");
-  return "";
-}
-
 function unavailableToolText(name: string, detail = "") {
   const suffix = detail ? `\n${detail}` : "";
   return `[unavailable local tool: ${name}]${suffix}`;
+}
+
+/** Reconcile protocol references after the outbound tools have been selected.
+ * Only content-block positions are visited: tool inputs, schemas and text are
+ * application data, not protocol references. Mutates the caller-owned clone. */
+export function reconcileToolReferences(payload: RewritePayloadView, mapping: ToolMapping = new Map()) {
+  if (!Array.isArray(payload?.messages)) return;
+  const available = new Set((Array.isArray(payload.tools) ? payload.tools : []).map((tool) => tool?.name).filter((name): name is string => typeof name === "string"));
+  const aliases = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  for (const [outbound, original] of mapping) {
+    if (!available.has(outbound)) continue;
+    if (aliases.has(original) && aliases.get(original) !== outbound) ambiguous.add(original);
+    aliases.set(original, outbound);
+  }
+  const resolve = (name: unknown) => typeof name !== "string" ? null : available.has(name) ? name : ambiguous.has(name) ? null : aliases.get(name) ?? null;
+  const visit = (block: RewriteRecord): RewriteRecord => {
+    if (!isObject(block)) return block;
+    if (block.type === "tool_reference" && typeof block.tool_name === "string") {
+      const name = resolve(block.tool_name);
+      return name ? { ...block, tool_name: name } : { type: "text", text: unavailableToolText(block.tool_name) };
+    }
+    if (block.type === "tool_use" && typeof block.name === "string") {
+      const name = resolve(block.name);
+      return name ? { ...block, name } : block;
+    }
+    if ((block.type === "tool_result" || block.type === "mcp_tool_result") && Array.isArray(block.content)) {
+      return { ...block, content: block.content.map(visit) };
+    }
+    if (block.type === "tool_search_tool_result" && isObject(block.content) && block.content.type === "tool_search_tool_search_result" && Array.isArray(block.content.tool_references)) {
+      // Server search results require a typed reference array, not text blocks.
+      // An empty array is valid; keep the result/call pairing and other fields.
+      const references = block.content.tool_references.flatMap((ref) => {
+        if (!isObject(ref) || ref.type !== "tool_reference") return [ref];
+        const name = resolve(ref.tool_name);
+        return name ? [{ ...ref, tool_name: name }] : [];
+      });
+      return { ...block, content: { ...block.content, tool_references: references } };
+    }
+    return block;
+  };
+  for (const message of payload.messages) {
+    if (Array.isArray(message?.content)) message.content = message.content.map(visit);
+  }
 }
 
 /** Historical calls to a caller's private local tools are preserved as text.
@@ -253,17 +290,21 @@ function detachUnavailableToolReferences(payload: RewritePayloadView) {
   const unavailable = new Map<string, string>();
   for (const message of payload.messages) {
     if (!Array.isArray(message?.content)) continue;
-    message.content = message.content.map((block) => {
-      if (!isObject(block)) return block;
+    message.content = message.content.flatMap((block) => {
+      if (!isObject(block)) return [block];
       if (block.type === "tool_use" && typeof block.name === "string" && !available.has(block.name)) {
         if (typeof block.id === "string") unavailable.set(block.id, block.name);
         const input = block.input === undefined ? "" : `\ninput: ${JSON.stringify(block.input)}`;
-        return { type: "text", text: unavailableToolText(block.name, input.trim()) };
+        return [{ type: "text", text: unavailableToolText(block.name, input.trim()) }];
       }
       if (block.type === "tool_result" && typeof block.tool_use_id === "string" && unavailable.has(block.tool_use_id)) {
-        return { type: "text", text: unavailableToolText(unavailable.get(block.tool_use_id)!, blockText(block)) };
+        const header = { type: "text", text: unavailableToolText(unavailable.get(block.tool_use_id)!, block.is_error === true ? "Tool returned an error." : "") };
+        const content = typeof block.content === "string" ? [{ type: "text", text: block.content }] : Array.isArray(block.content) ? block.content : [];
+        // Preserve image/document/text results rather than silently dropping
+        // all non-text blocks when their local tool is no longer available.
+        return [header, ...content.map((item) => isObject(item) && ["text", "image", "document"].includes(String(item.type)) ? item : { type: "text", text: JSON.stringify(item) })];
       }
-      return block;
+      return [block];
     });
   }
 }
@@ -456,6 +497,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     if (options.clean.metadata) delete body.metadata;
     cleanThinking(body, options.clean.thinkingHistoryPolicy);
     if (options.clean.toolUseTrailing) truncateToolTrailing(body);
+    reconcileToolReferences(body, mapping);
     // Only the fixed template toolset can orphan a caller's private tool.
     // Canonical and third-party modes continue forwarding the caller's tools.
     if (mode === "aggressive") detachUnavailableToolReferences(body);
@@ -463,6 +505,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     if (options.clean.capCacheControl) capCacheControl(body);
     normalizeTemperature(body, options);
   }
+  if (!canonical) reconcileToolReferences(body);
   if (isObject(body)) relocateMisplacedRequestFields(body, body);
   // Anthropic rejects this beta field at the public Messages API root too.
   if (isObject(body)) delete body.safeguards;

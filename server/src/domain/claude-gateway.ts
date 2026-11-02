@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
 import { DEFAULT_ACCOUNT_OPTIONS, normalizeAccountOptions } from "./account-policy-templates.js";
-import { createSseRestorer, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
+import { createSseRestorer, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
 import { categoryEnabled, readRequestLogCategories } from "./request-log-settings.js";
@@ -423,14 +423,15 @@ export class ClaudeGateway {
           last_used_at: now,
         };
         const previousError = String(old.error_message || old.last_error || "");
-        const clearStaleCancellation = !error && /^(?:aborted|client_disconnected|client_cancelled)$/i.test(previousError);
+        const clearStaleGatewayError = !error && statusCode !== undefined && statusCode >= 200 && statusCode < 400
+          && (old.error_code === "upstream_error" || /^(?:aborted|client_disconnected|client_cancelled)$/i.test(previousError));
         const usageWindows = old.usage_windows && typeof old.usage_windows === "object" ? old.usage_windows : {};
         const day = now.slice(0, 10);
         const window = usageWindows[day] && typeof usageWindows[day] === "object" ? usageWindows[day] : {};
         usageWindows[day] = { ...window, requests: asInt(window.requests) + 1, ...Object.fromEntries(["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].map((key) => [key, asInt(window[key]) + asInt(usage[key])])) };
         // active_concurrency is released separately in finally; preserving the
         // persisted value here avoids racing a second request's lease.
-        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: "upstream_error", error_message: String(error).slice(0, 500) } : clearStaleCancellation ? { error_code: null, error_message: null } : {}) }, { create: false });
+        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: "upstream_error", error_message: String(error).slice(0, 500) } : clearStaleGatewayError ? { error_code: null, error_message: null, ...(old.last_error === previousError ? { last_error: null } : {}) } : {}) }, { create: false });
       });
     } catch { /* metrics cannot turn a successful upstream response into failure */ }
   }
@@ -518,7 +519,9 @@ export class ClaudeGateway {
       }
     }
     if (!template || (hasOptions && !options.canonicalCcMessages)) {
-      return { payload, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough", rewritten: false };
+      const body = structuredClone(payload);
+      reconcileToolReferences(body);
+      return { payload: body, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough", rewritten: false };
     }
     return rewriteClaudeRequest({ payload, account, template, inboundHeaders, options, countTokens });
   }
