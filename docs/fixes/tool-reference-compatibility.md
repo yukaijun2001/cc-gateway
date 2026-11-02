@@ -18,7 +18,11 @@ added to the gateway template by this repair.
   aggressive, canonical, third-party, passthrough and count-token paths.
 - Retain valid references; synchronize renamed historical calls/references.
 - Replace absent custom-search references with descriptive text inside their
-  original tool-result envelope. Filter absent entries from typed server-search
+  original tool-result envelope when all references are missing. When valid
+  references remain, keep only references inside the envelope and move ordinary
+  content to sibling message blocks after all results. Upstream empirically
+  rejects mixed reference/text results with `Tool definitions/code execution
+  functions cannot be mixed with other content`. Filter absent entries from typed server-search
   reference arrays, where plain text would violate the schema.
 - Do not recursively rewrite application JSON in tool inputs or schemas.
 - Keep the existing fixed-template historical-call fallback; preserve image,

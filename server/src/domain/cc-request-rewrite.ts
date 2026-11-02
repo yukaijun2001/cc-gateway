@@ -252,7 +252,7 @@ export function reconcileToolReferences(payload: RewritePayloadView, mapping: To
     aliases.set(original, outbound);
   }
   const resolve = (name: unknown) => typeof name !== "string" ? null : available.has(name) ? name : ambiguous.has(name) ? null : aliases.get(name) ?? null;
-  const visit = (block: RewriteRecord): RewriteRecord => {
+  const visit = (block: RewriteRecord, displaced: RewriteRecord[]): RewriteRecord => {
     if (!isObject(block)) return block;
     if (block.type === "tool_reference" && typeof block.tool_name === "string") {
       const name = resolve(block.tool_name);
@@ -263,7 +263,18 @@ export function reconcileToolReferences(payload: RewritePayloadView, mapping: To
       return name ? { ...block, name } : block;
     }
     if ((block.type === "tool_result" || block.type === "mcp_tool_result") && Array.isArray(block.content)) {
-      return { ...block, content: block.content.map(visit) };
+      const content = block.content.map((item) => visit(item, displaced));
+      const references = content.filter((item) => item?.type === "tool_reference");
+      const ordinary = content.filter((item) => item?.type !== "tool_reference");
+      // Anthropic rejects references mixed with text/images in one tool result.
+      // Keep search references in the envelope; preserve all other content as
+      // sibling message blocks AFTER all original results, so tool-result-first
+      // ordering and call/result pairing remain valid for parallel tools too.
+      if (references.length && ordinary.length) {
+        displaced.push(...ordinary);
+        return { ...block, content: references };
+      }
+      return { ...block, content };
     }
     if (block.type === "tool_search_tool_result" && isObject(block.content) && block.content.type === "tool_search_tool_search_result" && Array.isArray(block.content.tool_references)) {
       // Server search results require a typed reference array, not text blocks.
@@ -278,7 +289,10 @@ export function reconcileToolReferences(payload: RewritePayloadView, mapping: To
     return block;
   };
   for (const message of payload.messages) {
-    if (Array.isArray(message?.content)) message.content = message.content.map(visit);
+    if (!Array.isArray(message?.content)) continue;
+    const displaced: RewriteRecord[] = [];
+    message.content = message.content.map((block) => visit(block, displaced));
+    message.content.push(...displaced);
   }
 }
 

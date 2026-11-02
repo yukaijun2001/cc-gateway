@@ -209,11 +209,12 @@ test('tool_reference repair covers all rewrite modes and count_tokens without ex
     const before = structuredClone(sample);
     const result = current.rewriteClaudeRequest({ payload: sample, template: options ? realTemplate : null, options, countTokens });
     const blocks = result.payload.messages[1].content[0].content;
-    assert.equal(blocks[0].type, 'text', `${result.mode} must remove the orphan reference`);
-    assert.match(blocks[0].text, /mcp__rea__collect_adb_bugreport/);
-    assert.equal(blocks[1].type, 'tool_reference');
-    assert.ok(result.payload.tools.some(tool => tool.name === blocks[1].tool_name));
-    assert.equal(blocks[2].text, `plain ${local}`);
+    assert.equal(blocks.length, 1, `${result.mode}: references cannot be mixed with ordinary content`);
+    assert.equal(blocks[0].type, 'tool_reference');
+    assert.ok(result.payload.tools.some(tool => tool.name === blocks[0].tool_name));
+    const siblings = result.payload.messages[1].content.slice(1);
+    assert.ok(siblings.some(block => block.text?.includes(`[unavailable local tool: ${local}]`)));
+    assert.ok(siblings.some(block => block.text === `plain ${local}`));
     assert.deepEqual(result.payload.messages[0].content[0].input, before.messages[0].content[0].input);
     assert.deepEqual(sample, before);
     assert.equal(result.payload.tools.length, 11);
@@ -262,4 +263,18 @@ test('detaching unavailable local calls preserves text, image, document and erro
   assert.match(blocks[0].text, /Tool returned an error/);
   assert.deepEqual(blocks.slice(1), [{ type: 'text', text: 'partial report' }, image, document]);
   assert.equal(result.payload.messages[0].content[0].type, 'text');
+});
+
+test('mixed search references are split without disrupting parallel tool-result ordering', () => {
+  const sample = { tools: [{ name: 'Read' }], messages: [{ role: 'user', content: [
+    { type: 'tool_result', tool_use_id: 'search-1', content: [{ type: 'tool_reference', tool_name: 'missing' }, { type: 'tool_reference', tool_name: 'Read' }, { type: 'text', text: 'context retained' }] },
+    { type: 'tool_result', tool_use_id: 'parallel-2', content: 'other result' },
+  ] }] };
+  current.reconcileToolReferences(sample);
+  const blocks = sample.messages[0].content;
+  assert.equal(blocks[0].tool_use_id, 'search-1');
+  assert.equal(blocks[1].tool_use_id, 'parallel-2');
+  assert.deepEqual(blocks[0].content, [{ type: 'tool_reference', tool_name: 'Read' }]);
+  assert.ok(blocks.slice(2).some(block => block.text === '[unavailable local tool: missing]'));
+  assert.ok(blocks.slice(2).some(block => block.text === 'context retained'));
 });

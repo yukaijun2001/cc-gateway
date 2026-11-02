@@ -313,6 +313,8 @@ test('outbound HTTP reconciles nested ToolSearch references for every policy, en
       const blocks = contentBlocks(sent.messages);
       const orphan = blocks.find(block => block.type === 'tool_reference' && !available.has(block.tool_name));
       if (orphan) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: `Tool reference '${orphan.tool_name}' not found in available tools` } }), { status: 400 });
+      const mixedResult = blocks.find(block => block.type === 'tool_result' && Array.isArray(block.content) && block.content.some(item => item.type === 'tool_reference') && block.content.some(item => item.type !== 'tool_reference'));
+      if (mixedResult) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Tool definitions/code execution functions cannot be mixed with other content' } }), { status: 400 });
       const expectedRead = policy.name === 'third_party' ? 'CompatRead' : policy.name === 'canonical' ? 'Read' : readName;
       const expectedSearch = policy.name === 'third_party' ? 'CompatToolSearch' : 'ToolSearch';
       assert.ok(blocks.some(block => block.type === 'tool_reference' && block.tool_name === expectedRead), `${label}: keep available reference`);
@@ -324,7 +326,8 @@ test('outbound HTTP reconciles nested ToolSearch references for every policy, en
       assert.deepEqual(read.input, input, `${label}: do not rewrite ordinary tool JSON`);
       const searchResult = blocks.find(block => block.type === 'tool_result' && block.tool_use_id === 'search-id');
       assert.ok(searchResult, `${label}: keep valid tool result envelope`);
-      assert.ok(searchResult.content.some(block => block.text === 'Keep this search context.'), `${label}: preserve unrelated result text`);
+      assert.ok(searchResult.content.every(block => block.type === 'tool_reference'), `${label}: search results must not mix references with other content`);
+      assert.ok(sent.messages[1].content.some(block => block.text === 'Keep this search context.'), `${label}: preserve unrelated search text outside the typed result`);
       if (policy.name === 'aggressive') assert.deepEqual(sent.tools.map(tool => tool.name), template.tools.map(tool => tool.name), `${label}: keep exactly 11 template tools`);
       else assert.equal(sent.tools.length, 2, `${label}: do not add tools`);
       if (countTokens) assert.equal(Object.hasOwn(sent, 'max_tokens'), false, `${label}: count endpoint has no output limit`);
@@ -370,4 +373,35 @@ test('successful inference clears a stale gateway tool-reference error without d
   const unrelated = await runHttp(current, { state: { oauthAccounts: [account('a', { error_code: 'identity_pending', error_message: 'Identity not synchronized' })] } });
   assert.equal(unrelated.state.oauthAccounts[0].error_code, 'identity_pending');
   assert.equal(unrelated.state.oauthAccounts[0].error_message, 'Identity not synchronized');
+});
+
+test('outbound HTTP leaves valid-only tool-reference results unchanged', async t => {
+  setup(t);
+  const payload = {
+    ...requestBody,
+    tools: ['ToolSearch', 'Read'].map(name => ({ name, input_schema: { type: 'object' } })),
+    messages: [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'search-id', name: 'ToolSearch', input: { query: 'read' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'search-id', content: [{ type: 'tool_reference', tool_name: 'Read' }] }] },
+    ],
+  };
+  const before = structuredClone(payload);
+  for (const inferenceBackend of ['native', 'docker']) {
+    const validate = (_attempt, options) => {
+      const sent = JSON.parse(options.body);
+      assert.deepEqual(sent.messages, before.messages, `${inferenceBackend}: available-only references need no splitting`);
+      assert.deepEqual(sent.tools, before.tools);
+      return success();
+    };
+    const result = await runHttp(current, {
+      payload,
+      state: { oauthAccounts: [account('a', { inference_backend: inferenceBackend })] },
+      env: { ACCOUNT_RUNTIME_CONTROLLER_URL: 'http://runtime', ACCOUNT_RUNTIME_CONTROL_TOKEN: 'x'.repeat(32) },
+      response: validate,
+      runtimeResponse: validate,
+    });
+    assert.equal(result.wire.status, 200, inferenceBackend);
+    assert.equal(result.calls.length, 1);
+  }
+  assert.deepEqual(payload, before);
 });
