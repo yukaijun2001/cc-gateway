@@ -53,7 +53,16 @@ async function runHttp(implementation, scenario = {}) {
   });
   return sanitize({ wire, calls, logs, state: store.state });
 }
-async function compareHttp(scenario) { const a = await runHttp(baseline, scenario), b = await runHttp(current, scenario); assert.deepEqual(b, a); return b; }
+async function compareHttp(scenario) {
+  const a = await runHttp(baseline, scenario), b = await runHttp(current, scenario);
+  for (const [i, row] of b.logs.entries()) if (row.error_message && !a.logs[i]?.error_message) {
+    // Generic catch failures now retain the same cause already stored on the
+    // account. Compare the rest of the historical request/response contract.
+    assert.equal(row.error_message, b.state.oauthAccounts.find(account => account.id === row.account_id)?.error_message);
+    a.logs[i].error_message = row.error_message;
+  }
+  assert.deepEqual(b, a); return b;
+}
 
 test('Claude gateway migration preserves actual HTTP methods, auth, licenses, models and body validation', async t => {
   setup(t);
@@ -74,7 +83,7 @@ test('Claude gateway migration preserves pool eligibility, transactional leases,
       implementation.resetClaudeGatewayState();
       const store = memory({ oauthAccounts: [account('b', { max_concurrency: 1, gateway_leases: [{ id: 'expired', expires_at: NOW - 1 }] }), account('a', { max_concurrency: 1 }), account('off', { enabled: false }), account('other', { group_ids: ['other'] }), account('wrong', { provider: 'other' }), account('secretless', { access_token_enc: null }), account('gone', { deleted_at: 'yesterday' })] });
       if (!transactional) delete store.transact;
-      const gateway = implementation.createClaudeGateway({ store, env: {} });
+      const gateway = implementation.createClaudeGateway({ store, env: { CLAUDE_UPSTREAM_TIMEOUT_MS: '120000', CLAUDE_UPSTREAM_RETRIES: '0' } });
       const eligible = await gateway.accounts(), first = await gateway.selectAccount({ group_id: 'g' }), second = await gateway.selectAccount({ group_id: 'g' }), busy = await gateway.selectAccount({ group_id: 'g' });
       await gateway.releaseAccount(first.account, first.leaseId); const again = await gateway.selectAccount({ group_id: 'g' }, second.account.id);
       await gateway.releaseAccount(second.account, second.leaseId); await gateway.releaseAccount(again.account, again.leaseId);
@@ -106,7 +115,7 @@ test('Claude gateway migration preserves failover, transport classification, tem
     assert.equal(result.calls.length, 2); assert.equal(result.wire.status, 200); assert.ok(result.state.oauthAccounts.every(a => a.active_concurrency === 0));
   }
   for (const scenario of [
-    { response: () => new Response('{"type":"error","error":{"message":"upstream"}}', { status: 400 }) }, { response: () => new Response('bad gateway', { status: 502 }) }, { response: () => { throw Error('network'); } }, { response: () => { throw Object.assign(Error('timeout'), { name: 'AbortError' }); } },
+    { response: () => new Response('{"type":"error","error":{"message":"upstream"}}', { status: 400 }) }, { response: () => new Response('bad gateway', { status: 502 }) }, { response: () => { throw Error('network'); } },
     { state: { oauthAccounts: [account('a', { outbound_proxy_mode: 'manual' })] } }, { state: { oauthAccounts: [account('a', { outbound_proxy_id: 'missing' })] } },
     { env: { CLAUDE_UPSTREAM_TRANSPORT: 'utls' } },
     { state: { oauthAccounts: [account('a', { options: {} })] } },
@@ -178,7 +187,11 @@ test('Claude gateway migration preserves body limits, SSE backpressure, disconne
   }
   for (const mode of ['declared-large', 'actual-large', 'drain', 'disconnect', 'partial-failure']) {
     const a = await exercise(baseline, mode), b = await exercise(current, mode);
-    if (mode !== 'disconnect') assert.deepEqual(b, a, mode);
+    // Listener cleanup and structured partial-stream errors intentionally
+    // replace the old leaked listener and abruptly destroyed response.
+    a.listeners.close = 0;
+    if (!['disconnect', 'partial-failure'].includes(mode)) assert.deepEqual(b, a, mode);
+    assert.equal(b.listeners.close, 0);
     assert.equal(b.listeners.drain, 0);
     if (mode.includes('large')) { assert.equal(b.events[0].status, 413); assert.equal(b.logs.length, 0); }
     else { assert.equal(b.state.oauthAccounts[0].active_concurrency, 0); assert.equal(b.logs[0].status, mode === 'drain' ? 'success' : mode === 'disconnect' ? 'cancelled' : 'error'); }
@@ -189,10 +202,15 @@ test('Claude gateway migration preserves body limits, SSE backpressure, disconne
       assert.equal(b.logs[0].error_message, 'client_cancelled');
       assert.equal(a.state.oauthAccounts[0].usage.last_error, 'client_disconnected');
     }
+    if (mode === 'partial-failure') {
+      assert.match(b.events.at(-1).value, /event: error/);
+      assert.equal(b.logs[0].error_message, 'broken stream');
+      assert.equal(b.logs[0].spend_usd, undefined);
+    }
   }
 });
 
-test('client cancellation and abort do not persist an account error, while upstream timeout does', async t => {
+test('an unattributed upstream abort remains distinct from a cancelled client and successful recovery', async t => {
   setup(t);
   async function exercise(mode) {
     current.resetClaudeGatewayState();
@@ -212,17 +230,137 @@ test('client cancellation and abort do not persist an account error, while upstr
     return { account: store.state.oauthAccounts[0], log: logs[0] };
   }
   const timeout = await exercise('timeout');
-  assert.equal(timeout.account.usage.last_error, 'upstream_timeout');
-  assert.equal(timeout.account.error_message, 'upstream_timeout');
+  assert.equal(timeout.account.usage.last_error, 'upstream_aborted');
+  assert.equal(timeout.account.error_message, 'upstream_aborted');
   assert.equal(timeout.log.status, 'error');
+  assert.equal(timeout.log.status_code, 502);
   const abort = await exercise('abort');
-  assert.equal(abort.account.usage.last_error, 'upstream_timeout');
-  assert.equal(abort.account.error_message, 'upstream_timeout');
-  assert.equal(abort.log.status, 'error');
+  assert.equal(abort.account.usage.last_error, 'aborted');
+  assert.equal(abort.account.usage.requests, 1);
+  assert.equal(abort.log.status, 'cancelled');
+  assert.equal(abort.log.status_code, 499);
   const successResult = await exercise('success');
   assert.equal(successResult.account.usage.last_error, null);
   assert.equal(successResult.account.error_message, null);
   assert.equal(successResult.log.status, 'success');
+});
+
+function timedStream(signal, { interval = 20, finish = null } = {}) {
+  let timer, end;
+  return new Response(new ReadableStream({
+    start(controller) {
+      const stop = () => { clearInterval(timer); clearTimeout(end); signal.removeEventListener('abort', abort); };
+      const abort = () => { stop(); controller.error(new DOMException('aborted', 'AbortError')); };
+      controller.enqueue(Buffer.from('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":3}}}\n\n'));
+      if (interval) timer = setInterval(() => controller.enqueue(Buffer.from('event: ping\ndata: {"type":"ping"}\n\n')), interval);
+      if (finish !== null) end = setTimeout(() => { stop(); controller.enqueue(Buffer.from('event: message_stop\ndata: {"type":"message_stop"}\n\n')); controller.close(); }, finish);
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+    },
+    cancel() { clearInterval(timer); clearTimeout(end); },
+  }), { headers: { 'content-type': 'text/event-stream' } });
+}
+
+test('inference defaults allow ten minutes total, independently of header and idle waits', () => {
+  const gateway = current.createClaudeGateway({ store: memory(), env: {} });
+  assert.equal(gateway.requestTimeoutMs, 600000);
+});
+
+test('active streams survive the header wait; a stalled body records a precise idle timeout and SSE error', async t => {
+  setup(t);
+  const env = { CLAUDE_UPSTREAM_TIMEOUT_MS: '500', CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS: '80', CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS: '100' };
+  const good = await runHttp(current, { env, payload: { ...requestBody, stream: true }, response: (_i, options) => timedStream(options.signal, { finish: 230 }) });
+  assert.match(good.wire.body, /message_stop/);
+  assert.equal(good.logs[0].status, 'success');
+  assert.equal(good.state.oauthAccounts[0].usage.last_error, null);
+  const stalled = await runHttp(current, { env, payload: { ...requestBody, stream: true }, response: (_i, options) => timedStream(options.signal, { interval: 0 }) });
+  assert.match(stalled.wire.body, /event: error/);
+  assert.match(stalled.wire.body, /upstream_idle_timeout/);
+  assert.equal(stalled.logs[0].status_code, 504);
+  assert.equal(stalled.logs[0].error_message, 'upstream_idle_timeout');
+  assert.equal(stalled.state.oauthAccounts[0].usage.last_error, 'upstream_idle_timeout');
+  assert.equal(stalled.state.oauthAccounts[0].active_concurrency, 0);
+  assert.equal(stalled.logs[0].spend_usd, undefined);
+});
+
+test('missing response headers and a long active stream have distinct bounded deadlines', async t => {
+  setup(t);
+  const env = { CLAUDE_UPSTREAM_TIMEOUT_MS: '300', CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS: '80', CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS: '150' };
+  const head = await runHttp(current, { env, response: (_i, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })) });
+  assert.equal(head.wire.status, 504);
+  assert.equal(head.logs[0].error_message, 'upstream_header_timeout');
+  const total = await runHttp(current, { env, payload: { ...requestBody, stream: true }, response: (_i, { signal }) => timedStream(signal) });
+  assert.match(total.wire.body, /upstream_total_timeout/);
+  assert.equal(total.logs[0].status_code, 504);
+  assert.equal(total.logs[0].error_message, 'upstream_total_timeout');
+  assert.equal(total.state.oauthAccounts[0].active_concurrency, 0);
+});
+
+test('response-close cancellation outside backpressure does not become an account failure or retry', async t => {
+  setup(t);
+  for (const duringHeaders of [false, true]) {
+    current.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account()] }), logs = [];
+    let calls = 0;
+    const req = Readable.from([Buffer.from(JSON.stringify({ ...requestBody, stream: true }))]);
+    req.method = 'POST'; req.headers = { 'x-api-key': 'fixture' };
+    const res = new EventEmitter(); res.headersSent = false; res.writableEnded = false;
+    res.writeHead = () => { res.headersSent = true; };
+    res.write = () => { queueMicrotask(() => res.emit('close')); return true; };
+    res.end = () => { res.writableEnded = true; }; res.destroy = () => {};
+    const gateway = current.createClaudeGateway({ store, backend: { async authenticateClientToken() { return { id: 'c', group_id: 'g' }; }, async appendRequest(row) { logs.push(row); } }, env: { CLAUDE_UPSTREAM_TIMEOUT_MS: '500', CLAUDE_UPSTREAM_RETRIES: '2' }, fetchImpl: async (_url, { signal }) => {
+      calls++;
+      if (!duringHeaders) return timedStream(signal);
+      queueMicrotask(() => res.emit('close'));
+      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true }));
+    } });
+    await gateway.handle(req, res);
+    assert.equal(calls, 1);
+    assert.equal(logs[0].status, 'cancelled');
+    assert.equal(logs[0].status_code, 499);
+    assert.equal(logs[0].error_message, 'client_cancelled');
+    assert.equal(store.state.oauthAccounts[0].error_message ?? null, null);
+    assert.equal(store.state.oauthAccounts[0].usage, undefined);
+    assert.equal(store.state.oauthAccounts[0].active_concurrency, 0);
+    assert.equal(res.listenerCount('close'), 0);
+    assert.equal(req.listenerCount('aborted'), 0);
+  }
+});
+
+test('the total deadline includes retry backoff and releases its account lease', async t => {
+  setup(t);
+  const result = await runHttp(current, { env: { CLAUDE_UPSTREAM_TIMEOUT_MS: '80', CLAUDE_UPSTREAM_RETRIES: '2' }, response: () => new Response('retry', { status: 503 }) });
+  assert.equal(result.calls.length, 1);
+  assert.equal(result.wire.status, 504);
+  assert.equal(result.logs[0].error_message, 'upstream_total_timeout');
+  assert.equal(result.state.oauthAccounts[0].active_concurrency, 0);
+});
+
+test('downstream backpressure does not consume the idle budget and remains bounded by the total budget', async t => {
+  setup(t);
+  for (const slowClient of [true, false]) {
+    current.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account()] }), logs = [];
+    const gateway = current.createClaudeGateway({ store, backend: { async authenticateClientToken() { return { id:'c',group_id:'g' }; }, async appendRequest(row) { logs.push(row); } }, env: { CLAUDE_UPSTREAM_TIMEOUT_MS:slowClient ? '500':'140',CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS:'70',CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS:'80',CLAUDE_UPSTREAM_RETRIES:'0' }, fetchImpl: async (_url,{signal}) => timedStream(signal,{finish:230}) });
+    const req = Readable.from([Buffer.from(JSON.stringify({...requestBody,stream:true}))]); req.method='POST';req.headers={'x-api-key':'fixture'};
+    const res = new EventEmitter();res.headersSent=false;res.writableEnded=false;let writes=0,drain;
+    res.writeHead=()=>{res.headersSent=true;};res.end=()=>{res.writableEnded=true;};res.destroy=()=>{};
+    res.write=()=>{if(writes++>0)return true;if(slowClient)drain=setTimeout(()=>res.emit('drain'),160);return false;};
+    await gateway.handle(req,res);clearTimeout(drain);
+    assert.equal(logs[0].status,slowClient?'success':'error');
+    assert.equal(logs[0].error_message,slowClient?undefined:'upstream_total_timeout');
+    assert.equal(store.state.oauthAccounts[0].active_concurrency,0);
+    assert.equal(res.listenerCount('drain'),0);assert.equal(res.listenerCount('close'),0);
+  }
+});
+
+test('a timeout reported inside a Docker worker SSE stream keeps its timeout cause', async t => {
+  setup(t);
+  const result = await runHttp(current, { payload: { ...requestBody, stream: true }, response: () => new Response('event: error\ndata: {"type":"error","error":{"type":"api_error","code":"upstream_idle_timeout","message":"upstream_idle_timeout"}}\n\n', { headers: { 'content-type': 'text/event-stream' } }) });
+  assert.equal(result.logs[0].status_code, 504);
+  assert.equal(result.logs[0].error_message, 'upstream_idle_timeout');
+  assert.equal(result.state.oauthAccounts[0].usage.last_error, 'upstream_idle_timeout');
+  assert.equal(result.logs[0].spend_usd, undefined);
 });
 
 test('active session slots keep a displayable session id from caller metadata or a fresh gateway id', async t => {

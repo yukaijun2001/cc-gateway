@@ -11,6 +11,7 @@
  */
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { errorProperty } from "./runtime-contracts.js";
+import { inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { decodeRuntimeTlsProfile, waitWritable } from "./account-runtime-protocol.js";
@@ -93,7 +94,9 @@ async function ensureContainer(hash: string) {
     const config = {
       Image: image,
       Cmd: ["node", "/app/server/dist/runtime/account-runtime-worker.js"],
-      Env: [`NODE_ENV=production`, `ACCOUNT_ID_HASH=${hash}`, `ACCOUNT_RUNTIME_WORKER_TOKEN=${workerToken(hash)}`, `CLAUDE_UPSTREAM_TRANSPORT=${transport}`, "ACCOUNT_RUNTIME_WORKER_PORT=39092", "CLAUDE_UPSTREAM_TIMEOUT_MS=120000"],
+      Env: [`NODE_ENV=production`, `ACCOUNT_ID_HASH=${hash}`, `ACCOUNT_RUNTIME_WORKER_TOKEN=${workerToken(hash)}`, `CLAUDE_UPSTREAM_TRANSPORT=${transport}`, "ACCOUNT_RUNTIME_WORKER_PORT=39092",
+        `CLAUDE_UPSTREAM_TIMEOUT_MS=${upstreamTimeouts().totalMs}`, `CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS=${upstreamTimeouts().connectMs}`,
+        `CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS=${upstreamTimeouts().headerMs}`, `CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS=${upstreamTimeouts().idleMs}`],
       Labels: ownLabels(hash),
       ExposedPorts: { "39092/tcp": {} },
       Tty: true,
@@ -214,22 +217,19 @@ async function proxyInference(hash: string, req: IncomingMessage, res: ServerRes
     ...(proxyUrl ? { "x-runtime-proxy": proxyUrl } : {}),
     ...(tlsProfileHeader ? { "x-runtime-tls-profile": tlsProfileHeader } : {}),
   };
-  const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), 125000);
-  const onAbort = () => abort.abort();
-  const onClose = () => { if (!res.writableEnded) abort.abort(); };
-  req.once("aborted", onAbort); res.once("close", onClose);
-  if (req.aborted || res.destroyed) abort.abort();
+  const abort = inferenceAbort(req, res, upstreamTimeouts().totalMs + 5000);
   try {
     const upstream = await fetch(`http://${ip}:39092/v1/messages`, { method: "POST", headers: workerHeaders as Record<string, string>, body: Buffer.concat(chunks), signal: abort.signal, redirect: "manual" });
     res.writeHead(upstream.status, Object.fromEntries(["content-type", "cache-control", "retry-after", "request-id", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset"].filter(name => upstream.headers.has(name)).map(name => [name, upstream.headers.get(name)!])));
     if (!upstream.body) return res.end();
     for await (const chunk of upstream.body) {
-      if (abort.signal.aborted || res.destroyed) throw new DOMException("aborted", "AbortError");
+      abort.signal.throwIfAborted();
       if (!res.write(chunk)) await waitWritable(res, abort.signal);
     }
     res.end();
-  } finally { clearTimeout(timeout); req.off("aborted", onAbort); res.off("close", onClose); }
+  } catch (cause) {
+    throw inferenceFailure(cause, abort.signal);
+  } finally { abort.cleanup(); }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -255,8 +255,9 @@ const server = http.createServer(async (req, res) => {
   } catch (cause) {
     if (res.headersSent || res.destroyed) return res.destroy();
     const rawStatus = errorProperty(cause, "status");
-    const status = typeof rawStatus === "number" && [400, 413, 503].includes(rawStatus) ? rawStatus : 503;
-    return json(res, status, { error: errorProperty(cause, "message") || "account_runtime_unavailable" });
+    const status = typeof rawStatus === "number" && [400, 413, 503, 504].includes(rawStatus) ? rawStatus : 503;
+    const message = errorProperty(cause, "message") || "account_runtime_unavailable";
+    return json(res, status, { error: message, ...(status === 504 ? { message } : {}) });
   }
 });
 server.listen(port, host, () => console.log(`Account runtime controller listening on ${host}:${port}`));

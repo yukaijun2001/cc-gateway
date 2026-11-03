@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SettlementInput } from '../services/request-billing.js';
-export type GatewayFetch = (url: string, options: RequestInit & {proxyUrl?: string; tlsProfile?: unknown}) => Promise<Response>;
+import type { TimedFetchOptions } from './upstream-timeouts.js';
+export type GatewayFetch = (url: string, options: TimedFetchOptions) => Promise<Response>;
 export type GatewayRecord = Record<string, unknown>;
 export interface GatewayLease { id?: string; expires_at?: number; derived_session_id?: string; created_at?: string; last_used_at?: string; reuse_count?: number }
 /** Internal views preserve existing property operations on persisted rows.

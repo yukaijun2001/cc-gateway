@@ -2,6 +2,25 @@
 
 本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
 
+### 推理请求超时
+
+Gateway、runtime controller 和按需创建的账号 Worker 使用相同配置，写入 `docker/.env` 后重新部署即可应用：
+
+| 配置 | 默认值 | 含义 |
+| --- | --- | --- |
+| `CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS` | `30000` | cURL/uTLS 建立连接、代理隧道及 TLS 握手的等待上限 |
+| `CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS` | `120000` | 每次上游尝试收到响应头前的等待上限，包含连接阶段 |
+| `CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS` | `120000` | 等待下一段响应数据的上限，收到数据后重新计时 |
+| `CLAUDE_UPSTREAM_TIMEOUT_MS` | `600000` | 整次请求上限，包含重试及重试等待；持续输出也不会无限延期 |
+
+单位为毫秒，有效范围为 `1`～`900000`。原有 `CLAUDE_UPSTREAM_TIMEOUT_MS` 配置继续生效；已有 `.env` 若显式设置为 `120000`，应改为需要的总时限。Node `fetch` 模式的连接阶段还受其内置连接限制约束。
+
+推理流持续返回内容或心跳时可超过两分钟；正在等待客户端接收数据时，不计为上游无数据。Nginx 的 `/v1/` 代理等待为 960 秒，允许网关在配置支持的总时限内返回明确错误，管理 API 保持原有超时。
+
+连接、响应头、流中无数据和总时限分别记录为 `upstream_connect_timeout`、`upstream_header_timeout`、`upstream_idle_timeout`、`upstream_total_timeout`（504）。客户端断开记为 `client_cancelled`（499），不新增账号故障。没有可确认超时原因的上游中断记为 `upstream_aborted`（502）。流已开始时，仍连接的客户端会收到 SSE `error` 事件；HTTP 状态已发送为 200，此时以事件和请求日志中的错误状态为准。失败或取消的部分流不作为成功推理结算。
+
+`./docker_deploy.sh` 会重新创建本项目的按需 Worker，保留命名数据卷、环境文件及密钥。仅重启旧 Worker 不会更新其镜像或环境配置。
+
 这是一套单机 Compose 部署，不是数据库高可用集群。本文说明代码已实现的部署方式；**并不代表某台服务器已经通过全部业务验收**。每次实际部署按 [验收清单](ACCEPTANCE.md) 记录结果，外部代理、Webhook 和 Claude 上游调用另行验证。
 
 普通 curl 与自定义 TLS profile 的区别、uTLS 启用方式及本地抓包验证边界，见 [TLS 传输](TLS-TRANSPORT.md)。

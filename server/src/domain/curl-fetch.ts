@@ -2,11 +2,13 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { transportAbortError, upstreamError, type UpstreamTimeouts } from './upstream-timeouts.js';
 
 export type TransportHeaders = object;
 export interface CurlFetchOptions {
   proxyUrl?: string | null; httpVersion?: unknown; compressed?: boolean; allowConnectionHeader?: boolean;
   method?: string; headers?: TransportHeaders; body?: RequestInit["body"] | Uint8Array; signal?: AbortSignal | null;
+  timeouts?: UpstreamTimeouts;
 }
 export interface UtlsProfile extends Record<string, unknown> {
   cipher_suites?: unknown; extensions?: unknown; curves?: unknown; groups?: unknown; point_formats?: unknown;
@@ -106,9 +108,9 @@ function parseHead(buffer: Buffer): ParsedHead | null {
 }
 
 export async function curlFetch(url: string | URL, options: CurlFetchOptions = {}): Promise<Response> {
-  const { proxyUrl, httpVersion, compressed = false, allowConnectionHeader = false, ...requestOptions } = options;
+  const { proxyUrl, httpVersion, timeouts, compressed = false, allowConnectionHeader = false, ...requestOptions } = options;
   const method = String(requestOptions.method || "GET").toUpperCase();
-  const timeoutMs = Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000;
+  const timeoutMs = timeouts?.totalMs ?? (Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000);
   const proxyConfig = await privateCurlConfig(proxyUrl, requestOptions.headers, { allowConnectionHeader });
   const args = [
     "-sS",
@@ -118,6 +120,7 @@ export async function curlFetch(url: string | URL, options: CurlFetchOptions = {
     ...(compressed ? ["--compressed"] : []),
     "-X", method,
     "--max-time", String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+    ...(timeouts ? ['--connect-timeout', String(timeouts.connectMs / 1000)] : []),
     "--config", proxyConfig.filename,
   ];
   if (requestOptions.body !== undefined && requestOptions.body !== null) args.push("--data-binary", "@-");
@@ -144,7 +147,7 @@ export async function curlFetch(url: string | URL, options: CurlFetchOptions = {
     else { status = head!.status; responseHeaders = head!.headers; resolveHead(); }
   };
 
-  const onAbort = () => { child.kill("SIGKILL"); settle(new DOMException("aborted", "AbortError")); };
+  const onAbort = () => { child.kill("SIGKILL"); settle(transportAbortError(requestOptions.signal)); };
   requestOptions.signal?.addEventListener?.("abort", onAbort, { once: true });
   if (requestOptions.signal?.aborted) onAbort();
   let configCleanup: Promise<void> | undefined;
@@ -185,7 +188,8 @@ export async function curlFetch(url: string | URL, options: CurlFetchOptions = {
         await cleanupConfig();
         if (streamFinished) return;
         if (code !== 0 || !head) {
-          fail(requestOptions.signal?.aborted ? new DOMException("aborted", "AbortError")
+          fail(requestOptions.signal?.aborted ? transportAbortError(requestOptions.signal)
+            : timeouts && code === 28 ? upstreamError(head ? 'upstream_total_timeout' : 'upstream_connect_timeout')
             : new Error(stderr.trim() || `curl transfer failed (${terminationSignal || (code ?? "no_headers")})`));
           return;
         }
@@ -225,20 +229,21 @@ async function privateUtlsConfig(value: unknown) {
  * back as a web Response for the gateway's existing JSON/SSE handling.
  */
 export async function utlsFetch(url: string | URL, options: UtlsFetchOptions = {}): Promise<Response> {
-  const { proxyUrl, tlsProfile, signal, decodeResponse = false, headerOrder = [], ...requestOptions } = options;
+  const { proxyUrl, tlsProfile, signal, timeouts, decodeResponse = false, headerOrder = [], ...requestOptions } = options;
   if (!tlsProfile || typeof tlsProfile !== "object") throw new Error("tls_profile_not_configured");
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(requestOptions.headers || {})) {
     if (value === undefined || value === null) continue;
     headers[name] = Array.isArray(value) ? value.map(String).join(", ") : String(value);
   }
-  const timeoutMs = Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000;
+  const timeoutMs = timeouts?.totalMs ?? (Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000);
   const config = await privateUtlsConfig({
     url: String(url),
     method: String(requestOptions.method || "GET").toUpperCase(),
     headers,
     proxy_url: proxyUrl || "",
     timeout_ms: timeoutMs,
+    ...(timeouts ? { connect_timeout_ms: timeouts.connectMs, header_timeout_ms: timeouts.headerMs, idle_timeout_ms: timeouts.idleMs } : {}),
     decode_response: Boolean(decodeResponse),
     header_order: Array.isArray(headerOrder) ? headerOrder.map(String) : [],
     ca_pem_file: process.env.UTLS_CA_PEM_FILE || "",
@@ -283,7 +288,7 @@ export async function utlsFetch(url: string | URL, options: UtlsFetchOptions = {
     }
     return cleanupPromise;
   };
-  const abort = () => { child.kill("SIGKILL"); settle(new DOMException("aborted", "AbortError")); };
+  const abort = () => { child.kill("SIGKILL"); settle(transportAbortError(signal)); };
   signal?.addEventListener?.("abort", abort, { once: true });
   if (signal?.aborted) abort();
 
@@ -316,8 +321,10 @@ export async function utlsFetch(url: string | URL, options: UtlsFetchOptions = {
         await cleanup();
         if (streamFinished) return;
         if (code !== 0 || !parsedHead) {
-          fail(signal?.aborted ? new DOMException("aborted", "AbortError")
-            : new Error(stderr.trim() || `utls_transport_exit_${terminationSignal || (code ?? 1)}`));
+          const message = stderr.trim();
+          fail(signal?.aborted ? transportAbortError(signal)
+            : /^upstream_(?:connect|header|idle|total)_timeout$/.test(message) ? upstreamError(message)
+            : new Error(message || `utls_transport_exit_${terminationSignal || (code ?? 1)}`));
           return;
         }
         streamFinished = true;

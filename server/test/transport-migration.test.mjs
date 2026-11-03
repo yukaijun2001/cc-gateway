@@ -191,6 +191,33 @@ test('actual vendored Go uTLS binary retains local trusted HTTPS request and res
   assert.deepEqual(results[1], results[0]); assert.deepEqual(requests[1], requests[0]); assert.deepEqual(JSON.parse(results[0].text), { transport: 'utls' });
 });
 
+test('real uTLS transfer resets idle deadlines and classifies connect, headers, idle and total timeouts', async t => {
+  const { utlsFetch } = await import('../dist/domain/curl-fetch.js');
+  const keys = await cert(t), executable = path.join(keys.dir, 'gateway-utls');
+  await run('go', ['build', '-mod=vendor', '-o', executable, '.'], { cwd: path.join(repo, 'docker/tls-transport'), env: { ...process.env, GOTOOLCHAIN: 'local' }, timeout: 120000 });
+  env(t, { UTLS_TRANSPORT_BIN: executable, UTLS_CA_PEM_FILE: keys.ca });
+  const port = await listen(t, https.createServer(keys, (req, res) => {
+    if (req.url === '/headers') return;
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('data: start\n\n');
+    if (req.url === '/idle') return;
+    const timer = setInterval(() => { if (!res.writableEnded && !res.destroyed) res.write('data: ping\n\n'); }, 25);
+    const end = setTimeout(() => { clearInterval(timer); if (!res.destroyed) res.end('data: complete\n\n'); }, 400);
+    res.on('close', () => { clearInterval(timer); clearTimeout(end); });
+  }));
+  const profile = { cipher_suites: [4865,4866,49199], extensions: [0,10,11,13,16,43,45,51], curves: [29,23], point_formats: [0], signature_algorithms: [2052,1027,1025], alpn_protocols: ['http/1.1'], supported_versions: [772,771], key_share_groups: [29], psk_modes: [1] };
+  const policy = { connectMs: 150, headerMs: 150, idleMs: 150, totalMs: 1000 };
+  const call = (route, timeouts = policy) => utlsFetch(`https://127.0.0.1:${port}${route}`, { tlsProfile: profile, timeouts });
+  assert.match(await (await call('/active')).text(), /complete/);
+  await assert.rejects(async () => (await call('/headers')).text(), { code: 'upstream_header_timeout', status: 504 });
+  await assert.rejects(async () => (await call('/idle')).text(), { code: 'upstream_idle_timeout', status: 504 });
+  await assert.rejects(async () => (await call('/total', { ...policy, totalMs: 220 })).text(), { code: 'upstream_total_timeout', status: 504 });
+  const stalled = await listen(t, net.createServer(() => {}));
+  await assert.rejects(utlsFetch(`https://127.0.0.1:${stalled}/`, { tlsProfile: profile, timeouts: { ...policy, connectMs: 80 } }), { code: 'upstream_connect_timeout', status: 504 });
+  const proxy = await connectProxy(t, { stall: true });
+  await assert.rejects(utlsFetch(`https://127.0.0.1:${port}/active`, { tlsProfile: profile, proxyUrl: proxy.url, timeouts: { ...policy, connectMs: 80 } }), { code: 'upstream_connect_timeout', status: 504 });
+});
+
 test('proxy quality scoring performs all three loopback requests and preserves failure classification', async t => {
   const mods = await variants(t, 'proxy-transport'), seen = [];
   let broken = false;

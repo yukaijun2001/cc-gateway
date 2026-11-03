@@ -8,6 +8,8 @@ const { createCurlFetch, createUtlsFetch } = await import(runtimeBackendModule("
 import { decodeRuntimeTlsProfile } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
 import { waitWritable } from "./account-runtime-protocol.js";
+import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
+import type { GatewayFetch } from '../domain/claude-gateway-contracts.js';
 
 const host = process.env.ACCOUNT_RUNTIME_WORKER_HOST || "0.0.0.0";
 const port = Number(process.env.ACCOUNT_RUNTIME_WORKER_PORT || 39092);
@@ -60,31 +62,36 @@ const server = http.createServer(async (req, res) => {
   let parsedEndpoint;
   try { parsedEndpoint = new URL(endpoint); } catch { return sendJson(res, 400, { error: "anthropic_endpoint_invalid" }); }
   if (!/^https:$/.test(parsedEndpoint.protocol) || parsedEndpoint.username || parsedEndpoint.password || parsedEndpoint.search || parsedEndpoint.hash || !/^\/[A-Za-z0-9_./-]+$/.test(parsedEndpoint.pathname)) return sendJson(res, 400, { error: "anthropic_endpoint_invalid" });
-  const timeoutController = new AbortController();
-  const timeout = setTimeout(() => timeoutController.abort(), Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000);
-  req.once("aborted", () => timeoutController.abort());
-  res.once("close", () => { if (!res.writableEnded) timeoutController.abort(); });
-  if (req.aborted || res.destroyed) timeoutController.abort();
+  const policy = upstreamTimeouts();
+  const timeoutController = inferenceAbort(req, res, policy.totalMs);
+  let streaming = false;
   try {
-    const response = await (transport === "utls" ? fetchFingerprintUpstream : transport === "fetch" ? fetch : fetchUpstream)(endpoint, {
+    const fetcher = (transport === "utls" ? fetchFingerprintUpstream : transport === "fetch" ? fetch : fetchUpstream) as GatewayFetch;
+    const response = await fetchWithTimeouts(fetcher, endpoint, {
       method: "POST", headers, body: Buffer.concat(chunks), signal: timeoutController.signal,
       ...(proxyUrl ? { proxyUrl } : {}),
       ...(tlsProfile ? { tlsProfile } : {}),
-    });
+    }, policy);
+    streaming = Boolean(response.headers.get('content-type')?.includes('text/event-stream'));
     const forwarded: Record<string, string> = {};
     for (const name of ["content-type", "cache-control", "retry-after", "request-id", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset"]) {
       const value = response.headers.get(name); if (value) forwarded[name] = value;
     }
     res.writeHead(response.status, forwarded);
     if (response.body) for await (const chunk of response.body) {
-      if (timeoutController.signal.aborted || res.destroyed) throw new DOMException("aborted", "AbortError");
+      timeoutController.signal.throwIfAborted();
       if (!res.write(chunk)) await waitWritable(res, timeoutController.signal);
     }
     res.end();
   } catch (cause) {
-    if (!res.headersSent) sendJson(res, errorProperty(cause, "name") === "AbortError" ? 504 : 502, { error: errorProperty(cause, "name") === "AbortError" ? "upstream_timeout" : "upstream_request_failed" });
+    const error = inferenceFailure(cause, timeoutController.signal);
+    const code = String(errorProperty(error, 'code') || 'upstream_request_failed');
+    if (code === 'client_cancelled' || res.destroyed) return;
+    const status = Number(errorProperty(error, 'status')) || 502;
+    if (!res.headersSent) sendJson(res, status, { error: code, message: code });
+    else if (streaming) res.end(`\n\nevent: error\ndata: ${JSON.stringify({ type: 'error', error: { type: 'api_error', message: code, code } })}\n\n`);
     else res.destroy();
-  } finally { clearTimeout(timeout); }
+  } finally { timeoutController.cleanup(); }
 });
 
 server.listen(port, host, () => console.log(`Account runtime worker listening on ${host}:${port}`));

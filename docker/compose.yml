@@ -1,6 +1,13 @@
 name: ${COMPOSE_PROJECT_NAME:-claude-gateway}
 
+x-inference-timeouts: &inference-timeouts
+  CLAUDE_UPSTREAM_TIMEOUT_MS: ${CLAUDE_UPSTREAM_TIMEOUT_MS:-600000}
+  CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS: ${CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS:-30000}
+  CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS: ${CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS:-120000}
+  CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS: ${CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS:-120000}
+
 x-app-environment: &app-environment
+  <<: *inference-timeouts
   NODE_ENV: production
   APP_DEPLOYMENT: docker
   APP_DEPLOYED_AT: ${APP_DEPLOYED_AT:-}
@@ -428,6 +435,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       ACCOUNT_RUNTIME_CONTROLLER_HOST: 0.0.0.0
+      <<: *inference-timeouts
       ACCOUNT_RUNTIME_CONTROLLER_PORT: "2376"
       ACCOUNT_RUNTIME_CONTROL_TOKEN_FILE: /run/secrets/account_runtime_control_token
       ACCOUNT_RUNTIME_NETWORK: ${ACCOUNT_RUNTIME_NETWORK:-${COMPOSE_PROJECT_NAME:-claude-gateway}-account-runtime}

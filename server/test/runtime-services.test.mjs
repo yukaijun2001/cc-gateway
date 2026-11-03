@@ -106,8 +106,12 @@ test('controller real HTTP preserves Docker management envelope, ownership and r
     assert.deepEqual(config.HostConfig.CapDrop, ['ALL']);
     assert.equal(config.HostConfig.Init, true);
     assert.equal(config.Env.some(value => value.includes('Bearer')), false);
-    // This is the only intentional protocol envelope change: executable path
-    // now points to the compiled implementation in the same image.
+    if (results.length === 1) {
+      for (const setting of ['CLAUDE_UPSTREAM_TIMEOUT_MS=600000', 'CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS=30000', 'CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS=120000', 'CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS=120000']) assert.ok(config.Env.includes(setting));
+    }
+    // Assert the new budgets above; keep comparing all remaining Docker
+    // lifecycle and isolation settings with the historical implementation.
+    config.Env = config.Env.filter(value => !/^CLAUDE_UPSTREAM_.*TIMEOUT_MS=/.test(value));
     config.Cmd[1] = '<same-worker-entry>';
     results.push({ replies, received });
     await child.stop();
@@ -155,6 +159,32 @@ test('worker authenticates and forwards to actual local HTTPS with matching stre
   }
   assert.deepEqual(outputs[1],outputs[0]);assert.deepEqual(observed[1],observed[0]);
   assert.equal(outputs[1].at(-1).status,200);assert.equal(outputs[1].at(-1).extra,null);assert.equal(observed[1].cookie,undefined);
+});
+
+test('Docker worker uses the same budgets for real uTLS streaming and returns explicit timeout events', async t => {
+  const directory = await fixture(t), cert = path.join(directory, 'cert.pem'), key = path.join(directory, 'key.pem'), binary = path.join(directory, 'gateway-utls');
+  await run('openssl', ['req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1']);
+  await run('go', ['build', '-mod=vendor', '-o', binary, '.'], { cwd: path.join(repo, 'docker/tls-transport'), env: { ...process.env, GOTOOLCHAIN: 'local' }, timeout: 120000 });
+  const seen = [];
+  const port = await listen(t, https.createServer({ cert: await readFile(cert), key: await readFile(key) }, async (req, res) => {
+    seen.push(req.url);
+    for await (const _chunk of req) { /* consume the POST body before responding */ }
+    if (req.url === '/headers') return;
+    res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('event: message_start\ndata: {}\n\n');
+    if (req.url === '/idle') return;
+    const interval = setInterval(() => { if (!res.writableEnded && !res.destroyed) res.write('event: ping\ndata: {}\n\n'); }, 25);
+    const finish = setTimeout(() => { clearInterval(interval); if (!res.destroyed) res.end('event: message_stop\ndata: {}\n\n'); }, req.url === '/total' ? 5000 : 1400);
+    res.on('close', () => { clearInterval(interval); clearTimeout(finish); });
+  }));
+  const profile = { cipher_suites:[4865,4866,49199],extensions:[0,10,11,13,16,43,45,51],curves:[29,23],point_formats:[0],signature_algorithms:[2052,1027,1025],alpn_protocols:['http/1.1'],supported_versions:[772,771],key_share_groups:[29],psk_modes:[1] };
+  const child = await launch(t, path.join(repo, 'server/dist/runtime/account-runtime-worker.js'), { ACCOUNT_ID_HASH:hash,ACCOUNT_RUNTIME_WORKER_TOKEN:token,ACCOUNT_RUNTIME_WORKER_HOST:'127.0.0.1',CLAUDE_UPSTREAM_TRANSPORT:'utls',UTLS_TRANSPORT_BIN:binary,UTLS_CA_PEM_FILE:cert,CLAUDE_UPSTREAM_TIMEOUT_MS:'4000',CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS:'1000',CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS:'300',CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS:'1000' });
+  const invoke = route => call(child.base, '/v1/messages', { method:'POST',headers:{'x-account-runtime-token':token,authorization:'Bearer locally-generated-test-access','x-runtime-tls-profile':encode(profile),'x-anthropic-endpoint':`https://127.0.0.1:${port}${route}`},body:JSON.stringify({ stream:true }) });
+  const active = await invoke('/active'); assert.match(active.data, /message_stop/, JSON.stringify({ active, seen })); assert.doesNotMatch(active.data, /event: error/);
+  const idle = await invoke('/idle'); assert.match(idle.data, /event: error/); assert.match(idle.data, /upstream_idle_timeout/);
+  const headers = await invoke('/headers'); assert.equal(headers.status,504); assert.equal(headers.data.message,'upstream_header_timeout');
+  const total = await invoke('/total'); assert.match(total.data,/upstream_total_timeout/);
+  assert.equal((await call(child.base, '/healthz')).status,200);
+  await child.stop();
 });
 
 test('log indexer actual local HTTP preserves deterministic bulk IDs, redaction, partial lines and checkpoints', async t => {

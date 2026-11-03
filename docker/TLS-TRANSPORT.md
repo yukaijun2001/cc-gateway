@@ -15,6 +15,8 @@ UTLS_TRANSPORT_BIN=/usr/local/bin/gateway-utls
 上述是 **Compose 部署默认值**。直接执行源码且未设置环境时，Native Gateway 与独立 worker 的代码默认仍为 `curl`，须显式设置 `utls` 并提供 helper 路径才应用 profile。OAuth token 刷新采用独立的 `OAUTH_HTTP_TRANSPORT`，Compose 默认 `curl`；不能把 OAuth 刷新握手也算成这里的 uTLS 指纹证据。
 
 变更环境后重建 Gateway 和 runtime controller；独立账号 worker 也需要按相同传输选择重新创建。
+
+推理使用独立的连接、响应头、流中无数据和总时限，默认分别为 30 秒、120 秒、120 秒、600 秒（参见 [Docker 部署说明](README.md#推理请求超时)）。Gateway 将相同预算传给 cURL/uTLS；uTLS 在每次等待网络读取时更新空闲截止时间，同时保留总截止时间。持续接收数据不会触发旧的固定两分钟总时限。此变更不修改 TLS profile、ClientHello 字段或 CC 模板，OAuth 控制请求仍使用独立的 OAuth 超时。
 模板有 `tls_profile_id` 时选绑定配置，否则选默认配置。没有 TLS 配置时返回明确错误，
 不会静默假装已经应用指纹。`tls-sidecar` 的 health/fingerprint 是配置展示，不是抓包证据。
 

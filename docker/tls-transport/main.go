@@ -35,16 +35,19 @@ import (
 )
 
 type requestConfig struct {
-	URL             string            `json:"url"`
-	Method          string            `json:"method"`
-	Headers         map[string]string `json:"headers"`
-	HeaderOrder     []string          `json:"header_order"`
-	ProxyURL        string            `json:"proxy_url"`
-	TLS             profile           `json:"tls"`
-	InsecureForTest bool              `json:"insecure_skip_verify_for_test"`
-	DecodeResponse  bool              `json:"decode_response"`
-	CAPEMFile       string            `json:"ca_pem_file"`
-	TimeoutMS       int               `json:"timeout_ms"`
+	URL              string            `json:"url"`
+	Method           string            `json:"method"`
+	Headers          map[string]string `json:"headers"`
+	HeaderOrder      []string          `json:"header_order"`
+	ProxyURL         string            `json:"proxy_url"`
+	TLS              profile           `json:"tls"`
+	InsecureForTest  bool              `json:"insecure_skip_verify_for_test"`
+	DecodeResponse   bool              `json:"decode_response"`
+	CAPEMFile        string            `json:"ca_pem_file"`
+	TimeoutMS        int               `json:"timeout_ms"`
+	ConnectTimeoutMS int               `json:"connect_timeout_ms"`
+	HeaderTimeoutMS  int               `json:"header_timeout_ms"`
+	IdleTimeoutMS    int               `json:"idle_timeout_ms"`
 }
 
 type profile struct {
@@ -468,21 +471,41 @@ func run() error {
 			return errors.New("tls_ca_file_invalid")
 		}
 	}
-	rawConn, err := dialRaw(ctx, target, cfg.ProxyURL, timeout)
+	connectTimeout := timeout
+	if cfg.ConnectTimeoutMS > 0 {
+		connectTimeout = time.Duration(cfg.ConnectTimeoutMS) * time.Millisecond
+	}
+	connectCtx, connectCancel := context.WithTimeout(ctx, connectTimeout)
+	defer connectCancel()
+	rawConn, err := dialRaw(connectCtx, target, cfg.ProxyURL, connectTimeout)
 	if err != nil {
-		return err
+		connectDeadline, _ := connectCtx.Deadline()
+		if connectCtx.Err() != nil || (!connectDeadline.IsZero() && !time.Now().Before(connectDeadline)) {
+			return transportFailure(ctx, context.DeadlineExceeded, "upstream_connect_timeout", "upstream_connect_timeout")
+		}
+		return transportFailure(ctx, err, "upstream_connect_timeout", err.Error())
 	}
 	defer rawConn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
+	if deadline, ok := connectCtx.Deadline(); ok {
 		rawConn.SetDeadline(deadline)
 	}
-	tlsConn := utls.UClient(rawConn, &utls.Config{ServerName: target.Hostname(), RootCAs: roots, MinVersion: utls.VersionTLS12, MaxVersion: utls.VersionTLS13, InsecureSkipVerify: cfg.InsecureForTest}, utls.HelloCustom)
+	absoluteDeadline, _ := ctx.Deadline()
+	conn := &idleDeadlineConn{Conn: rawConn, absolute: absoluteDeadline}
+	tlsConn := utls.UClient(conn, &utls.Config{ServerName: target.Hostname(), RootCAs: roots, MinVersion: utls.VersionTLS12, MaxVersion: utls.VersionTLS13, InsecureSkipVerify: cfg.InsecureForTest}, utls.HelloCustom)
 	if err := tlsConn.ApplyPreset(makeSpec(cfg.TLS, target.Hostname())); err != nil {
 		return errors.New("tls_profile_apply_failed")
 	}
-	if err := tlsConn.HandshakeContext(ctx); err != nil {
-		return errors.New("tls_handshake_failed")
+	if err := tlsConn.HandshakeContext(connectCtx); err != nil {
+		return transportFailure(ctx, err, "upstream_connect_timeout", "tls_handshake_failed")
 	}
+	connectCancel()
+	headerDeadline := absoluteDeadline
+	if cfg.HeaderTimeoutMS > 0 {
+		if deadline := time.Now().Add(time.Duration(cfg.HeaderTimeoutMS) * time.Millisecond); deadline.Before(headerDeadline) {
+			headerDeadline = deadline
+		}
+	}
+	rawConn.SetDeadline(headerDeadline)
 	body, err := io.ReadAll(io.LimitReader(os.Stdin, 32*1024*1024+1))
 	if err != nil || len(body) > 32*1024*1024 {
 		return errors.New("request_body_invalid")
@@ -493,7 +516,7 @@ func run() error {
 	}
 	if len(cfg.HeaderOrder) > 0 {
 		if err := writeOrderedRequest(tlsConn, cfg.Method, target, headers, body, cfg.HeaderOrder); err != nil {
-			return err
+			return transportFailure(ctx, err, "upstream_header_timeout", err.Error())
 		}
 	} else {
 		request := &http.Request{Method: cfg.Method, URL: target, Host: target.Host, Header: headers, Body: io.NopCloser(strings.NewReader(string(body))), ContentLength: int64(len(body))}
@@ -502,15 +525,17 @@ func run() error {
 			request.ContentLength = 0
 		}
 		if err := request.Write(tlsConn); err != nil {
-			return errors.New("upstream_request_failed")
+			return transportFailure(ctx, err, "upstream_header_timeout", "upstream_request_failed")
 		}
 	}
 	responseRequest := &http.Request{Method: cfg.Method}
 	response, err := http.ReadResponse(bufio.NewReader(tlsConn), responseRequest)
 	if err != nil {
-		return errors.New("upstream_response_failed")
+		return transportFailure(ctx, err, "upstream_header_timeout", "upstream_response_failed")
 	}
 	defer response.Body.Close()
+	conn.idle = time.Duration(cfg.IdleTimeoutMS) * time.Millisecond
+	rawConn.SetWriteDeadline(absoluteDeadline)
 	if cfg.DecodeResponse {
 		if err := decodeResponseBody(response); err != nil {
 			return err
@@ -519,9 +544,42 @@ func run() error {
 	if err := writeHTTPResponse(os.Stdout, response); err != nil {
 		// A partial payload must terminate the helper with a nonzero code so
 		// the Node stream consumer cannot mistake a truncated response for EOF.
-		return errors.New("upstream_response_body_failed")
+		return transportFailure(ctx, err, "upstream_idle_timeout", "upstream_response_body_failed")
 	}
 	return nil
+}
+
+// Reset only the deadline for a pending network read. Time spent writing to a
+// backpressured stdout is not upstream inactivity; the absolute cap still holds.
+type idleDeadlineConn struct {
+	net.Conn
+	idle     time.Duration
+	absolute time.Time
+}
+
+func (c *idleDeadlineConn) Read(p []byte) (int, error) {
+	if c.idle > 0 {
+		deadline := time.Now().Add(c.idle)
+		if !c.absolute.IsZero() && c.absolute.Before(deadline) {
+			deadline = c.absolute
+		}
+		if err := c.Conn.SetReadDeadline(deadline); err != nil {
+			return 0, err
+		}
+	}
+	return c.Conn.Read(p)
+}
+
+func transportFailure(ctx context.Context, err error, timeoutCode, fallback string) error {
+	deadline, _ := ctx.Deadline()
+	if ctx.Err() != nil || (!deadline.IsZero() && !time.Now().Before(deadline)) {
+		return errors.New("upstream_total_timeout")
+	}
+	var networkError net.Error
+	if errors.As(err, &networkError) && networkError.Timeout() {
+		return errors.New(timeoutCode)
+	}
+	return errors.New(fallback)
 }
 
 func main() {

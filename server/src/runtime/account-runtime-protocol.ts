@@ -1,10 +1,11 @@
 import type { ServerResponse } from "node:http";
+import { transportAbortError } from '../domain/upstream-timeouts.js';
 /** Request-scoped transport metadata. Credentials must never enter Docker env. */
 export function waitWritable(response: ServerResponse, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const clean = () => { response.off("drain", drain); response.off("close", close); response.off("error", close); signal?.removeEventListener("abort", close); };
     const drain = () => { clean(); resolve(); };
-    const close = () => { clean(); reject(new DOMException("aborted", "AbortError")); };
+    const close = () => { clean(); reject(transportAbortError(signal)); };
     response.once("drain", drain); response.once("close", close); response.once("error", close); signal?.addEventListener("abort", close, { once: true });
     if (signal?.aborted || response.destroyed) close();
   });

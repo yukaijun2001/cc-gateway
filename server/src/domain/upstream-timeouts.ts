@@ -1,0 +1,120 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+export interface UpstreamTimeouts {
+  connectMs: number;
+  headerMs: number;
+  idleMs: number;
+  totalMs: number;
+}
+
+const TIMEOUT_CODES = new Set(['upstream_connect_timeout', 'upstream_header_timeout', 'upstream_idle_timeout', 'upstream_total_timeout']);
+export function upstreamTimeouts(env: NodeJS.ProcessEnv = process.env): UpstreamTimeouts {
+  const value = (name: string, fallback: number) => {
+    const n = Number(env[name]);
+    return Number.isSafeInteger(n) && n > 0 && n <= 900000 ? n : fallback;
+  };
+  return {
+    connectMs: value('CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS', 30000),
+    headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 120000),
+    idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 120000),
+    totalMs: value('CLAUDE_UPSTREAM_TIMEOUT_MS', 600000),
+  };
+}
+
+export function upstreamError(code: string) {
+  return Object.assign(new Error(code), { code, status: code === 'client_cancelled' ? 499 : TIMEOUT_CODES.has(code) ? 504 : 502 });
+}
+
+function knownFailure(cause: unknown): cause is ReturnType<typeof upstreamError> {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && (TIMEOUT_CODES.has(code) || code === 'client_cancelled' || code === 'upstream_aborted');
+}
+
+/** Preserve our explicit reason through fetch and subprocess AbortErrors. */
+export function inferenceFailure(cause: unknown, signal?: AbortSignal): Error {
+  if (signal?.aborted && knownFailure(signal.reason)) return signal.reason;
+  if (knownFailure(cause)) return cause;
+  if ((cause as { name?: string } | null)?.name === 'AbortError') return upstreamError('upstream_aborted');
+  return cause instanceof Error ? cause : new Error('upstream_request_failed');
+}
+
+export function transportAbortError(signal?: AbortSignal | null): Error {
+  return signal?.aborted && knownFailure(signal.reason) ? signal.reason : new DOMException('aborted', 'AbortError');
+}
+
+/** One total budget across retries, and a separate reason for downstream loss. */
+export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; cleanup(): void } {
+  const controller = new AbortController();
+  const cancel = () => controller.abort(upstreamError('client_cancelled'));
+  const close = () => { if (!res.writableEnded) cancel(); };
+  const timer = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), totalMs);
+  req.once('aborted', cancel);
+  res.once('close', close);
+  if (req.aborted || res.destroyed) cancel();
+  return {
+    signal: controller.signal,
+    cleanup() { clearTimeout(timer); req.off('aborted', cancel); res.off('close', close); },
+  };
+}
+
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) { void promise.catch(() => {}); return Promise.reject(transportAbortError(signal)); }
+  return new Promise((resolve, reject) => {
+    const abort = () => { signal.removeEventListener('abort', abort); reject(transportAbortError(signal)); };
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(value => { signal.removeEventListener('abort', abort); resolve(value); }, cause => { signal.removeEventListener('abort', abort); reject(cause); });
+  });
+}
+
+export type TimedFetchOptions = RequestInit & { timeouts?: UpstreamTimeouts; proxyUrl?: string; tlsProfile?: unknown };
+type Fetcher = (url: string, options: TimedFetchOptions) => Promise<Response>;
+
+/** Header wait ends at headers; only time spent waiting for body data is idle.
+ * No prefetch: downstream backpressure must not count as upstream inactivity.
+ * The total budget is never renewed by keepalives or response chunks. */
+export async function fetchWithTimeouts(fetcher: Fetcher, url: string, options: TimedFetchOptions, policy: UpstreamTimeouts): Promise<Response> {
+  const controller = new AbortController();
+  const parent = options.signal;
+  const abort = () => controller.abort(transportAbortError(parent));
+  parent?.addEventListener('abort', abort, { once: true });
+  if (parent?.aborted) abort();
+  const total = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), policy.totalMs);
+  const header = setTimeout(() => controller.abort(upstreamError('upstream_header_timeout')), policy.headerMs);
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const cleanup = () => { clearTimeout(total); clearTimeout(header); clearTimeout(idle); parent?.removeEventListener('abort', abort); };
+  try {
+    controller.signal.throwIfAborted();
+    const pending = fetcher(url, { ...options, timeouts: policy, signal: controller.signal });
+    // A fetch implementation that resolves after cancellation must not leak its body.
+    void pending.then(response => { if (controller.signal.aborted) void response.body?.cancel().catch(() => {}); }, () => {});
+    const response = await abortable(pending, controller.signal);
+    clearTimeout(header);
+    if (!response.body) { cleanup(); return response; }
+    const reader = response.body.getReader();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(output) {
+        idle = setTimeout(() => controller.abort(upstreamError('upstream_idle_timeout')), policy.idleMs);
+        try {
+          const chunk = await abortable(reader.read(), controller.signal);
+          clearTimeout(idle);
+          if (chunk.done) { cleanup(); reader.releaseLock(); output.close(); }
+          else output.enqueue(chunk.value);
+        } catch (cause) {
+          const error = inferenceFailure(cause, controller.signal);
+          void reader.cancel(error).catch(() => {});
+          cleanup();
+          output.error(error);
+        }
+      },
+      cancel(reason) {
+        controller.abort(upstreamError('client_cancelled'));
+        cleanup();
+        return reader.cancel(reason);
+      },
+    }, { highWaterMark: 0 });
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  } catch (cause) {
+    cleanup();
+    throw inferenceFailure(cause, controller.signal);
+  }
+}
