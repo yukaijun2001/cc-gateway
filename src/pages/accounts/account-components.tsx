@@ -98,7 +98,7 @@ export function AccountMetric({ label, value, hint, tone, onClick, title }: Acco
 }
 export function AccountAvatar({ name, type, size = 28 }: { name: string; type?: string | null; size?: number }) {
   const initial = (name.charAt(0) || '?').toUpperCase();
-  return <div className="flex items-center justify-center text-white font-semibold rounded-[8px] shrink-0 select-none" style={{ width: size, height: size, fontSize: size * .45, background: accountAvatarColor(type) }}>{initial}</div>;
+  return <div className="flex items-center justify-center font-semibold rounded-[8px] shrink-0 select-none" style={{ width: size, height: size, fontSize: size * .45, background: 'var(--mute-bg)', color: 'var(--icon-foreground)' }} data-account-type={type ?? undefined}>{initial}</div>;
 }
 export function ProviderCorner({ provider }: { provider: string }) {
   const artwork = accountProviderArtwork[provider]!;
@@ -122,9 +122,9 @@ export function AccountTinyMetric({ label, value, sub, tone }: { label?: ReactNo
 }
 export function ProviderLogo({ provider, size = 24, className = '' }: { provider: string; size?: number; className?: string }) {
   const artwork = accountProviderArtwork[provider]!;
-  return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: artwork.logoColor }} title={`${artwork.label} 账号`} role="img" aria-label={`${artwork.label} 账号`}><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path fillRule={artwork.fillRule} clipRule={artwork.fillRule} d={artwork.path} /></svg></span>;
+  return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title={`${artwork.label} 账号`} role="img" aria-label={`${artwork.label} 账号`}><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path fillRule={artwork.fillRule} clipRule={artwork.fillRule} d={artwork.path} /></svg></span>;
 }
-export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: dockerArtworkColor }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
+export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
   const percent = Math.min(100, Math.max(0, percentage ?? 0)), fill = accountUsageColor(percent, color);
   return <div><div className="flex justify-between text-[10px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;

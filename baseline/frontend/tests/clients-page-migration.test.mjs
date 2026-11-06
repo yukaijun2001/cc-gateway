@@ -24,22 +24,22 @@ const aliases={F:'ConsoleButton',he:'ConsoleBadge',_r:'SegmentedControl',Sr:'Con
 function plain(value){
  if(typeof value==='function')return '<callback>';
  if(Array.isArray(value))return Array.from(value,plain);
- if(React.isValidElement(value))return {type:typeof value.type==='string'?value.type:'<component>',key:value.key,props:plain(value.props)};
+ if(React.isValidElement(value))return {type:typeof value.type==='string'?value.type:'<component>',key:value.key,props:plain({...value.props,...(Array.isArray(value.props.children)?{children:value.props.children.filter(child=>typeof child!=='boolean')}:{})})};
  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,plain(v)]));
  return value;
 }
 function nodes(node,type){if(Array.isArray(node))return node.flatMap(x=>nodes(x,type));if(!React.isValidElement(node))return [];return [...(node.type===type?[node]:[]),...nodes(node.props.children,type),...nodes(node.props.footer,type)];}
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function harness(modern,initial=[],behavior={}){
- const state=[...initial],trace=[],effects=[],callbacks=[],timers=[],refs=[];let cursor=0,refCursor=0;
- const useState=initial=>{const index=cursor++;if(!(index in state))state[index]=typeof initial==='function'?initial():initial;return [state[index],v=>{state[index]=typeof v==='function'?v(state[index]):v;trace.push(['state',index,plain(state[index])]);}];};
- const transport={async requestJson(path,options){trace.push(['request',path,options]);return behavior.request?behavior.request(path,options):path==='/groups'?{items:[]}:options?{token:'sk-local-fixture'}:[];},async requestText(){throw Error('unexpected');}};
+ const state=[...initial],trace=[],effects=[],callbacks=[],timers=[],refs=[],paging=[1,0],pagingRefs=[];let cursor=0,refCursor=0,activePage=false;
+ const useState=initial=>{if(modern&&activePage&&cursor<2){const index=cursor++;return[paging[index],v=>paging[index]=typeof v==='function'?v(paging[index]):v];}const index=cursor++-(modern&&activePage?2:0);if(!(index in state))state[index]=typeof initial==='function'?initial():initial;return [state[index],v=>{state[index]=typeof v==='function'?v(state[index]):v;trace.push(['state',index,plain(state[index])]);}];};
+ const transport={async requestJson(path,options){if(path.startsWith('/clients?page_mode=1')){trace.push(['request','/clients',undefined]);const value=behavior.request?await behavior.request('/clients',undefined):[];return {items:Array.isArray(value)?value:value.items??[],total:Array.isArray(value)?value.length:value.total??0,page:paging[0],limit:100};}trace.push(['request',path,options]);return behavior.request?behavior.request(path,options):path==='/groups'?{items:[]}:options?{token:'sk-local-fixture'}:[];},async requestText(){throw Error('unexpected');}};
  const useAuth=selector=>selector({user:behavior.user??{role:'admin'}});
- const context=vm.createContext({n:jsxRuntime,p:{useState,useEffect:fn=>effects.push(fn),useCallback:fn=>{callbacks.push(fn);return fn;},useMemo:fn=>fn(),useRef(value){return refs[refCursor++]??={current:value};}},Error,Set,Number,useAuth,Or:useAuth,...components,...Object.fromEntries(Object.entries(aliases).map(([a,b])=>[a,components[b]])),clientResources:createClientsApi(transport),personalResources:createPersonalApi(transport),
+ const context=vm.createContext({n:jsxRuntime,p:{useState,useEffect:fn=>effects.push(fn),useCallback:fn=>{callbacks.push(fn);return fn;},useMemo:fn=>fn(),useRef(value){if(modern&&activePage&&refCursor===0){refCursor++;return pagingRefs[0]??={current:value};}return refs[refCursor++-(modern&&activePage?1:0)]??={current:value};}},Error,Set,Number,AbortController,useAuth,Or:useAuth,...components,...Object.fromEntries(Object.entries(aliases).map(([a,b])=>[a,components[b]])),clientResources:createClientsApi(transport),personalResources:createPersonalApi(transport),
   setTimeout(fn,delay){trace.push(['timer',delay]);timers.push(fn);return timers.length;},clearTimeout(id){trace.push(['clear',id]);},navigator:{clipboard:{writeText:async value=>{trace.push(['copy',value]);if(behavior.copyFailure)throw Error('copy denied');}}},
  });
  vm.runInContext((modern?source:fixture.map(x=>x.before).join('\n'))+`\nthis.methods={${fixture.map(x=>`${x.name}:${modern?x.exportName:x.name}`).join(',')}};`,context);
- return {state,trace,refs,effects,callbacks,timers,methods:context.methods,render(name='EW',props){cursor=0;refCursor=0;effects.length=0;callbacks.length=0;return context.methods[name](props);},async effect(index=0){const cleanup=effects[index]();await settle();return cleanup;}};
+ return {state,trace,refs,effects,callbacks,timers,methods:context.methods,render(name='EW',props){activePage=name==='EW';cursor=0;refCursor=0;effects.length=0;callbacks.length=0;return context.methods[name](props);},async effect(index=0){const cleanup=effects[index]();if(modern&&activePage&&index===0)effects[1]?.();await settle();return cleanup;}};
 }
 function equalTrees(before,after){assert.deepEqual(plain(after),plain(before));assert.equal(renderToStaticMarkup(after),renderToStaticMarkup(before));}
 function button(tree,text){const b=nodes(tree,components.ConsoleButton).find(n=>n.props.children===text);assert.ok(b,text);return b;}
@@ -62,7 +62,7 @@ function pageState({loading=false,tab='mine',name='',create=false,deleting=null,
 function editState({name=row.name,group=row.group_id,quota='10',mode='override',five='1',week='5',ipmode='monitor',ips='1.2.3.4',saving=false,error=''}={}){return [name,group,quota,mode,five,week,ipmode,ips,saving,error];}
 async function compare(operation,initial=[],behavior={}){
  const results=[];for(const modern of [false,true]){const h=harness(modern,initial,behavior);const output=await operation(h);results.push({state:plain(h.state),trace:plain(h.trace),output});}
- assert.deepEqual(results[1].state,results[0].state);assert.deepEqual(results[1].trace,results[0].trace);return results;
+ assert.deepEqual(results[1].state,results[0].state);assert.deepEqual(results[1].trace.filter(row=>!(row[0]==='state'&&row[1]===2&&row[2]===true)),results[0].trace.filter(row=>!(row[0]==='state'&&row[1]===2&&row[2]===true)));return results;
 }
 test('token management freezes eighteen declarations and preserves six-role list/modal markup',()=>{
  for(const entry of fixture)assert.equal(createHash('sha256').update(entry.before).digest('hex'),entry.sha256);

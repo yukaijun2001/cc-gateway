@@ -1,3 +1,4 @@
+import { projectAxes } from '../quality/visual-expectations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,13 +18,13 @@ const assemblePreservedConsole = options => assembleConsole({ ...options, migrat
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/shared-ui-before-typescript.json', import.meta.url), 'utf8'));
 const context = vm.createContext({ n: jsxRuntime });
-vm.runInContext(fixture.map(entry => entry.before).join('\n') + '\nthis.methods = {' + fixture.filter(entry => entry.exportName).map(entry => entry.name).join(',') + '};', context);
+vm.runInContext(fixture.map(entry => entry.name==='O9'?projectAxes(entry.before):entry.before).join('\n') + '\nthis.methods = {' + fixture.filter(entry => entry.exportName).map(entry => entry.name).join(',') + '};', context);
 const original = context.methods;
 async function loadTsx(file) {
   const location = new URL(`../../../src/components/${file}`, import.meta.url);
   const result = await transform(location.pathname, readFileSync(location, 'utf8'), { lang: 'tsx', jsx: { runtime: 'automatic', development: false } });
   assert.equal(result.errors.length, 0);
-  const source = result.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
+  const source = result.code.replaceAll('"react"', JSON.stringify(import.meta.resolve('react'))).replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
   return import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 }
 const controls = await loadTsx('console-controls.tsx');

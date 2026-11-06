@@ -38,7 +38,8 @@ test('new-build migration preserves archived-account DTOs, six-role scope, owner
   for (const user of roles) for (const pathname of ['/admin/archived-accounts', '/api/admin/archived-accounts/owners', '/admin/archived-accounts/' + archived, '/admin/archived-accounts/' + other, '/admin/archived-accounts/unknown', '/admin/archived-accounts/owners/extra', '/admin/archived-accounts/' + archived + '/extra']) for (const method of ['GET', 'HEAD', 'POST']) await compare(pathname, { user, method });
   for (const query of ['owner=__platform__', 'owner=unknown', 'owner=vendor', 'query=Claude', 'created_from=2026-10-02&created_to=2026-10-02', 'created_from=bad', 'created_to=bad', 'created_from=', 'page=0', 'page=1.1', 'page=2', 'page_size=10', 'page_size=50']) for (const user of [roles[0], roles[2]]) await compare('/admin/archived-accounts?' + query, { user });
   const roster = await compare('/admin/archived-accounts/owners', { user: roles[2] }); assert.deepEqual(roster.responses[0].body.items.map(row => row.id), []);
-  await compare('/admin/archived-accounts/owners', { state: { settings: [{ id: 's', key: 'replica_summaries', value: { owners: { items: [{ id: 'captured', custom: true }] } } }] } });
+  const liveOwners = await invoke(handleNewBuildApi, '/admin/archived-accounts/owners', { state: { settings: [{ id: 's', key: 'replica_summaries', value: { owners: { items: [{ id: 'captured', custom: true }] } } }] } });
+  assert.deepEqual(liveOwners.responses[0].body.items, [{ id: 'vendor', username: 'supplier' }]);
   const dto = await compare('/admin/archived-accounts/' + archived); assert.equal(dto.responses[0].body.access_token_enc, undefined);
 });
 
@@ -47,6 +48,20 @@ test('new-build migration preserves settings writes, defaults, validation and in
   for (const method of ['GET', 'HEAD', 'POST', 'DELETE']) await compare('/admin/proxy-error-events/settings', { method });
   for (const method of ['PUT', 'PATCH']) for (const body of [{}, { level: 'WARN', retention_days: 365 }, { level: 'trace' }, { retention_days: 0 }, { retention_days: 1.5 }, { retention_days: 366 }]) for (const state of [{}, { settings: [{ id: 'setting', key: 'proxy_error_events', value: { level: 'debug', custom: true } }] }]) await compare('/admin/proxy-error-events/settings', { method, body, state });
   for (const path of ['/admin/proxy-error-events', '/admin/proxy-error-events?page=2&limit=12', '/admin/proxy-error-events/summary?window=7d&since=a&until=b', '/admin/proxy-error-events/missing', '/admin/claude-openai-model-mappings', '/admin/claude-openai-model-mappings/one', '/unmatched']) for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) await compare(path, { method });
+});
+
+test('archived owners ignore captured snapshots and derive every role scope from real archived accounts', async () => {
+  const state = {
+    users: [{ id: 'vendor', username: 'supplier' }, { id: 'stranger', username: 'other-tenant' }],
+    settings: [{ id: 'snapshot', key: 'replica_summaries', value: {
+      owners: { items: [{ id: 'stranger', username: 'other-tenant' }, { id: 'nonexistent', username: 'stale-owner' }] },
+    } }],
+  };
+  for (const user of roles) {
+    const response = await invoke(handleNewBuildApi, '/admin/archived-accounts/owners', { user, state });
+    const expected = user.role === 'admin' ? ['stranger', 'vendor'] : user.id === 'vendor' ? ['vendor'] : [];
+    assert.deepEqual(response.responses[0].body.items.map(row => row.id).sort(), expected, user.id);
+  }
 });
 
 test('new-build migration preserves proxy/query delegation, role gates and reauthorization routing', async t => {

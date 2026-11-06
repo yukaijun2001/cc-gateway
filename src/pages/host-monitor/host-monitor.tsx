@@ -9,7 +9,7 @@ import { SegmentedControl, MetricGrid, ConsoleBadge, ConsoleTable } from '../../
 export function createHostMonitor({Chart}:HostMonitorDependencies) {
 const Rye = 15e3,
     Iye = 3600 * 1e3,
-    bI = ["var(--ok)", "var(--info)", "var(--warn)", "var(--err)", "var(--accent)", "var(--ink-2)"],
+    bI = ["var(--chart-green)", "var(--chart-blue)", "var(--chart-amber)", "var(--chart-red)", "var(--chart-fable)", "var(--chart-purple)"],
     Fye: Record<string,string> = {
         ok: "ok",
         degraded: "warn",
@@ -307,43 +307,43 @@ function Yye({
             }]} /> : <HostNote>{"宿主内核未提供 PSI（需要 4.20+ 且开启 CONFIG_PSI），压力指标不可用。"}</HostNote>}{<HostGrid>{<HostSection title={"CPU / 内存趋势"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "cpu",
                         label: "CPU %",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "mem",
                         label: "内存 %",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }, {
                         key: "swap",
                         label: "Swap %",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={ny} formatValue={sy} />}</HostSection>}{<HostSection title={"资源压力（PSI some avg10）"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "psiCpu",
                         label: "CPU",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "psiIo",
                         label: "IO",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }, {
                         key: "psiMem",
                         label: "内存",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={ny} formatValue={sy} />}</HostSection>}{<HostSection title={"网络吞吐趋势"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "netRx",
                         label: "接收",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "netTx",
                         label: "发送",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={Lx} formatValue={iy} />}</HostSection>}{<HostSection title={"磁盘 IO 趋势"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskRead",
                         label: "读",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "diskWrite",
                         label: "写",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={Lx} formatValue={iy} />}</HostSection>}</HostGrid>}</div>
 }
 function Xye({
@@ -408,39 +408,39 @@ function Qye({
             }]} />}{r && r.perCorePercent.length > 0 && <section className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"每核心使用率"}</h3>}{<CpuCores perCore={r.perCorePercent} />}{<HostNote>{"cluster worker 分配不均时，单核打满会被「"}{r.coreCount}{" 核平均」抹平，只有这里看得出来。"}</HostNote>}</section>}{<HostGrid>{<HostSection title={"CPU 状态分解"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "cpuUser",
                         label: "用户态",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "cpuSys",
                         label: "内核态",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }, {
                         key: "cpuWait",
                         label: "IO 等待",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }, {
                         key: "cpuSteal",
                         label: "Steal",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={ny} formatValue={sy} />}</HostSection>}{<HostSection title={"CPU 压力与负载"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "psiCpu",
                         label: "PSI CPU %",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }, {
                         key: "load1",
                         label: "负载 1min",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={go} formatValue={Rx} />}</HostSection>}{<HostSection title={"进程队列"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "procRun",
                         label: "可运行",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "procBlock",
                         label: "阻塞 (D)",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={go} formatValue={Rx} />}</HostSection>}{<HostSection title={"上下文切换"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "ctxt",
                         label: "切换/秒",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={go} formatValue={Ix} />}</HostSection>}</HostGrid>}</div>
 }
 function Zye({
@@ -499,35 +499,35 @@ function Zye({
             }]} />}{<HostGrid>{<HostSection title={"内存构成趋势"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "memAnon",
                         label: "匿名页",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }, {
                         key: "memCache",
                         label: "页缓存",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={Lx} formatValue={o => ms(o)} />}</HostSection>}{<HostSection title={"内存压力与使用率"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "mem",
                         label: "使用率",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }, {
                         key: "swap",
                         label: "Swap",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }, {
                         key: "psiMem",
                         label: "PSI 内存",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={ny} formatValue={sy} />}</HostSection>}{<HostSection title={"换页速率"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "swapIn",
                         label: "换入",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "swapOut",
                         label: "换出",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={go} formatValue={Ix} />}</HostSection>}{<HostSection title={"主缺页"} hint={"持续非零 = 在读磁盘换页"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "majFault",
                         label: "主缺页/秒",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }]} formatY={go} formatValue={Ix} />}</HostSection>}</HostGrid>}</div>
 }
 const ebe: ConsoleColumn<HostDisk>[] = [{
@@ -594,39 +594,39 @@ function tbe({
             }]} />}{<HostNote>{"只看 MB/s 判断不了磁盘是否吃紧：小随机 IO 打满盘时吞吐可能很低，而饱和度已经接近 100%。"}</HostNote>}{s.length > 0 && <section className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"分设备明细"}</h3>}{<ConsoleTable rows={s} columns={ebe} emptyLabel={"没有发现整盘设备"} />}</section>}{<HostGrid>{<HostSection title={"吞吐"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskRead",
                         label: "读",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "diskWrite",
                         label: "写",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={Lx} formatValue={iy} />}</HostSection>}{<HostSection title={"IOPS"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskRIops",
                         label: "读",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "diskWIops",
                         label: "写",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={go} formatValue={Ix} />}</HostSection>}{<HostSection title={"平均延迟"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskRLat",
                         label: "读",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "diskWLat",
                         label: "写",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={Wye} formatValue={Jye} />}</HostSection>}{<HostSection title={"饱和度与压力"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskUtil",
                         label: "util %",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }, {
                         key: "psiIo",
                         label: "PSI IO %",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }, {
                         key: "diskQueue",
                         label: "队列深度",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={go} formatValue={Rx} />}</HostSection>}</HostGrid>}</div>
 }
 function rbe({
@@ -696,39 +696,39 @@ function rbe({
             }]} />}{<HostNote>{"这些计数取自宿主 PID 1 的 network namespace，覆盖 nginx 入站和全部容器的出站， 不只是网关自身。accept 队列溢出意味着 listen backlog 满了、新连接被内核直接丢弃。"}</HostNote>}{<HostGrid>{<HostSection title={"吞吐"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "netRx",
                         label: "接收",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "netTx",
                         label: "发送",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={Lx} formatValue={iy} />}</HostSection>}{<HostSection title={"网卡错误与丢弃"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "netErr",
                         label: "错误",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }, {
                         key: "netDrop",
                         label: "丢弃",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }]} formatY={go} formatValue={Ix} />}</HostSection>}{<HostSection title={"TCP 连接数"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "tcpEstab",
                         label: "在线连接",
-                        color: "var(--ok)"
+                        color: "var(--chart-green)"
                     }, {
                         key: "tcpTimeWait",
                         label: "TIME_WAIT",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }]} formatY={go} formatValue={Rx} />}</HostSection>}{<HostSection title={"重传与队列溢出"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "tcpRetransPct",
                         label: "重传 %",
-                        color: "var(--warn)"
+                        color: "var(--chart-amber)"
                     }, {
                         key: "tcpRetrans",
                         label: "重传段/秒",
-                        color: "var(--info)"
+                        color: "var(--chart-blue)"
                     }, {
                         key: "tcpOverflow",
                         label: "溢出/秒",
-                        color: "var(--err)"
+                        color: "var(--chart-red)"
                     }]} formatY={go} formatValue={Rx} />}</HostSection>}</HostGrid>}</div>
 }
 const nbe: ConsoleColumn<HostContainer>[] = [{

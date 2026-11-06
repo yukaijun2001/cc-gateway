@@ -1,5 +1,6 @@
 import { defaultUser, makeId } from "./schema.js";
 import { checkLicenseCapacity, assertLicenseCapacityInState } from "./license-service.js";
+import { accountPolicyRank as policyRank, defaultAccountPolicy, withEffectiveAccountPolicy } from './account-policy-access.js';
 
 import type { BackendRepository, BackendState, BackendRecord, Actor, ServiceFailure } from '../services/backend-contracts.js';
 type Identity = BackendRecord;
@@ -15,7 +16,6 @@ const normalize = (value: unknown) => String(value ?? "").trim().toLowerCase();
 const timestamp = () => new Date().toISOString();
 const ids = (value: unknown) => Array.isArray(value) ? [...new Set(value.map(String))] : [];
 const has = (object: unknown, key: string) => Object.hasOwn(object ?? {}, key);
-const policyRank = (value: unknown) => ({ hidden: 0, view: 1, edit: 2 } as Record<string, number>)[value as string] ?? -1;
 const identityError = (error: unknown, message: unknown): IdentityFailure => ({ error, message });
 const vendorRole = (record: Identity | null | undefined) => record?.vendor_role || "standard";
 const isManager = (record: Identity | null | undefined) => record?.role === "vendor" && vendorRole(record) === "admin";
@@ -51,7 +51,8 @@ function projectionFromUser(user: Identity, previous: Identity = {}): Identity {
 
 function actorFor(state: IdentityState, actor: Actor) {
   const current = state.users.find((row) => row.id === actor?.id) ?? actor;
-  return current && isActive(current) && (current.role === "admin" || isVendorOperator(current)) ? current : null;
+  return current && isActive(current) && (current.role === "admin" || isVendorOperator(current))
+    ? withEffectiveAccountPolicy(current, [...state.vendors, ...state.users], defaultAccountPolicy(state.settings)) : null;
 }
 
 function manageable(actor: Identity, vendor: Identity) {
@@ -85,26 +86,42 @@ function validateHierarchy(state: IdentityState, { id, role, parentId, agentId }
   return null;
 }
 
-function policyPatch(actor: Identity, input: Identity, current: Identity = {}): Identity {
+function policyPatch(actor: Identity, input: Identity, current: Identity, state: IdentityState): Identity {
   const patch: Identity = {};
   if (has(input, "account_policy_access")) {
     const requested = input.account_policy_access;
     if (requested !== null && policyRank(requested) < 0) return identityError("invalid_vendor", "Invalid account policy access");
-    if (actor.role !== "admin" && (actor.account_policy_delegate !== true && actor.can_delegate_account_policy !== true)) {
+    if (actor.role !== "admin" && requested !== null && actor.can_delegate_account_policy !== true) {
       return identityError("forbidden", "Account policy delegation is not enabled");
     }
-    if (actor.role !== "admin" && requested !== null && policyRank(requested) > policyRank(actor.account_policy_access)) {
+    if (actor.role !== "admin" && requested !== null && policyRank(requested) > policyRank(actor.effective_account_policy_access)) {
       return identityError("forbidden", "Requested account policy exceeds the parent vendor's access");
     }
     patch.account_policy_access = requested;
   }
-  if (actor.role === "admin" && has(input, "account_policy_delegate")) patch.account_policy_delegate = input.account_policy_delegate === true;
-  const policy = has(patch, "account_policy_access") ? patch.account_policy_access : current.account_policy_access;
-  const effectivePolicy = policy ?? current.effective_account_policy_access ?? (actor.role === "admin" ? "hidden" : actor.account_policy_access) ?? "hidden";
-  patch.can_view_account_policy = policyRank(effectivePolicy) >= policyRank("view");
-  patch.can_edit_account_policy = policyRank(effectivePolicy) >= policyRank("edit");
-  patch.can_delegate_account_policy = Boolean(patch.account_policy_delegate ?? current.account_policy_delegate);
+  if (has(input, 'account_policy_delegate')) {
+    if (typeof input.account_policy_delegate !== 'boolean') return identityError('invalid_vendor', '账号策略委派开关必须是布尔值');
+    if (actor.role !== 'admin' && input.account_policy_delegate === true
+      && (!isAgent(actor) || actor.can_delegate_account_policy !== true || current.vendor_role !== 'admin')) {
+      return identityError('forbidden', '平台管理员未授权你配置子供应商的账号策略权限');
+    }
+    patch.account_policy_delegate = current.vendor_role === 'standard' ? false : input.account_policy_delegate;
+  }
+  const effective = withEffectiveAccountPolicy({ ...current, ...patch }, [...state.vendors, ...state.users], defaultAccountPolicy(state.settings));
+  for (const key of ['effective_account_policy_access', 'can_view_account_policy', 'can_edit_account_policy', 'can_delegate_account_policy']) patch[key] = effective[key];
   return patch;
+}
+
+function resourcePatchError(actor: Identity, input: Identity) {
+  if (actor.role === 'admin') return null;
+  if (['group_ids', 'cc_template_ids', 'policy_template_ids', 'parent_vendor_id', 'agent_id'].some(key => has(input, key))) {
+    return identityError('forbidden', '资源授权和层级归属由平台管理员调整');
+  }
+  if (has(input, 'can_view_pool_accounts')) {
+    if (typeof input.can_view_pool_accounts !== 'boolean') return identityError('invalid_vendor', '账号池可见范围必须是布尔值');
+    if (input.can_view_pool_accounts === true && actor.can_view_pool_accounts !== true) return identityError('forbidden', '不能授予超出自身范围的账号池查看权限');
+  }
+  return null;
 }
 
 function recoverUser(vendor: Identity) {
@@ -157,6 +174,8 @@ export async function createVendorIdentity(store: IdentityStore, { actor, input 
   return store.transact((state) => {
     const currentActor = actorFor(state, actor);
     if (!currentActor) return identityError("forbidden", "Vendor management access required");
+    const resourceError = resourcePatchError(currentActor, input);
+    if (resourceError) return resourceError;
     try { if (capacity.enforced) assertLicenseCapacityInState(state, "users", capacity.limit, 1); }
     catch (cause) { const failure = cause as ServiceFailure; return identityError(failure.code || "license_limit_exceeded", failure.message); }
     const conflict = identityConflict(state, { username, email });
@@ -171,7 +190,9 @@ export async function createVendorIdentity(store: IdentityStore, { actor, input 
     if (hierarchyError) return hierarchyError;
     const actorVendor = state.vendors.find((row) => row.id === currentActor.id) ?? {};
     const inherited = { ...actorVendor, ...currentActor };
-    const policy = policyPatch(currentActor, input, { account_policy_access: admin ? "hidden" : null, effective_account_policy_access: currentActor.account_policy_access, account_policy_delegate: false });
+    const identity: Identity = { id, role: 'vendor', vendor_role: role, parent_vendor_id: parentId, agent_id: agentId,
+      status: 'active', account_policy_access: null, account_policy_delegate: false };
+    const policy = policyPatch(currentActor, input, identity, state);
     if (policy.error) return policy;
     const proxyIds = admin ? ids(input.proxy_ids) : visibleProxyIds(state, currentActor);
     const proxyError = admin && has(input, "proxy_ids") ? validateProxyGrant(state, currentActor, input.proxy_ids) : null;
@@ -179,7 +200,7 @@ export async function createVendorIdentity(store: IdentityStore, { actor, input 
     const user = defaultUser({
       id, username, email, role: "vendor", vendor_role: role, parent_vendor_id: parentId, agent_id: agentId,
       status: "active", login_kinds: ["user", "admin"], password_hash: passwordHash, permissions: [],
-      can_view_pool_accounts: admin ? input.can_view_pool_accounts === true : inherited.can_view_pool_accounts === true,
+      can_view_pool_accounts: has(input, 'can_view_pool_accounts') ? input.can_view_pool_accounts === true : !admin && inherited.can_view_pool_accounts === true,
       account_policy_access: admin ? input.account_policy_access ?? null : has(input, "account_policy_access") ? input.account_policy_access : null,
       // The supplier console exposes the delegation switch for administrators
       // and agents. A vendor agent may only pass the grant on when it holds
@@ -218,6 +239,8 @@ export async function updateVendorIdentity(store: IdentityStore, { id, patch = {
     const userIndex = state.users.findIndex((row) => row.id === id);
     const current = userIndex < 0 ? recoverUser(vendor) : state.users[userIndex]!;
     if (current.role !== "vendor") return identityError("identity_conflict", "Vendor identity conflicts with another account");
+    const resourceError = resourcePatchError(currentActor, patch);
+    if (resourceError) return resourceError;
     const next = { ...current };
     if (has(patch, "email")) {
       next.email = normalize(patch.email);
@@ -244,14 +267,16 @@ export async function updateVendorIdentity(store: IdentityStore, { id, patch = {
       if (next.vendor_role === "agent") { next.parent_vendor_id = null; next.agent_id = null; }
       const hierarchyError = validateHierarchy(state, { id, role: next.vendor_role, parentId: next.parent_vendor_id, agentId: next.agent_id });
       if (hierarchyError) return hierarchyError;
-    } else if (isAgent(currentActor) && has(patch, "account_policy_delegate")) {
-      // Agent managers can only hand the delegation switch to an administrator
-      // or another agent, and only while they hold that capability themselves.
-      next.account_policy_delegate = patch.account_policy_delegate === true
-        && currentActor.account_policy_delegate === true
-        && vendorRole(next) !== "standard";
+    } else {
+      if (has(patch, 'vendor_role') && patch.vendor_role !== vendorRole(current)) {
+        if (!isAgent(currentActor) || !['admin', 'standard'].includes(String(patch.vendor_role))) return identityError('forbidden', '只能管理直属供应商的角色');
+        next.vendor_role = patch.vendor_role;
+        const hierarchyError = validateHierarchy(state, { id, role: next.vendor_role, parentId: next.parent_vendor_id, agentId: next.agent_id });
+        if (hierarchyError) return hierarchyError;
+      }
+      if (has(patch, 'can_view_pool_accounts')) next.can_view_pool_accounts = patch.can_view_pool_accounts;
     }
-    const policy = policyPatch(currentActor, patch, next);
+    const policy = policyPatch(currentActor, patch, next, state);
     if (policy.error) return policy;
     Object.assign(next, policy);
     if (vendorRole(next) === "standard") next.account_policy_delegate = next.can_delegate_account_policy = false;

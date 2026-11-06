@@ -5,9 +5,10 @@ import { createHash } from "node:crypto";
 import { CLAUDE_PROVIDER, isClaudeInferenceBackend, isClaudeOAuthAccount, isClaudeProvider, makeId, normalizeClaudeProvider, publicOAuthAccount, withTimestamps } from './schema.js';
 import { requestJson, sealSecret } from './integrations.js';
 import { proxyConnectionUrl } from './proxy-transport.js';
-import { DEFAULT_ACCOUNT_OPTIONS, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
+import { DEFAULT_ACCOUNT_OPTIONS, DEFAULT_POLICY_TEMPLATE_OPTIONS, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
 import { transitionAccountRuntime, type RuntimeAccount } from './account-runtime-client.js';
 import { checkLicenseCapacity, assertLicenseCapacityInState } from './license-service.js';
+import { accountPolicyInputError, resolveAccountPolicyUser } from './account-policy-access.js';
 
 const TOKEN_INPUT_KEYS = new Set(["access_token", "oauth_token", "token", "refresh_token"]);
 const CREDENTIAL_FIELD = /(?:token|secret|password|credential|api[_-]?key|session[_-]?key|authorization)/i;
@@ -78,7 +79,7 @@ function applyAccountPolicyTemplate(state: OAuthImportState, input: BackendRecor
   const explicitPolicy = { ...flattened, ...(isObject(input.policy) ? input.policy : {}) };
   const policy = normalizeAccountPolicy({ ...(isObject(template?.policy) ? template.policy : {}), ...explicitPolicy });
   const explicitOptions = isObject(input.options) ? input.options : isObject(input.account_options) ? input.account_options : null;
-  const options = normalizeAccountOptions(explicitOptions ?? template?.account_options ?? DEFAULT_ACCOUNT_OPTIONS);
+  const options = normalizeAccountOptions(explicitOptions ?? template?.account_options, template ? DEFAULT_ACCOUNT_OPTIONS : DEFAULT_POLICY_TEMPLATE_OPTIONS);
   const groups = Array.isArray(input.group_ids)
     ? input.group_ids.map(String)
     : Array.isArray(template?.group_ids) ? template.group_ids.map(String) : [];
@@ -213,9 +214,11 @@ function concurrency(value: unknown) {
 export async function importClaudeOAuthToken({ store, user, input = {}, env = process.env, clock = () => Date.now(), onboardingQueueId = null }: OAuthImportOptions) {
   const canImport = user?.role === "admin" || (user?.role === "vendor" && user?.vendor_role === "admin");
   if (!canImport) fail(user ? 403 : 401, user ? "forbidden" : "unauthorized", "Administrator role required to import Claude OAuth tokens");
+  if (!isObject(input)) fail(400, "invalid_account_input", "Account input must be a JSON object");
+  const policyError = accountPolicyInputError(user ? await resolveAccountPolicyUser(store, user) : user, input);
+  if (policyError) throw new OAuthTokenImportError(403, policyError.error, policyError.message, { forbidden_fields: policyError.forbidden_fields });
   const capacity = await checkLicenseCapacity(store, "accounts", 0);
   if (capacity.enforced && !["active", "license_limit_exceeded"].includes(capacity.reason!)) throw new OAuthTokenImportError(402, capacity.reason || "license_invalid", "A valid application license is required");
-  if (!isObject(input)) fail(400, "invalid_account_input", "Account input must be a JSON object");
   const provider = input.provider ?? CLAUDE_PROVIDER;
   if (!isClaudeProvider(provider)) fail(400, "unsupported_provider", "Only Claude/Anthropic provider accounts are supported");
   if (input.auth_kind != null && !isClaudeOAuthAccount(input.auth_kind)) fail(400, "unsupported_auth_kind", "Only OAuth authentication is supported");
@@ -320,7 +323,20 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
     if (!existing && capacity.enforced) assertLicenseCapacityInState(state, "accounts", capacity.limit, 1);
     if (existing) {
       overwritten = true;
-      const replacement = { ...existing, ...imported, ...(input.replace_outbound_proxy === true ? {} : {outbound_proxy_mode:existing.outbound_proxy_mode,outbound_proxy_id:existing.outbound_proxy_id}), id: existing.id, created_at: existing.created_at, owner_user_id: existing.owner_user_id, group_id: existing.group_id, group_ids: existing.group_ids, cc_template_id: existing.cc_template_id ?? imported.cc_template_id, disguise_template_id: existing.disguise_template_id ?? imported.disguise_template_id, usage:existing.usage, stats:existing.stats, claude_utilization:existing.claude_utilization, usage_windows:existing.usage_windows, status: existing.status, token_revision:(Number(existing.token_revision)||0)+1, updated_at: new Date(clock()).toISOString() };
+      const replacement: BackendRecord = { ...existing, ...imported, ...(input.replace_outbound_proxy === true ? {} : {outbound_proxy_mode:existing.outbound_proxy_mode,outbound_proxy_id:existing.outbound_proxy_id}), id: existing.id, created_at: existing.created_at, owner_user_id: existing.owner_user_id, group_id: existing.group_id, group_ids: existing.group_ids, cc_template_id: existing.cc_template_id ?? imported.cc_template_id, disguise_template_id: existing.disguise_template_id ?? imported.disguise_template_id, usage:existing.usage, stats:existing.stats, claude_utilization:existing.claude_utilization, usage_windows:existing.usage_windows, status: existing.status, token_revision:(Number(existing.token_revision)||0)+1, updated_at: new Date(clock()).toISOString() };
+      // Credential-only reauthorization must not apply new-account defaults to
+      // a saved policy. Explicit policy/template choices remain intentional edits.
+      const selectsTemplate = input.policy_template_id != null && input.policy_template_id !== '';
+      if (!selectsTemplate && !isObject(input.policy) && !POLICY_FIELDS.some(key => Object.hasOwn(input, key)) && !Object.hasOwn(input, 'max_concurrency')) {
+        for (const key of [...POLICY_FIELDS, 'policy', 'max_concurrency']) {
+          if (Object.hasOwn(existing, key)) replacement[key] = existing[key];
+          else delete replacement[key];
+        }
+      }
+      if (!selectsTemplate && !isObject(input.options) && !isObject(input.account_options)) {
+        if (Object.hasOwn(existing, 'options')) replacement.options = existing.options;
+        else delete replacement.options;
+      }
       if(input.replace_outbound_proxy === true) Object.assign(replacement, validateProxyBinding(state, replacement));
       state.oauthAccounts[state.oauthAccounts.findIndex((item) => item.id === existing.id)] = replacement;
       return completeQueue(replacement);

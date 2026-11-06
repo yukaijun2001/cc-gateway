@@ -20,6 +20,7 @@ import { policyTemplateView, templateInput } from '../domain/account-policy-temp
 import { TlsProfileInputError, tlsProfileInput, tlsProfileView } from '../domain/tls-profiles.js';
 import { checkLicenseCapacity, assertLicenseCapacityInState } from '../domain/license-service.js';
 import { onboardingWorkerStatus } from '../domain/onboarding-worker.js';
+import { accountPolicyInputError, accountPolicyWriteError, defaultAccountPolicy, resolveAccountPolicyUser, withEffectiveAccountPolicy } from '../domain/account-policy-access.js';
 
 const now = () => new Date().toISOString();
 const hash = (value: unknown) => createHash("sha256").update(String(value ?? "")).digest("hex");
@@ -322,8 +323,12 @@ function hidePolicyFields(view: Row): Row {
  return next;
 }
 
-function accountPolicyVisible(user: Row | null | undefined,readOnly=false) {
+function accountPolicyVisible(user: Row | null | undefined) {
  return isAdmin(user)||user?.can_view_account_policy===true;
+}
+
+function policyWriteDenied(user: Row) {
+  return accountPolicyWriteError(user);
 }
 
 function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],user: Row | null=null,groups: Row[]=[]) {
@@ -365,6 +370,9 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   const readOAuthJson = async () => input ??= await readJson(req);
   if (["POST", "PUT", "PATCH"].includes(req.method)) {
     const candidate = await readOAuthJson();
+    const createsAccount = req.method === 'POST' && /^\/admin\/oauth-accounts(?:\/(?:exchange|import-rt|import-token|import-by-session-key|import-access-token|import-si-token)(?:\/batch)?)?$/.test(p);
+    const policyError = createsAccount ? accountPolicyInputError(u, candidate) : null;
+    if (policyError) return json(res, 403, policyError);
     const tokenImportRoute = /\/admin\/oauth-accounts\/(?:import-rt|import-token)$/.test(p);
     // 目标站这两个入口的校验顺序与通用分支不同（先 name/credential，后
     // backend），所以把它们交给各自的处理分支去校验，避免这里提前报错。
@@ -814,7 +822,11 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     // Observed target ordering: role/policy gates first, then id validation,
     // then per-account existence. Vendors never reach the mutation stages of
     // owner/backend/System-rewrite batches.
-    if (tail[0]! === "bulk-update" && isVendor(u) && !accountPolicyVisible(u)) return json(res, 403, { error: "account_policy_hidden", message: "管理员已关闭供应商查看和修改账号策略" });
+    if (tail[0]! === 'bulk-update' && isVendor(u)) {
+      if (u.can_edit_account_policy !== true) return json(res, 403, policyWriteDenied(u));
+      const forbidden = Object.keys(b.updates ?? {}).filter(key => !VENDOR_ACCOUNT_FIELDS.includes(key));
+      if (forbidden.length) return json(res, 400, vendorFieldDenied(forbidden));
+    }
     if (["bulk-assign-owner", "bulk-inference-backend", "bulk-system-rewrite"].includes(tail[0]!) && isVendor(u)) return json(res, 403, { error: "Not available for vendor accounts" });
     if (tail[0]! === "bulk-refresh" && (requestedIds.length === 0 || requestedIds.some((id) => !uuidPattern.test(id)))) return json(res, 400, { error: "account_ids required (non-empty UUID array)" });
     if (tail[0]! === "bulk-delete" && (requestedIds.length === 0 || requestedIds.length > 500 || requestedIds.some((id) => !uuidPattern.test(id)))) return json(res, 400, { error: "ids must contain 1–500 valid account UUIDs" });
@@ -975,8 +987,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
         return json(res, 400, { error: "status must be active or disabled" });
       }
       const policyFields = Object.keys(b).filter((key) => VENDOR_POLICY_FIELDS.includes(key));
-      if (policyFields.length && !accountPolicyVisible(u)) {
-        return json(res, 403, { error: "account_policy_hidden", message: "管理员已关闭供应商查看和修改账号策略", forbidden_fields: policyFields });
+      if (policyFields.length && u.can_edit_account_policy !== true) {
+        return json(res, 403, { ...policyWriteDenied(u), forbidden_fields: policyFields });
       }
       const forbidden = Object.keys(b).filter((key) => !VENDOR_ACCOUNT_FIELDS.includes(key));
       if (forbidden.length) return json(res, 400, vendorFieldDenied(forbidden));
@@ -1235,6 +1247,11 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
   if (!isAdmin(u) && !(u?.role === "vendor" && ["admin", "agent"].includes(u.vendor_role!))) return error(res, 403, "forbidden");
   const tail = p.slice("/admin/vendors".length).split("/").filter(Boolean).map(decodeURIComponent);
   const vendors = await store.collection("vendors");
+  const policyUsers = await store.collection('users');
+  const policyIdentities = [...vendors, ...policyUsers];
+  const policyDefault = defaultAccountPolicy(await store.collection('settings'));
+  const vendorPolicy = (vendor: Row, identity = policyUsers.find(row => row.id === vendor.id)) =>
+    withEffectiveAccountPolicy<BackendRecord>({ ...vendor, ...identity, role: 'vendor' }, policyIdentities, policyDefault);
   // Target route: POST /admin/vendors/agent-assignment
   // Must run before the id pattern check, which would reject the literal segment.
   if (tail.length === 1 && tail[0]! === "agent-assignment" && req.method === "POST") {
@@ -1258,7 +1275,8 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const unknownCurrent = activeAccounts.filter(a => visibleOwnerIds.has(a.owner_user_id) && !a.created_by_vendor_id).length;
     return { self_created: selfCreated, children_created: childrenCreated, total_created: selfCreated + childrenCreated, unknown_current: unknownCurrent, parent_unknown: 0 };
   };
-  const vendorView = (vendor: Row, includeUsage = false) => {
+  const vendorView = (vendor: Row, includeUsage = false, identity?: Row) => {
+    const policy = vendorPolicy(vendor, identity);
     const ownedAccounts = activeAccounts.filter((x) => x.owner_user_id === vendor.id);
     const ownedProxyIds = new Set(allProxies.filter((x) => x.owner_user_id === vendor.id || (Array.isArray(x.vendor_ids) && x.vendor_ids.includes(vendor.id))).map((x) => x.id));
     const rows = usageRows.filter((x) => x.user_id === vendor.id || ownedAccounts.some((a) => a.id === x.account_id));
@@ -1270,13 +1288,13 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const policyTemplateIds = Array.isArray(vendor.policy_template_ids) ? vendor.policy_template_ids : [];
     const view: BackendRecord & {creation_counts: ReturnType<typeof creationCounts>} = {
       account_count: ownedAccounts.length,
-      account_policy_access: vendor.account_policy_access ?? null,
-      account_policy_delegate: Boolean(vendor.account_policy_delegate),
+      account_policy_access: policy.account_policy_access ?? null,
+      account_policy_delegate: Boolean(policy.account_policy_delegate),
       can_view_pool_accounts: Boolean(vendor.can_view_pool_accounts),
       cc_template_ids: Array.isArray(vendor.cc_template_ids) ? vendor.cc_template_ids : [],
       created_at: vendor.created_at ?? null,
       creation_counts: creationCounts(vendor.id),
-      effective_account_policy_access: vendor.account_policy_access || "hidden",
+      effective_account_policy_access: policy.effective_account_policy_access,
       email: vendor.email ?? null,
       group_ids: groupIds,
       groups: groupIds
@@ -1316,6 +1334,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const captured = await replicaSummary(store, "vendors_usage", u);
     const row = captured?.items?.find((item) => item.id === vendor.id);
     if (!row) return null;
+    const policy = vendorPolicy(vendor);
     const detail: Row = {
       id: row.id,
       username: row.username,
@@ -1325,11 +1344,11 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
       vendor_role: row.vendor_role,
       parent_vendor_id: row.parent_vendor_id,
       can_view_pool_accounts: Boolean(row.can_view_pool_accounts),
-      account_policy_access: row.account_policy_access ?? null,
-      account_policy_delegate: Boolean(row.account_policy_delegate),
+      account_policy_access: policy.account_policy_access ?? null,
+      account_policy_delegate: Boolean(policy.account_policy_delegate),
       parent_vendor_name: row.parent_vendor_name ?? null,
       account_count: Number(row.account_count ?? 0),
-      effective_account_policy_access: row.effective_account_policy_access || "hidden",
+      effective_account_policy_access: policy.effective_account_policy_access,
       creation_counts: row.creation_counts || { self_created: 0, children_created: 0, total_created: 0, unknown_current: 0, parent_unknown: 0 },
       usage: row.usage || { today_cost: 0, cost_7d: 0, cost_30d: 0 },
       model_usage: row.model_usage ?? null,
@@ -1359,7 +1378,17 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     });
     const visibleIds = new Set<unknown>(visibleVendors.filter((row) => !row.deleted_at).map((row) => row.id));
     const capturedScopeMatches = captured?.items?.length === visibleIds.size && captured.items!.every((row) => visibleIds.has(row.id));
-    if (seedIntact && capturedScopeMatches) return json(res, 200, captured);
+    if (seedIntact && capturedScopeMatches) return json(res, 200, {
+      ...captured,
+      items: captured.items!.map(row => {
+        const live = vendors.find(vendor => vendor.id === row.id)!;
+        const policy = vendorPolicy(live);
+        return { ...row, account_policy_access: policy.account_policy_access ?? null,
+          account_policy_delegate: Boolean(policy.account_policy_delegate),
+          effective_account_policy_access: policy.effective_account_policy_access };
+      }),
+      account_policy_manage: { can_delegate: isAdmin(u) || u?.can_delegate_account_policy === true, ceiling: isAdmin(u) ? 'edit' : u?.effective_account_policy_access ?? 'hidden' },
+    });
     // Target parity (probed 2026-10-25): the suppliers list ignores q/query and
     // always returns the whole roster; paging is client side.
     const rows = visibleVendors.filter((x) => !x.deleted_at).map((vendor) => vendorView(vendor, includeUsage));
@@ -1368,7 +1397,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const summary={self_created:counts.self_created,children_created:childCounts.self_created+childCounts.children_created,total_created:counts.self_created+childCounts.self_created+childCounts.children_created,unknown_current:counts.unknown_current,parent_unknown:0};
     return json(res, 200, {
       items: rows,
-      account_policy_manage: { can_delegate: Boolean(u?.account_policy_delegate), ceiling: u?.account_policy_access || "hidden" },
+      account_policy_manage: { can_delegate: isAdmin(u) || u?.can_delegate_account_policy === true, ceiling: isAdmin(u) ? 'edit' : u?.effective_account_policy_access ?? 'hidden' },
       creation_summary: summary,
       ...(includeUsage ? { model_usage_generated_at: null } : {}),
     });
@@ -1389,7 +1418,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     }
     const result = await createVendorIdentity(store, { actor: u, input: b, passwordHash });
     if (result?.error) return vendorIdentityError(ctx, result as {error?: string; message?: string});
-    return json(res, 200, vendorView(result.vendor as Row));
+    return json(res, 200, vendorView(result.vendor as Row, false, result.user as Row));
   }
   if (tail[0]! === "export" && req.method === "POST") {
     const body = await readJson(req);
@@ -1515,7 +1544,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const patch = Object.fromEntries(Object.entries(b).filter(([key]) => allowed.includes(key)));
     const result = await updateVendorIdentity(store, { id: item.id, actor: u, patch });
     if (result?.error) return vendorIdentityError(ctx, result as {error?: string; message?: string});
-    return json(res, 200, vendorView(result.vendor as Row));
+    return json(res, 200, vendorView(result.vendor as Row, false, result.user as Row));
   }
   if (tail.length === 1 && req.method === "DELETE") {
     const result = await deleteVendorIdentity(store, { id: item.id, actor: u }) as Row;
@@ -1840,6 +1869,7 @@ async function catalogApi(ctx: ExtendedContext, p: string) {
 
 export async function handleExtendedAdminApi(ctx: ExtendedContext) {
   const p = ctx.url.pathname.slice(4);
+  if (ctx.u?.role === 'vendor') ctx = { ...ctx, u: await resolveAccountPolicyUser(ctx.store, ctx.u) };
   try {
     for (const handler of [oauthApi, handleOutboundProxyApi, onboardingApi, vendorApi, catalogApi]) {
       const result = await handler(ctx as ExtendedContext & ProxyContext, p);

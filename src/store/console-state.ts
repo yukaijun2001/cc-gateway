@@ -149,8 +149,10 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
   return {
     store, auth, features, sidebar, theme: themeActions,
     thunks: { requestJson, requestText, fetchAuthMethods, sendCode, verifyCode, completeRegister, passwordLogin, passwordRegister, logout, fetchMe, setUserFromToken, loadFeatures },
-    requestJson: <T = unknown>(path: string, options?: Parameters<ConsoleApiClient['requestJson']>[1]): Promise<T> => unwrap(store.dispatch(requestJson({ path, options }))) as Promise<T>,
-    requestText: (path: string, options?: Parameters<ConsoleApiClient['requestText']>[1]) => unwrap(store.dispatch(requestText({ path, options }))),
+    // Resource data is local to each page. Dispatching pending/fulfilled actions
+    // for every poll notifies all Redux subscribers without changing a slice.
+    requestJson: api.requestJson,
+    requestText: api.requestText,
     dispose: unwatch,
   };
 }

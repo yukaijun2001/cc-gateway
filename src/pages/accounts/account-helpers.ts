@@ -346,7 +346,7 @@ export const defaultAccountPolicy: AccountPolicy = {
         max_rpm: 60,
         max_tpm: 8e6,
         max_concurrent: 5,
-        max_sessions: 10,
+        max_sessions: 100,
         session_ttl_seconds: 3600,
         cooldown_seconds: 60,
         max_retries: 2,

@@ -27,7 +27,7 @@ export interface AccountDetailsData {
   skip_log: { at: string; reason: string; count: number }[];
   recent_errors: DetailError[];
 }
-export interface SessionSlotsData { max_sessions: number; slots: AccountSlot[]; history?: AccountSlotEvent[] }
+export interface SessionSlotsData { max_sessions: number | null; slots: AccountSlot[]; history?: AccountSlotEvent[] }
 export interface TokenMetadata { changed?: boolean; masked?: string | null; [field: string]: unknown }
 export interface RefreshAccountResult { validity_extended?: boolean; force_refresh?: boolean; reused_db_token?: boolean; access_token?: TokenMetadata; refresh_token?: TokenMetadata; expires_at?: string | null }
 export interface ReauthorizedAccountResult { oauth_flow?: string; credential_changed?: boolean; usage_fetched?: boolean; account: { status: string; token_revision?: number } }

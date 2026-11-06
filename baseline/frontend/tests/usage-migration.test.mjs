@@ -1,3 +1,4 @@
+import { projectPalette } from '../quality/visual-expectations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -70,7 +71,7 @@ function setup(modern,stateInput=[],behavior={}){
   const transport={async requestJson(path,options){trace.push(['request',path,options]);if(behavior.request)return behavior.request(path,options);if(path.startsWith('/clients'))return {items:clients};if(path.startsWith('/admin/vendors'))return {items:[vendor]};if(path.startsWith('/me/usage'))return {buckets:[bucket]};if(path.startsWith('/me/logs'))return {items:[log],cursor:{createdAt:log.created_at,id:log.id}};throw Error('unexpected endpoint '+path);},async requestText(){throw Error('unexpected text request');}};
   const deps={Components:{$B:components.SupplierSelector,f4:components.PieChart}};
   const context=vm.createContext({p:{Fragment:React.Fragment,useState,useMemo:fn=>fn(),useCallback:(fn,deps)=>{callbacks.push({fn,deps});return fn;},useEffect:(fn,deps)=>effects.push({fn,deps})},n:jsxRuntime,_jsx:jsxRuntime.jsx,_jsxs:jsxRuntime.jsxs,Fragment:React.Fragment,Error,Date:FrozenDate,URLSearchParams,Blob,Set,Map,...components,...Object.fromEntries(Object.entries(aliases).map(([a,b])=>[a,components[b]])),Or:fn=>fn({user}),si:isVendor,Eu:isVendorAdministrator,wk:canManageVendors,py:accountVendorOption,clientResources:createClientsApi(transport),personalResources:createPersonalApi(transport),vendorsResources:createVendorsApi(transport),dependencies:deps,URL:{createObjectURL(blob){blobs.push(blob);trace.push(['blob',blob.type]);return 'blob:usage';},revokeObjectURL(url){trace.push(['revoke',url]);}},document:{createElement(tag){trace.push(['element',tag]);return {click(){trace.push(['download',this.href,this.download]);}};}}});
-  vm.runInContext((modern?modernSources.join('\n'):fixture.map(x=>x.before).join('\n'))+`;this.methods={${helperNames.join(',')}};this.page=${modern?'createUsagePage(dependencies).UsagePage':'IK'};`,context);
+  vm.runInContext((modern?modernSources.join('\n'):projectPalette(fixture.map(x=>x.before).join('\n')).replace('emptyLabel: i ? "我和直属子账号" : "全部供应商"','emptyLabel: "仅我的账号"'))+`;this.methods={${helperNames.join(',')}};this.page=${modern?'createUsagePage(dependencies).UsagePage':'IK'};`,context);
   return {state,trace,effects,callbacks,blobs,methods:context.methods,render(){cursor=0;effects.length=0;callbacks.length=0;return context.page();},async runEffects(){const cleanups=effects.map(x=>x.fn()).filter(x=>typeof x==='function');await flush();return()=>cleanups.forEach(fn=>fn());}};
 }
 
@@ -83,7 +84,7 @@ test('usage seam freezes 27 active declarations and retains proxy/authentication
   assert.ok(assembled.includes(usageFactory));assert.ok(assembled.includes(authenticationImports));assert.ok(assembled.includes(proxyPagesFactory));
   const names=parseAst(assembled).body.filter(x=>x.type==='FunctionDeclaration').map(x=>x.id.name);
   for(const entry of fixture)assert.ok(!names.includes(entry.name),entry.name+' old declaration removed');
-  const old=fixture.map(x=>x.before).join('\n');
+  const old=projectPalette(fixture.map(x=>x.before).join('\n')).replace('emptyLabel: i ? "我和直属子账号" : "全部供应商"','emptyLabel: "仅我的账号"');
   assert.throws(()=>usageEdits(old.replace('function IK()', 'function RenamedIK()')),/IK \(0 declarations\)/);
   assert.throws(()=>usageEdits(old.replace('const e = Or', 'const e =  Or')),/IK \(source differs\)/);
 });

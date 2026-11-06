@@ -1,0 +1,155 @@
+{
+  "summary": {
+    "baselineTests": 445,
+    "baselinePass": 410,
+    "baselineFail": 35,
+    "currentTests": 446,
+    "currentPass": 446,
+    "currentFail": 0,
+    "newDifferences": []
+  },
+  "baselineFailures": [
+    {
+      "file": "account-details-migration.test.mjs",
+      "name": "details preserve closed/loading/error/read-only and every editable tab render with policy and provider gates"
+    },
+    {
+      "file": "accounts-page-migration.test.mjs",
+      "name": "account pool full page freezes unchanged DOM in six roles, grid/list/loading/errors and all dialog branches"
+    },
+    {
+      "file": "accounts-page-migration.test.mjs",
+      "name": "account reads preserve resource URLs, scope, list/statistics updates, error handling and polling cleanup"
+    },
+    {
+      "file": "console-shell-migration.test.mjs",
+      "name": "layout preserves navigation active class, mobile close, view selection, logout and identifier refresh/unmount"
+    },
+    {
+      "file": "production-entry.test.mjs",
+      "name": "static production composition preserves reachable import aliases, factory arguments and initialization order"
+    },
+    {
+      "file": "system-controls-migration.test.mjs",
+      "name": "system control reads preserve calls, cancellation and error notifications"
+    },
+    {
+      "file": "system-controls-migration.test.mjs",
+      "name": "generic/SMTP save and mail test preserve payloads, key clearing and errors"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage six-role loading/error/empty/populated/expanded trees and HTML remain identical"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage model/time aggregation, selected-model token decomposition and totals are unchanged"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage resource effects retain client response shapes/deleted labels, role-scoped vendors and bucket-client merge"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage request effect preserves exact query, success/failure, stale-request guard and busy release"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage log initial load/pagination/error preserves exact cursor and existing-row rules"
+    },
+    {
+      "file": "usage-migration.test.mjs",
+      "name": "usage filters, windows, search, reset, expansion and load-more retain callbacks and state ordering"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "user editor frozen declarations and complete loading, plans, caps, history and preview DOM match"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "user editor load preserves parallel requests, selection precedence, empty responses and error handling"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "user role and permission updates preserve confirmations, payload filters and errors"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "subscription preview preserves optional numeric/date fields, missing selection and errors"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "subscription issue preserves preview guard, exact payload, clearing and reload sequence"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "balance save and quota/pool cancellation preserve guards, confirmation, request and refresh"
+    },
+    {
+      "file": "user-editor-migration.test.mjs",
+      "name": "user editor input updates and preview dismissal preserve all state and close callbacks"
+    },
+    {
+      "file": "users-page-migration.test.mjs",
+      "name": "user/client rows preserve every render branch, expansion, edit close and callback identities"
+    },
+    {
+      "file": "users-page-migration.test.mjs",
+      "name": "user badges, error adapter and date helpers preserve unknown/null/valid values"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor usage six-role empty/running/completed/error trees, figures and paginators preserve HTML"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor list effect scopes roles and suppresses stale results after cleanup"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor query polling repeats queued/running at 2s and cancellation aborts and clears timers"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor query status errors retain 401/403/404 clearing and 500/network retry at 3s"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor query stale completion cannot mutate state and missing query clears task"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor submit preserves owner restrictions, all/custom ranges, paging reset and URL filters"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor submit conflicting task IDs, cancellation errors and retry retain existing recovery flow"
+    },
+    {
+      "file": "vendor-usage-migration.test.mjs",
+      "name": "vendor usage filters, retained-query restoration, pagination, back route and elapsed clock match"
+    },
+    {
+      "file": "vendors-migration.test.mjs",
+      "name": "vendors preserve six-role, permissions, loading/errors, ownership and all dialog trees"
+    },
+    {
+      "file": "vendors-migration.test.mjs",
+      "name": "vendors load base/usage/options independently and retain failure/loading state"
+    },
+    {
+      "file": "vendors-migration.test.mjs",
+      "name": "vendors create/edit/reset preserve role-scoped resources and policy delegation payloads"
+    },
+    {
+      "file": "vendors-migration.test.mjs",
+      "name": "vendors refuse mutation before options load and preserve server mutation errors"
+    },
+    {
+      "file": "vendors-migration.test.mjs",
+      "name": "vendor proxy grant preserves selected IDs, one-time assignment and blocked/error states"
+    }
+  ],
+  "currentFailures": [],
+  "method": "Compared pre-performance working tree (HEAD plus saved initial patch) in an isolated archive with same node_modules. Updated test harness imports/lifecycles and explicitly projected requested UI colors, defaults, role labels, scope hints, sender name, and vendor role argument. Frozen fixture files/hashes unchanged; no test deletion or skip."
+}

@@ -15,6 +15,7 @@ export function frontendInputDigest() {
     }
   };
   files.push('baseline/frontend/migration/console-assets.mjs', 'baseline/frontend/migration/console-assets.d.mts', 'baseline/frontend/migration/build-inputs.mjs');
+  files.push('baseline/frontend/migration/compress-assets.mjs', 'baseline/frontend/migration/compress-assets.d.mts');
   collect('src/store', file => /\.tsx?$/.test(file));
   collect('src/api', file => /\.tsx?$/.test(file));
   collect('src/components', file => /\.tsx?$/.test(file));
@@ -27,7 +28,7 @@ export function frontendInputDigest() {
   for (const entry of readdirSync(path.join(root, 'src'), { withFileTypes: true })) {
     if (entry.isFile() && /\.(tsx?|css)$/.test(entry.name)) files.push(`src/${entry.name}`);
   }
-  files.push('baseline/frontend/public/favicon.svg');
+  files.push('baseline/frontend/public/favicon.png');
   collect('baseline/frontend/public/assets/vendor', file => /\.m?js$/.test(file));
   collect('baseline/frontend/public/assets/fonts.googleapis.com');
   collect('baseline/frontend/public/assets/fonts.gstatic.com');

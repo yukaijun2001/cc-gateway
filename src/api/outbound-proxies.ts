@@ -11,7 +11,7 @@ export function createOutboundProxiesApi({ requestJson }: ResourceTransport) {
     startRun: (kind: "selected" | "disable-failed", body: JsonObject) => requestJson<{run: ProxyTestRun}>(kind === "disable-failed" ? "/admin/outbound-proxies/test-all-disable-failed" : "/admin/outbound-proxies/test-runs", { method: "POST", body: JSON.stringify(body) }),
     cancelRun: (id: ResourceSegment) => requestJson<{run: ProxyTestRun}>(`/admin/outbound-proxies/test-runs/${id}/cancel`, { method: "POST", body: "{}" }),
     createByIdTest: (id1: ResourceSegment, body: JsonObject) => requestJson<ProxyTestResult>(`/admin/outbound-proxies/${id1}/test`, { method: 'POST', body: JSON.stringify(body) }),
-    listValue: <T = {proxies?: ImportProxy[]}>(query: ResourceSegment) => requestJson<T>(`/admin/outbound-proxies?${query}`),
+    listValue: <T = {proxies?: ImportProxy[]}>(query: ResourceSegment, signal?: AbortSignal) => signal ? requestJson<T>(`/admin/outbound-proxies?${query}`, { signal }) : requestJson<T>(`/admin/outbound-proxies?${query}`),
     updateById: (id1: ResourceSegment, body: JsonObject) => requestJson<JsonValue>(`/admin/outbound-proxies/${id1}`, { method: 'PATCH', body: JSON.stringify(body) }),
     listByIdVendorGrants: (id1: ResourceSegment) => requestJson<ProxyVendorGrants>(`/admin/outbound-proxies/${id1}/vendor-grants`),
     setByIdVendorGrants: (id1: ResourceSegment, body: JsonObject) => requestJson<ProxyVendorGrants>(`/admin/outbound-proxies/${id1}/vendor-grants`, { method: 'PUT', body: JSON.stringify(body) }),

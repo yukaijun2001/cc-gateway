@@ -1,4 +1,5 @@
 import type { ComponentProps, CSSProperties, Key, ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export interface SegmentedOption<T extends Key> { value: T; label: ReactNode }
 export interface SegmentedControlProps<T extends Key> {
@@ -80,6 +81,7 @@ export interface ConsoleTableProps<Row extends ConsoleTableRow> {
 }
 export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRowClick, emptyLabel = 'No rows.', density = 'default' }: ConsoleTableProps<Row>) {
   if (rows.length === 0) return <div className="p-6 text-center text-[var(--ink-3)] text-[12px]">{emptyLabel}</div>;
+  if (rows.length > 200) return <VirtualConsoleTable rows={rows} columns={columns} onRowClick={onRowClick} density={density} />;
   const padding = density === 'comfortable' ? 'px-3 py-3.5' : 'px-3 py-2';
   return <div className="w-full overflow-x-auto">
     <table className="w-full border-collapse text-[12px]">
@@ -91,6 +93,79 @@ export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRow
         onClick={onRowClick ? () => onRowClick(row) : undefined}
         className={`border-b border-[var(--rule)] ${onRowClick ? 'cursor-pointer hover:bg-[var(--rule-2)]' : ''}`}
       >{columns.map(column => <td key={column.key} className={`${padding} ${column.className ?? ''}`}>{column.render(row)}</td>)}</tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+/** Variable-height windowing keeps wrapped cells and row actions intact. Small
+ * paginated tables retain their original markup and natural document height. */
+function VirtualConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRowClick, density }: ConsoleTableProps<Row>) {
+  const container = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const heights = useRef(new Map<Key, number>());
+  const [revision, setRevision] = useState(0);
+  const [viewport, setViewport] = useState({ top: 0, height: 640 });
+  const frame = useRef(0);
+  const padding = density === 'comfortable' ? 'px-3 py-3.5' : 'px-3 py-2';
+  const offsets = useMemo(() => {
+    const values = [0];
+    for (let index = 0; index < rows.length; index++) values.push(values[index]! + (heights.current.get(rows[index]!.id ?? index) ?? 48));
+    return values;
+  }, [rows, revision]);
+  const find = (position: number) => {
+    let low = 0, high = rows.length;
+    while (low < high) { const middle = (low + high) >>> 1; if (offsets[middle + 1]! < position) low = middle + 1; else high = middle; }
+    return low;
+  };
+  const first = Math.max(0, find(Math.max(0, viewport.top - 40)) - 6);
+  const last = Math.min(rows.length, find(viewport.top + viewport.height) + 7);
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const measure = () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = requestAnimationFrame(() => setViewport({ top: element.scrollTop, height: element.clientHeight }));
+    };
+    element.addEventListener('scroll', measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(element); measure();
+    return () => { element.removeEventListener('scroll', measure); observer.disconnect(); cancelAnimationFrame(frame.current); };
+  }, []);
+  useLayoutEffect(() => {
+    let update = 0;
+    const observer = new ResizeObserver(entries => {
+      let changed = false;
+      for (const entry of entries) {
+        const index = Number((entry.target as HTMLElement).dataset.rowIndex);
+        const row = rows[index];
+        if (!row) continue;
+        const height = Math.ceil(entry.target.getBoundingClientRect().height);
+        const key = row.id ?? index;
+        if (height > 0 && heights.current.get(key) !== height) { heights.current.set(key, height); changed = true; }
+      }
+      if (changed) { cancelAnimationFrame(update); update = requestAnimationFrame(() => setRevision(value => value + 1)); }
+    });
+    body.current?.querySelectorAll('tr[data-row-index]').forEach(row => observer.observe(row));
+    return () => { observer.disconnect(); cancelAnimationFrame(update); };
+  }, [first, last, rows, columns]);
+  useLayoutEffect(() => {
+    const keys = new Set(rows.map((row, index) => row.id ?? index));
+    for (const key of heights.current.keys()) if (!keys.has(key)) heights.current.delete(key);
+    if (container.current && container.current.scrollTop > offsets[rows.length]!) container.current.scrollTop = 0;
+  }, [rows, offsets]);
+  const spacer = (height: number, key: string) => height > 0 ? <tr key={key} aria-hidden="true"><td colSpan={columns.length} style={{ height, padding: 0, border: 0 }} /></tr> : null;
+  return <div ref={container} className="w-full overflow-x-auto" style={{ maxHeight: 'min(70vh, 720px)', overflowY: 'auto', overflowAnchor: 'none' }} tabIndex={0} aria-label="可滚动数据表">
+    <table className="w-full border-collapse text-[12px]" aria-rowcount={rows.length + 1}>
+      <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+        {columns.map(column => <th key={column.key} className={`px-3 py-2 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
+      </tr></thead>
+      <tbody ref={body}>
+        {spacer(offsets[first]!, 'before')}
+        {rows.slice(first, last).map((row, localIndex) => <tr key={row.id ?? first + localIndex} data-row-index={first + localIndex} aria-rowindex={first + localIndex + 2} onClick={onRowClick ? () => onRowClick(row) : undefined} className={`border-b border-[var(--rule)] ${onRowClick ? 'cursor-pointer hover:bg-[var(--rule-2)]' : ''}`}>
+          {columns.map(column => <td key={column.key} className={`${padding} ${column.className ?? ''}`}>{column.render(row)}</td>)}
+        </tr>)}
+        {spacer(offsets[rows.length]! - offsets[last]!, 'after')}
+      </tbody>
     </table>
   </div>;
 }

@@ -10,7 +10,7 @@ export function AdminOverviewMetrics({ kpis }: { kpis: AdminOverviewKpis }) {
   const cache = typeof kpis.cacheHitRate === 'number' ? `${(kpis.cacheHitRate * 100).toFixed(1)}%` : '—';
   return <div className="space-y-2.5"><MetricGrid cols={3} items={[{ label: '总请求', value: formatAdminMetric(kpis.total) }, { label: '成功率', value: (kpis.successRate * 100).toFixed(1) + '%' }, { label: '被拦截', value: formatAdminMetric(kpis.blocked), tone: kpis.blocked > 0 ? 'warn' : '' }]} /><MetricGrid cols={3} items={[{ label: '活跃账号', value: formatAdminMetric(kpis.activeAccounts) }, { label: '活跃用户', value: formatAdminMetric(kpis.activeUsers) }, { label: '总 Token', value: formatAdminMetric(kpis.totalTokens) }]} /><MetricGrid cols={3} items={[{ label: '计费金额', value: cost }, { label: '平均倍率', value: multiplier }, { label: '缓存命中率', value: cache }]} /></div>;
 }
-export const adminSeriesColors = ['var(--accent)', 'var(--info)', 'var(--ok)', 'var(--warn)', 'var(--err)', 'var(--ink-2)'];
+export const adminSeriesColors = ['var(--chart-model)', 'var(--chart-blue)', 'var(--chart-green)', 'var(--chart-amber)', 'var(--chart-red)', 'var(--chart-purple)'];
 export function adminSeriesColor(label: string) {
   let hash = 0;
   for (let index = 0; index < label.length; index++) hash = hash * 31 + label.charCodeAt(index) | 0;

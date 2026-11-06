@@ -1,3 +1,4 @@
+import { projectPalette } from '../quality/visual-expectations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -68,7 +69,7 @@ function harness(modern, initial = [], behavior = {}) {
     _r: Segmented, SegmentedControl: Segmented, xf: Chart, StackedUsageChart: Chart, Ak: Wallet, WalletSummary: Wallet, qn: Metrics, MetricGrid: Metrics, Sr: Table, ConsoleTable: Table, he: 'span', ConsoleBadge: 'span',
   });
   const bindings = fixture.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',');
-  vm.runInContext((modern ? modernSources.join('\n') : fixture.map(entry => entry.before).join('\n')) + `\nthis.methods={${bindings},SA:${modern ? 'dashboardColors' : 'SA'}};`, context);
+  vm.runInContext((modern ? modernSources.join('\n') : projectPalette(fixture.map(entry => entry.before).join('\n'))) + `\nthis.methods={${bindings},SA:${modern ? 'dashboardColors' : 'SA'}};`, context);
   const names = new Map(Object.entries(context.methods).filter(([, value]) => typeof value === 'function').map(([key, value]) => [value, key]));
   for (const [name, value] of Object.entries({ Segmented, Chart, Wallet, Metrics, Table })) names.set(value, name);
   return { state, trace, effects, memos, names, methods: context.methods, components: { Segmented, Chart, Wallet, Metrics, Table }, render(name, props) { cursor = 0; effects.length = 0; memos.length = 0; return context.methods[name](props); } };
@@ -149,7 +150,7 @@ test('model trends preserve sparse buckets, duplicate aggregation, stable ties, 
     assert.deepEqual(plain(result), plain(old));
     assert.equal(result.series.length <= 6, true);
   }
-  assert.deepEqual(plain(after.methods.NA(trend, 'count')), { xAxis: ['2026-10-28T01:00:00Z', '2026-10-28T02:00:00Z'], series: [{ label: 'sonnet', color: 'var(--accent)', points: [0, 5] }, { label: 'haiku', color: 'var(--info)', points: [1, 0] }] });
+  assert.deepEqual(plain(after.methods.NA(trend, 'count')), { xAxis: ['2026-10-28T01:00:00Z', '2026-10-28T02:00:00Z'], series: [{ label: 'sonnet', color: 'var(--chart-model)', points: [0, 5] }, { label: 'haiku', color: 'var(--chart-blue)', points: [1, 0] }] });
   for (const index of [0, 1, 5, 6, 10, -1]) assert.equal(after.methods.cW(index), before.methods.cW(index));
   for (const value of [0, -0, 1.5, -2.5, 999, 1000, -1050, 999999, 1000000, -1250000, NaN, Infinity]) assert.equal(after.methods.Hm(value), before.methods.Hm(value));
   for (const date of ['', 'invalid-date-value', '2026-10-28T02:03:00Z']) for (const bucket of ['hour', 'day', 'other']) assert.equal(after.methods.kA(date, bucket), before.methods.kA(date, bucket));

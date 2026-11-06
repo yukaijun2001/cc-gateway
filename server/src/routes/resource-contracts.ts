@@ -25,6 +25,7 @@ export interface ResourceService {
   updateMe(actor: OptionalActor, input: ResourceBody): Promise<unknown>;
   listPlans(actor: OptionalActor, options?: { catalog: boolean }): Promise<unknown>;
   listClients(actor: ResourceActor, options: { includeDeleted: boolean }): Promise<unknown>;
+  listClientPage(actor: ResourceActor, options: { includeDeleted: boolean; page: number; limit: number }): Promise<unknown>;
   createClient(actor: ResourceActor, input: ResourceBody): Promise<unknown>;
   getClient(actor: ResourceActor, id: PathId): Promise<unknown>;
   updateClient(actor: ResourceActor, id: PathId, input: ResourceBody): Promise<unknown>;

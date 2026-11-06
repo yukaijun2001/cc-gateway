@@ -2,7 +2,7 @@ import * as p from 'react';
 import {Fragment} from 'react';
 import type {ComponentType} from 'react';
 import {useNavigate as ai,NavLink as NavLink,Outlet as Outlet,Routes as _q,Route as Lt,Navigate as Ma} from 'react-router-dom';
-import {ExistingRouteTreeProvider as RouteTreeProvider} from '../router.tsx';
+import {ExistingRouteTreeProvider as RouteTreeProvider, PageRequestBoundary} from '../router.tsx';
 import {useAuth as Or,useFeatures as u4,useSidebar as m9,useTheme as F9} from '../store/preserved-console.ts';
 import {isPlatformAdministrator as yl,isVendor as si} from '../permissions/console-access.ts';
 import {RequireSession as RequireSession,RequireGuest as Nbe,RequirePlatformAdministrator as Ebe,RequireVendorManager as Dbe,RequireAccountPoolAccess as Obe,RequireAdminConsole as Abe,RequireAccountOperator as Tbe,RequireUserConsole as Pbe} from '../pages/route-guards.tsx';
@@ -12,6 +12,7 @@ import {consoleNavigation as tK,consoleRoleLabel as rK} from './navigation.ts';
 import {ConsoleDialogHost as D9} from './dialogs.tsx';
 import {defaultAuthSupportEmail as DEFAULT_DOCUMENT_TITLE,loadAuthSupportEmail as fetchPublicConsoleTitle} from '../pages/auth/authentication.tsx';
 import {settingsResources} from '../api/extended-resources.ts';
+import {consoleApi} from '../api/client.ts';
 function Bk(){return u4(state=>state.enabled)}
 export interface ConsoleRouteComponents {dK:ComponentType;hK:ComponentType;fK:ComponentType;XK:ComponentType;IK:ComponentType;uW:ComponentType;xW:ComponentType;EW:ComponentType;$W:ComponentType;JW:ComponentType;ZW:ComponentType;oJ:ComponentType;hJ:ComponentType;QK:ComponentType;Dee:ComponentType;Kee:ComponentType;Lee:ComponentType;Sbe:ComponentType;Bbe:ComponentType;bbe:ComponentType;Wee:ComponentType;_J:ComponentType;ute:ComponentType;Ste:ComponentType;Ote:ComponentType;Mte:ComponentType;Rte:ComponentType;$te:ComponentType;Kte:ComponentType;Qte:ComponentType;tre:ComponentType;bre:ComponentType;Pre:ComponentType;Hre:ComponentType;Gre:ComponentType;Kre:ComponentType;ene:ComponentType;hne:ComponentType;vne:ComponentType;Kne:ComponentType;cbe:ComponentType;SysMonPage:ComponentType;dbe:ComponentType}
 const    LightThemeIcon = () => <svg width={"13"} height={"13"} viewBox={"0 0 16 16"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.5"} strokeLinecap={"round"}>{<circle cx={"8"} cy={"8"} r={"3"} />}{<line x1={"8"} y1={"1"} x2={"8"} y2={"2.5"} />}{<line x1={"8"} y1={"13.5"} x2={"8"} y2={"15"} />}{<line x1={"1"} y1={"8"} x2={"2.5"} y2={"8"} />}{<line x1={"13.5"} y1={"8"} x2={"15"} y2={"8"} />}{<line x1={"3.05"} y1={"3.05"} x2={"4.11"} y2={"4.11"} />}{<line x1={"11.89"} y1={"11.89"} x2={"12.95"} y2={"12.95"} />}{<line x1={"12.95"} y1={"3.05"} x2={"11.89"} y2={"4.11"} />}{<line x1={"4.11"} y1={"11.89"} x2={"3.05"} y2={"12.95"} />}</svg>,
@@ -56,14 +57,16 @@ export function ConsoleLayout() {
     }), x = d && !si(e) && s === "admin", [g, B] = p.useState("");
     p.useEffect(() => {
         let b = !0;
+        const controller = new AbortController();
         B("");
         const y = () => {
-            x && settingsResources.listConsoleIdentifier().then(j => {
+            x && settingsResources.listConsoleIdentifier(controller.signal).then(j => {
                 b && B(j.value)
             }).catch(() => {})
         };
-        return y(), window.addEventListener("console-identifier-updated", y), () => {
-            b = !1, window.removeEventListener("console-identifier-updated", y)
+        const updated = () => { consoleApi.invalidate(); y(); };
+        return y(), window.addEventListener("console-identifier-updated", updated), () => {
+            b = !1, controller.abort(), window.removeEventListener("console-identifier-updated", updated)
         }
     }, [x, e == null ? void 0 : e.id]);
     const _ = () => u(!1);
@@ -77,7 +80,7 @@ export function ConsoleLayout() {
                             isActive: j
                         }) => `block px-5 py-1.5 text-[13px] border-l-[2.5px] transition-colors ${j?"border-primary bg-secondary text-primary font-medium":"border-transparent text-muted-foreground hover:text-foreground"}`} key={y.path}>{y.label}</NavLink>)}</div>)}</nav>}{<div className={"px-5 py-4 border-t border-border"}>{<div className={"text-[13px] font-medium truncate"}>{e == null ? void 0 : e.username}</div>}{<div className={"text-[11px] text-muted-foreground truncate"}>{e == null ? void 0 : e.email}</div>}{<div className={"flex items-center gap-3 mt-2"}>{<button onClick={async () => {
                             await t(), r("/auth")
-                        }} className={"text-[12px] text-muted-foreground hover:text-destructive"}>{"退出"}</button>}{<LocaleToggle />}{<ThemeToggle />}</div>}</div>}</aside>}{<main className={"min-w-0 flex-1 overflow-auto p-4 pt-16 sm:p-7 md:pt-7"}>{<Outlet />}</main>}</div>
+                        }} className={"text-[12px] text-muted-foreground hover:text-destructive"}>{"退出"}</button>}{<LocaleToggle />}{<ThemeToggle />}</div>}</div>}</aside>}{<main className={"min-w-0 flex-1 overflow-auto p-4 pt-16 sm:p-7 md:pt-7"}>{<PageRequestBoundary><Outlet /></PageRequestBoundary>}</main>}</div>
 }
 export function normalizeConsoleTitle(e:unknown) {
     return (typeof e == "string" ? e.trim() : "") || DEFAULT_DOCUMENT_TITLE
@@ -105,8 +108,9 @@ function ConsoleRoot() {
                 e && setConsoleTitle(r)
             })
         };
-        return t(), window.addEventListener("console-identifier-updated", t), () => {
-            e = !1, window.removeEventListener("console-identifier-updated", t)
+        const updated = () => { consoleApi.invalidate(); t(); };
+        return t(), window.addEventListener("console-identifier-updated", updated), () => {
+            e = !1, window.removeEventListener("console-identifier-updated", updated)
         }
     }, []), <LocaleProvider>{<ConsoleRoutes />}{<D9 />}</LocaleProvider>
 }

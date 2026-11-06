@@ -71,7 +71,7 @@ function makeHarness(modern, options = {}) {
   });
   const originalBindings = 'fK:null,v9,B9,yk,bk,F,bt,iA,bi,hK,hJ,uJ,dJ,g9,messages:sA';
   const modernBindings = 'v9:LocaleProvider,B9:useLocale,yk:useTranslation,bk:LocaleToggle,F:ConsoleButton,bt:ConsoleCheckbox,iA:ConsoleRadio,bi:ConsoleToggle,hK:AuthCallbackPage,hJ:SettingsPage,uJ:settingsRoleLabel,dJ:settingsRegistrationDate,g9:initialLocale,messages';
-  vm.runInContext(controlsSource + '\nconst te=FieldLabel, ge=ConsoleInput;\n' + (modern ? modernSource : fixture.map(entry => entry.before).join('\n')) + `\nthis.methods={${modern ? modernBindings : originalBindings}};`, context);
+  vm.runInContext(controlsSource + '\nconst te=FieldLabel, ge=ConsoleInput;\n' + (modern ? modernSource : fixture.map(entry => entry.name==='F'?entry.before.replace('ref: a,','ref: a, "data-icon-contrast": t === "primary" ? "inverse" : undefined,'):entry.before).join('\n')) + `\nthis.methods={${modern ? modernBindings : originalBindings}};`, context);
   const methods = context.methods;
   return { state, trace, effects, methods, auth, localeValue,
     render(name, props) { cursor = 0; return methods[name]?.render ? methods[name].render(props, null) : methods[name](props); },

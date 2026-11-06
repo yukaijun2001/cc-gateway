@@ -14,6 +14,8 @@ export interface BackendRepository {
   init(): Promise<unknown>;
   read(): Promise<BackendState>;
   collection(name: string): Promise<BackendRecord[]>;
+  clientPage?(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }): Promise<{ items: BackendRecord[]; total: number; page: number; limit: number }>;
+  clientUsage?(ids: string[]): Promise<{ usage: BackendRecord[]; logs: BackendRecord[] }>;
   find(name: string, predicate?: (record: BackendRecord) => unknown): Promise<BackendRecord[]>;
   get(name: string, id: unknown): Promise<BackendRecord | null>;
   insert<T extends BackendRecord>(name: string, record: T): Promise<T>;

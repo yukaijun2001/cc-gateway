@@ -47,6 +47,18 @@ export async function responseError(response: Response): Promise<ApiError> {
 export function createConsoleApiClient(environment: ClientEnvironment = browserClientEnvironment) {
   let token: string | null | undefined = environment.storage()?.getItem('access_token') ?? null;
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let refreshing: Promise<boolean> | null = null;
+  let generation = 0;
+  let cacheRevision = 0;
+  let uncachedId = 0;
+  const pending = new Map<string, { controller: AbortController; promise: Promise<unknown>; consumers: number; background: boolean }>();
+  const cache = new Map<string, { expires: number; value: unknown }>();
+  const publicConfig = new Set(['/auth/methods', '/auth/features', '/public/console-identifier']);
+  const abortError = () => new DOMException('Request cancelled', 'AbortError');
+  function invalidate() { cacheRevision++; cache.clear(); }
+  function cancelPageRequests() {
+    for (const [key, entry] of pending) if (!entry.background) { pending.delete(key); entry.controller.abort(); }
+  }
   function cancelRefresh() {
     if (refreshTimer !== null) environment.cancel(refreshTimer);
     refreshTimer = null;
@@ -64,39 +76,64 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     cancelRefresh();
     const expiry = expiresAt(value);
     if (!expiry) return;
+    const identity = generation;
     refreshTimer = environment.schedule(() => {
       refreshTimer = null;
-      void refresh().then(ok => { if (!ok) { setToken(null); environment.redirectToLogin(); } });
+      void refresh().then(ok => { if (!ok && identity === generation) { setToken(null); environment.redirectToLogin(); } });
     }, Math.max(0, expiry - environment.now() - 120_000));
   }
   function setToken(value: string | null | undefined) {
+    if (value !== token) {
+      generation++; invalidate(); refreshing = null;
+      for (const entry of pending.values()) entry.controller.abort();
+      pending.clear();
+    }
     token = value;
     const storage = environment.storage();
     if (value) { storage?.setItem('access_token', value); scheduleRefresh(value); }
     else { storage?.removeItem('access_token'); cancelRefresh(); }
   }
-  async function refresh(): Promise<boolean> {
+  async function performRefresh(): Promise<boolean> {
+    const identity = generation;
     try {
       const response = await environment.fetch('/api/auth/refresh', {
         method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: 'include',
       });
+      if (identity !== generation) return false;
       if (response.ok) {
         const body = await response.json() as TokenResponse;
-        setToken(body.access_token);
+        if (identity !== generation || !body.access_token) return false;
+        // A refresh keeps the current identity; do not cancel its own request.
+        token = body.access_token;
+        if (token) { environment.storage()?.setItem('access_token', token); scheduleRefresh(token); }
+        cache.clear();
         return true;
       }
     } catch { return false; }
     return false;
   }
+  function refresh(): Promise<boolean> {
+    if (!refreshing) {
+      const current = performRefresh().finally(() => { if (refreshing === current) refreshing = null; });
+      refreshing = current;
+    }
+    return refreshing;
+  }
   async function request<T>(path: string, options: RequestOptions, parse: (response: Response) => Promise<T>): Promise<T> {
+    const identity = generation;
+    const checkActive = () => { if (options.signal?.aborted || identity !== generation) throw abortError(); };
     const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
     if (token) headers.Authorization = `Bearer ${token}`;
     const response = await environment.fetch(`/api${path}`, { ...options, headers, credentials: 'include' });
+    checkActive();
     if (response.status === 401) {
       if (publicAuthPaths.has(path)) throw await responseError(response);
-      if (await refresh()) {
+      const refreshed = await refresh();
+      checkActive();
+      if (refreshed) {
         headers.Authorization = `Bearer ${token}`;
         const retry = await environment.fetch(`/api${path}`, { ...options, headers, credentials: 'include' });
+        checkActive();
         if (!retry.ok) throw await responseError(retry);
         return parse(retry);
       }
@@ -107,11 +144,59 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     if (!response.ok) throw await responseError(response);
     return parse(response);
   }
+  function read<T>(kind: string, path: string, options: RequestOptions, parse: (response: Response) => Promise<T>): Promise<T> {
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' || options.body || options.headers) {
+      if (method !== 'GET' && method !== 'HEAD') invalidate();
+      return request(path, options, parse).finally(() => { if (method !== 'GET' && method !== 'HEAD') invalidate(); });
+    }
+    if (options.signal?.aborted) return Promise.reject(abortError());
+    const epoch = generation;
+    const version = cacheRevision;
+    const bypass = options.cache === 'no-store' || options.cache === 'reload';
+    const key = `${epoch}:${version}:${kind}:${path}${bypass ? `:uncached:${++uncachedId}` : ''}`;
+    const saved = !bypass && cache.get(key);
+    if (saved && saved.expires > environment.now()) return Promise.resolve(structuredClone(saved.value) as T);
+    let entry = !bypass ? pending.get(key) : undefined;
+    if (!entry) {
+      const controller = new AbortController();
+      entry = { controller, consumers: 0, background: path.startsWith('/auth/') || publicConfig.has(path) || path === '/admin/settings/console-identifier', promise: Promise.resolve() };
+      const current = entry;
+      entry.promise = request(path, { ...options, signal: controller.signal }, parse).then(value => {
+        if (controller.signal.aborted || epoch !== generation) throw abortError();
+        if (publicConfig.has(path) && !bypass && version === cacheRevision) {
+          if (cache.size >= 32) cache.clear();
+          cache.set(key, { value: structuredClone(value), expires: environment.now() + 30_000 });
+        }
+        return value;
+      }).finally(() => { if (pending.get(key) === current) pending.delete(key); });
+      pending.set(key, entry);
+    }
+    const active = entry;
+    active.consumers++;
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const finish = (run: () => void) => {
+        if (settled) return;
+        settled = true;
+        options.signal?.removeEventListener('abort', onAbort);
+        active.consumers--;
+        run();
+      };
+      const onAbort = () => finish(() => {
+        if (active.consumers === 0) { if (pending.get(key) === active) pending.delete(key); active.controller.abort(); }
+        reject(abortError());
+      });
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+      active.promise.then(value => finish(() => resolve(structuredClone(value) as T)), error => finish(() => reject(error)));
+    });
+  }
   if (token) scheduleRefresh(token);
   return {
-    setToken, getToken: () => token, refresh, dispose: cancelRefresh,
-    requestJson: <T = unknown>(path: string, options: RequestOptions = {}): Promise<T> => request(path, options, response => response.json() as Promise<T>),
-    requestText: (path: string, options: RequestOptions = {}): Promise<string> => request(path, options, response => response.text()),
+    setToken, getToken: () => token, refresh, cancelPageRequests, invalidate,
+    dispose: () => { cancelRefresh(); for (const entry of pending.values()) entry.controller.abort(); pending.clear(); cache.clear(); },
+    requestJson: <T = unknown>(path: string, options: RequestOptions = {}): Promise<T> => read('json', path, options, response => response.json() as Promise<T>),
+    requestText: (path: string, options: RequestOptions = {}): Promise<string> => read('text', path, options, response => response.text()),
   };
 }
 export type ConsoleApiClient = ReturnType<typeof createConsoleApiClient>;

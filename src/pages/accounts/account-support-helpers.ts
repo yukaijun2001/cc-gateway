@@ -101,7 +101,7 @@ export function HZ(e: AccountPolicyInput): AccountPolicy {
         max_rpm: e.max_rpm ?? Qr.max_rpm,
         max_tpm: e.max_tpm ?? Qr.max_tpm,
         max_concurrent: e.max_concurrent ?? Qr.max_concurrent,
-        max_sessions: e.max_sessions ?? Qr.max_sessions,
+        max_sessions: e.max_sessions ?? 10,
         session_ttl_seconds: e.session_ttl_seconds ?? Qr.session_ttl_seconds,
         cooldown_seconds: e.cooldown_seconds ?? Qr.cooldown_seconds,
         max_retries: e.max_retries ?? Qr.max_retries,

@@ -36,9 +36,9 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   });
   delete process.env.OFFLINE_ADMIN_IDENTIFIER; delete process.env.REDIS_URL;
   const { createApp } = await import("../dist/app.js");
-  const { hashPassword } = await import("../compat/backend/service.mjs");
-  const { defaultUser } = await import("../compat/backend/schema.mjs");
-  const { sealSecret } = await import("../compat/backend/integrations.mjs");
+  const { hashPassword } = await import("../dist/services/backend-service.js");
+  const { defaultUser } = await import("../dist/domain/schema.js");
+  const { sealSecret } = await import("../dist/domain/integrations.js");
   const { app, runtime, close } = await createApp();
   const api = http.createServer(app);
   await new Promise(resolve => api.listen(0, "127.0.0.1", resolve));
@@ -73,6 +73,69 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
     const clients = await call("/api/clients", { token: tokens[index] });
     assert.equal(clients.status, 200, `${names[index]} clients`);
   }
+  // Use real relational identities and existing JWTs: all authorization checks
+  // must follow live ancestry, including after the store is re-read from SQL.
+  for (let index = 1; index <= 3; index++) {
+    await runtime.store.update('users', users[index].id, row => ({ ...row,
+      account_policy_access: index === 3 ? null : 'edit',
+      account_policy_delegate: index !== 3, can_view_account_policy: true, can_edit_account_policy: true,
+      can_view_pool_accounts: index === 2,
+    }));
+    await runtime.store.insert('vendors', { ...await runtime.store.get('users', users[index].id) });
+  }
+  const policyAccount = { id: randomUUID(), name: `${prefix}-policy-probe`, provider: 'anthropic', auth_kind: 'oauth',
+    inference_backend: 'native', status: 'active', owner_user_id: users[3].id, max_rpm: 60, policy: { max_rpm: 60 } };
+  await runtime.store.insert('oauthAccounts', policyAccount);
+  const memberPath = `/api/admin/vendors/${users[3].id}`;
+  const policyPath = `/api/admin/oauth-accounts/${policyAccount.id}`;
+  const setAgentPolicy = access => call(`/api/admin/vendors/${users[1].id}`, { method: 'PATCH', token: tokens[0], body: { account_policy_access: access } });
+  assert.equal((await call('/api/auth/me', { token: tokens[3] })).data.account_policy_access, 'edit');
+  assert.equal((await call(policyPath, { method: 'PATCH', token: tokens[3], body: { max_rpm: 9 } })).status, 200);
+  assert.equal((await setAgentPolicy('view')).status, 200);
+  assert.equal((await call('/api/auth/me', { token: tokens[3] })).data.can_edit_account_policy, false);
+  const readOnlyWrite = await call(policyPath, { method: 'PATCH', token: tokens[3], body: { max_rpm: 99 } });
+  assert.equal(readOnlyWrite.status, 403); assert.equal(readOnlyWrite.data.error, 'account_policy_read_only');
+  assert.equal((await call('/api/admin/oauth-accounts/bulk-update', { method: 'POST', token: tokens[3], body: { account_ids: [policyAccount.id], updates: { max_rpm: 99 } } })).status, 403);
+  for (const route of ['', '/exchange', '/import-rt', '/import-by-session-key/batch']) {
+    const deniedImport = await call(`/api/admin/oauth-accounts${route}`, { method: 'POST', token: tokens[2],
+      body: { name: 'denied-policy-import', policy: { max_rpm: 99 } } });
+    assert.equal(deniedImport.status, 403, route);
+    assert.equal(deniedImport.data.error, 'account_policy_read_only');
+  }
+  assert.equal((await runtime.store.collection('oauthAccounts')).filter(row => row.name === 'denied-policy-import').length, 0);
+  assert.equal((await setAgentPolicy('hidden')).status, 200);
+  for (const index of [1, 2, 3]) {
+    const me = await call('/api/auth/me', { token: tokens[index] });
+    assert.equal(me.data.account_policy_access, 'hidden'); assert.equal(me.data.can_view_account_policy, false);
+    assert.equal(me.data.can_edit_account_policy, false); assert.equal(me.data.can_delegate_account_policy, false);
+  }
+  const hiddenAccount = await call(policyPath, { token: tokens[3] });
+  assert.equal(hiddenAccount.data.account_policy_visible, false);
+  assert.equal(hiddenAccount.data.account.max_rpm, undefined);
+  assert.equal((await runtime.store.get('oauthAccounts', policyAccount.id)).max_rpm, 9);
+  assert.equal((await setAgentPolicy('edit')).status, 200);
+  for (const field of ['group_ids', 'cc_template_ids', 'policy_template_ids']) {
+    const denied = await call(memberPath, { method: 'PATCH', token: tokens[2], body: { [field]: [], email: 'should-not-change@example.invalid' } });
+    assert.equal(denied.status, 403, field);
+    assert.equal((await runtime.store.get('users', users[3].id)).email, users[3].email);
+  }
+  const poolSaved = await call(memberPath, { method: 'PATCH', token: tokens[2], body: { can_view_pool_accounts: true } });
+  assert.equal(poolSaved.status, 200); assert.equal(poolSaved.data.can_view_pool_accounts, true);
+  assert.equal((await runtime.store.get('users', users[3].id)).can_view_pool_accounts, true);
+  assert.equal((await runtime.store.get('vendors', users[3].id)).can_view_pool_accounts, true);
+  await runtime.store.update('users', users[2].id, row => ({ ...row, account_policy_delegate: false, can_delegate_account_policy: true }));
+  assert.equal((await call(memberPath, { method: 'PATCH', token: tokens[2], body: { account_policy_access: null } })).status, 200);
+  assert.equal((await call(memberPath, { method: 'PATCH', token: tokens[2], body: { account_policy_access: 'edit' } })).status, 403);
+  const archivedIds = [randomUUID(), randomUUID()];
+  for (const [index, owner] of [[0, users[3].id], [1, users[0].id]]) {
+    await runtime.store.insert('oauthAccounts', { ...policyAccount, id: archivedIds[index], owner_user_id: owner, status: 'archived', deleted_at: new Date().toISOString() });
+  }
+  const snapshotId = randomUUID();
+  await runtime.store.insert('settings', { id: snapshotId, key: 'replica_summaries', value: { owners: { items: [{ id: users[0].id, username: users[0].username }, { id: randomUUID(), username: 'stale-snapshot' }] } } });
+  const archiveScope = await call('/api/admin/archived-accounts/owners', { token: tokens[3] });
+  assert.equal(archiveScope.status, 200); assert.deepEqual(archiveScope.data.items.map(row => row.id), [users[3].id]);
+  for (const id of [policyAccount.id, ...archivedIds]) await runtime.store.remove('oauthAccounts', id);
+  await runtime.store.remove('settings', snapshotId);
   const group = await call("/api/admin/groups", { method: "POST", token: tokens[0], body: { name: `${prefix}-admin-pool`, cost_multiplier: 0.5 } });
   assert.equal(group.status, 201, JSON.stringify(group.data));
   const groups = [group.data];
@@ -96,6 +159,15 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   assert.equal(listedKey.token_preview, `${key.data.token.slice(0, 10)}…`);
   assert.equal(listedKey.token, undefined);
   assert.equal(listedKey.token_hash, undefined);
+  const ownPage = await call('/api/clients?page_mode=1&page=1&limit=1', { token: tokens[5] });
+  assert.equal(ownPage.status, 200);
+  assert.equal(ownPage.data.total, 1);
+  assert.equal(ownPage.data.items[0].id, key.data.id);
+  assert.equal(ownPage.data.items[0].group_name, groups[0].name);
+  assert.equal(ownPage.data.items[0].token_hash, undefined);
+  const foreignPage = await call('/api/clients?page_mode=1&page=999&limit=1', { token: tokens[4] });
+  assert.equal(foreignPage.data.total, 0);
+  assert.deepEqual(foreignPage.data.items, []);
   const pending = await call("/api/admin/clients/pending", { token: tokens[0] });
   assert.equal(pending.data.find(item => item.id === key.data.id).group_name, groups[0].name);
   assert.equal(pending.data.find(item => item.id === key.data.id).token_preview, listedKey.token_preview);
@@ -106,11 +178,11 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   assert.equal(dbKey.extras.token, undefined);
   const approved = await call(`/api/admin/clients/${key.data.id}/approve`, { method: "POST", token: tokens[0], body: {} });
   assert.equal(approved.status, 200);
-  await runtime.store.insert("oauthAccounts", { id: randomUUID(), provider: "anthropic", auth_kind: "oauth", inference_backend: "native", status: "active", enabled: true,
-    name: "controlled HTTP upstream account", group_ids: [groups[0].id], group_id: groups[0].id, access_token_enc: sealSecret("controlled-upstream-token"), outbound_proxy_mode: "direct" });
+  const inferenceAccount = await runtime.store.insert("oauthAccounts", { id: randomUUID(), provider: "anthropic", auth_kind: "oauth", inference_backend: "native", status: "active", enabled: true,
+    name: "controlled HTTP upstream account", owner_user_id: users[0].id, max_sessions: 10, session_ttl_seconds: 3600, group_ids: [groups[0].id], group_id: groups[0].id, access_token_enc: sealSecret("controlled-upstream-token"), outbound_proxy_mode: "direct" });
   const models = await call("/v1/models", { token: key.data.token });
   assert.equal(models.status, 200); assert.ok(models.data.data.some(model => model.id === "claude-sonnet-4-5"));
-  const payload = { model: "claude-sonnet-4-5", max_tokens: 64, messages: [{ role: "user", content: "integration billing test" }] };
+  const payload = { model: "claude-sonnet-4-5", max_tokens: 64, metadata: { session_id: 'postgres-http-session' }, messages: [{ role: "user", content: "integration billing test" }] };
   const nonstream = await call("/v1/messages", { method: "POST", token: key.data.token, body: payload });
   assert.equal(nonstream.status, 200, JSON.stringify(nonstream.data));
   assert.equal(nonstream.data.content[0].text, "controlled-upstream-json");
@@ -124,6 +196,25 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.equal(usage.length, 2, JSON.stringify(usage));
+  const sessionPath = `/api/admin/oauth-accounts/${inferenceAccount.id}/session-slots`;
+  const sessions = await call(sessionPath, { token: tokens[0] });
+  assert.equal(sessions.status, 200);
+  assert.equal(sessions.data.slots.length, 1);
+  assert.equal(sessions.data.slots[0].status, 'idle');
+  assert.equal(sessions.data.slots[0].reuse_count, 1);
+  assert.deepEqual(sessions.data.slots[0].bound_clients, [`${prefix}-api`]);
+  assert.deepEqual(sessions.data.history.map(event => event.action), ['idle', 'reused', 'idle', 'bound']);
+  assert.equal(sessions.data.slots[0].session_key, undefined);
+  assert.equal(JSON.stringify(sessions.data).includes(key.data.token), false);
+  assert.equal((await call(sessionPath, { token: tokens[3] })).status, 404, 'unrelated supplier cannot see session bindings');
+  assert.equal((await call(sessionPath, { token: tokens[5] })).status, 403, 'ordinary user cannot inspect pool sessions');
+  const persistedSessions = (await runtime.store.pool.query('SELECT extras FROM oauth_accounts WHERE id=$1', [inferenceAccount.id])).rows[0].extras;
+  assert.equal(persistedSessions.gateway_sessions[0].reuse_count, 1);
+  assert.equal(persistedSessions.session_history.length, 4);
+  assert.equal(persistedSessions.gateway_leases.length, 0);
+  const accountView = await call(`/api/admin/oauth-accounts/${inferenceAccount.id}`, { token: tokens[0] });
+  assert.equal(accountView.data.stats.concurrent, 0);
+  assert.equal(accountView.data.stats.active_sessions, 1);
   for (const row of usage) {
     assert.equal(row.input_tokens, 100); assert.equal(row.output_tokens, 20);
     assert.equal(row.cache_read_input_tokens, 300); assert.equal(row.cache_creation_input_tokens, 200);
@@ -133,6 +224,8 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   }
   const detail = await call(`/api/clients/${key.data.id}`, { token: tokens[5] });
   assert.ok(Number(detail.data.used_usd) > 0);
+  const billedPage = await call('/api/clients?page_mode=1&page=1&limit=100', { token: tokens[5] });
+  assert.equal(billedPage.data.items.find(row => row.id === key.data.id).used_usd, detail.data.used_usd, 'paged usage keeps the exact billing and deduplication semantics');
   const dashboard = await call("/api/me/dashboard", { token: tokens[5] });
   assert.equal(dashboard.status, 200);
   const rotated = await call(`/api/clients/${key.data.id}/rotate`, { method: "POST", token: tokens[5] });
@@ -145,4 +238,49 @@ await test("PostgreSQL six-role HTTP lifecycle and real proxy accounting", { ski
   assert.equal((await runtime.store.pool.query("SELECT token_prefix FROM api_keys WHERE id=$1", [key.data.id])).rows[0].token_prefix, rotated.data.token.slice(0, 10));
   console.log(JSON.stringify({ verified_roles: names, upstream_requests: received.length, usage_rows: usage.length,
     client_used_usd: detail.data.used_usd, postgres: true, controlled_upstream: true }));
+});
+
+await test('PostgreSQL session bindings survive restart and concurrent gateway replicas share atomic session/concurrency limits', { skip: !database }, async () => {
+  const { PostgresStore } = await import('../dist/domain/adapters.js');
+  const { createDatabasePool } = await import('../dist/db/pool.js');
+  const { createClaudeGateway } = await import('../dist/domain/claude-gateway.js');
+  const { sessionSlotsView } = await import('../dist/domain/console-data.js');
+  const { sealSecret } = await import('../dist/domain/integrations.js');
+  const control = createDatabasePool(database);
+  const schema = `sessions_${randomUUID().replaceAll('-', '')}`;
+  await control.query(`CREATE SCHEMA "${schema}"`);
+  const stores = [];
+  const createStore = async () => {
+    const store = new PostgresStore(database, { poolOptions: { options: `-c search_path=${schema},public` } });
+    stores.push(store); await store.init(); return store;
+  };
+  try {
+    const firstStore = await createStore(), secondStore = await createStore();
+    const id = randomUUID(), client = { id: randomUUID(), name: 'persistent caller' };
+    await firstStore.insert('oauthAccounts', { id, provider: 'anthropic', auth_kind: 'oauth', status: 'active', inference_backend: 'native',
+      access_token_enc: sealSecret('controlled-session-upstream'), max_concurrency: 2, max_sessions: 1, session_ttl_seconds: 3600 });
+    const replicas = [createClaudeGateway({ store: firstStore }), createClaudeGateway({ store: secondStore })];
+    const selected = await Promise.all(Array.from({ length: 6 }, (_, index) => replicas[index % 2].selectAccount(client, null, 'one-session')));
+    const acquired = selected.filter(value => value.account);
+    assert.equal(acquired.length, 2);
+    assert.equal(new Set(acquired.map(value => value.sessionId)).size, 1);
+    assert.equal((await firstStore.get('oauthAccounts', id)).active_concurrency, 2);
+    assert.equal((await replicas[1].selectAccount({ id: randomUUID() }, null, 'another')).reason, 'all_accounts_busy');
+    await Promise.all(acquired.map(value => replicas[0].releaseAccount(value.account, value.leaseId)));
+    await Promise.all([firstStore.close(), secondStore.close()]);
+    const reloaded = await createStore();
+    const snapshot = sessionSlotsView(await reloaded.get('oauthAccounts', id));
+    assert.equal(snapshot.slots[0].status, 'idle');
+    assert.equal(snapshot.slots[0].reuse_count, 1);
+    assert.deepEqual(snapshot.slots[0].bound_clients, ['persistent caller']);
+    assert.deepEqual(snapshot.history.map(event => event.action), ['idle', 'reused', 'bound']);
+    const restartedGateway = createClaudeGateway({ store: reloaded });
+    const resumed = await restartedGateway.selectAccount(client, null, 'one-session');
+    assert.equal(resumed.sessionId, acquired[0].sessionId);
+    assert.equal(sessionSlotsView(resumed.account).slots[0].reuse_count, 2);
+    await restartedGateway.releaseAccount(resumed.account, resumed.leaseId);
+  } finally {
+    await Promise.all(stores.map(store => store.close()));
+    await control.query(`DROP SCHEMA "${schema}" CASCADE`); await control.end();
+  }
 });

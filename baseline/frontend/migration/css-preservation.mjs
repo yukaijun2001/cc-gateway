@@ -95,7 +95,10 @@ export async function verifyCssPreservation(actualCss) {
   const generated = actualCss ?? await compileStyleSource(read('src/index.css'));
   // Compile the immutable original through the same pinned processor. The
   // baseline is evidence only; production imports the new source files.
-  const baseline = await compileStyleSource('@import "tailwindcss" source(none) reference;\n@import "./baseline/frontend/public/assets/index-BLD2d4ik.css";', { baseline: true });
+  // The only authorized visual extension is the user's contrast adjustment.
+  // Compile that exact source with the frozen baseline, rather than loosening
+  // declaration comparison for any other original selector or property.
+  const baseline = await compileStyleSource('@import "tailwindcss" source(none) reference;\n@import "./baseline/frontend/public/assets/index-BLD2d4ik.css";\n@import "./src/styles/contrast.css";', { baseline: true });
   const oldMap = declarationMap(actualCss === undefined ? baseline : await minifyStyleForVite(baseline));
   const newMap = declarationMap(generated);
   assert.deepEqual(newMap, oldMap, 'CSS-first build changed a selector, condition, property, value or importance');

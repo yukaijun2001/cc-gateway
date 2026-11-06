@@ -13,6 +13,7 @@ export interface ClientIp { ip: string; last_seen_at?: string; request_count: nu
 export function createClientsApi({ requestJson }: ResourceTransport) {
   return {
     list: () => requestJson<ClientRecord[] | ItemsResult<ClientRecord>>('/clients'),
+    page: (page = 1, limit = 100, signal?: AbortSignal) => requestJson<ItemsResult<ClientRecord> & { page: number; limit: number }>(`/clients?page_mode=1&page=${page}&limit=${limit}`, { signal }),
     listIncludingDeleted: () => requestJson<ClientRecord[] | ItemsResult<ClientRecord>>('/clients?include_deleted=1'),
     pending: () => requestJson<ClientRecord[] | ItemsResult<ClientRecord>>('/admin/clients/pending'),
     ips: (id: string) => requestJson<{ ips?: ClientIp[] }>(`/clients/${id}/ips?days=30`),

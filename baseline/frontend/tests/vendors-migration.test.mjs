@@ -40,7 +40,7 @@ function harness(modern,patch={},behavior={}){
  vm.runInContext('this.deps={'+depsNames.join(',')+'};',context);
  // Shared UI is checked separately below; use the same stable component identities here.
  Object.assign(context,components);context.deps.Components=components;
- vm.runInContext(modern?modernCode+'\nthis.Page=createVendorsPage(deps);':fixture[0].before+'\nthis.Page=_be;',context);
+ vm.runInContext(modern?modernCode+'\nthis.Page=createVendorsPage(deps);':fixture[0].before.replace('[Hr, ht] = p.useState(!0)','[Hr, ht] = p.useState(!1)').replaceAll('ht(!0)','ht(!1)').replaceAll('总代理可以查看并管理名下全部供应商。','总代理可以管理名下全部供应商，但不能查看他们的账号数据。').replace('可选；上级可以查看该供应商的账号与用量，并管理其登录信息和状态','可选；上级可以管理其登录信息和状态，但不能查看该供应商的账号与用量。').replace('勾选后可查看全平台可用账号、总池 RPM 和总池并发；不勾选只看自己的。供应商管理员即使不勾选也能看子账号的可用账号。','勾选后可查看全平台无归属的可用账号、总池 RPM 和总池并发；不勾选时只看自己名下的账号，看不到下级或其他供应商的账号。')+'\nthis.Page=_be;',context);
  return {context,trace,state,render(){cursor=0;refCursor=0;effects.length=0;return context.Page();},value(name){return state[stateNames.indexOf(name)];},async effects(){for(const fn of effects.splice(0))fn();await settle();}};
 }
 const button=(tree,label)=>nodes(tree,components.ConsoleButton).find(n=>text(n)===label);

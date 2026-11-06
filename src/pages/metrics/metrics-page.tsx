@@ -111,19 +111,19 @@ function Wre() {
                 labels: [u.window],
                 series: [{
                     label: "成功",
-                    color: "var(--ok)",
+                    color: "var(--chart-green)",
                     values: [j]
                 }, {
                     label: "网关拦截",
-                    color: "var(--warn)",
+                    color: "var(--chart-amber)",
                     values: [k]
                 }, {
                     label: "上游错误",
-                    color: "var(--err)",
+                    color: "var(--chart-red)",
                     values: [D]
                 }, {
                     label: "其他",
-                    color: "var(--ink-3)",
+                    color: "var(--chart-label)",
                     values: [O]
                 }]
             }

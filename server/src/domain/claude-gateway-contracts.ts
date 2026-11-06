@@ -3,12 +3,22 @@ import type { SettlementInput } from '../services/request-billing.js';
 import type { TimedFetchOptions } from './upstream-timeouts.js';
 export type GatewayFetch = (url: string, options: TimedFetchOptions) => Promise<Response>;
 export type GatewayRecord = Record<string, unknown>;
-export interface GatewayLease { id?: string; expires_at?: number; derived_session_id?: string; created_at?: string; last_used_at?: string; reuse_count?: number }
+export interface GatewayLease { id?: string; expires_at?: number; derived_session_id?: string; created_at?: string; last_used_at?: string; reuse_count?: number; session_slot_id?: string; bound_clients?: string[] }
+export interface GatewaySession {
+  id: string; slot_index: number; session_key?: string; client_id?: string; client_name?: string;
+  derived_session_id: string; created_at: string | null; last_used_at: string | null;
+  reuse_count: number; bound_clients: string[]; expires_at: number;
+}
+export interface GatewaySessionEvent {
+  slot_index: number; derived_session_id: string; created_at: string;
+  action: 'bound' | 'reused' | 'idle' | 'evicted' | 'expired'; client_name: string | null;
+  evicted_client?: string; reuse_number?: number; idle_duration_ms?: number;
+}
 /** Internal views preserve existing property operations on persisted rows.
  * They do not add validation or coerce JSON at the runtime boundary. */
 export interface GatewayRow extends GatewayRecord {
   id: string; provider?: unknown; auth_kind?: unknown; inference_backend?: unknown; group_id?: string; owner_user_id?: string; group_ids?: unknown[];
-  gateway_leases?: GatewayLease[]; active_concurrency?: number; last_used_at?: string;
+  gateway_leases?: GatewayLease[]; gateway_sessions?: GatewaySession[]; session_history?: GatewaySessionEvent[]; active_concurrency?: number; last_used_at?: string;
   token_expires_at?: string; access_token_expires_at?: string;
   usage?: GatewayRecord; usage_windows?: Record<string, GatewayRecord>; key?: string;
 }

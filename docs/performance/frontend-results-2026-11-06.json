@@ -1,0 +1,371 @@
+{
+  "date": "2026-11-06",
+  "methodology": {
+    "browser": "Chromium/Ego Lite",
+    "cpuThrottling": 4,
+    "rttMs": 40,
+    "downloadBytesPerSecond": 1500000,
+    "uploadBytesPerSecond": 750000,
+    "samplesPerVariant": 3,
+    "baseline": "working tree before performance changes; includes existing account-policy/session fixes",
+    "backend": "same isolated PostgreSQL API for both frontend variants",
+    "realDatabase": true,
+    "claudeInferencePerformed": false,
+    "readiness": "first meaningful page content and two requestAnimationFrame ticks; not all async statistics",
+    "apiTimingNote": "raw fetches may still be pending at readiness; no all-API-total claim",
+    "INP": "not measured; recorded interactions and long tasks do not substitute for RUM INP",
+    "finalData": "3003 token records after HTTP integration; initial fixture contained 3000 and tests added 3"
+  },
+  "assets": {
+    "before": {
+      "js": 2298826,
+      "jsGzip9": 630332,
+      "jsBrotli11": 492804,
+      "css": 80181,
+      "cssGzip9": 14144,
+      "cssBrotli11": 11262
+    },
+    "after": {
+      "js": 2306722,
+      "jsGzip9": 632531,
+      "jsBrotli11": 494608,
+      "css": 80801,
+      "cssGzip9": 14368,
+      "cssBrotli11": 11458
+    }
+  },
+  "summary": [
+    {
+      "path": "/admin",
+      "cache": "cold",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 1000,
+      "medianFcpMs": 744,
+      "medianLcpMs": 924,
+      "medianNodes": 212,
+      "medianLongTasksMs": 52,
+      "medianStartedApiRequests": 4,
+      "errorCount": 0,
+      "medianCls": 0.00031991380287715355,
+      "medianJsTransferBytes": 750498,
+      "medianCssTransferBytes": 17360,
+      "medianJsLoadMs": 562.2000000029802,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 321.1000000089407
+    },
+    {
+      "path": "/admin",
+      "cache": "cold",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 870.1000000014901,
+      "medianFcpMs": 564,
+      "medianLcpMs": 804,
+      "medianNodes": 212,
+      "medianLongTasksMs": 53,
+      "medianStartedApiRequests": 4,
+      "errorCount": 0,
+      "medianCls": 0.00031991380287715355,
+      "medianJsTransferBytes": 494908,
+      "medianCssTransferBytes": 11758,
+      "medianJsLoadMs": 388.30000000447035,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 322.70000000298023
+    },
+    {
+      "path": "/admin",
+      "cache": "warm",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 565.1999999955297,
+      "medianFcpMs": 156,
+      "medianLcpMs": 408,
+      "medianNodes": 211,
+      "medianLongTasksMs": 54,
+      "medianStartedApiRequests": 4,
+      "errorCount": 0,
+      "medianCls": 0.00031991380287715355,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 405.1000000014901
+    },
+    {
+      "path": "/admin",
+      "cache": "warm",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 556.8999999985099,
+      "medianFcpMs": 180,
+      "medianLcpMs": 448,
+      "medianNodes": 211,
+      "medianLongTasksMs": 53,
+      "medianStartedApiRequests": 4,
+      "errorCount": 0,
+      "medianCls": 0.00031991380287715355,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 395.59999999403954
+    },
+    {
+      "path": "/clients",
+      "cache": "cold",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 4191.70000000298,
+      "medianFcpMs": 700,
+      "medianLcpMs": 800,
+      "medianNodes": 105197,
+      "medianLongTasksMs": 585,
+      "medianStartedApiRequests": 6,
+      "errorCount": 0,
+      "medianCls": 0,
+      "medianJsTransferBytes": 750498,
+      "medianCssTransferBytes": 17360,
+      "medianJsLoadMs": 561.6000000014901,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 895.1000000089407
+    },
+    {
+      "path": "/clients",
+      "cache": "cold",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 868.4000000059605,
+      "medianFcpMs": 580,
+      "medianLcpMs": 696,
+      "medianNodes": 3597,
+      "medianLongTasksMs": 54,
+      "medianStartedApiRequests": 6,
+      "errorCount": 0,
+      "medianCls": 0,
+      "medianJsTransferBytes": 494908,
+      "medianCssTransferBytes": 11758,
+      "medianJsLoadMs": 388.1000000014901,
+      "completedApiTimingSamples": 0,
+      "medianAllFetchDurationSumMs": null
+    },
+    {
+      "path": "/clients",
+      "cache": "warm",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 3603.1999999955297,
+      "medianFcpMs": 240,
+      "medianLcpMs": 340,
+      "medianNodes": 105197,
+      "medianLongTasksMs": 592,
+      "medianStartedApiRequests": 6,
+      "errorCount": 0,
+      "medianCls": 0,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 979.5999999940395
+    },
+    {
+      "path": "/clients",
+      "cache": "warm",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 496.3999999985099,
+      "medianFcpMs": 140,
+      "medianLcpMs": 232,
+      "medianNodes": 3596,
+      "medianLongTasksMs": 56,
+      "medianStartedApiRequests": 6,
+      "errorCount": 0,
+      "medianCls": 0,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 3,
+      "medianAllFetchDurationSumMs": 873.5
+    },
+    {
+      "path": "/admin/accounts",
+      "cache": "cold",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 1210.8999999985099,
+      "medianFcpMs": 792,
+      "medianLcpMs": 908,
+      "medianNodes": 2180,
+      "medianLongTasksMs": 53,
+      "medianStartedApiRequests": 10,
+      "errorCount": 0,
+      "medianCls": 0.008283863526286024,
+      "medianJsTransferBytes": 750498,
+      "medianCssTransferBytes": 17360,
+      "medianJsLoadMs": 565.2000000029802,
+      "completedApiTimingSamples": 0,
+      "medianAllFetchDurationSumMs": null
+    },
+    {
+      "path": "/admin/accounts",
+      "cache": "cold",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 947.6000000014901,
+      "medianFcpMs": 580,
+      "medianLcpMs": 732,
+      "medianNodes": 2174,
+      "medianLongTasksMs": 53,
+      "medianStartedApiRequests": 9,
+      "errorCount": 0,
+      "medianCls": 0.022527030712137394,
+      "medianJsTransferBytes": 494908,
+      "medianCssTransferBytes": 11758,
+      "medianJsLoadMs": 388.20000000298023,
+      "completedApiTimingSamples": 0,
+      "medianAllFetchDurationSumMs": null
+    },
+    {
+      "path": "/admin/accounts",
+      "cache": "warm",
+      "variant": "before",
+      "samples": 3,
+      "medianReadyMs": 639.6000000014901,
+      "medianFcpMs": 148,
+      "medianLcpMs": 280,
+      "medianNodes": 2179,
+      "medianLongTasksMs": 60,
+      "medianStartedApiRequests": 10,
+      "errorCount": 0,
+      "medianCls": 0.008283863526286024,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 0,
+      "medianAllFetchDurationSumMs": null
+    },
+    {
+      "path": "/admin/accounts",
+      "cache": "warm",
+      "variant": "after",
+      "samples": 3,
+      "medianReadyMs": 659.1000000014901,
+      "medianFcpMs": 172,
+      "medianLcpMs": 352,
+      "medianNodes": 2173,
+      "medianLongTasksMs": 54,
+      "medianStartedApiRequests": 9,
+      "errorCount": 0,
+      "medianCls": 0.022527030712137394,
+      "medianJsTransferBytes": 0,
+      "medianCssTransferBytes": 0,
+      "medianJsLoadMs": 0,
+      "completedApiTimingSamples": 0,
+      "medianAllFetchDurationSumMs": null
+    }
+  ],
+  "interaction": {
+    "ms": 581.1999999992549,
+    "rows": 100,
+    "terminals": 0,
+    "samples": 1,
+    "note": "one token-page next-page interaction including browser automation overhead; not an INP measurement"
+  },
+  "virtualAndMemory": {
+    "loads": [
+      {
+        "ms": 473.8999999985099,
+        "domRows": 0,
+        "total": null,
+        "label": "共 265 条，已加载 100"
+      },
+      {
+        "ms": 656.7000000029802,
+        "domRows": 0,
+        "total": null,
+        "label": "共 265 条，已加载 150"
+      },
+      {
+        "ms": 647.9000000022352,
+        "domRows": 0,
+        "total": null,
+        "label": "共 265 条，已加载 200"
+      },
+      {
+        "ms": 661,
+        "domRows": 19,
+        "total": "251",
+        "label": "共 265 条，已加载 250"
+      }
+    ],
+    "virtual": {
+      "rows": 11,
+      "first": "239",
+      "last": "249",
+      "nodes": 312
+    },
+    "heapStart": {
+      "usedSize": 22766580,
+      "totalSize": 25460736,
+      "embedderHeapUsedSize": 3577968,
+      "backingStorageSize": 6572463
+    },
+    "heapEnd": {
+      "usedSize": 22679876,
+      "totalSize": 24412160,
+      "embedderHeapUsedSize": 3322128,
+      "backingStorageSize": 6569103
+    },
+    "resources": {
+      "terminals": 0,
+      "virtualContainers": 0
+    },
+    "note": "forced-GC retained heap samples are a short navigation smoke check, not a long-run memory-leak proof"
+  },
+  "newPolicyDefaults": {
+    "max_sessions": "100",
+    "forceCacheTtl5m": true
+  },
+  "verification": {
+    "frontendBuild": "passed; 1 JS, 1 CSS",
+    "targetedFrontend": {
+      "tests": 92,
+      "pass": 92,
+      "fail": 0
+    },
+    "backend": {
+      "tests": 256,
+      "pass": 253,
+      "fail": 0,
+      "skipped": 3
+    },
+    "postgresHttp": {
+      "tests": 2,
+      "pass": 2
+    },
+    "dockerContracts": {
+      "tests": 6,
+      "pass": 6
+    },
+    "dockerStatic": {
+      "tests": 14,
+      "pass": 14
+    },
+    "frontendHistorical": {
+      "tests": 446,
+      "pass": 446,
+      "fail": 0,
+      "baselineTests": 445,
+      "baselinePass": 410,
+      "baselineFail": 35,
+      "newFail": 0,
+      "testExpectations": "kept frozen fixture files and hashes; explicit test-only projections for approved color/default/permission/role/SMTP changes; no tests deleted or skipped"
+    },
+    "productionScope": {
+      "tests": 4,
+      "pass": 4
+    },
+    "cloudDeployment": "not performed",
+    "claudeUpstream": "not called"
+  }
+}

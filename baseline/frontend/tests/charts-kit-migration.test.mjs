@@ -1,3 +1,4 @@
+import { projectAxes } from '../quality/visual-expectations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -57,7 +58,7 @@ function harness(modern, initial = []) {
     createPortal: child => child, document: { body: {} },
   });
   const aliases = 'const F=ConsoleButton,bt=ConsoleCheckbox,iA=ConsoleRadio,bi=ConsoleToggle,_r=SegmentedControl,te=FieldLabel,ge=ConsoleInput,nt=ConsoleSelect,he=ConsoleBadge,tj=ConsoleSmallTag,qn=MetricGrid,O9=MiniLineChart,A9=MiniBarChart,Ck=ConsoleTooltip,bd=ConsoleDrawer,ir=ConsoleModal,Ga=ConsoleToolbar,Sr=ConsoleTable;';
-  vm.runInContext(supportSource + '\n' + aliases + '\n' + (modern ? chartSource + '\n' + kitSource : fixture.map(entry => entry.before).join('\n')) + '\nthis.methods={' + fixture.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',') + '};', context);
+  vm.runInContext(supportSource + '\n' + aliases + '\n' + (modern ? chartSource + '\n' + kitSource : fixture.map(entry => (entry.name==='QK'?entry.before:projectAxes(entry.before)).replace('color: "var(--ok)",', 'color: "var(--chart-green)",').replace('color: "var(--accent)",', 'color: "var(--chart-model)",')).join('\n')) + '\nthis.methods={' + fixture.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',') + '};', context);
   return { state, trace, methods: context.methods, render(name, props) { cursor = 0; return context.methods[name](props); } };
 }
 

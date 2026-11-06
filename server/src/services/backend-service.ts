@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { jwtSecret, signConsoleToken, createPasswordHash, checkPassword } from "./console-auth.js";
 import { isIP } from "node:net";
 import { ConsoleSessions } from "./console-sessions.js";
+import { resolveAccountPolicyUser } from '../domain/account-policy-access.js';
 import {
   defaultClient,
   defaultGroup,
@@ -422,7 +423,7 @@ export class BackendService {
       fail(401, "invalid_credentials", "Invalid credentials");
     }
     const token = await this.createSession(user.id);
-    return { access_token: token, user: publicUser(user) };
+    return { access_token: token, user: await this.getUser(user.id) };
   }
 
   /**
@@ -585,7 +586,9 @@ export class BackendService {
   }
 
   async verifyCode(email: unknown, code: unknown) {
-    return this.#consumeEmailCode(email, code, { login: true });
+    const result = await this.#consumeEmailCode(email, code, { login: true });
+    if (result?.user) result.user = await this.getUser(result.user.id);
+    return result;
   }
 
   /**
@@ -647,7 +650,8 @@ export class BackendService {
   }
 
   async resolveSession(token: string | null | undefined, { touch = false } = {}) {
-    return publicUser(await this.consoleSessions.resolve(token, touch) as unknown as BackendRecord | null);
+    const user = await this.consoleSessions.resolve(token, touch) as unknown as BackendRecord | null;
+    return publicUser(user ? await resolveAccountPolicyUser(this.store, user) : null);
   }
 
   async refreshSession(token: string) {
@@ -660,7 +664,8 @@ export class BackendService {
   }
 
   async getUser(userId: unknown) {
-    return publicUser(await this.store.get("users", userId));
+    const user = await this.store.get("users", userId);
+    return publicUser(user ? await resolveAccountPolicyUser(this.store, user) : null);
   }
 
   async me(user: Actor) {
@@ -691,7 +696,7 @@ export class BackendService {
       state.users[index] = next;
       return structuredClone(next);
     });
-    return publicUser(updated);
+    return publicUser(await resolveAccountPolicyUser(this.store, updated));
   }
 
   // ---- Users and roles -------------------------------------------------
@@ -743,11 +748,15 @@ export class BackendService {
 
   // ---- Client/API key lifecycle ---------------------------------------
 
-  async clientUsageAmounts() {
+  async clientUsageAmounts(selectedClients?: BackendRecord[]) {
+    const selectedIds = selectedClients ? new Set(selectedClients.map(row => row.id)) : null;
+    if (selectedIds?.size === 0) return new Map<unknown, number>();
+    const history = selectedIds && this.store.clientUsage
+      ? await this.store.clientUsage([...selectedIds] as string[]) : null;
     const [usage, logs, clients, groups] = await Promise.all([
-      this.store.collection("usage").catch(() => []),
-      this.store.collection("logs").catch(() => []),
-      this.store.collection("clients").catch(() => []),
+      history ? history.usage : this.store.collection("usage").catch(() => []),
+      history ? history.logs : this.store.collection("logs").catch(() => []),
+      selectedClients ?? this.store.collection("clients").catch(() => []),
       this.store.collection("groups").catch(() => []),
     ]);
     const multiplierByGroup = new Map((Array.isArray(groups) ? groups : []).map((group) => {
@@ -759,7 +768,7 @@ export class BackendService {
     const seen = new Set<unknown>();
     const amounts = new Map<unknown, number>();
     for (const row of rows) {
-      if (!row?.client_id || row.blocked) continue;
+      if (!row?.client_id || row.blocked || selectedIds && !selectedIds.has(row.client_id)) continue;
       const normalized = consoleLog(row, multiplierByClient.get(row.client_id));
       // Logs and usage rows for one request do not always share trace_id.
       // usageIdentity matches the console summary so a key is not billed twice.
@@ -779,6 +788,26 @@ export class BackendService {
     const [amounts, groups] = await Promise.all([this.clientUsageAmounts(), this.store.collection("groups")]);
     const names = new Map(groups.filter((group) => !group.deleted_at).map((group) => [group.id, group.name ?? null]));
     return items.map((item) => ({ ...publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }), group_name: names.get(item.group_id) ?? null }));
+  }
+
+  async listClientPage(actor: Actor, { page = 1, limit = 100, includeDeleted = false } = {}) {
+    assertAuthenticated(actor);
+    // Apply the same visibility rule BEFORE counting or paging. The legacy
+    // array endpoint stays compatible with integrations that do not request it.
+    const size = Number.isFinite(Number(limit)) ? Math.min(1000, Math.max(1, Math.trunc(Number(limit)) || 100)) : 100;
+    const requested = Number.isFinite(Number(page)) ? Math.max(1, Math.trunc(Number(page)) || 1) : 1;
+    let result;
+    if (this.store.clientPage) result = await this.store.clientPage({ ownerId: isAdmin(actor) ? null : String(actor.id), includeDeleted, page: requested, limit: size });
+    else {
+      const items = (await this.store.collection('clients')).filter(item =>
+        (isAdmin(actor) || item.owner_user_id === actor.id) && (includeDeleted || !item.deleted_at));
+      const current = Math.min(requested, Math.max(1, Math.ceil(items.length / size)));
+      result = { items: items.slice((current - 1) * size, current * size), total: items.length, page: current };
+    }
+    const { items: selected, total, page: current } = result;
+    const [amounts, groups] = await Promise.all([this.clientUsageAmounts(selected), this.store.collection('groups')]);
+    const names = new Map(groups.filter(group => !group.deleted_at).map(group => [group.id, group.name ?? null]));
+    return { items: selected.map(item => ({ ...publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }), group_name: names.get(item.group_id) ?? null })), total, page: current, limit: size };
   }
 
   async getClient(actor: Actor, id: unknown) {

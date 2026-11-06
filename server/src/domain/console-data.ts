@@ -2,6 +2,8 @@ import type { VendorScopeIdentity } from './vendor-scope.js';
 import type { ConsoleRecord, ConsoleObjectView, ConsoleStore, UsageNormalizer, ConsoleUsageApiContext, PublicKeyUsageApiContext, AccountDtoOptions, UsageSummary, TimelineBucket, ConsoleUsageBucket, NormalizedConsoleLog, AccountConsoleView, AccountListStats } from './console-data-contracts.js';
 import { createHash } from 'node:crypto';
 import { priceModelUsage } from './default-model-pricing.js';
+import { liveGatewaySessions, liveGatewayLeases } from './gateway-sessions.js';
+import type { GatewayRow } from './claude-gateway-contracts.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
 const num=(v: unknown)=>Number.isFinite(Number(v))?Number(v):0;
@@ -135,6 +137,7 @@ export function accountConsoleView(input: ConsoleRecord,rows: ConsoleRecord[]=[]
  const dayStart=new Date();dayStart.setHours(0,0,0,0);
  const todayTokens=hasCapturedUsage?usageSummary(mine.filter(v=>Date.parse((v.created_at) as string)>=dayStart.getTime())).tokens:num(capturedStats.daily_tok);
  const recent=mine.filter(v=>Date.parse((v.created_at) as string)>=now-86400000),leases=(account.gateway_leases||[]).filter(v=>Number(v.expires_at)>now),quota=consoleQuota(account.claude_utilization||account.stats?.claude_utilization||null);
+ const hasSessions=Array.isArray(account.gateway_sessions),sessionCount=hasSessions?sessionSlotsView(account,now).slots.length:leases.length||num(capturedStats.active_sessions);
  const cooldownUntil=account.cooldown_until??account.stats?.cooldown_until;
  const cooldown=cooldownUntil?Date.parse((cooldownUntil) as string)>now:account.stats?.cooldown===true;
  const fable=fableQuota(quota),fableCooldownUntil=account.stats?.fable5_cooldown_until;
@@ -142,22 +145,34 @@ export function accountConsoleView(input: ConsoleRecord,rows: ConsoleRecord[]=[]
  // directly. Include the same cost-window projection returned by the dedicated
  // usage-windows endpoint so a captured/new account does not render "未加载"
  // until the operator manually clicks "刷新本页用量".
- return {...account,usage_windows:usageWindowEntry(account,rows),disguise_status:template?"learned":"not_learned",subscription_info:consoleSubscription(account.subscription_info),req_24h:hasCapturedUsage?usageSummary(recent).requests:num(account.req_24h),ok_24h:hasCapturedUsage?recent.filter(v=>(v.status_code as number)>=200&&(v.status_code as number)<400).length:num(account.ok_24h),limited_24h:hasCapturedUsage?recent.filter(v=>v.status_code===429).length:num(account.limited_24h),can_manage:true,credential_kind:account.credential_kind||(account.refresh_token_fingerprint?'oauth':'long_lived_access'),oauth_credential_kind:account.credential_kind==='session_inference'?'session_access':account.credential_kind||(account.refresh_token_fingerprint?'oauth':'long_lived_access'),stats:{...account.stats,disguise:{learned:Boolean(template),template_id:template?.id??null,template_name:template?.name??null,template_source:template?.source??null,learned_at:template?(Number(template.learned_at??0)||null):null,tools_count:template?.tools?.length??template?.tools_count??template?.config?.tools?.length??0},claude_utilization:quota,claude_utilization_updated_at:account.usage_updated_at||account.stats?.claude_utilization_updated_at||null,daily_req:hasCapturedUsage?today.request_count:num(capturedStats.daily_req??account.req_24h),daily_tok:todayTokens,daily_cost:hasCapturedUsage?today.total_cost:num(capturedStats.daily_cost),tpm:hasCapturedUsage?usageSummary(mine.filter(v=>Date.parse((v.created_at) as string)>now-60000)).tokens:num(capturedStats.tpm),rpm:hasCapturedUsage?mine.filter(v=>Date.parse((v.created_at) as string)>now-60000).length:num(capturedStats.rpm),concurrent:leases.length||num(capturedStats.concurrent),active_sessions:leases.length||num(capturedStats.active_sessions),session_slots:{used:leases.length||num(capturedStats.session_slots?.used),max:num(account.max_sessions??account.policy?.max_sessions??capturedStats.session_slots?.max)},cooldown,cooldown_until:cooldownUntil||null,cooldown_remaining_seconds:cooldownUntil?Math.max(0,Math.ceil((Date.parse((cooldownUntil) as string)-now)/1000)):num(account.stats?.cooldown_remaining_seconds),fable5_available:!cooldown&&!(fableCooldownUntil?Date.parse((fableCooldownUntil) as string)>now:account.stats?.fable5_cooldown)&&Boolean(fable&&(fable.is_active===false||Number.isFinite(Number(fable.utilization))&&Number(fable.utilization)<100)),...account.usage?{input_tokens:num(account.usage.input_tokens),output_tokens:num(account.usage.output_tokens)}:{}}};
+ return {...account,usage_windows:usageWindowEntry(account,rows),disguise_status:template?"learned":"not_learned",subscription_info:consoleSubscription(account.subscription_info),req_24h:hasCapturedUsage?usageSummary(recent).requests:num(account.req_24h),ok_24h:hasCapturedUsage?recent.filter(v=>(v.status_code as number)>=200&&(v.status_code as number)<400).length:num(account.ok_24h),limited_24h:hasCapturedUsage?recent.filter(v=>v.status_code===429).length:num(account.limited_24h),can_manage:true,credential_kind:account.credential_kind||(account.refresh_token_fingerprint?'oauth':'long_lived_access'),oauth_credential_kind:account.credential_kind==='session_inference'?'session_access':account.credential_kind||(account.refresh_token_fingerprint?'oauth':'long_lived_access'),stats:{...account.stats,disguise:{learned:Boolean(template),template_id:template?.id??null,template_name:template?.name??null,template_source:template?.source??null,learned_at:template?(Number(template.learned_at??0)||null):null,tools_count:template?.tools?.length??template?.tools_count??template?.config?.tools?.length??0},claude_utilization:quota,claude_utilization_updated_at:account.usage_updated_at||account.stats?.claude_utilization_updated_at||null,daily_req:hasCapturedUsage?today.request_count:num(capturedStats.daily_req??account.req_24h),daily_tok:todayTokens,daily_cost:hasCapturedUsage?today.total_cost:num(capturedStats.daily_cost),tpm:hasCapturedUsage?usageSummary(mine.filter(v=>Date.parse((v.created_at) as string)>now-60000)).tokens:num(capturedStats.tpm),rpm:hasCapturedUsage?mine.filter(v=>Date.parse((v.created_at) as string)>now-60000).length:num(capturedStats.rpm),concurrent:hasSessions?leases.length:leases.length||num(capturedStats.concurrent),active_sessions:sessionCount,session_slots:{used:hasSessions?sessionCount:leases.length||num(capturedStats.session_slots?.used),max:num(account.max_sessions??account.policy?.max_sessions??capturedStats.session_slots?.max)},cooldown,cooldown_until:cooldownUntil||null,cooldown_remaining_seconds:cooldownUntil?Math.max(0,Math.ceil((Date.parse((cooldownUntil) as string)-now)/1000)):num(account.stats?.cooldown_remaining_seconds),fable5_available:!cooldown&&!(fableCooldownUntil?Date.parse((fableCooldownUntil) as string)>now:account.stats?.fable5_cooldown)&&Boolean(fable&&(fable.is_active===false||Number.isFinite(Number(fable.utilization))&&Number(fable.utilization)<100)),...account.usage?{input_tokens:num(account.usage.input_tokens),output_tokens:num(account.usage.output_tokens)}:{}}};
 }
 
-/** Gateway leases describe in-flight requests; absent session metadata stays empty. */
+/** Persistent sessions include idle bindings. Legacy in-flight leases remain
+ * readable without fabricating their unknown clients or historical events. */
 export function sessionSlotsView(input: ConsoleRecord,now=Date.now()) {
  const account=input as ConsoleObjectView;
  const leases=(Array.isArray(account.gateway_leases)?account.gateway_leases:[]).filter(v=>Number(v.expires_at)>now);
  // Observed target: an account without an explicit cap reports null, never 0/10.
  const rawMax=account.max_sessions??account.policy?.max_sessions;
  const maxSessions=rawMax===null||rawMax===undefined||rawMax===''?null:Number(rawMax);
- return {max_sessions:Number.isFinite(maxSessions)?maxSessions:null,slots:leases.map((v,index)=>({
+ const sessions=Array.isArray(account.gateway_sessions)?liveGatewaySessions(input as GatewayRow,now):null;
+ const active=new Set(liveGatewayLeases(input as GatewayRow,now).map(lease=>lease.session_slot_id));
+ const slots=sessions?[...sessions.map(session=>({
+  slot_index:session.slot_index,status:active.has(session.id)?'active':'idle',derived_session_id:session.derived_session_id,
+  reuse_count:num(session.reuse_count),created_at:session.created_at,last_used_at:session.last_used_at,
+  bound_clients:session.bound_clients.filter(value=>typeof value==='string'),expires_at:new Date(session.expires_at).toISOString(),
+ })),...leases.filter(lease=>!sessions.some(session=>session.id===lease.session_slot_id)).map((lease,index)=>({
+  slot_index:Math.max(0,...sessions.map(session=>session.slot_index))+index+1,status:'active',derived_session_id:lease.derived_session_id??null,
+  reuse_count:num(lease.reuse_count),created_at:lease.created_at??null,last_used_at:lease.last_used_at??null,
+  bound_clients:Array.isArray(lease.bound_clients)?lease.bound_clients.filter(value=>typeof value==='string'):[],expires_at:new Date(Number(lease.expires_at)).toISOString(),
+ }))].sort((a,b)=>a.slot_index-b.slot_index):leases.map((v,index)=>({
   slot_index:index+1,status:'active',derived_session_id:v.derived_session_id??null,
   reuse_count:num(v.reuse_count),created_at:v.created_at??null,last_used_at:v.last_used_at??null,
   bound_clients:Array.isArray(v.bound_clients)?v.bound_clients.filter(v=>typeof v==='string'):[],
   expires_at:new Date(Number(v.expires_at)).toISOString(),
- })),history:Array.isArray(account.session_history)?account.session_history as unknown[]:[]};
+ }));
+ return {max_sessions:Number.isFinite(maxSessions)?maxSessions:null,slots,history:Array.isArray(account.session_history)?account.session_history as unknown[]:[]};
 }
 
 export function filterConsoleAccounts(inputs: ConsoleRecord[],params: URLSearchParams,now=Date.now()): ConsoleRecord[] {

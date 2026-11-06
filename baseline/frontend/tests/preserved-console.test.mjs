@@ -19,7 +19,9 @@ function environment(seed = {}) {
   const replies = [];
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
   const fetch = async (url, options) => {
-    requests.push({ url, options: plain(options) });
+    const {signal,...comparable}=options;
+    if(signal)assert.ok(signal instanceof AbortSignal,'native abort signal');
+    requests.push({ url, options: plain(comparable) });
     const reply = replies.shift();
     if (reply instanceof Error) throw reply;
     assert.ok(reply, `Unexpected fetch ${url}`);
@@ -86,6 +88,7 @@ test('typed auth actions match original responses, requests and state transition
     ['logout', [], { ok: true }],
   ];
   for (const [method, args, body] of cases) {
+    p.api.invalidate();
     p.respond({ body });
     assert.deepEqual(plain(await result(() => p.modern.auth[method](...args))), plain(await result(() => p.old.auth[method](...args))), method);
     p.compare();
@@ -100,7 +103,7 @@ test('typed auth and feature errors preserve original catch/propagation semantic
     p.compare();
   }
   for (const response of [{ body: { openai_features_enabled: true } }, { body: { openai_features_enabled: 'true' } }, { status: 500, body: {} }]) {
-    p.respond(response); await p.old.features.load(); await p.modern.features.load(); p.compare();
+    p.api.invalidate(); p.respond(response); await p.old.features.load(); await p.modern.features.load(); p.compare();
   }
 });
 

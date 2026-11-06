@@ -1,7 +1,7 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { readCollection, readState, writeStateDiff } from "../db/repository.js";
+import { readCollection, readClientPage, readClientUsage, readState, writeStateDiff } from "../db/repository.js";
 import { createDatabasePool } from "../db/pool.js";
 
 import type { Pool, PoolClient, PoolConfig } from 'pg';
@@ -147,6 +147,12 @@ export class PostgresStore {
   }
 
   async collection(name: string) { return this.#snapshot(client => readCollection(client, name)); }
+
+  async clientPage(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }) {
+    return this.#snapshot(client => readClientPage(client, options));
+  }
+
+  async clientUsage(ids: string[]) { return this.#snapshot(client => readClientUsage(client, ids)); }
 
   async find(name: string, predicate: (row: DomainRecord) => boolean = () => true) {
     return (await this.collection(name)).filter(predicate);

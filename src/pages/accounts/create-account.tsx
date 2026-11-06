@@ -666,7 +666,7 @@ function CreateAccountDialog({
     else if (h === 3) Ei = <Fragment>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={() => m(2)}>{"← 上一步"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => m(4)}>{"下一步 →"}</ConsoleButton>}</Fragment>;
     else if (h === 4) {
         const ee = ne === "oauth" && B === "anthropic" && !Je,
-            Ae = !Je || Number.isInteger(at.max_sessions) && at.max_sessions >= 1 && at.max_sessions <= 99,
+            Ae = !Je || Number.isInteger(at.max_sessions) && at.max_sessions >= 1 && at.max_sessions <= 100,
             Xe = !Ar && (o || !Ed(Yt.clean.systemRewriteRules)) && Ae && (!a || Zt.length > 0) && (!ee || nee(cr, on));
         Ei = <Fragment>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={() => m(3)}>{"← 上一步"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} disabled={!Xe} onClick={jn}>{Ar ? "提交中…" : Wt ? "覆盖登录 / 新建" : "创建"}</ConsoleButton>}</Fragment>
     } else Ei = <Fragment>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={() => m(4)}>{"← 上一步"}</ConsoleButton>}{Zi ? <ConsoleButton variant={"primary"} size={"sm"} onClick={cs}>{"完成"}</ConsoleButton> : <ConsoleButton variant={"primary"} size={"sm"} onClick={() => {

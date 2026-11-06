@@ -53,7 +53,9 @@ test('native fit preserves dimensions, minimums, scrollbar and no-op behavior', 
       oldFit.fit(); newFit.fit(); oldFit.fit(); newFit.fit();
       assert.deepEqual(newFixture.calls, oldFixture.calls, JSON.stringify(options));
       oldFit.dispose(); newFit.dispose();
-      assert.deepEqual(newFit.proposeDimensions(), oldFit.proposeDimensions() === undefined ? undefined : { ...oldFit.proposeDimensions() });
+      assert.equal(newFit.proposeDimensions(), undefined, 'dispose releases the terminal reference');
+      const callsBefore = newFixture.calls.length; newFit.fit(); assert.equal(newFixture.calls.length, callsBefore);
+      newFit.dispose(); assert.equal(newFit.proposeDimensions(), undefined);
     }
   } finally {
     if (previousWindow === undefined) delete globalThis.window;

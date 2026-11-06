@@ -74,7 +74,7 @@ export function accountUsageColor(e: number, t: string) {
 export const accountWindowColors = {
     five_hour: "var(--info)",
     seven_day: "var(--ink)",
-    fable: "var(--accent)",
+    fable: "var(--chart-fable)",
     sonnet: "var(--ok)"
 };
 

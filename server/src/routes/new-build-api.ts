@@ -62,13 +62,6 @@ async function settingsValue(store: BackendRepository, key: string, fallback: Ba
   return { ...fallback, ...value };
 }
 
-async function replicaSummary(store: BackendRepository, key: string): Promise<BackendRecord | null> {
-  if (typeof store?.find !== "function") return null;
-  const rows = await store.find("settings", (row) => row.key === "replica_summaries");
-  const value = rows[0]?.value;
-  return value && typeof value === "object" ? (record(value)[key] ?? null) as BackendRecord | null : null;
-}
-
 async function writeSettingsValue(store: BackendRepository, key: string, value: BackendRecord) {
   const rows = await store.find("settings", (x) => x.key === key);
   if (rows[0]) {
@@ -157,8 +150,6 @@ export async function handleNewBuildApi({ req, res, url, store, u, json, error, 
         return json(res, 200, { items: rows.slice((page-1)*pageSize,page*pageSize).map(view), pagination: { page, page_size: pageSize, total_rows: rows.length, total_pages: totalPages } }) ?? true;
       }
       if (archived.rest.length === 1 && archived.rest[0] === "owners") {
-        const captured = await replicaSummary(store, "owners");
-        if (captured && Array.isArray(captured.items)) return json(res, 200, captured) ?? true;
         const [rows, users, vendors] = await Promise.all([store.collection("oauthAccounts"),store.collection("users"),store.collection("vendors")]);
         const ownerIds = new Set(rows.filter(x => x.deleted_at && (u?.role === "admin" || x.owner_user_id === u?.id || (u?.role === "vendor" && u.can_view_pool_accounts === true && !x.owner_user_id))).map(x=>x.owner_user_id).filter(Boolean));
         return json(res, 200, { items: [...ownerIds].map(id=>{const o=users.find(x=>x.id===id)||vendors.find(x=>x.id===id);return o?{id,username:o.username}:null}).filter(Boolean) }) ?? true;

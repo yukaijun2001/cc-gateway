@@ -33,22 +33,42 @@ function stable(value) {
 
 test('policy/options migration retains defaults, extension values and original reset behavior', async () => {
   const [old, current] = await pair('account-policy-templates');
-  assert.deepEqual(current.DEFAULT_ACCOUNT_OPTIONS, old.DEFAULT_ACCOUNT_OPTIONS);
-  assert.deepEqual(current.DEFAULT_ACCOUNT_POLICY, old.DEFAULT_ACCOUNT_POLICY);
+  assert.equal(current.DEFAULT_ACCOUNT_OPTIONS.clean.forceCacheTtl5m, false);
+  assert.equal(current.DEFAULT_POLICY_TEMPLATE_OPTIONS.clean.forceCacheTtl5m, true);
+  assert.equal(current.DEFAULT_ACCOUNT_POLICY.max_sessions, 100);
+  assert.deepEqual({ ...current.DEFAULT_ACCOUNT_OPTIONS, clean: { ...current.DEFAULT_ACCOUNT_OPTIONS.clean, forceCacheTtl5m: false } }, old.DEFAULT_ACCOUNT_OPTIONS);
+  assert.deepEqual({ ...current.DEFAULT_ACCOUNT_POLICY, max_sessions: 10 }, old.DEFAULT_ACCOUNT_POLICY);
+  const preserveRequestedDefaults = (name, input, value) => {
+    if (name === 'normalizeAccountPolicy' && !Object.hasOwn(input ?? {}, 'max_sessions')) value.max_sessions = 100;
+    return value;
+  };
   for (const input of [null, undefined, [], 5, '', {}, { weight: '2', extension: { unchanged: true } }, {
     validate: { body: 'noncanonical' }, clean: { blockedAnthropicBetaFlags: [' foo ', 'foo', 'invalid flag', 12, '', 'a'.repeat(129)] },
     promptEnv: { CWD: { value: 'discarded' } }, promptOverride: { tools: true },
     override: { userAgent: { mode: 'replace', extension: 1 }, extraHeaders: { 'x-test': 'kept' } },
     events: { emitTengu: null }, billing: { minCacheCreationTokens: 'legacy' }, canonicalCcMessages: 'false', extension: [1, 2],
   }]) {
-    for (const name of ['normalizeAccountOptions', 'normalizeAccountPolicy']) assert.deepEqual(await result(() => current[name](input)), await result(() => old[name](input)), name);
+    for (const name of ['normalizeAccountOptions', 'normalizeAccountPolicy']) {
+      const expected = await result(() => old[name](input));
+      if (expected.value) preserveRequestedDefaults(name, input, expected.value);
+      assert.deepEqual(await result(() => current[name](input)), expected, name);
+    }
   }
+  assert.equal(current.normalizeAccountOptions({ clean: { forceCacheTtl5m: false } }).clean.forceCacheTtl5m, false);
+  assert.equal(current.normalizeAccountPolicy({ max_sessions: 10 }).max_sessions, 10);
   for (const summary of [false, true]) {
     const template = { id: 'p', rules: { ignored: true }, policy: { weight: 20 }, account_options: { canonicalCcMessages: false }, extension: 'retained' };
-    assert.deepEqual(current.policyTemplateView(template, { summary }), old.policyTemplateView(template, { summary }));
+    const expected = old.policyTemplateView(template, { summary });
+    if (!summary) { expected.policy.max_sessions = 100; expected.account_options.clean.forceCacheTtl5m = false; }
+    assert.deepEqual(current.policyTemplateView(template, { summary }), expected);
   }
   const body = { name: 55, group_ids: [1, null, 'g'], description: '', is_default: true, unexpected: 'not copied', rules: 'obsolete' };
-  assert.deepEqual(current.templateInput(body, { id: 'existing', retained: true, is_default: false }), old.templateInput(body, { id: 'existing', retained: true, is_default: false }));
+  const expected = old.templateInput(body, { id: 'existing', retained: true, is_default: false });
+  expected.policy.max_sessions = 100;
+  expected.account_options.clean.forceCacheTtl5m = false;
+  assert.deepEqual(current.templateInput(body, { id: 'existing', retained: true, is_default: false }), expected);
+  assert.equal(current.templateInput({ name: 'new', account_options: {} }).account_options.clean.forceCacheTtl5m, true);
+  assert.equal(current.templateInput({ account_options: { clean: { forceCacheTtl5m: false } } }).account_options.clean.forceCacheTtl5m, false);
 });
 
 test('adapter configuration, null cache, Redis codec and TTL calls retain legacy behavior', async () => {
@@ -220,9 +240,215 @@ test('vendor identity migration preserves six-role create/update/delete/assignme
         observations[0].state.users = observations[0].state.users.filter(row => row.id !== args.id);
         observations[0].state.vendors = observations[0].state.vendors.filter(row => row.id !== args.id);
       }
-      assert.deepEqual(observations[1], observations[0], `${actorId} ${name} ${JSON.stringify(args)}`);
+      const changedResourceGate = ['agent', 'manager'].includes(actorId)
+        && (name === 'createVendorIdentity' && args.input?.group_ids
+          || name === 'updateVendorIdentity' && (args.patch?.group_ids || args.patch?.account_policy_delegate === true || args.patch?.vendor_role === 'agent'));
+      if (changedResourceGate && !observations[0].returned.value?.error) {
+        assert.equal(observations[1].returned.value?.error, 'forbidden');
+        assert.deepEqual(observations[1].state, stable(identityState()), 'denied grants must be atomic');
+      } else if (actorId === 'agent' && name === 'updateVendorIdentity' && args.id === 'manager' && args.patch?.vendor_role === 'standard') {
+        assert.equal(observations[1].returned.value?.error, 'invalid_parent_vendor');
+        assert.deepEqual(observations[1].state, stable(identityState()), 'a manager with children cannot be demoted');
+      } else {
+        // Derived policy flags now follow the live hierarchy instead of the
+        // frozen implementation's stale booleans. The dedicated session and
+        // route regressions below validate the new authority and DTO values.
+        const stripDerivedPolicy = value => Array.isArray(value) ? value.map(stripDerivedPolicy)
+          : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value)
+            .filter(([key]) => !['effective_account_policy_access', 'can_view_account_policy', 'can_edit_account_policy', 'can_delegate_account_policy'].includes(key))
+            .map(([key, child]) => [key, stripDerivedPolicy(child)])) : value;
+        assert.deepEqual(stripDerivedPolicy(observations[1]), stripDerivedPolicy(observations[0]), `${actorId} ${name} ${JSON.stringify(args)}`);
+      }
       cases++;
     }
   }
   assert.equal(cases, 186);
+});
+
+// Exercise current handlers against shared persisted identities, not captured
+// response fixtures: permission changes must affect an existing login session.
+const PERMISSION_VENDOR = '80808080-8080-4080-8080-808080808080';
+function permissionStore() {
+  const state = identityState();
+  const accountId = '90909090-9090-4090-8090-909090909090';
+  Object.assign(state.users.find(row => row.id === 'manager'), { account_policy_access: 'edit', can_view_pool_accounts: true });
+  Object.assign(state.users.find(row => row.id === 'vendor'), {
+    id: PERMISSION_VENDOR,
+    account_policy_access: null, can_view_account_policy: true, can_edit_account_policy: true,
+  });
+  state.vendors = state.users.filter(row => row.role === 'vendor').map(row => ({ ...row }));
+  state.oauthAccounts = [{ id: accountId, owner_user_id: PERMISSION_VENDOR, status: 'active',
+    provider: 'anthropic', auth_kind: 'oauth', inference_backend: 'native',
+    max_rpm: 60, policy: { max_rpm: 60 }, stats: {}, options: {} }];
+  Object.assign(state, { usage: [], logs: [], auditLogs: [], clients: [], groups: [],
+    disguiseTemplates: [], policyTemplates: [], tlsProfiles: [], bulkRuns: [] });
+  return { state, accountId,
+    async collection(name) { return structuredClone(this.state[name] ?? []); },
+    async read() { return structuredClone(this.state); },
+    async find(name, predicate = () => true) { return (await this.collection(name)).filter(predicate); },
+    async get(name, id) { return (await this.collection(name)).find(row => row.id === id) ?? null; },
+    async insert(name, row) { (this.state[name] ??= []).push(structuredClone(row)); return structuredClone(row); },
+    async update(name, id, change) { const rows = this.state[name]; const index = rows.findIndex(row => row.id === id);
+      rows[index] = typeof change === 'function' ? change(rows[index]) : { ...rows[index], ...change }; return structuredClone(rows[index]); },
+    async transact(fn) { const draft = structuredClone(this.state); const value = await fn(draft); this.state = draft; return structuredClone(value); },
+  };
+}
+async function permissionRequest(store, actorId, method, path, body = {}) {
+  const { handleExtendedAdminApi } = await import('../dist/routes/extended-api.js');
+  const responses = [];
+  await handleExtendedAdminApi({ req: { method, headers: {} }, res: {}, url: new URL(`/api${path}`, 'http://localhost'), store,
+    u: await store.get('users', actorId), readJson: async () => structuredClone(body),
+    json(_res, status, value) { responses.push({ status, body: structuredClone(value) }); return true; },
+    error(_res, status, code, message) { responses.push({ status, body: { error: code, message } }); return true; },
+  });
+  assert.equal(responses.length, 1);
+  return responses[0];
+}
+function permissionEnv(t) {
+  for (const key of ['LICENSE_ENFORCEMENT_ENABLED', 'LICENSE_ENFORCEMENT']) {
+    const saved = process.env[key]; process.env[key] = 'false';
+    t.after(() => saved === undefined ? delete process.env[key] : process.env[key] = saved);
+  }
+}
+test('view-only policies reject single and bulk writes, including stale editable flags', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  await store.update('users', 'manager', row => ({ ...row, account_policy_access: 'view' }));
+  for (const field of ['max_rpm', 'max_tpm', 'max_concurrent', 'max_sessions']) {
+    const response = await permissionRequest(store, PERMISSION_VENDOR, 'PATCH', `/admin/oauth-accounts/${store.accountId}`, { [field]: 9 });
+    assert.equal(response.status, 403, field);
+    assert.equal(response.body.error, 'account_policy_read_only');
+  }
+  for (const updates of [{ max_rpm: 9 }, { policy: { max_rpm: 9 } }, { options: { bypass: true } }]) {
+    const response = await permissionRequest(store, PERMISSION_VENDOR, 'POST', '/admin/oauth-accounts/bulk-update', { account_ids: [store.accountId], updates });
+    assert.equal(response.status, 403);
+  }
+  assert.equal((await store.get('oauthAccounts', store.accountId)).max_rpm, 60);
+  assert.deepEqual(store.state.bulkRuns, []);
+  assert.equal((await permissionRequest(store, PERMISSION_VENDOR, 'PATCH', `/admin/oauth-accounts/${store.accountId}`, { status: 'disabled' })).status, 200);
+});
+test('live session and vendor DTOs follow inherited permission ceilings after ancestor downgrade', async t => {
+  permissionEnv(t);
+  const { BackendService } = await import('../dist/services/backend-service.js');
+  const { publicAuthUser } = await import('../dist/domain/schema.js');
+  const { updateVendorIdentity } = await import('../dist/domain/vendor-identities.js');
+  const store = permissionStore();
+  const backend = new BackendService(store, { env: { NODE_ENV: 'test', JWT_SECRET: 'test-policy-identity-secret-'.repeat(3) } });
+  const token = await backend.createSession(PERMISSION_VENDOR);
+  assert.equal(publicAuthUser(await backend.resolveSession(token)).account_policy_access, 'edit');
+  assert.equal((await permissionRequest(store, PERMISSION_VENDOR, 'PATCH', `/admin/oauth-accounts/${store.accountId}`, { max_rpm: 9 })).status, 200);
+  const root = await store.get('users', 'root');
+  assert.equal((await updateVendorIdentity(store, { actor: root, id: 'agent', patch: { account_policy_access: 'hidden' } })).error, undefined);
+  const downgraded = publicAuthUser(await backend.resolveSession(token));
+  assert.equal(downgraded.account_policy_access, 'hidden');
+  assert.equal(downgraded.can_view_account_policy, false);
+  assert.equal(downgraded.can_edit_account_policy, false);
+  const denied = await permissionRequest(store, PERMISSION_VENDOR, 'PATCH', `/admin/oauth-accounts/${store.accountId}`, { max_rpm: 99 });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error, 'account_policy_hidden');
+  assert.equal((await store.get('oauthAccounts', store.accountId)).max_rpm, 9);
+  const list = await permissionRequest(store, 'manager', 'GET', '/admin/vendors');
+  assert.equal(list.body.items[0].effective_account_policy_access, 'hidden');
+  assert.equal(list.body.account_policy_manage.can_delegate, false);
+  await updateVendorIdentity(store, { actor: root, id: 'agent', patch: { account_policy_access: 'view' } });
+  assert.equal(publicAuthUser(await backend.resolveSession(token)).account_policy_access, 'view');
+  assert.equal((await backend.resolveSession(token)).can_edit_account_policy, false);
+});
+test('vendor policy DTOs use the same live identity as sessions when the vendor projection is stale', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  await store.update('users', 'manager', row => ({ ...row, account_policy_access: 'view' }));
+  const list = await permissionRequest(store, 'agent', 'GET', '/admin/vendors');
+  const manager = list.body.items.find(row => row.id === 'manager');
+  assert.equal(manager.account_policy_access, 'view');
+  assert.equal(manager.effective_account_policy_access, 'view');
+});
+test('vendor resource writes reject atomically and pool visibility cannot exceed the manager grant', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  for (const field of ['group_ids', 'cc_template_ids', 'policy_template_ids']) {
+    const response = await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { [field]: ['new'], email: 'changed@example.invalid' });
+    assert.equal(response.status, 403, field);
+    assert.equal((await store.get('users', PERMISSION_VENDOR)).email, 'vendor@example.invalid');
+  }
+  const saved = await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { can_view_pool_accounts: true });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.can_view_pool_accounts, true);
+  assert.equal((await store.get('users', PERMISSION_VENDOR)).can_view_pool_accounts, true);
+  assert.equal((await store.get('vendors', PERMISSION_VENDOR)).can_view_pool_accounts, true);
+  await store.update('users', 'manager', row => ({ ...row, can_view_pool_accounts: false }));
+  assert.equal((await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { can_view_pool_accounts: true })).status, 403);
+  assert.equal((await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { can_view_pool_accounts: false })).status, 200);
+});
+test('null restores policy inheritance without delegation; explicit grants require current delegation', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  await store.update('users', 'manager', row => ({ ...row, account_policy_delegate: false, can_delegate_account_policy: true }));
+  await store.update('users', PERMISSION_VENDOR, row => ({ ...row, account_policy_access: 'hidden' }));
+  const inherited = await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { account_policy_access: null });
+  assert.equal(inherited.status, 200);
+  assert.equal(inherited.body.account_policy_access, null);
+  assert.equal(inherited.body.effective_account_policy_access, 'edit');
+  assert.equal((await permissionRequest(store, 'manager', 'PATCH', `/admin/vendors/${PERMISSION_VENDOR}`, { account_policy_access: 'edit' })).status, 403);
+});
+test('read-only onboarding cannot smuggle policy overrides through create, exchange or token imports', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  await store.update('users', 'manager', row => ({ ...row, account_policy_access: 'view' }));
+  const { importClaudeOAuthToken } = await import('../dist/domain/oauth-token-import.js');
+  const staleUser = { ...await store.get('users', 'manager'), account_policy_access: 'edit', can_edit_account_policy: true };
+  await assert.rejects(importClaudeOAuthToken({ store, user: staleUser,
+    env: { OAUTH_TOKEN_ENCRYPTION_KEY: 'a'.repeat(64) },
+    input: { access_token: 'controlled-oauth-token', max_rpm: 9 } }), { status: 403, code: 'account_policy_read_only' });
+  const routes = ['', '/exchange', '/import-rt', '/import-by-session-key', '/import-by-session-key/batch'];
+  const overrides = [{ max_rpm: 9 }, { max_concurrency: 9 }, { policy: { max_rpm: 9 } },
+    { account_policy: { max_rpm: 9 } }, { options: { pool: { ignoreAccountErrorCooldown: true } } },
+    { account_options: { pool: { ignoreAccountErrorCooldown: true } } }];
+  for (const route of routes) for (const override of overrides) {
+    const response = await permissionRequest(store, 'manager', 'POST', `/admin/oauth-accounts${route}`, {
+      name: 'must-not-import', refresh_token: 'controlled-refresh-token',
+      session_key: 'controlled-session-key', session_keys: ['controlled-session-key'],
+      code: 'controlled-code#state', pending_state: 'state', group_ids: ['g'], ...override,
+    });
+    assert.equal(response.status, 403, `${route} ${JSON.stringify(override)}`);
+    assert.equal(response.body.error, 'account_policy_read_only');
+  }
+  assert.equal(store.state.oauthAccounts.length, 1);
+  assert.equal(store.state.oauthAccounts[0].max_rpm, 60);
+  assert.deepEqual(store.state.oauthStates ?? [], []);
+  store.state.policyTemplates = [{ id: 'approved-policy', policy: { max_rpm: 30 }, account_options: {}, group_ids: ['g'] }];
+  const imported = await importClaudeOAuthToken({ store, user: staleUser,
+    env: { OAUTH_TOKEN_ENCRYPTION_KEY: 'a'.repeat(64) },
+    input: { access_token: 'controlled-template-token', policy_template_id: 'approved-policy' } });
+  assert.equal(imported.account.max_rpm, 30, 'read-only suppliers can still onboard using a template without overrides');
+  assert.equal(store.state.oauthAccounts.length, 2);
+});
+test('effective policy rejects missing, inactive and cyclic ancestry instead of trusting stored flags', async () => {
+  const { effectiveAccountPolicy } = await import('../dist/domain/account-policy-access.js');
+  const child = { id: 'child', role: 'vendor', vendor_role: 'standard', status: 'active',
+    parent_vendor_id: 'manager', account_policy_access: 'edit', can_edit_account_policy: true };
+  const manager = { id: 'manager', role: 'vendor', vendor_role: 'admin', status: 'active',
+    account_policy_access: 'edit', account_policy_delegate: true };
+  assert.deepEqual(effectiveAccountPolicy(child, [manager]), { access: 'edit', delegate: false });
+  for (const parents of [[], [{ ...manager, status: 'disabled' }], [{ ...manager, deleted_at: '2026-11-06' }],
+    [{ ...manager, parent_vendor_id: 'manager' }], [{ ...manager, agent_id: 'missing' }]]) {
+    assert.deepEqual(effectiveAccountPolicy(child, parents), { access: 'hidden', delegate: false });
+  }
+  const limited = { ...manager, agent_id: 'agent', account_policy_delegate: true };
+  const agent = { id: 'agent', role: 'vendor', vendor_role: 'agent', status: 'active',
+    account_policy_access: 'view', account_policy_delegate: false, can_delegate_account_policy: true };
+  assert.deepEqual(effectiveAccountPolicy(limited, [agent]), { access: 'view', delegate: false });
+  assert.deepEqual(effectiveAccountPolicy({ ...child, parent_vendor_id: null, account_policy_access: null }), { access: 'hidden', delegate: false });
+});
+test('null root policy follows the current global default while explicit hidden remains hidden', async t => {
+  permissionEnv(t);
+  const store = permissionStore();
+  const { resolveAccountPolicyUser } = await import('../dist/domain/account-policy-access.js');
+  await store.update('users', 'agent', row => ({ ...row, account_policy_access: null }));
+  store.state.settings.push({ id: 'global-policy', key: 'vendor_account_policy_access', value: 'view' });
+  assert.equal((await resolveAccountPolicyUser(store, await store.get('users', PERMISSION_VENDOR))).effective_account_policy_access, 'view');
+  await store.update('settings', 'global-policy', row => ({ ...row, value: 'edit' }));
+  assert.equal((await resolveAccountPolicyUser(store, await store.get('users', PERMISSION_VENDOR))).effective_account_policy_access, 'edit');
+  await store.update('users', PERMISSION_VENDOR, row => ({ ...row, account_policy_access: 'hidden' }));
+  assert.equal((await resolveAccountPolicyUser(store, await store.get('users', PERMISSION_VENDOR))).effective_account_policy_access, 'hidden');
 });

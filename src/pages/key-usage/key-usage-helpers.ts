@@ -78,7 +78,7 @@ export const zK = (e: Translate): {value: UsageMetric;label: string}[] => [{
         value: "30d",
         label: "30 天"
     }],
-    Zh: [string,string,string,string,string,string] = ["var(--accent)", "var(--info)", "var(--ok)", "var(--warn)", "var(--ink-2)", "var(--err)"];
+    Zh: [string,string,string,string,string,string] = ["var(--chart-model)", "var(--chart-blue)", "var(--chart-green)", "var(--chart-amber)", "var(--chart-purple)", "var(--chart-red)"];
 export function wA(e: number) {
     return Zh[e % Zh.length]!
 }

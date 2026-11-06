@@ -373,7 +373,7 @@ function ute() {
                 policy: {
                     ...S.policy
                 },
-                account_options: zd(S.account_options)
+                account_options: zd(S.account_options, { ...La, clean: { ...La.clean, forceCacheTtl5m: false } })
             }), B(!1)
         },
         k = () => {

@@ -26,9 +26,9 @@ function AccountPolicyEditor({
                         max_tpm: g
                     })} />}{<AccountNumberInput label={"并发"} hint={"max_concurrent"} value={e.max_concurrent} onChange={g => m({
                         max_concurrent: g
-                    })} />}{<AccountNumberInput label={"最大会话"} hint={h ? "Docker 进程上限（1-99）" : "0=不限"} value={e.max_sessions} onChange={g => m({
+                    })} />}{<AccountNumberInput label={"最大会话"} hint={h ? "Docker 进程上限（1-100）" : "0=不限"} value={e.max_sessions} onChange={g => m({
                         max_sessions: h ? normalizeDockerSessionLimit(g) : g
-                    })} min={h ? 1 : 0} max={h ? 99 : void 0} zeroIsUnlimited={!h} />}</div>}</div>}{<p className={"text-[11px] leading-relaxed text-[var(--ink-3)]"}>{"账号类型、权重、冷却、重试、额度，以及校验、清洗、覆盖、事件等兼容选项均由所选策略模板带入。"}</p>}</div> : <div className={"flex flex-col gap-4"}>{<div className={`grid ${x} gap-3`}>{<FieldLabel label={"账号类型"}>{<ConsoleSelect value={e.account_type} onChange={g => m({
+                    })} min={h ? 1 : 0} max={h ? 100 : void 0} zeroIsUnlimited={!h} />}</div>}</div>}{<p className={"text-[11px] leading-relaxed text-[var(--ink-3)]"}>{"账号类型、权重、冷却、重试、额度，以及校验、清洗、覆盖、事件等兼容选项均由所选策略模板带入。"}</p>}</div> : <div className={"flex flex-col gap-4"}>{<div className={`grid ${x} gap-3`}>{<FieldLabel label={"账号类型"}>{<ConsoleSelect value={e.account_type} onChange={g => m({
                         account_type: g.target.value
                     })}>{SV.map(g => <option value={g} key={g}>{g}</option>)}</ConsoleSelect>}</FieldLabel>}{<AccountNumberInput label={"调度权重"} hint={"越大越优先"} value={e.weight} onChange={g => m({
                     weight: g
@@ -38,9 +38,9 @@ function AccountPolicyEditor({
                         max_tpm: g
                     })} />}{<AccountNumberInput label={"并发"} hint={"max_concurrent"} value={e.max_concurrent} onChange={g => m({
                         max_concurrent: g
-                    })} />}</div>}</div>}{<div>{<div className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] pb-2"}>{"会话策略"}</div>}{<div className={`grid ${x} gap-3`}>{!d && <AccountNumberInput label={"最大会话"} hint={h ? "Docker 进程上限（1-99）" : "0=不限"} value={e.max_sessions} onChange={g => m({
+                    })} />}</div>}</div>}{<div>{<div className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] pb-2"}>{"会话策略"}</div>}{<div className={`grid ${x} gap-3`}>{!d && <AccountNumberInput label={"最大会话"} hint={h ? "Docker 进程上限（1-100）" : "0=不限"} value={e.max_sessions} onChange={g => m({
                         max_sessions: h ? normalizeDockerSessionLimit(g) : g
-                    })} min={h ? 1 : 0} max={h ? 99 : void 0} zeroIsUnlimited={!h} />}{<AccountNumberInput label={d ? "账号粘性(秒)" : "会话粘性(秒)"} hint={"session_ttl_seconds"} value={e.session_ttl_seconds} onChange={g => m({
+                    })} min={h ? 1 : 0} max={h ? 100 : void 0} zeroIsUnlimited={!h} />}{<AccountNumberInput label={d ? "账号粘性(秒)" : "会话粘性(秒)"} hint={"session_ttl_seconds"} value={e.session_ttl_seconds} onChange={g => m({
                         session_ttl_seconds: g
                     })} />}</div>}</div>}{<div>{<button type={"button"} className={"font-mono text-[11px] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors"} onClick={() => u(!o)}>{o ? "▼" : "▶"}{" 高阶（冷却 / 重试 / 日配额）"}</button>}{o && <div className={"mt-3 pl-3 border-l-2 border-[var(--rule)] flex flex-col gap-3"}>{<div className={`grid ${x} gap-3`}>{<AccountNumberInput label={"冷却(秒)"} hint={"错误冷却时长"} value={e.cooldown_seconds} onChange={g => m({
                             cooldown_seconds: g
@@ -221,7 +221,7 @@ function AccountHeaderOverride({
 }
 function normalizeDockerSessionLimit(e: unknown) {
     const t = typeof e == "number" ? e : Number(e);
-    return Number.isFinite(t) ? Math.min(99, Math.max(1, Math.floor(t))) : 1
+    return Number.isFinite(t) ? Math.min(100, Math.max(1, Math.floor(t))) : 1
 }
 function normalizeAccountBetaFlags(e: string) {
     return [...new Set(e.split(/[\n,]/).map(t => t.trim()).filter(t => t.length <= 128 && Q4.test(t)))].slice(0, 64)

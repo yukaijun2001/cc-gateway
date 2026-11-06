@@ -133,10 +133,12 @@ test('login and callback page migration changes only authentication boundary fie
     .replace('verifiedToken=${u}', 'verified_token=${encodeURIComponent(u)}'));
 });
 
-test('Vite entry preserves original document markup, fonts, favicon and all CSS rules', () => {
+test('Vite entry preserves document markup, fonts and CSS with the requested PNG favicon', () => {
   const cleanShell = source => source
     .replace(/\s*<script\b[^>]*>\s*<\/script>/g, '')
     .replace(/\s*<link rel="stylesheet" crossorigin href="\/assets\/index-BLD2d4ik\.css">/g, '')
+    .replace('<html lang="en">', '<html lang="zh-CN">')
+    .replace('<link rel="icon" type="image/png" sizes="256x256" href="/favicon.png?v=396314d285fa" />', '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />')
     .replace(/\s+/g, ' ').trim();
   assert.equal(cleanShell(read('index.html')), cleanShell(read('baseline/frontend/public/index.html')));
   assert.equal(hash(read('baseline/frontend/public/assets/index-BLD2d4ik.css')),

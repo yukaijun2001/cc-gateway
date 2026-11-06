@@ -367,7 +367,10 @@ function AccountsPage() {
         },
         Ri = d ? Li : h,
         [jo, cs] = p.useState(0),
-        hr = W4(Ri.map(U => U.id), u ? _e : "", !d, jo),
+        // Avoid starting a whole-pool model-usage request while the first page
+        // is still unknown. An actually empty completed page may still request
+        // its owner-scoped summary, as before.
+        hr = W4(Ri.map(U => U.id), u ? _e : "", !d && (Ri.length > 0 || !tr && P !== null), jo),
         ur = p.useMemo(() => h.filter(U => U.can_manage !== !1 && wt.has(U.id)), [h, wt]),
         ra = Ri.filter(U => U.can_manage !== !1),
         jc = ra.length > 0 && ra.every(U => wt.has(U.id));
@@ -583,7 +586,7 @@ function AccountsPage() {
             });
             return
         }
-        const be = ur.filter(rn => Gi(rn.inference_backend) === U ? !0 : U !== "docker" ? !1 : (rn.auth_kind ?? "oauth") === "api_key" ? !0 : !Number.isInteger(rn.max_sessions) || rn.max_sessions < 1 || rn.max_sessions > 99).length,
+        const be = ur.filter(rn => Gi(rn.inference_backend) === U ? !0 : U !== "docker" ? !1 : (rn.auth_kind ?? "oauth") === "api_key" ? !0 : !Number.isInteger(rn.max_sessions) || rn.max_sessions < 1 || rn.max_sessions > 100).length,
             qe = Cd(U),
             lt = U === "docker" ? `· 网关会为这些账号启动 claude-inject 容器
 · 当前出口代理将被清空，需重新选择 docker 代理
@@ -849,7 +852,7 @@ ${lt}
                         Gt(), ki()
                     }} disabled={tr}>{"刷新列表"}</ConsoleButton>}</div>}</ConsoleToolbar>}{di && <div className={"border border-[var(--err)] text-[var(--err)] p-2 text-[12px] rounded"}>{di}</div>}{ba === "grid" ? fi.length === 0 ? <div className={"border border-[var(--rule)] rounded bg-[var(--surface)] p-6 text-[13px] text-[var(--ink-3)] text-center"}>{tr ? "加载中…" : "没有匹配的账号。"}</div> : <div className={"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"}>{Ri.map(U => <Components.Tee row={U} modelUsage={hr == null ? void 0 : hr.accounts[U.id]} modelUsageGeneratedAt={hr == null ? void 0 : hr.generated_at} groups={x} onOpen={() => Ei(U.id)} onReauthorize={R0(e, U) ? () => zt(U) : void 0} selectable={o.canEditOwner && U.can_manage !== !1} selected={wt.has(U.id)} onSelect={be => Ae(U.id, be)} accountPolicyVisible={s} key={U.id} />)}</div> : <div className={"border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]"}>{<AccountTable rows={Ri} columns={Yf} onRowClick={d ? void 0 : U => Ei(U.id)} density={d ? "comfortable" : "default"} emptyLabel={tr ? "加载中…" : "没有匹配的账号。"} />}</div>}{!d && Fn.totalRows > pe && <div className={"flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--ink-3)]"}>{<span>{"第 "}{Fn.page}{" / "}{Fn.totalPages}{" 页 · 本页 "}{Ri.length}{" 条 · "}{Fn.from}{"-"}{Fn.to}{" / "}{Fn.totalRows}</span>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page <= 1} onClick={() => q(U => Math.max(1, U - 1))}>{"上一页"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page >= Fn.totalPages} onClick={() => q(U => Math.min(Fn.totalPages, U + 1))}>{"下一页"}</ConsoleButton>}</div>}</div>}{!d && <Fragment>{ht && R0(e, ht) && <Components.r6 open={!0} accountId={ht.id} accountName={ht.name} provider={ht.provider === "openai" ? "openai" : "anthropic"} credentialKind={ht.oauth_credential_kind ?? null} inferenceBackend={Gi(ht.inference_backend)} onClose={() => zt(null)} onSuccess={() => {
                     zt(null), Gt()
-                }} />}{pn && <Components.JF accounts={pn} mode={"bulk"} busy={er} onClose={() => Be(null)} onConfirm={Tu} />}{<Components.GZ accountId={it} readOnly={((kc = h.find(U => U.id === it)) == null ? void 0 : kc.can_manage) === !1} groups={x} open={xt && it !== null} onClose={ee} onChange={() => void Gt()} canSwitchBackend={o.canSwitchBackend} groupSelectionRequired={o.groupSelectionRequired} />}{<Components.fee open={Wt} onClose={() => Ne(!1)} onSuccess={() => {
+                }} />}{pn && <Components.JF accounts={pn} mode={"bulk"} busy={er} onClose={() => Be(null)} onConfirm={Tu} />}{xt && it !== null && <Components.GZ accountId={it} readOnly={((kc = h.find(U => U.id === it)) == null ? void 0 : kc.can_manage) === !1} groups={x} open={xt && it !== null} onClose={ee} onChange={() => void Gt()} canSwitchBackend={o.canSwitchBackend} groupSelectionRequired={o.groupSelectionRequired} />}{Wt && <Components.fee open={Wt} onClose={() => Ne(!1)} onSuccess={() => {
                     Ne(!1), Gt()
                 }} groups={x} canSwitchBackend={o.canSwitchBackend} groupSelectionRequired={o.groupSelectionRequired} vendorLimitedPolicy={r} accountPolicyVisible={s} accountPolicyEditable={i} />}{<ConsoleModal open={Tt} title={"批量配置 System 重写"} size={"lg"} onClose={() => mr(!1)} footer={<ConsoleButton variant={"primary"} disabled={er || !ur.length || !!Ed(Nt)} onClick={() => void $n()}>{"保存到 "}{ur.length}{" 个账号"}</ConsoleButton>}>{<div className={"space-y-3"}>{<p className={"text-[12px]"}>{"仅更新 System 重写开关和规则，保留每个账号的其他配置。全部校验通过后一起保存。"}</p>}{<select aria-label={"批量规则更新方式"} value={br} onChange={U => cr(U.target.value)} className={"border border-[var(--rule)] rounded p-2 bg-[var(--bg)] text-[12px]"}>{<option value={"append"}>{"追加并去重（保留原有规则）"}</option>}{<option value={"replace"}>{"替换规则列表"}</option>}</select>}{<Components.$4 enabled={Fr} rules={Nt} onChange={(U, be) => {
                             on(U), Xn(be)

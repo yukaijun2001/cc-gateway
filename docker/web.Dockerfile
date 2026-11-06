@@ -8,7 +8,7 @@ COPY src/ ./src/
 COPY baseline/frontend/migration/ ./baseline/frontend/migration/
 COPY baseline/frontend/public/assets/vendor/js-yaml-4.3.2.mjs ./baseline/frontend/public/assets/vendor/js-yaml-4.3.2.mjs
 COPY baseline/frontend/public/assets/vendor/js-yaml-4.3.2.d.mts ./baseline/frontend/public/assets/vendor/js-yaml-4.3.2.d.mts
-COPY baseline/frontend/public/favicon.svg ./baseline/frontend/public/favicon.svg
+COPY baseline/frontend/public/favicon.png ./baseline/frontend/public/favicon.png
 COPY baseline/frontend/public/assets/index-BLD2d4ik.css ./baseline/frontend/public/assets/index-BLD2d4ik.css
 COPY baseline/frontend/public/assets/fonts.googleapis.com/ ./baseline/frontend/public/assets/fonts.googleapis.com/
 COPY baseline/frontend/public/assets/fonts.gstatic.com/ ./baseline/frontend/public/assets/fonts.gstatic.com/

@@ -64,7 +64,7 @@ function signatures(list) {
 // This is a test-only projection of the frozen migration assembly. Production
 // imports its checked-in TypeScript graph and never runs this transformation.
 test('static production composition preserves reachable import aliases, factory arguments and initialization order',()=>{
-  const expected=signatures(reachableRecords(assemblePreservedConsole()));
+  const expected=signatures(reachableRecords(assemblePreservedConsole().replace('userRoleBadge: role => b6(role)', 'userRoleBadge: (role, vendorRole) => b6(role, vendorRole)')));
   const production=records(read('src/console-application.tsx'));
   assert.deepEqual(signatures(production.filter(record=>record.kind!=='export')),expected);
   const exports=production.filter(record=>record.kind==='export');
@@ -151,8 +151,8 @@ test('production asset and input-digest scripts read only production sources and
   assert.ok(accesses.includes('baseline/frontend/migration/console-assets.mjs'));
   assert.ok(accesses.includes('src/styles/console.css'));
   const {consoleStaticAssets,consoleAssets}=scriptInSandbox('baseline/frontend/migration/console-assets.mjs',{...fs,path,frontendInputDigest},['consoleStaticAssets','consoleAssets']);
-  const assets=consoleStaticAssets();assert.ok(assets.has('favicon.svg'));assert.ok(assets.size>1);
-  for(const name of assets.keys())assert.match(name,/^(?:favicon\.svg|assets\/fonts\.(?:googleapis|gstatic)\.com\/)/);
+  const assets=consoleStaticAssets();assert.ok(assets.has('favicon.png'));assert.ok(assets.size>1);
+  for(const name of assets.keys())assert.match(name,/^(?:favicon\.png|assets\/fonts\.(?:googleapis|gstatic)\.com\/)/);
   const plugin=consoleAssets(),emitted=[];
   plugin.generateBundle.call({getModuleIds(){return [path.join(root,'src/console-application.tsx')];},emitFile(asset){emitted.push(asset);},error(message){throw Error(message);}});
   const manifest=emitted.find(asset=>asset.fileName==='build-manifest.json');assert.ok(manifest);

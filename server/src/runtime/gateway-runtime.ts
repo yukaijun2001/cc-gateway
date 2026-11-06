@@ -186,7 +186,19 @@ function allowedCorsHeaders(value: unknown) {
   return String(value || "content-type, authorization, x-request-id").split(",").map((header) => header.trim().toLowerCase()).filter((header) => /^[a-z0-9-]+$/.test(header) && allowed.has(header)).join(", ");
 }
 
-function json(res: RuntimeResponse, status: number, value: unknown, extra: ResponseHeaders = {}) { if (status >= 400 && value && typeof value === "object") value = { error: (value as BackendRecord).message || (value as BackendRecord).error || "Request failed" }; const body = JSON.stringify(value); res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra, "content-length": Buffer.byteLength(body) } as import('node:http').OutgoingHttpHeaders); if (res.req?.method === "HEAD") res.end(); else res.end(body); }
+function json(res: RuntimeResponse, status: number, value: unknown, extra: ResponseHeaders = {}) {
+  if (status >= 400 && value && typeof value === 'object') {
+    const record = value as BackendRecord;
+    // These codes drive the console's policy revocation/read-only state.
+    // Flattening them to the translated message leaves stale edit controls.
+    value = ['account_policy_hidden', 'account_policy_read_only'].includes(String(record.error))
+      ? { error: record.error, message: record.message, ...(Array.isArray(record.forbidden_fields) ? { forbidden_fields: record.forbidden_fields } : {}) }
+      : { error: record.message || record.error || 'Request failed' };
+  }
+  const body = JSON.stringify(value);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra, 'content-length': Buffer.byteLength(body) } as import('node:http').OutgoingHttpHeaders);
+  if (res.req?.method === 'HEAD') res.end(); else res.end(body);
+}
 function error(res: RuntimeResponse, status: number, code: string, message: unknown = code, extra: ResponseHeaders = {}) { return json(res, status, { error: message }, extra); }
 function backendError(res: RuntimeResponse, cause: unknown) { if (cause instanceof BackendError) return error(res, cause.status, cause.code, cause.message); throw cause; }
 function text(res: RuntimeResponse, status: number, value: unknown) { const body = String(value); res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(body) }); res.end(body); }

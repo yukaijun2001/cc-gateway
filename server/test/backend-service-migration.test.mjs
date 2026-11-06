@@ -79,6 +79,17 @@ async function compare(operation, extra = {}) {
     const result = await outcome(() => operation(service, store));
     results.push(stable(withoutClientDisplayMetadata({ result, state: store.state })));
   }
+  // Current login/me DTOs expose live effective policy capabilities. Compare
+  // the legacy identity fields separately; dedicated hierarchy regressions
+  // verify these deliberately added fields and permission revocation.
+  if (results[1].result.value?.role === 'vendor' && results[1].result.value.effective_account_policy_access !== undefined) {
+    const row = results[1].result.value;
+    assert.equal(row.can_view_account_policy, row.effective_account_policy_access !== 'hidden');
+    assert.equal(row.can_edit_account_policy, row.effective_account_policy_access === 'edit');
+    for (const key of ['effective_account_policy_access', 'can_view_account_policy', 'can_edit_account_policy', 'can_delegate_account_policy']) {
+      if (!(key in results[0].result.value)) delete row[key];
+    }
+  }
   assert.deepEqual(results[1], results[0]);
   return results[1].result;
 }
@@ -266,4 +277,42 @@ test('backend migration retains BillingService delegation arguments and exact re
     }
     assert.deepEqual(results[1], results[0], method);
   }
+});
+
+test('paged clients HTTP preserves billing, six-role ownership, deletion filtering, and legacy arrays', async () => {
+  const rows = [
+    ...actors.map(actor => ({ id: `key-${actor.id}`, owner_user_id: actor.id, name: actor.id, status: 'active', group_id: 'group', token_hash: 'never-expose', spend_usd: 0 })),
+    { id: 'user-extra', owner_user_id: 'user', name: 'Extra', status: 'active', group_id: 'group', token_hash: 'never-expose', spend_usd: 3 },
+    { id: 'user-deleted', owner_user_id: 'user', name: 'Deleted', group_id: 'group', deleted_at: '2026-11-01T00:00:00Z' },
+  ];
+  const store = repository({ clients: rows });
+  const service = new migrated.BackendService(store, { env, clock: () => now });
+  await service.appendRequest({ user_id: 'user', client_id: 'key-user', request_model: 'claude-opus', spend_usd: 2.5, official_usd: 5, trace_id: 'pagination-billing' });
+  const output = [];
+  const handler = createClientHttpHandler({ backend: service, json: (_res, status, value) => output.push({ status, value }),
+    error: (_res, status, code) => output.push({ status, value: code }), readJson: async () => ({}),
+    backendError: (_res, cause) => output.push({ status: cause.status, value: cause.code }) });
+  const list = async (actor, query = '') => {
+    await handler({ method: 'GET' }, {}, actor, new URL('http://localhost/api/clients' + query));
+    return output.pop();
+  };
+  for (const actor of actors) {
+    const legacy = await list(actor);
+    const reply = await list(actor, '?page_mode=1&page=1&limit=100');
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.value.items, legacy.value);
+    assert.equal(reply.value.total, legacy.value.length);
+    assert.equal(reply.value.page, 1);
+    if (actor.role !== 'admin') assert.ok(reply.value.items.every(row => row.owner_user_id === actor.id));
+    assert.ok(reply.value.items.every(row => !('token_hash' in row) && !('token' in row)));
+  }
+  const second = (await list(actors[5], '?page_mode=1&page=999&limit=1')).value;
+  assert.equal(second.page, 2); assert.equal(second.total, 2); assert.equal(second.items[0].id, 'user-extra');
+  const all = (await list(actors[5], '?page_mode=1&include_deleted=1')).value;
+  assert.equal(all.total, 3);
+  const invalid = (await list(actors[5], '?page_mode=1&page=NaN&limit=NaN')).value;
+  assert.equal(invalid.page, 1); assert.equal(invalid.limit, 100);
+  const page = (await list(actors[5], '?page_mode=1')).value;
+  assert.equal(page.items.find(row => row.id === 'key-user').spend_usd, (await service.getClient(actors[5], 'key-user')).spend_usd);
+  assert.equal((await list(null, '?page_mode=1')).status, 401);
 });

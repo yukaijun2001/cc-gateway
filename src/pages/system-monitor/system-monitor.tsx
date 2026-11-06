@@ -105,15 +105,15 @@ const SmTopClientColumns = smTopColumns("客户端"),
     SmCacheSeries = [{
         key: "stale",
         label: "间隔≥5m 未命中率",
-        color: "var(--err)"
+        color: "var(--chart-red)"
     }, {
         key: "fresh",
         label: "间隔<5m 未命中率",
-        color: "var(--ok)"
+        color: "var(--chart-green)"
     }, {
         key: "write1h",
         label: "1h 写入占比",
-        color: "var(--info)"
+        color: "var(--chart-blue)"
     }];
 function SmCachePanel() {
     const [e, t] = p.useState("3"), [r, s] = p.useState<CacheMonitorReport|null>(null), [a, i] = p.useState<string|null>(null);
@@ -251,27 +251,27 @@ function smPeerStats(e:TcpStats) {
 const SmRttSeries = [{
     key: "p50",
     label: "srtt p50",
-    color: "var(--info)"
+    color: "var(--chart-blue)"
 }, {
     key: "p95",
     label: "srtt p95",
-    color: "var(--warn)"
+    color: "var(--chart-amber)"
 }, {
     key: "min",
     label: "minrtt p50",
-    color: "var(--ok)"
+    color: "var(--chart-green)"
 }], SmRetransSeries = [{
     key: "retrans",
     label: "重传率",
-    color: "var(--err)"
+    color: "var(--chart-red)"
 }], SmRateSeries = [{
     key: "rate",
     label: "非 app_limited p50",
-    color: "var(--ok)"
+    color: "var(--chart-green)"
 }, {
     key: "rateAll",
     label: "全部 p50",
-    color: "var(--ink-3)"
+    color: "var(--chart-label)"
 }];
 function smBuildSeries(e:TcpSeries[], t:TcpSeriesPicker) {
     const r:HostSeriesPoint[] = [], s:HostSeriesPoint[] = [], a:HostSeriesPoint[] = [];

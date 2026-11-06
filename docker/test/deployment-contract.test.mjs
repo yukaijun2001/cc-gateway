@@ -28,11 +28,12 @@ test('Docker retains infrastructure and publishes the API only through nginx',as
 
 test('nginx preserves API URI and SSE and serves real static files',async()=>{
   const config=await readFile(new URL('nginx.conf',root),'utf8');
+  assert.match(config,/location \^~ \/v1\//);
   assert.match(config,/location ~ \^\/\(api\|v1\)\//);
   assert.match(config,/set \$gateway http:\/\/api:3000/);
   assert.match(config,/proxy_buffering off/);
-  assert.match(config,/proxy_read_timeout 120s/);
-  assert.match(config,/location \^~ \/assets\//);
+  assert.match(config,/proxy_read_timeout 960s/);
+  assert.match(config,/location \/assets\//);
   assert.match(config,/try_files \$uri =404/);
   assert.match(config,/try_files \$uri \$uri\/ \/index\.html/);
   assert.match(config,/admin\/kibana\//);

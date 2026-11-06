@@ -4,10 +4,10 @@ import { frontendInputDigest } from './build-inputs.mjs';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
-/** Fonts/favicon keep their existing URLs; application code comes from TS imports. */
+/** Fonts keep their captured URLs; the requested favicon is copied unchanged. */
 export function consoleStaticAssets() {
   const base = path.join(import.meta.dirname, '../public');
-  const files = ['favicon.svg'];
+  const files = ['favicon.png'];
   function collect(relative) {
     for (const entry of readdirSync(path.join(base, relative), { withFileTypes: true })) {
       const name = `${relative}/${entry.name}`;
@@ -44,7 +44,7 @@ export default function consoleAssets() {
         const file = (req.url || '').split('?')[0].slice(1);
         const bytes = assets.get(file);
         if (!bytes) return next();
-        res.setHeader('Content-Type', file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/css');
+        res.setHeader('Content-Type', file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.png') ? 'image/png' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/css');
         res.end(bytes);
       });
     },

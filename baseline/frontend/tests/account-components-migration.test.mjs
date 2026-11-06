@@ -33,7 +33,7 @@ function harness(modern) {
     Date: FixedDate, window: undefined,
   });
   const entries = [...helpers, ...fixture];
-  vm.runInContext((modern ? transformed.join('\n') : entries.map(entry => entry.before).join('\n')) + `\nthis.methods={${entries.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',')},TV:${modern ? 'dockerArtworkPath' : 'TV'}};`, context);
+  vm.runInContext((modern ? transformed.join('\n') : entries.map(entry => {let text=entry.before;if(entry.name==='ml')text=text.replace('fable: "var(--accent)"','fable: "var(--chart-fable)"');if(entry.name==='XB')text=text.replace('text-white font-semibold','font-semibold').replace('background: LV(t)','background: "var(--mute-bg)", color: "var(--icon-foreground)"').replace('children: s','"data-account-type": t ?? undefined, children: s');if(entry.name==='AV')text=text.replace('color: s.logoColor','color: "var(--icon-foreground)"');if(entry.name==='PV')text=text.replace('color: eF','color: "var(--icon-foreground)"');return text;}).join('\n')) + `\nthis.methods={${entries.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',')},TV:${modern ? 'dockerArtworkPath' : 'TV'}};`, context);
   const names = new Map(Object.entries(context.methods).filter(([, value]) => typeof value === 'function').map(([key, value]) => [value, key]));
   return { trace, methods: context.methods, names, render(name, props) { return context.methods[name](props); } };
 }

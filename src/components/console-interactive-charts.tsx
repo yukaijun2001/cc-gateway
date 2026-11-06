@@ -97,15 +97,15 @@ export function StackedUsageChart({ series, xLabels, width = 800, height = 180, 
   return <div className="w-full h-full flex flex-col">
     <div className="relative w-full flex-1 min-h-0 overflow-hidden" style={{ minHeight: height }}>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block absolute inset-0 w-full h-full" onMouseMove={mouseMove} onMouseLeave={() => setHover(null)}>
-        {yTicks.map(tick => <line key={tick.y} x1={left} x2={width - right} y1={tick.y} y2={tick.y} stroke="var(--rule-2)" strokeWidth={.5} vectorEffect="non-scaling-stroke" />)}
+        {yTicks.map(tick => <line key={tick.y} x1={left} x2={width - right} y1={tick.y} y2={tick.y} stroke="var(--chart-grid)" strokeWidth={.75} vectorEffect="non-scaling-stroke" />)}
         {column && <rect x={left + slot * column.i} y={top} width={slot} height={height - top - bottom} fill="var(--ink-3)" opacity={.08} pointerEvents="none" />}
         {columns.map(item => item.segs.map((segment, index) => segment.h > 0 ? <rect key={`${item.i}-${index}`} x={item.x} y={segment.y} width={item.barW} height={segment.h} fill={segment.color} /> : null))}
       </svg>
-      {yTicks.map(tick => <div key={`yl-${tick.y}`} className="pointer-events-none absolute text-right tabular-nums" style={{ top: `${tick.y / height * 100}%`, left: 0, width: left - 6, transform: 'translateY(-50%)', fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>{formatY ? formatY(tick.v) : compactChartNumber(tick.v)}</div>)}
+      {yTicks.map(tick => <div key={`yl-${tick.y}`} className="pointer-events-none absolute text-right tabular-nums" style={{ top: `${tick.y / height * 100}%`, left: 0, width: left - 6, transform: 'translateY(-50%)', fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', fontVariantNumeric: 'tabular-nums' }}>{formatY ? formatY(tick.v) : compactChartNumber(tick.v)}</div>)}
       {xTicks.map((tick, index) => {
         const isFirst = index === 0, isLast = index === xTicks.length - 1;
         const position: CSSProperties = isFirst ? { left: 0, transform: 'none', textAlign: 'left' } : isLast ? { right: 0, transform: 'none', textAlign: 'right' } : { left: `${tick.x / width * 100}%`, transform: 'translateX(-50%)', textAlign: 'center' };
-        return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink-3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
+        return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
       })}
       {column && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[4px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[11px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
         {label && <div className="mb-1 text-[var(--ink-3)] font-mono">{label}</div>}
@@ -169,16 +169,16 @@ export function MultiLineChart({ series, xLabels, width = 800, height = 180, for
   return <div className="w-full h-full flex flex-col">
     <div className="relative w-full flex-1 min-h-0 overflow-hidden" style={{ minHeight: height }}>
       <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block absolute inset-0 w-full h-full" onMouseMove={mouseMove} onMouseLeave={() => setHover(null)}>
-        {yTicks.map(tick => <line key={tick.y} x1={left} x2={width - right} y1={tick.y} y2={tick.y} stroke="var(--rule-2)" strokeWidth={.5} vectorEffect="non-scaling-stroke" />)}
+        {yTicks.map(tick => <line key={tick.y} x1={left} x2={width - right} y1={tick.y} y2={tick.y} stroke="var(--chart-grid)" strokeWidth={.75} vectorEffect="non-scaling-stroke" />)}
         {paths.map(path => <path key={path.label} d={path.d} stroke={path.color} strokeWidth={1.5} fill="none" vectorEffect="non-scaling-stroke" />)}
         {hover !== null && paths.map(path => { const dot = path.dots[hover]!; return <circle key={`dot-${path.label}`} cx={dot.x} cy={dot.y} r={2.5} fill={path.color} vectorEffect="non-scaling-stroke" />; })}
         {hover !== null && <line x1={hoveredX} x2={hoveredX} y1={top} y2={height - bottom} stroke="var(--ink-3)" strokeWidth={.75} strokeDasharray="2 2" pointerEvents="none" vectorEffect="non-scaling-stroke" />}
       </svg>
-      {yTicks.map(tick => <div key={`yl-${tick.y}`} className="pointer-events-none absolute text-right tabular-nums" style={{ top: `${tick.y / height * 100}%`, left: 0, width: left - 6, transform: 'translateY(-50%)', fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums' }}>{formatY ? formatY(tick.v) : compactChartNumber(tick.v)}</div>)}
+      {yTicks.map(tick => <div key={`yl-${tick.y}`} className="pointer-events-none absolute text-right tabular-nums" style={{ top: `${tick.y / height * 100}%`, left: 0, width: left - 6, transform: 'translateY(-50%)', fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', fontVariantNumeric: 'tabular-nums' }}>{formatY ? formatY(tick.v) : compactChartNumber(tick.v)}</div>)}
       {xTicks.map((tick, index) => {
         const isFirst = index === 0, isLast = index === xTicks.length - 1;
         const position: CSSProperties = isFirst ? { left: 0, transform: 'none', textAlign: 'left' } : isLast ? { right: 0, transform: 'none', textAlign: 'right' } : { left: percent(tick.x, width), transform: 'translateX(-50%)', textAlign: 'center' };
-        return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink-3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
+        return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
       })}
       {hover !== null && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[4px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[11px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
         {label && <div className="mb-1 text-[var(--ink-3)] font-mono">{label}</div>}

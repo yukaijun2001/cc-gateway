@@ -54,11 +54,11 @@ function AccountSessionSlots({
 }: AccountSessionSlotsProps) {
     const [i, a] = p.useState<number | null>(null);
     if (t === 0 && s) return <div className={"text-[12px] text-[var(--ink-3)]"}>{"未配置 max_sessions；当前走共享调度"}</div>;
-    const o = t > 0 ? t : e.length;
-    return <div>{<div className={"flex justify-between items-center mb-2"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"使用中 "}{e.length}{t > 0 && ` / ${t}`}</span>}{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"最近事件 "}{r.length}</span>}</div>}{<div className={"flex gap-[3px] h-[4px] mb-3 rounded overflow-hidden"}>{Array.from({
+    const o = Math.max(t !== null && t > 0 ? t : 0, ...e.map(slot => slot.slot_index));
+    return <div>{<div className={"flex justify-between items-center mb-2"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"使用中 "}{e.length}{t !== null && t > 0 && ` / ${t}`}</span>}{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"最近事件 "}{r.length}</span>}</div>}{<div className={"flex gap-[3px] h-[4px] mb-3 rounded overflow-hidden"}>{Array.from({
                 length: o
             }, (u, d) => {
-                const h = e[d],
+                const h = e.find(slot => slot.slot_index === d + 1),
                     m = h ? h.status === "active" ? "var(--ok)" : "var(--warn)" : "var(--rule)";
                 return <div className={"flex-1 rounded"} style={{
                         background: m

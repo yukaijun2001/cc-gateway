@@ -1,0 +1,31 @@
+/* Explicit visibility overrides: data colors must never use --accent, which is
+ * a pale interactive surface in the original theme, not a plotting color. */
+:root {
+  --chart-model: rgb(19, 24, 36);
+  --chart-fable: rgb(19, 44, 51);
+  --chart-blue: #245a8a;
+  --chart-green: #2d7a5f;
+  --chart-amber: #9a5700;
+  --chart-purple: #7a3e73;
+  --chart-red: #ad3b2c;
+  --chart-grid: #d1d5db;
+  --chart-label: #626872;
+  --icon-foreground: #000;
+}
+.dark {
+  --chart-model: #e2e8f0;
+  --chart-fable: #73bbc7;
+  --chart-blue: #7bb7e0;
+  --chart-green: #62c79d;
+  --chart-amber: #e9b65f;
+  --chart-purple: #ce9ac9;
+  --chart-red: #f19b8f;
+  --chart-grid: #48484a;
+  --chart-label: #b7bdc6;
+  --icon-foreground: #fff;
+}
+.lucide, svg[stroke="currentColor"] {
+  color: var(--icon-foreground);
+}
+[data-icon-contrast="inverse"] { --icon-foreground: #fff; }
+.dark [data-icon-contrast="inverse"] { --icon-foreground: #000; }

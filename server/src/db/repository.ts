@@ -132,6 +132,31 @@ export async function readCollection(client: PoolClient, name: string, id: strin
   return rows;
 }
 
+/** Paginate the public key directory in SQL; no credentials or usage history
+ * are loaded merely to decide which hundred rows are visible. */
+export async function readClientPage(client: PoolClient, options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }) {
+  const owner = `(CASE WHEN extras ? 'owner_user_id' THEN (jsonb_typeof(extras->'owner_user_id') = 'string' AND extras->>'owner_user_id' = $1) ELSE owner_user_id::text = $1 END)`;
+  // Exceptional old JSON values keep the same JavaScript truthiness semantics
+  // as the unpaged domain endpoint, rather than being silently coerced by SQL.
+  const deleted = `(CASE WHEN extras ? 'deleted_at' THEN extras->'deleted_at' NOT IN ('null'::jsonb, 'false'::jsonb, '0'::jsonb, '\"\"'::jsonb) ELSE deleted_at IS NOT NULL END)`;
+  const where = `WHERE ($1::text IS NULL OR ${owner}) AND ($2::boolean OR NOT ${deleted})`;
+  const parameters = [options.ownerId, options.includeDeleted];
+  const count = await client.query(`SELECT count(*)::integer AS total FROM api_keys ${where}`, parameters);
+  const total = count.rows[0].total as number;
+  const page = Math.min(options.page, Math.max(1, Math.ceil(total / options.limit)));
+  const result = await client.query(`SELECT * FROM api_keys ${where} ORDER BY ordinal, id LIMIT $3 OFFSET $4`, [...parameters, options.limit, (page - 1) * options.limit]);
+  return { items: result.rows.map((row: DatabaseRow) => decode(row, entityFor('clients'))), total, page, limit: options.limit };
+}
+
+export async function readClientUsage(client: PoolClient, ids: string[]) {
+  const read = async (name: 'usage' | 'logs') => {
+    const entity = entityFor(name);
+    const result = await client.query(`SELECT * FROM ${quote(entity.table)} WHERE client_id = ANY($1::uuid[]) OR extras->>'client_id' = ANY($1::text[]) ORDER BY ordinal, id`, [ids]);
+    return result.rows.map((row: DatabaseRow) => decode(row, entity));
+  };
+  return { usage: await read('usage'), logs: await read('logs') };
+}
+
 export async function readState(client: PoolClient): Promise<DomainState> {
   const metadata = await client.query('SELECT schema_version, created_at, updated_at FROM gateway_metadata WHERE singleton = true');
   const raw = metadata.rows[0] || {};

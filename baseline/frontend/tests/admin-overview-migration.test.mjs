@@ -1,3 +1,4 @@
+import { projectSeries } from '../quality/visual-expectations.mjs';
 import test from 'node:test'; import assert from 'node:assert/strict'; import vm from 'node:vm';
 import { readFileSync } from 'node:fs'; import { createHash } from 'node:crypto';
 import React from 'react'; import * as jsxRuntime from 'react/jsx-runtime'; import { renderToStaticMarkup } from 'react-dom/server';
@@ -27,7 +28,7 @@ function harness(modern, initial = [], behavior = {}) {
   const context = vm.createContext({ n: jsxRuntime, _jsx: jsxRuntime.jsx, _jsxs: jsxRuntime.jsxs, Fragment: React.Fragment, p: { useState, useEffect, useMemo }, useState, useEffect, useMemo, Or: useAuth, useAuth, URLSearchParams,
     monitoringResources, _r: Segmented, SegmentedControl: Segmented, Sr: Table, ConsoleTable: Table, xf: Chart, StackedUsageChart: Chart, qn: Metrics, MetricGrid: Metrics, Ok: Freshness, ReportFreshness: Freshness,
   });
-  const baseline = fixture.map(entry => entry.before).join('\n') + (behavior.restoreColors === false ? '' : '\n' + colorsFixture.before);
+  const baseline = projectSeries(fixture.map(entry => entry.before).join('\n')) + (behavior.restoreColors === false ? '' : '\n' + colorsFixture.before.replace('["var(--accent)", "var(--info)", "var(--ok)", "var(--warn)", "var(--err)", "var(--ink-2)"]', '["var(--chart-model)", "var(--chart-blue)", "var(--chart-green)", "var(--chart-amber)", "var(--chart-red)", "var(--chart-purple)"]'));
   vm.runInContext((modern ? sources.join('\n') : baseline) + `\nthis.methods={${fixture.map(entry => `${entry.name}:${modern ? entry.exportName : entry.name}`).join(',')},BJ:${modern ? 'adminOverviewGranularities' : 'BJ'}};`, context);
   const names = new Map(Object.entries(context.methods).filter(([, value]) => typeof value === 'function').map(([key, value]) => [value, key])); for (const [key, value] of Object.entries({ Segmented, Table, Chart, Metrics, Freshness })) names.set(value, key);
   return { state, trace, effects, memos, names, methods: context.methods, components: { Segmented, Table, Chart, Metrics, Freshness }, render(name, props) { cursor = 0; effects.length = 0; memos.length = 0; return context.methods[name](props); } };

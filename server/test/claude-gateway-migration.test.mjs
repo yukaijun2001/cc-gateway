@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import * as current from '../dist/domain/claude-gateway.js';
+import { sessionSlotsView, accountConsoleView } from '../dist/domain/console-data.js';
+import { SESSION_HISTORY_LIMIT } from '../dist/domain/gateway-sessions.js';
 import { suppliedCcTemplatePayload } from '../dist/domain/cc-template-payload.js';
 import { sealSecret, openSecret } from '../dist/domain/integrations.js';
 const frozen = JSON.parse(await readFile(new URL('./fixtures/claude-gateway-before-typescript.json', import.meta.url), 'utf8'))['claude-gateway'];
@@ -53,6 +55,20 @@ async function runHttp(implementation, scenario = {}) {
   });
   return sanitize({ wire, calls, logs, state: store.state });
 }
+function withoutSessionTracking(value) {
+  const copy = structuredClone(value);
+  // The new lifecycle is covered by dedicated integration regressions below;
+  // retain the frozen comparison for HTTP output, accounting, concurrency,
+  // upstream errors and every unrelated persisted field.
+  for (const row of copy.state?.oauthAccounts || []) {
+    if (!row.gateway_sessions) continue;
+    assert.ok(row.gateway_sessions.every(session => typeof session.slot_index === 'number' && Array.isArray(session.bound_clients)));
+    delete row.gateway_sessions;
+    delete row.session_history;
+  }
+  for (const call of copy.calls || []) if (call.headers) delete call.headers['x-claude-code-session-id'];
+  return copy;
+}
 async function compareHttp(scenario) {
   const a = await runHttp(baseline, scenario), b = await runHttp(current, scenario);
   for (const [i, row] of b.logs.entries()) if (row.error_message && !a.logs[i]?.error_message) {
@@ -61,7 +77,7 @@ async function compareHttp(scenario) {
     assert.equal(row.error_message, b.state.oauthAccounts.find(account => account.id === row.account_id)?.error_message);
     a.logs[i].error_message = row.error_message;
   }
-  assert.deepEqual(b, a); return b;
+  assert.deepEqual(withoutSessionTracking(b), withoutSessionTracking(a)); return b;
 }
 
 test('Claude gateway migration preserves actual HTTP methods, auth, licenses, models and body validation', async t => {
@@ -190,7 +206,7 @@ test('Claude gateway migration preserves body limits, SSE backpressure, disconne
     // Listener cleanup and structured partial-stream errors intentionally
     // replace the old leaked listener and abruptly destroyed response.
     a.listeners.close = 0;
-    if (!['disconnect', 'partial-failure'].includes(mode)) assert.deepEqual(b, a, mode);
+    if (!['disconnect', 'partial-failure'].includes(mode)) assert.deepEqual(withoutSessionTracking(b), withoutSessionTracking(a), mode);
     assert.equal(b.listeners.close, 0);
     assert.equal(b.listeners.drain, 0);
     if (mode.includes('large')) { assert.equal(b.events[0].status, 413); assert.equal(b.logs.length, 0); }
@@ -390,8 +406,254 @@ test('active session slots keep a displayable session id from caller metadata or
   const res = new EventEmitter(); res.headersSent = false; res.writableEnded = false;
   res.writeHead = () => { res.headersSent = true; }; res.end = () => { res.writableEnded = true; }; res.destroy = () => {};
   await gateway.handle(req, res);
-  assert.equal(calls[0].activeLease.derived_session_id, 'caller-session-1');
-  assert.equal(calls[0].metadata.user_id.includes('caller-session-1'), true);
+  assert.match(calls[0].activeLease.derived_session_id, /^[\da-f-]{36}$/);
+  assert.equal(JSON.parse(calls[0].metadata.user_id).session_id, calls[0].activeLease.derived_session_id);
+});
+
+test('session slots persist real client bindings, idle history and same-session reuse after HTTP completion', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_sessions: 2, session_ttl_seconds: 60 })] });
+  const snapshots = [];
+  const gateway = current.createClaudeGateway({
+    store,
+    backend: { async authenticateClientToken() { return { id: 'client', name: 'wutong', group_id: 'g' }; } },
+    env: { CLAUDE_UPSTREAM_RETRIES: '0' },
+    fetchImpl: async () => {
+      snapshots.push(sessionSlotsView(await store.get('oauthAccounts', 'a')));
+      return success();
+    },
+  });
+  await withServer((req, res) => gateway.handle(req, res), async base => {
+    for (let index = 0; index < 2; index++) {
+      const response = await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': 'test-key' },
+        body: JSON.stringify({ ...requestBody, metadata: { session_id: 'caller-session' } }) });
+      assert.equal(response.status, 200);
+      await response.text();
+    }
+  });
+  assert.deepEqual(snapshots[0].slots[0].bound_clients, ['wutong']);
+  assert.equal(snapshots[0].slots[0].status, 'active');
+  assert.equal(snapshots[0].history[0].action, 'bound');
+  assert.equal(snapshots[0].history[0].client_name, 'wutong');
+  assert.equal(snapshots[1].slots[0].derived_session_id, snapshots[0].slots[0].derived_session_id);
+  assert.equal(snapshots[1].slots[0].reuse_count, 1);
+  const saved = await store.get('oauthAccounts', 'a');
+  const idle = sessionSlotsView(saved);
+  assert.equal(idle.slots.length, 1);
+  assert.equal(idle.slots[0].status, 'idle');
+  assert.equal(idle.slots[0].slot_index, 1);
+  assert.equal(idle.slots[0].reuse_count, 1);
+  assert.deepEqual(idle.slots[0].bound_clients, ['wutong']);
+  assert.deepEqual(idle.history.map(event => event.action), ['idle', 'reused', 'idle', 'bound']);
+  assert.ok(idle.history.every(event => event.slot_index === 1));
+  assert.equal(saved.active_concurrency, 0);
+  assert.deepEqual(saved.gateway_leases, []);
+  const stats = accountConsoleView(saved).stats;
+  assert.equal(stats.concurrent, 0);
+  assert.equal(stats.active_sessions, 1);
+  assert.equal(stats.session_slots.used, 1);
+  assert.equal(JSON.stringify(idle).includes('test-key'), false);
+});
+
+test('session slots isolate identical caller IDs by API client, prefer sticky accounts and persist across gateway instances', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_concurrency: 3, max_sessions: 3 }), account('b')] });
+  const gateway = current.createClaudeGateway({ store });
+  const client = { id: 'c1', name: 'wutong', group_id: 'g', token: 'never-store-this-key' };
+  const first = await gateway.selectAccount(client, null, 'same-id');
+  await gateway.releaseAccount(first.account, first.leaseId);
+  const restarted = current.createClaudeGateway({ store });
+  const next = await restarted.selectAccount(client, null, 'same-id');
+  assert.equal(next.account.id, first.account.id);
+  assert.equal(next.sessionId, first.sessionId);
+  assert.equal(sessionSlotsView(next.account).slots[0].reuse_count, 1);
+  const other = await restarted.selectAccount({ ...client, id: 'c2' }, 'b', 'same-id');
+  assert.notEqual(other.sessionId, first.sessionId);
+  const slots = sessionSlotsView(other.account).slots;
+  assert.equal(slots.length, 2);
+  assert.equal(new Set(slots.map(slot => slot.derived_session_id)).size, 2);
+  await restarted.releaseAccount(next.account, next.leaseId);
+  await restarted.releaseAccount(other.account, other.leaseId);
+  assert.equal(JSON.stringify(store.state).includes(client.token), false);
+});
+
+test('overlapping requests in one session keep one stable slot and release only their own concurrency lease', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_concurrency: 2, max_sessions: 1 })] });
+  const gateway = current.createClaudeGateway({ store });
+  const client = { id: 'client', group_id: 'g' };
+  const first = await gateway.selectAccount(client, null, 's1');
+  const second = await gateway.selectAccount(client, null, 's1');
+  assert.equal(first.sessionId, second.sessionId);
+  assert.equal(sessionSlotsView(second.account).slots.length, 1);
+  assert.equal(second.account.active_concurrency, 2);
+  assert.equal((await gateway.selectAccount(client, null, 's1')).reason, 'all_accounts_busy');
+  await gateway.releaseAccount(first.account, first.leaseId);
+  let saved = await store.get('oauthAccounts', 'a');
+  assert.equal(saved.active_concurrency, 1);
+  assert.equal(sessionSlotsView(saved).slots[0].status, 'active');
+  assert.equal(saved.session_history.some(event => event.action === 'idle'), false);
+  assert.equal((await gateway.selectAccount(client, null, 'different-session')).reason, 'all_accounts_busy');
+  await gateway.releaseAccount(second.account, second.leaseId);
+  saved = await store.get('oauthAccounts', 'a');
+  assert.equal(saved.active_concurrency, 0);
+  assert.equal(sessionSlotsView(saved).slots[0].status, 'idle');
+  const history = structuredClone(saved.session_history);
+  await gateway.releaseAccount(second.account, second.leaseId);
+  assert.deepEqual((await store.get('oauthAccounts', 'a')).session_history, history);
+});
+
+test('full session pools evict only the least-recently-used idle slot, recording real old/new clients and duration', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_concurrency: 3, max_sessions: 2 })] });
+  const gateway = current.createClaudeGateway({ store });
+  const first = await gateway.selectAccount({ id: 'c1', name: 'old', group_id: 'g' }, null, 's1');
+  const second = await gateway.selectAccount({ id: 'c2', name: 'busy', group_id: 'g' }, null, 's2');
+  await gateway.releaseAccount(first.account, first.leaseId);
+  t.mock.timers.tick(5000);
+  const replacement = await gateway.selectAccount({ id: 'c3', name: 'new', group_id: 'g' }, null, 's3');
+  const view = sessionSlotsView(replacement.account);
+  assert.deepEqual(view.slots.map(slot => slot.slot_index), [1, 2]);
+  assert.equal(view.slots[0].derived_session_id, replacement.sessionId);
+  assert.equal(view.slots[1].derived_session_id, second.sessionId);
+  const eviction = view.history.find(event => event.action === 'evicted');
+  assert.equal(eviction.client_name, 'new'); assert.equal(eviction.evicted_client, 'old');
+  assert.equal(eviction.idle_duration_ms, 5000);
+  assert.equal(view.history[0].action, 'bound');
+  await gateway.releaseAccount(second.account, second.leaseId);
+  await gateway.releaseAccount(replacement.account, replacement.leaseId);
+});
+
+test('session idle TTL does not expire active work; expiry recovers capacity without inventing historical bindings', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_concurrency: 2, policy: { max_sessions: 1, session_ttl_seconds: 1 } })] });
+  const gateway = current.createClaudeGateway({ store, env: { CLAUDE_UPSTREAM_TIMEOUT_MS: '60000' } });
+  const client = { id: 'c1', group_id: 'g' };
+  const first = await gateway.selectAccount(client, null, 's1');
+  t.mock.timers.tick(1500);
+  assert.equal(sessionSlotsView(await store.get('oauthAccounts', 'a')).slots[0].status, 'active');
+  await gateway.releaseAccount(first.account, first.leaseId);
+  t.mock.timers.tick(1001);
+  assert.deepEqual(sessionSlotsView(await store.get('oauthAccounts', 'a')).slots, []);
+  const rebound = await gateway.selectAccount(client, null, 's1');
+  assert.equal(rebound.sessionId, first.sessionId);
+  assert.equal(sessionSlotsView(rebound.account).slots[0].reuse_count, 0);
+  assert.equal(rebound.account.session_history.filter(event => event.action === 'expired').length, 1);
+  await gateway.releaseAccount(rebound.account, rebound.leaseId);
+  const abandoned = await gateway.selectAccount(client, null, 'abandoned');
+  t.mock.timers.tick(90001);
+  const recovered = await gateway.selectAccount(client, null, 'after-crash');
+  assert.equal(recovered.account.active_concurrency, 1);
+  assert.equal(recovered.account.gateway_leases.some(lease => lease.id === abandoned.leaseId), false);
+  await gateway.releaseAccount(recovered.account, recovered.leaseId);
+});
+
+test('legacy active leases keep stable indices without fabricated clients; history is bounded', async t => {
+  setup(t);
+  current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_concurrency: 3, max_sessions: 2,
+    gateway_leases: [{ id: 'legacy', derived_session_id: 'legacy-real-id', created_at: new Date(NOW).toISOString(), expires_at: NOW + 30000 }] })] });
+  const gateway = current.createClaudeGateway({ store });
+  const currentRequest = await gateway.selectAccount({ id: 'c1', group_id: 'g' }, null, 's1');
+  const view = sessionSlotsView(currentRequest.account);
+  assert.equal(view.slots[0].derived_session_id, 'legacy-real-id');
+  assert.deepEqual(view.slots[0].bound_clients, []);
+  assert.equal(view.history.some(event => event.slot_index === 1), false);
+  assert.match(view.slots[1].bound_clients[0], /^auto:[a-f0-9]{16}$/);
+  await gateway.releaseAccount(currentRequest.account, currentRequest.leaseId);
+  await gateway.releaseAccount(currentRequest.account, 'legacy');
+  for (let index = 0; index < SESSION_HISTORY_LIMIT; index++) {
+    const acquired = await gateway.selectAccount({ id: 'c1', group_id: 'g' }, null, 's1');
+    await gateway.releaseAccount(acquired.account, acquired.leaseId);
+  }
+  const saved = await store.get('oauthAccounts', 'a');
+  assert.equal(saved.session_history.length, SESSION_HISTORY_LIMIT);
+  assert.equal(sessionSlotsView(saved).slots[1].reuse_count, SESSION_HISTORY_LIMIT);
+  assert.equal(accountConsoleView({ ...saved, stats: { concurrent: 99, active_sessions: 99 } }).stats.concurrent, 0);
+});
+
+test('legacy non-transactional stores also record bindings and releases, while max_sessions zero stays shared', async t => {
+  setup(t);
+  for (const maximum of [0, 2]) {
+    current.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account('a', { max_sessions: maximum })] });
+    delete store.transact;
+    const gateway = current.createClaudeGateway({ store });
+    const first = await gateway.selectAccount({ id: 'c1', name: 'caller', group_id: 'g' }, null, 's1');
+    assert.equal(sessionSlotsView(first.account).slots[0].bound_clients[0], 'caller');
+    await gateway.releaseAccount(first.account, first.leaseId);
+    const saved = await store.get('oauthAccounts', 'a');
+    assert.equal(saved.active_concurrency, 0);
+    assert.equal(sessionSlotsView(saved).slots.length, maximum === 0 ? 0 : 1);
+  }
+});
+
+test('reducing max_sessions evicts excess idle bindings but preserves active requests and stable slot numbers', async t => {
+  setup(t); current.resetClaudeGatewayState();
+  const store = memory({ oauthAccounts: [account('a', { max_sessions: 3, max_concurrency: 3 })] });
+  const gateway = current.createClaudeGateway({ store });
+  const client = { id: 'client', name: 'caller', group_id: 'g' };
+  const acquisitions = [];
+  for (let index = 1; index <= 3; index++) acquisitions.push(await gateway.selectAccount(client, null, `s${index}`));
+  for (const selected of acquisitions.slice(0, 2)) await gateway.releaseAccount(selected.account, selected.leaseId);
+  await store.update('oauthAccounts', 'a', row => ({ ...row, max_sessions: 1 }));
+  const reused = await gateway.selectAccount(client, null, 's3');
+  const slots = sessionSlotsView(reused.account).slots;
+  assert.equal(slots.length, 1); assert.equal(slots[0].slot_index, 3);
+  assert.equal(slots[0].derived_session_id, acquisitions[2].sessionId);
+  assert.equal(reused.account.active_concurrency, 2);
+  assert.equal(reused.account.session_history.filter(event => event.action === 'evicted').length, 2);
+  await gateway.releaseAccount(acquisitions[2].account, acquisitions[2].leaseId);
+  await gateway.releaseAccount(reused.account, reused.leaseId);
+});
+
+test('the visible session ID is the actual stable outbound identity for templates, passthrough and Docker runtime', async t => {
+  setup(t);
+  const template = { id: 'session-template', ...suppliedCcTemplatePayload() };
+  for (const backend of ['native', 'docker']) for (const canonical of [false, true]) {
+    const result = await runHttp(current, {
+      state: { oauthAccounts: [account('a', { inference_backend: backend, ...(canonical ? { cc_template_id: template.id, options: {} } : {}) })], disguiseTemplates: [template] },
+      env: { ACCOUNT_RUNTIME_CONTROLLER_URL: 'http://runtime', ACCOUNT_RUNTIME_CONTROL_TOKEN: 'x'.repeat(32) },
+      payload: { ...requestBody, metadata: { session_id: 'caller-id', user_id: JSON.stringify({ session_id: 'caller-id' }) } },
+    });
+    const sessionId = result.state.oauthAccounts[0].gateway_sessions[0].derived_session_id;
+    assert.equal(result.calls[0].headers['x-claude-code-session-id'], sessionId);
+    if (result.calls[0].body.metadata) {
+      assert.equal(result.calls[0].body.metadata.session_id, sessionId);
+      assert.equal(sanitize(JSON.parse(result.calls[0].body.metadata.user_id).session_id), sessionId);
+    }
+  }
+});
+
+test('stream failure and client cancellation retain honest session history without leaking leases', async t => {
+  setup(t);
+  for (const cancelled of [false, true]) {
+    current.resetClaudeGatewayState();
+    const store = memory({ oauthAccounts: [account('a', { max_sessions: 2 })] });
+    const logs = [];
+    let res;
+    const gateway = current.createClaudeGateway({ store, env: { CLAUDE_UPSTREAM_RETRIES: '0' },
+      backend: { async authenticateClientToken() { return { id: 'client', name: 'test caller', group_id: 'g' }; }, async appendRequest(row) { logs.push(row); } },
+      fetchImpl: async () => {
+        if (cancelled) res.emit('close');
+        throw Error('controlled_failure');
+      },
+    });
+    const req = Readable.from([Buffer.from(JSON.stringify(requestBody))]); req.method = 'POST'; req.headers = { 'x-api-key': 'fixture' };
+    res = new EventEmitter(); res.headersSent = false; res.writableEnded = false;
+    res.writeHead = () => { res.headersSent = true; }; res.end = () => { res.writableEnded = true; }; res.destroy = () => {};
+    await gateway.handle(req, res);
+    const saved = await store.get('oauthAccounts', 'a');
+    assert.equal(saved.active_concurrency, 0); assert.deepEqual(saved.gateway_leases, []);
+    assert.deepEqual(sessionSlotsView(saved).history.map(event => event.action), ['idle', 'bound']);
+    assert.equal(sessionSlotsView(saved).slots[0].status, 'idle');
+    assert.equal(logs[0].status, cancelled ? 'cancelled' : 'error');
+  }
 });
 
 test('outbound HTTP reconciles nested ToolSearch references for every policy, endpoint and inference transport', async t => {

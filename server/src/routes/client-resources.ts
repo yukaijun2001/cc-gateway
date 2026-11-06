@@ -6,7 +6,11 @@ export async function clientResources(context: AuthenticatedResourceContext): Pr
   const { service, verb, p, params, actor, body, token } = context;
 // User clients and usage.
 if (p[0] === "clients") {
-  if (p.length === 1 && verb === "GET") return ok(await service.listClients(actor, { includeDeleted: booleanParam(params.get("include_deleted")) }));
+  if (p.length === 1 && verb === "GET") {
+    const includeDeleted = booleanParam(params.get("include_deleted"));
+    if (params.get('page_mode') === '1') return ok(await service.listClientPage(actor, { includeDeleted, page: Number(params.get('page') || 1), limit: Number(params.get('limit') || 100) }));
+    return ok(await service.listClients(actor, { includeDeleted }));
+  }
   if (p.length === 1 && verb === "POST") return created(await service.createClient(actor, body));
   if (p.length >= 2) {
     const id = p[1];

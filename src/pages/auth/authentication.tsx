@@ -6,13 +6,12 @@ import { useTranslation, LocaleToggle } from '../../locale/locale.tsx';
 import { useAuth } from '../../store/preserved-console.ts';
 import { resolveAuthMode } from './auth-mode.ts';
 import type { AuthMode } from './auth-mode.ts';
+import { consoleApi } from '../../api/client.ts';
 import { AuthProgress, AuthEmailIcon, VerificationCodeInput, AuthLoadingDot } from './auth-controls.tsx';
 export const defaultAuthSupportEmail = "Claude";
 export async function loadAuthSupportEmail() {
     try {
-        const e = await fetch("/api/public/console-identifier", {credentials: "same-origin"});
-        if (!e.ok) return "";
-        const t: {value?: unknown} = await e.json();
+        const t = await consoleApi.requestJson<{value?: unknown}>("/public/console-identifier");
         return typeof t.value == "string" ? t.value : "";
     } catch {return "";}
 }

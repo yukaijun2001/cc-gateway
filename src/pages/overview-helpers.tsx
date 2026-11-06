@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { DashboardFreshness, ModelTrendPoint } from './overview-types.ts';
 export const dashboardWindows: Record<string, string> = { '24h': '近 24 小时', '7d': '近 7 天', '30d': '近 30 天' };
-export const dashboardColors = ['var(--accent)', 'var(--info)', 'var(--ok)', 'var(--warn)', 'var(--ink-2)', 'var(--err)'];
+export const dashboardColors = ['var(--chart-model)', 'var(--chart-blue)', 'var(--chart-green)', 'var(--chart-amber)', 'var(--chart-purple)', 'var(--chart-red)'];
 export function dashboardColor(index: number) { return dashboardColors[index % dashboardColors.length]!; }
 export function formatDashboardBucket(value: string, bucket: string) {
   const date = new Date(value);

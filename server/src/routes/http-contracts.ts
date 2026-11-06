@@ -43,7 +43,7 @@ export interface AuthHttpDependencies extends CommonHttpDependencies {
   clearLoginFailures(key: string): void;
 }
 export interface ClientHttpDependencies extends CommonHttpDependencies {
-  backend: Pick<ResourceService, 'listClients' | 'createClient' | 'getClient' | 'updateClient'
+  backend: Pick<ResourceService, 'listClients' | 'listClientPage' | 'createClient' | 'getClient' | 'updateClient'
     | 'deleteClient' | 'rotateClient' | 'setClientStatus'>;
 }
 export interface ManagementRecord extends Record<string, unknown> { id?: unknown }

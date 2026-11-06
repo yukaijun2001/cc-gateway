@@ -23,7 +23,7 @@ export class PreservedFit implements ITerminalAddon {
     this.terminal = terminal as MeasuredTerminal;
   }
 
-  dispose(): void {}
+  dispose(): void { this.terminal = undefined; }
 
   fit(): void {
     const dimensions = this.proposeDimensions();

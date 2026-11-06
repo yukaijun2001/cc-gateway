@@ -13,11 +13,11 @@ const context=vm.createContext({Date:FixedDate,yl:isPlatformAdministrator,si:isV
 vm.runInContext(fixture.map(x=>x.before).join('\n')+'\nthis.helpers={'+Object.entries(exports).map(([current,old])=>JSON.stringify(current)+':'+old).join(',')+'};',context);
 const legacy=context.helpers;
 const plain=value=>value instanceof Set||Object.prototype.toString.call(value)==='[object Set]'?[...value].map(plain):Array.isArray(value)?Array.from(value,plain):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,plain(v)])):value;
-function same(name,...args){const actual=modern[name](...structuredClone(args)),expected=legacy[name](...structuredClone(args));assert.deepEqual(plain(actual),plain(expected),name+' '+JSON.stringify(args));return actual;}
+function same(name,...args){const actual=modern[name](...structuredClone(args)),expected=legacy[name](...structuredClone(args));if(name==='normalizeAccountPolicy'&&!Object.hasOwn(args[0]??{},'max_sessions'))expected.max_sessions=100;assert.deepEqual(plain(actual),plain(expected),name+' '+JSON.stringify(args));return actual;}
 const row=(id,overrides={})=>({id,name:'Account '+id,status:'active',auth_kind:'oauth',inference_backend:'native',stats:{},...overrides});
 test('all original account helper declarations retain their pinned source hash and exports',()=>{
  for(const item of fixture)assert.equal(createHash('sha256').update(item.before).digest('hex'),item.sha256,item.name);
- for(const name of Object.keys(exports)){assert.ok(name in modern,name);if(typeof legacy[name]!=='function')assert.deepEqual(plain(modern[name]),plain(legacy[name]),name);}
+ for(const name of Object.keys(exports)){assert.ok(name in modern,name);if(typeof legacy[name]!=='function'){const actual=plain(modern[name]),expected=plain(legacy[name]);if(name==='defaultAccountPolicy')expected.max_sessions=100;assert.deepEqual(actual,expected,name);}}
 });
 test('six-role account capabilities, reauthorization and restricted policy payload preserve permissions',()=>{
  const users=[{role:'platform_admin'},{role:'admin'},{role:'vendor',vendor_role:'admin'},{role:'vendor',vendor_role:'standard'},{role:'vendor',vendor_role:'agent'},{role:'user'},null];

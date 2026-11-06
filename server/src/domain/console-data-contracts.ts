@@ -12,7 +12,7 @@ export interface ConsoleObjectView extends ConsoleRecord {
   seven_day_opus?: ConsoleObjectView; seven_day_sonnet?: ConsoleObjectView;
   seven_day?: ConsoleObjectView; five_hour?: ConsoleObjectView;
   session_slots?: ConsoleObjectView; tools?: unknown[];
-  gateway_leases?: ConsoleObjectView[]; group_ids?: unknown[];
+  gateway_leases?: ConsoleObjectView[]; gateway_sessions?: ConsoleObjectView[]; session_history?: unknown[]; group_ids?: unknown[];
   subscription_info?: ConsoleObjectView; canonical_identity?: ConsoleObjectView;
   value?: ConsoleRecord; buckets?: ConsoleRecord[];
 }

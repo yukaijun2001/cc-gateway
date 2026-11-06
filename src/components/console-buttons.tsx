@@ -15,7 +15,7 @@ export const ConsoleButton = forwardRef<HTMLButtonElement, ConsoleButtonProps>(f
     ghost: 'bg-transparent border-transparent text-[var(--ink-2)] hover:bg-[var(--rule-2)]',
     danger: 'bg-[var(--surface)] border-[var(--err)] text-[var(--err)] hover:bg-[var(--err-weak)]',
   };
-  return <button ref={ref} className={`${base} ${dimensions} ${variants[variant]} ${className}`} {...props} />;
+  return <button ref={ref} data-icon-contrast={variant === 'primary' ? 'inverse' : undefined} className={`${base} ${dimensions} ${variants[variant]} ${className}`} {...props} />;
 });
 
 export interface ChoiceInputProps extends Omit<ComponentPropsWithoutRef<'input'>, 'className' | 'onClick'> {

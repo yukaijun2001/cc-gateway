@@ -20,6 +20,7 @@ import { proxyAccountInference } from "./account-runtime-client.js";
 import { accountUpstreamHeaders } from "./upstream-headers.js";
 import { isPublicClaudeModel, publicClaudeModels } from "./public-models.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamError, upstreamTimeouts, type UpstreamTimeouts } from './upstream-timeouts.js';
+import { acquireGatewaySession, gatewaySessionCapacity, liveGatewayLeases, prepareGatewaySessions, releaseGatewaySession } from './gateway-sessions.js';
 
 /**
  * Claude Messages API gateway.  The gateway intentionally knows one upstream
@@ -57,7 +58,7 @@ function accountConcurrency(account: GatewayRow) {
   const configured = asInt(account?.max_concurrency, numberEnv("CLAUDE_ACCOUNT_MAX_CONCURRENCY", 5, { max: 10000 }));
   return Math.max(1, Math.min(10000, configured));
 }
-function liveLeases(account: GatewayRow, now = Date.now()) { return (Array.isArray(account?.gateway_leases) ? account.gateway_leases : []).filter((lease) => lease?.id && Number(lease.expires_at) > now); }
+const liveLeases = liveGatewayLeases;
 function headerValue(headers: GatewayRecord, name: string) {
   const value = headers[name] ?? headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -78,6 +79,25 @@ function sessionFromMetadata(value: unknown) {
 function requestSessionId(payload: GatewayRecord, headers: GatewayRecord = {}) {
   const header = String(headerValue(headers, "x-claude-code-session-id") || "").trim();
   return header || sessionFromMetadata(payload.metadata) || randomUUID();
+}
+function withSessionIdentity(payload: GatewayRecord, sessionId: string): GatewayRecord {
+  const body = structuredClone(payload);
+  const metadata = body.metadata;
+  if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+    const value = metadata as GatewayRecord;
+    for (const key of ['session_id', 'sessionId']) if (typeof value[key] === 'string') value[key] = sessionId;
+    if (typeof value.user_id === 'string') {
+      try {
+        const user = JSON.parse(value.user_id) as GatewayRecord;
+        if (user && typeof user === 'object' && !Array.isArray(user)) {
+          let changed = false;
+          for (const key of ['session_id', 'sessionId']) if (typeof user[key] === 'string') { user[key] = sessionId; changed = true; }
+          if (changed) value.user_id = JSON.stringify(user);
+        }
+      } catch { /* opaque user_id values remain untouched */ }
+    }
+  }
+  return body;
 }
 function getActive(account: GatewayRow | null | undefined) { return active.get(accountKey(account)) || 0; }
 function setActive(account: GatewayRow | null | undefined, value: number) { const key = accountKey(account); if (key) active.set(key, Math.max(0, value)); }
@@ -245,6 +265,7 @@ export class ClaudeGateway {
   }
 
   async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = ""): Promise<AccountSelection> {
+    const callerSessionId = sessionId || randomUUID();
     // Store-backed lease acquisition is the cross-container concurrency seam.
     // JsonStore/PostgresStore transact() serializes this read-modify-write so
     // two gateway replicas cannot select the same account past its limit.
@@ -253,26 +274,30 @@ export class ClaudeGateway {
         const rows = (state.oauthAccounts || []).filter((account) => {
           return isSupportedClaudeAccount(account) && statusOf(account) === "active" && account.enabled !== false && !account.deleted_at && account.id !== excludedId && accountHasCredential(account) && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id)));
         });
-        for (const account of rows) { account.gateway_leases = liveLeases(account); account.active_concurrency = account.gateway_leases.length; }
-        const available = rows.filter((account) => account.active_concurrency! < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency));
+        for (const account of rows) {
+          if (client.id) prepareGatewaySessions(account);
+          else { account.gateway_leases = liveLeases(account); account.active_concurrency = account.gateway_leases.length; }
+        }
+        const available = rows.filter((account) => account.active_concurrency! < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
+          && gatewaySessionCapacity(account, client, callerSessionId).available);
         if (!available.length) return { account: null, reason: rows.length ? "all_accounts_busy" : "no_usable_account", retryAfter: 1 };
         available.sort((a, b) => {
+          const sticky = Number(gatewaySessionCapacity(b, client, callerSessionId).existing) - Number(gatewaySessionCapacity(a, client, callerSessionId).existing);
+          if (sticky) return sticky;
           const concurrency = asInt(a.active_concurrency) - asInt(b.active_concurrency);
           if (concurrency) return concurrency;
           const ta = Date.parse(a.last_used_at || "") || 0; const tb = Date.parse(b.last_used_at || "") || 0;
           return ta - tb || String(a.id).localeCompare(String(b.id));
         });
         const chosen = available[0]!;
-        const leaseId = randomUUID();
-        const now = iso();
-        const visibleSessionId = sessionId || randomUUID();
         // Expiry recovers capacity if a replica exits without running finally.
-        chosen.gateway_leases!.push({ id: leaseId, derived_session_id: visibleSessionId, created_at: now, last_used_at: now, reuse_count: 0, expires_at: Date.now() + this.requestTimeoutMs + 30000 });
+        const lease = acquireGatewaySession(chosen, client, callerSessionId, Date.now() + this.requestTimeoutMs + 30000);
+        chosen.gateway_leases!.push(lease);
         chosen.active_concurrency = chosen.gateway_leases!.length;
         chosen.peak_concurrency = Math.max(asInt(chosen.peak_concurrency), chosen.active_concurrency);
         chosen.last_probe_at = iso();
         chosen.updated_at = chosen.last_probe_at;
-        return { account: structuredClone(chosen), leaseId, sessionId: visibleSessionId };
+        return { account: structuredClone(chosen), leaseId: lease.id, sessionId: lease.derived_session_id };
       });
       if (acquired?.account) {
         // Keep a process-local mirror for cheap sorting/diagnostics. The
@@ -283,14 +308,34 @@ export class ClaudeGateway {
     }
     const rows = (await this.accounts()).filter((account) => account.id !== excludedId && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id))));
     if (!rows.length) return { account: null, reason: "no_usable_account" };
-    const available = rows.filter((account) => getActive(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency));
+    const available = rows.filter((account) => getActive(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
+      && gatewaySessionCapacity(account, client, callerSessionId).available);
     if (!available.length) return { account: null, reason: "all_accounts_busy", retryAfter: 1 };
     available.sort(accountSort);
     // Stable tie-breaker avoids every process choosing the same account after a restart.
     const min = getActive(available[0]);
     const ties = available.filter((x) => getActive(x) === min);
-    const account = ties[(roundRobin++) % ties.length] || available[0]!;
+    const sticky = available.find(account => gatewaySessionCapacity(account, client, callerSessionId).existing);
+    const account = sticky || ties[(roundRobin++) % ties.length] || available[0]!;
     setActive(account, getActive(account) + 1);
+    if (client.id) {
+      try {
+        let leaseId: string | undefined, upstreamSession: string | undefined;
+        const saved = await this.store.update('oauthAccounts', account.id, old => {
+          prepareGatewaySessions(old);
+          if (old.active_concurrency! >= (old.max_concurrency ? accountConcurrency(old) : this.accountMaxConcurrency)) throw new Error('all_accounts_busy');
+          const lease = acquireGatewaySession(old, client, callerSessionId, Date.now() + this.requestTimeoutMs + 30000);
+          old.gateway_leases!.push(lease); old.active_concurrency = old.gateway_leases!.length;
+          leaseId = lease.id; upstreamSession = lease.derived_session_id;
+          return old;
+        });
+        return { account: saved, leaseId, sessionId: upstreamSession };
+      } catch (error) {
+        setActive(account, Math.max(0, getActive(account) - 1));
+        if (['session_slots_full', 'all_accounts_busy'].includes((error as Error).message)) return { account: null, reason: 'all_accounts_busy', retryAfter: 1 };
+        throw error;
+      }
+    }
     return { account };
   }
 
@@ -446,10 +491,12 @@ export class ClaudeGateway {
     setActive(account, Math.max(0, getActive(account) - 1));
     if (typeof this.store.update !== "function" || !account?.id) return;
     try {
-      await this.store.update("oauthAccounts", account.id, (old) => {
-        const leases = liveLeases(old).filter((lease) => lease.id !== leaseId);
-        return withTimestamps({ ...old, ...(leaseId ? { gateway_leases: leases, active_concurrency: leases.length } : { active_concurrency: Math.max(0, asInt(old.active_concurrency) - 1) }) }, { create: false });
+      const saved = await this.store.update("oauthAccounts", account.id, (old) => {
+        if (leaseId) releaseGatewaySession(old, leaseId);
+        else old.active_concurrency = Math.max(0, asInt(old.active_concurrency) - 1);
+        return withTimestamps(old, { create: false });
       });
+      if (leaseId) setActive(account, asInt(saved.active_concurrency));
     } catch { /* account may have been removed while request was in flight */ }
   }
 
@@ -649,7 +696,11 @@ export class ClaudeGateway {
     let outbound: Omit<RewriteResult, "rewritten"> = { payload, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough" };
     try {
       for (;;) {
-        outbound = await this.prepareRequest(account, payload, { ...req.headers, "x-claude-code-session-id": selected.sessionId || requestSession }, countTokens);
+        const sessionId = selected.sessionId || requestSession;
+        outbound = await this.prepareRequest(account, withSessionIdentity(payload, sessionId), { ...req.headers, "x-claude-code-session-id": sessionId }, countTokens);
+        // A captured template must not replace the scheduler's real identity
+        // with a fixed placeholder or a fresh ID on every request.
+        outbound.headers['x-claude-code-session-id'] = sessionId;
         result = await this.upstream(account, outbound.payload, { signal: controller.signal, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers });
         const code = result.response?.status || result.status || 502;
         if ((code === 401 || code === 429) && attempt < this.maxRetries) {

@@ -364,7 +364,7 @@ export function publicAuthUser(user: DomainRecord | null | undefined) {
     free_until: user.free_until ?? null,
     discount_rate: user.discount_rate ?? "1.00",
     created_at: user.created_at ?? null,
-    account_policy_access: user.account_policy_access ?? "hidden",
+    account_policy_access: user.effective_account_policy_access ?? user.account_policy_access ?? "hidden",
     can_view_account_policy: Boolean(user.can_view_account_policy),
     can_edit_account_policy: Boolean(user.can_edit_account_policy),
     can_delegate_account_policy: Boolean(user.can_delegate_account_policy ?? user.account_policy_delegate),

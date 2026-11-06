@@ -24,6 +24,8 @@ function text(node) { if (Array.isArray(node)) return node.map(text).join(''); i
 function button(tree, label) { const element = elements(tree, 'button').find(item => text(item.props.children) === label); assert.ok(element, `button ${label}`); return element; }
 function markup(node, names) { if (Array.isArray(node)) return node.map(item => markup(item, names)); if (!React.isValidElement(node)) return node; const { children, ...props } = node.props; if (typeof node.type === 'function') return React.createElement('section', { key: node.key, 'data-component': names.get(node.type) }, markup(children, names)); for (const key of ['variant', 'size', 'tone', 'label', 'hint']) delete props[key]; return React.createElement(node.type, { ...props, key: node.key }, markup(children, names)); }
 function harness(modern, initial = [], behavior = {}) {
+  const refs = []; let refCursor = 0;
+  const useRef = value => refs[refCursor++] ?? (refs[refCursor - 1] = { current: value });
   const state = [...initial], trace = [], effects = [], callbacks = [], pending = []; let cursor = 0;
   const useState = value => { const index = cursor++; if (!(index in state)) state[index] = value; return [state[index], next => { state[index] = typeof next === 'function' ? next(state[index]) : next; trace.push(['state', index, state[index]]); }]; };
   const useEffect = (fn, deps) => effects.push({ fn, deps }), useMemo = fn => fn(), useCallback = (fn, deps) => { callbacks.push({ fn, deps }); return fn; };
@@ -58,7 +60,7 @@ function harness(modern, initial = [], behavior = {}) {
     si: access.isVendor, m4: access.canViewAccountPolicy, p4: access.canEditAccountPolicy, yl: access.isPlatformAdministrator, jk: access.isAccountPolicyHidden, UB: access.isAccountPolicyHiddenError, V9: access.isAccountPolicyReadOnlyError,
     yd: () => trace.push(['hidePolicy']), f9: () => trace.push(['viewPolicy']),
   };
-  const context = vm.createContext({ n: jsxRuntime, _jsx: jsxRuntime.jsx, _jsxs: jsxRuntime.jsxs, Fragment: React.Fragment, p: { useState, useEffect, useMemo, useCallback }, Or: useAuth, Q: request, ...shared, ...dependencies, ...ComponentStubs, Error, URLSearchParams,
+  const context = vm.createContext({ n: jsxRuntime, _jsx: jsxRuntime.jsx, _jsxs: jsxRuntime.jsxs, Fragment: React.Fragment, p: { useState, useEffect, useMemo, useCallback, useRef }, Or: useAuth, Q: request, ...shared, ...dependencies, ...ComponentStubs, Error, URLSearchParams, AbortController,
     F: 'button', ConsoleButton: 'button', bt: 'input', ConsoleCheckbox: 'input', he: 'span', ConsoleBadge: 'span', ge: 'input', ConsoleInput: 'input', nt: 'select', ConsoleSelect: 'select', te: 'label', FieldLabel: 'label', bd: drawer, ConsoleDrawer: drawer, XB: avatar, AccountAvatar: avatar, dx: summary, AccountUsageSummary: summary, Sr: table, ConsoleTable: table,
     oauthAccountsResources: createOauthAccountsApi(transport), outboundProxiesResources: createOutboundProxiesApi(transport), disguiseTemplatesResources: createDisguiseTemplatesApi(transport),
     dependencies, window: { setTimeout(fn, delay) { trace.push(['timer', delay]); pending.push(fn); return 1; }, clearTimeout(id) { trace.push(['clearTimer', id]); } },
@@ -66,9 +68,18 @@ function harness(modern, initial = [], behavior = {}) {
   vm.runInContext((modern ? source + '\nconst migrated=createAccountDetails(dependencies);this.methods={GZ:migrated.AccountDetails,Ph:migrated.AccountDetailsTab};' : fixture.map(entry => entry.before).join('\n') + '\nthis.methods={GZ,Ph};'), context);
   const names = new Map(Object.entries(context.methods).map(([key, value]) => [value, key])); for (const [key, value] of Object.entries({ ...ComponentStubs, drawer, avatar, summary, table })) names.set(value, key);
   const props = { accountId: 'account-a', groups, open: true, onClose: () => trace.push(['close']), onChange: () => trace.push(['change']), canSwitchBackend: true, groupSelectionRequired: false, ...behavior.props };
-  return { state, trace, effects, callbacks, pending, methods: context.methods, names, components: { ...ComponentStubs, drawer, avatar, summary, table }, props, render() { cursor = 0; effects.length = 0; callbacks.length = 0; return context.methods.GZ(props); } };
+  return { state, trace, effects, callbacks, pending, methods: context.methods, names, components: { ...ComponentStubs, drawer, avatar, summary, table }, props, render() { cursor = 0; refCursor = 0; effects.length = 0; callbacks.length = 0; return context.methods.GZ(props); } };
 }
-function compare(before, after, left, right, label) { assert.deepEqual(plain(right, after.names), plain(left, before.names), `${label}: full props/tree`); assert.equal(renderToStaticMarkup(markup(right, after.names)), renderToStaticMarkup(markup(left, before.names)), `${label}: HTML`); assert.deepEqual(plain(after.trace), plain(before.trace), `${label}: side effects`); }
+// Proxy choices deliberately moved out of detail loading into a cancellable
+// policy-tab effect. Retain the frozen comparison for every other side effect.
+function relevantTrace(trace) {
+  return trace.filter((row, index) => !(row[0] === 'request' && row[1].startsWith('/admin/outbound-proxies?'))
+    && !(row[0] === 'state' && row[1] === 19)
+    && !(row[0] === 'filterProxies' && trace[index - 1]?.[0] === 'request' && trace[index - 1][1].startsWith('/admin/outbound-proxies?')))
+    .map(row => row[0] === 'request' && row[2] && Object.keys(row[2]).length === 1 && 'signal' in row[2] ? [row[0], row[1], undefined] : row);
+}
+const currentCopy = value => JSON.parse(JSON.stringify(value).replaceAll('直属子账号上的号 · 仅查看；修改由该供应商操作。', '只读查看；修改由账号归属人操作。'));
+function compare(before, after, left, right, label) { assert.deepEqual(currentCopy(plain(right, after.names)), currentCopy(plain(left, before.names)), `${label}: full props/tree`); assert.equal(currentCopy(renderToStaticMarkup(markup(right, after.names))), currentCopy(renderToStaticMarkup(markup(left, before.names))), `${label}: HTML`); assert.deepEqual(plain(relevantTrace(after.trace)), plain(relevantTrace(before.trace)), `${label}: side effects`); }
 
 test('account details freezes full active implementation including disabled-account delete and unchanged tab DOM', () => {
   assert.equal(fixture.length, 2); for (const entry of fixture) assert.equal(createHash('sha256').update(entry.before).digest('hex'), entry.sha256);
@@ -85,13 +96,13 @@ test('details preserve closed/loading/error/read-only and every editable tab ren
   for (const user of [{ role: 'vendor', can_view_account_policy: false }, { role: 'vendor', can_edit_account_policy: false }, { role: 'vendor', can_edit_account_policy: true }, { role: 'account_viewer' }]) { const before = harness(false, initialFor(data, 'policy'), { user }), after = harness(true, initialFor(data, 'policy'), { user }); compare(before, after, before.render(), after.render(), 'role'); }
 });
 
-test('account detail loading preserves normalization order, proxy query, failure defaults and close reset', async () => {
+test('account detail loading preserves normalization and defers proxy choices until policy opens', async () => {
   for (const failure of [false, new Error('offline'), 'network']) {
     const runs = [];
     for (const modern of [false, true]) {
       const item = harness(modern, [], failure ? { request: () => Promise.reject(failure) } : {}); item.render(); await item.callbacks[0].fn();
       assert.equal(item.state[2], false);
-      if (!failure) { assert.deepEqual(plain(item.trace.filter(row => row[0] === 'request').map(row => row[1])), ['/admin/oauth-accounts/account-a', '/admin/outbound-proxies?limit=1000&available_for_binding=1&inference_backend=native&include_proxy_id=p1']); assert.deepEqual(plain(item.state[9]), ['g1']); assert.equal(item.state[17], 'ABC123'); }
+      if (!failure) { assert.deepEqual(plain(item.trace.filter(row => row[0] === 'request').map(row => row[1])), modern ? ['/admin/oauth-accounts/account-a'] : ['/admin/oauth-accounts/account-a', '/admin/outbound-proxies?limit=1000&available_for_binding=1&inference_backend=native&include_proxy_id=p1']); assert.deepEqual(plain(item.state[9]), ['g1']); assert.equal(item.state[17], 'ABC123'); }
       else { assert.equal(item.state[3], failure instanceof Error ? 'offline' : 'Failed to load account'); assert.deepEqual(plain(item.state[19]), []); }
       item.props.open = false; item.render(); item.effects[1].fn(); assert.equal(item.state[0], null); assert.equal(item.state[20], null); runs.push(item);
     }
@@ -99,14 +110,63 @@ test('account detail loading preserves normalization order, proxy query, failure
   }
 });
 
-test('detail tabs preserve lazy session/disguise load defaults, backend guards and 6000ms notice cleanup', async () => {
-  for (const tab of ['slots', 'disguise', 'runtime']) for (const failure of [false, true]) {
+test('policy proxy catalog and in-flight detail reads abort on close without applying late data', async () => {
+  const item = harness(true, initialFor(data, 'slots')); item.render();
+  assert.equal(item.effects[4].fn(), undefined);
+  item.state[12] = 'policy'; item.render();
+  const cleanup = item.effects[4].fn(); await flush();
+  const request = item.trace.find(row => row[0] === 'request');
+  assert.equal(request[1], '/admin/outbound-proxies?limit=1000&available_for_binding=1&inference_backend=native&include_proxy_id=p1');
+  assert.deepEqual(plain(item.state[19]), proxies);
+  cleanup(); assert.equal(request[2].signal.aborted, true);
+  let finish, signal;
+  const closing = harness(true, [], { request: (_path, opts) => { signal = opts.signal; return new Promise(resolve => { finish = resolve; }); } });
+  closing.render(); const stop = closing.effects[1].fn(); stop(); finish(data); await flush();
+  assert.equal(signal.aborted, true); assert.equal(closing.state[0], null);
+});
+
+test('detail tabs preserve disguise load defaults, backend guards and 6000ms notice cleanup', async () => {
+  // Session loading intentionally moved to a cancellable polling effect;
+  // its behavior is asserted separately below rather than frozen to one GET.
+  for (const tab of ['disguise', 'runtime']) for (const failure of [false, true]) {
     const runs = [];
     for (const modern of [false, true]) { const item = harness(modern, initialFor(data, tab), failure ? { request: () => Promise.reject(new Error('offline')) } : {}); item.render(); item.effects[2].fn(); await flush(); runs.push(item); }
     compare(runs[0], runs[1], runs[0].render(), runs[1].render(), 'lazy load');
   }
   for (const setup of [{ props: { canSwitchBackend: false }, tab: 'runtime' }, { detail: { ...data, account: { ...account, provider: 'openai' } }, tab: 'slots' }]) { const runs = []; for (const modern of [false, true]) { const item = harness(modern, initialFor(setup.detail ?? data, setup.tab), { props: setup.props }); item.render(); item.effects[2].fn(); assert.equal(item.state[12], 'policy'); runs.push(item); } assert.deepEqual(plain(runs[1].trace), plain(runs[0].trace)); }
   const runs = []; for (const modern of [false, true]) { const item = harness(modern, initialFor(data, 'slots', { 4: { scope: 'account-actions', tone: 'ok', message: 'ok' } })); item.render(); const cleanup = item.effects[0].fn(); item.pending[0](); cleanup(); runs.push(item); } assert.deepEqual(plain(runs[1].trace), plain(runs[0].trace));
+});
+
+test('session details poll every five seconds, preserve real data on errors and ignore responses after close/account switch', async () => {
+  const snapshot = { max_sessions: 10, slots: [{ slot_index: 1, status: 'idle', bound_clients: ['wutong'] }], history: [{ action: 'bound', slot_index: 1 }] };
+  let requests = 0;
+  const item = harness(true, initialFor(data), { request: async () => {
+    if (++requests === 2) throw Error('temporary failure');
+    return { ...snapshot, slots: snapshot.slots.map(slot => ({ ...slot, reuse_count: requests - 1 })) };
+  } });
+  item.render();
+  const cleanup = item.effects[3].fn();
+  await flush();
+  assert.equal(item.state[20].slots[0].reuse_count, 0);
+  assert.deepEqual(plain(item.trace.filter(row => row[0] === 'timer')), [['timer', 5000]]);
+  item.pending.shift()(); await flush();
+  assert.equal(item.state[20].slots[0].bound_clients[0], 'wutong');
+  assert.equal(item.state[20].history[0].action, 'bound');
+  item.pending.shift()(); await flush();
+  assert.equal(item.state[20].slots[0].reuse_count, 2);
+  cleanup(); assert.ok(item.trace.some(row => row[0] === 'clearTimer'));
+
+  let resolve;
+  const switching = harness(true, initialFor(data), { request: () => new Promise(done => { resolve = done; }) });
+  switching.render();
+  const stop = switching.effects[3].fn();
+  stop(); resolve(snapshot); await flush();
+  assert.equal(switching.state[20], null);
+  assert.equal(switching.pending.length, 0);
+  for (const props of [{ open: false }, { accountId: 'other' }]) {
+    switching.props = Object.assign(switching.props, props); switching.render();
+    assert.equal(switching.effects[3].fn(), undefined);
+  }
 });
 
 test('status, identity, usage, clear-error, group and machine-code mutation flows retain payloads, notices and busy release', async () => {

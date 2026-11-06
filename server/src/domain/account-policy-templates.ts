@@ -24,7 +24,7 @@ export const DEFAULT_ACCOUNT_POLICY = Object.freeze({
   max_rpm: 60,
   max_tpm: 8_000_000,
   max_concurrent: 5,
-  max_sessions: 10,
+  max_sessions: 100,
   session_ttl_seconds: 3600,
   cooldown_seconds: 60,
   max_retries: 2,
@@ -67,6 +67,13 @@ export const DEFAULT_ACCOUNT_OPTIONS = Object.freeze({
   canonicalCcMessages: true,
 });
 
+// New templates/accounts opt in; missing fields on persisted accounts retain
+// their historical behavior rather than silently rewriting live requests.
+export const DEFAULT_POLICY_TEMPLATE_OPTIONS = Object.freeze({
+  ...structuredClone(DEFAULT_ACCOUNT_OPTIONS),
+  clean: { ...structuredClone(DEFAULT_ACCOUNT_OPTIONS.clean), forceCacheTtl5m: true },
+});
+
 type OptionsRecord = Record<string, unknown>;
 /** Defaults do not validate caller-supplied extension values. Only fields the
  * original normalizer explicitly rewrites have a more specific output type. */
@@ -92,7 +99,7 @@ const objectOrEmpty = (value: unknown): OptionsRecord => isObject(value) ? value
 
 // This mirrors zd() in source/parts/170-zd.js.  In particular, promptEnv and
 // promptOverride are intentionally reset rather than accepted from the API.
-export function normalizeAccountOptions(value: unknown): NormalizedAccountOptions {
+export function normalizeAccountOptions(value: unknown, defaults = DEFAULT_ACCOUNT_OPTIONS): NormalizedAccountOptions {
   const input = objectOrEmpty(value);
   const validate = objectOrEmpty(input.validate);
   const clean = objectOrEmpty(input.clean);
@@ -102,24 +109,24 @@ export function normalizeAccountOptions(value: unknown): NormalizedAccountOption
   const billing = objectOrEmpty(input.billing);
   const flags = Array.isArray(clean.blockedAnthropicBetaFlags)
     ? [...new Set(clean.blockedAnthropicBetaFlags.filter((item) => typeof item === "string").map((item) => item.trim()).filter((item) => item.length <= 128 && /^[A-Za-z0-9._-]+$/.test(item)))].slice(0, 64)
-    : clone(DEFAULT_ACCOUNT_OPTIONS.clean.blockedAnthropicBetaFlags);
+    : clone(defaults.clean.blockedAnthropicBetaFlags);
   return {
-    ...clone(DEFAULT_ACCOUNT_OPTIONS), ...input,
-    validate: { ...clone(DEFAULT_ACCOUNT_OPTIONS.validate), ...validate },
-    clean: { ...clone(DEFAULT_ACCOUNT_OPTIONS.clean), ...clean, blockedAnthropicBetaFlags: flags },
+    ...clone(defaults), ...input,
+    validate: { ...clone(defaults.validate), ...validate },
+    clean: { ...clone(defaults.clean), ...clean, blockedAnthropicBetaFlags: flags },
     override: {
-      ...clone(DEFAULT_ACCOUNT_OPTIONS.override), ...override,
-      userAgent: { ...clone(DEFAULT_ACCOUNT_OPTIONS.override.userAgent), ...objectOrEmpty(override.userAgent) },
-      anthropicVersion: { ...clone(DEFAULT_ACCOUNT_OPTIONS.override.anthropicVersion), ...objectOrEmpty(override.anthropicVersion) },
-      anthropicBeta: { ...clone(DEFAULT_ACCOUNT_OPTIONS.override.anthropicBeta), ...objectOrEmpty(override.anthropicBeta) },
-      extraHeaders: { ...clone(DEFAULT_ACCOUNT_OPTIONS.override.extraHeaders), ...objectOrEmpty(override.extraHeaders) },
+      ...clone(defaults.override), ...override,
+      userAgent: { ...clone(defaults.override.userAgent), ...objectOrEmpty(override.userAgent) },
+      anthropicVersion: { ...clone(defaults.override.anthropicVersion), ...objectOrEmpty(override.anthropicVersion) },
+      anthropicBeta: { ...clone(defaults.override.anthropicBeta), ...objectOrEmpty(override.anthropicBeta) },
+      extraHeaders: { ...clone(defaults.override.extraHeaders), ...objectOrEmpty(override.extraHeaders) },
     },
     promptOverride: { tools: false, systemBlocks: false },
     promptEnv: clone(promptEnv),
-    events: { ...clone(DEFAULT_ACCOUNT_OPTIONS.events), ...events },
-    pool: { ...clone(DEFAULT_ACCOUNT_OPTIONS.pool), ...pool },
-    billing: { ...clone(DEFAULT_ACCOUNT_OPTIONS.billing), ...billing },
-    canonicalCcMessages: typeof input.canonicalCcMessages === "boolean" ? input.canonicalCcMessages : DEFAULT_ACCOUNT_OPTIONS.canonicalCcMessages,
+    events: { ...clone(defaults.events), ...events },
+    pool: { ...clone(defaults.pool), ...pool },
+    billing: { ...clone(defaults.billing), ...billing },
+    canonicalCcMessages: typeof input.canonicalCcMessages === "boolean" ? input.canonicalCcMessages : defaults.canonicalCcMessages,
   };
 }
 
@@ -153,7 +160,7 @@ export function templateInput(body: OptionsRecord = {}, existing: OptionsRecord 
     description: next.description ?? null,
     group_ids: Array.isArray(next.group_ids) ? next.group_ids.map(String) : [],
     policy: normalizeAccountPolicy(next.policy),
-    account_options: normalizeAccountOptions(next.account_options),
+    account_options: normalizeAccountOptions(next.account_options, Object.keys(existing).length ? DEFAULT_ACCOUNT_OPTIONS : DEFAULT_POLICY_TEMPLATE_OPTIONS),
     is_default: Boolean(next.is_default),
   };
 }

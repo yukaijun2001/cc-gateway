@@ -66,7 +66,7 @@ const defaultOAuthOptions: AccountRequestOptions = {
             thinkingHistoryPolicy: "preserve",
             toolUseTrailing: !0,
             capCacheControl: !0,
-            forceCacheTtl5m: !1,
+            forceCacheTtl5m: !0,
             passthroughMaxTokens: !0,
             normalizeSystemToBlocks: !0,
             canonicalizeNonCCTools: !1,
@@ -129,7 +129,7 @@ const defaultOAuthOptions: AccountRequestOptions = {
             thinkingHistoryPolicy: "preserve",
             toolUseTrailing: !0,
             capCacheControl: !0,
-            forceCacheTtl5m: !1,
+            forceCacheTtl5m: !0,
             passthroughMaxTokens: !0,
             normalizeSystemToBlocks: !0,
             canonicalizeNonCCTools: !1,
@@ -251,11 +251,16 @@ function applyAccountPolicyTemplate(e: {policy: AccountPolicy}, t: {group_ids: s
             ...e.policy
         },
         groupIds: i,
-        options: normalizeAccountRequestOptions(t.account_options),
+        options: accountOptionsForKind("oauth", t.account_options),
         droppedGroupIds: a
     }
 }
 function accountOptionsForKind(e: string, t: unknown) {
-    return normalizeAccountRequestOptions(t, e === "api_key" ? defaultApiKeyOptions : defaultOAuthOptions)
+    const defaults = e === "api_key" ? defaultApiKeyOptions : defaultOAuthOptions;
+    // This path edits an existing account. A missing legacy field is not an
+    // instruction to enable the new-account/template default.
+    return normalizeAccountRequestOptions(t, {
+        ...defaults, clean: { ...defaults.clean, forceCacheTtl5m: false }
+    })
 }
 export { promptEnvironmentKeys,defaultOAuthOptions,accountOptionsObject,normalizeAccountRequestOptions,applyAccountPolicyTemplate,accountOptionsForKind,defaultPromptEnvironment,defaultPromptOverride,defaultBlockedBetaFlags,accountBetaFlagPattern,defaultApiKeyOptions };

@@ -5,7 +5,7 @@ export interface SettingRecord<Value = JsonValue> { key: string; value: Value; u
 /** Settings endpoints; caller-owned DTO/query serialization is preserved. */
 export function createSettingsApi({ requestJson }: ResourceTransport) {
   return {
-    listConsoleIdentifier: () => requestJson<{value:string}>("/admin/settings/console-identifier"),
+    listConsoleIdentifier: (signal?: AbortSignal) => signal ? requestJson<{value:string}>("/admin/settings/console-identifier", { signal }) : requestJson<{value:string}>("/admin/settings/console-identifier"),
     list: () => requestJson<SettingRecord[]>("/admin/settings"),
     setValue: (id1: ResourceSegment, body: JsonObject) => requestJson<SettingRecord>(`/admin/settings/${id1}`, { method: 'PUT', body: JSON.stringify(body) }),
     listSmtp: () => requestJson<SmtpConfig>("/admin/settings/smtp"),

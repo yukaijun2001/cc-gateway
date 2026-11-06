@@ -20,6 +20,9 @@ export interface ClientIpResult {clientId: string;rows: ClientIp[];error: string
 export interface ClipboardEnvironment {navigator?: {clipboard?: {writeText?(text: string): Promise<void>}};document?: Document}
 
 export function ClientsPage() {
+    const [page, setPage] = p.useState(1);
+    const [total, setTotal] = p.useState(0);
+    const listRequest = p.useRef<AbortController | null>(null);
     const e = useAuth(le => le.user),
         t = (e == null ? void 0 : e.role) === "admin",
         [r, s] = p.useState<ClientView[]>([]),
@@ -41,13 +44,16 @@ export function ClientsPage() {
         [V, W] = p.useState<GroupRecord[]>([]),
         X = p.useRef(!0),
         L = p.useCallback(async () => {
+            listRequest.current?.abort();
+            const controller = new AbortController();
+            listRequest.current = controller;
             try {
-                const le = await clientResources.list();
-                s(Array.isArray(le) ? le : [])
+                const le = await clientResources.page(page, 100, controller.signal);
+                if (!controller.signal.aborted) { s(le.items ?? []); setTotal(le.total ?? 0); if (le.page !== page) setPage(le.page); }
             } catch {
-                s([])
+                if (!controller.signal.aborted) s([])
             }
-        }, []),
+        }, [page]),
         H = p.useCallback(async () => {
             if (t) try {
                 const le = await clientResources.pending();
@@ -65,10 +71,12 @@ export function ClientsPage() {
             }
         }, []);
     p.useEffect(() => {
-        Promise.all([L(), H(), re()]).finally(() => {
-            u(!1), X.current = !1
-        })
-    }, [L, H, re]);
+        let disposed = false;
+        u(!0);
+        void L().finally(() => { if (!disposed) { u(!1); X.current = !1; } });
+        return () => { disposed = true; listRequest.current?.abort(); };
+    }, [L]);
+    p.useEffect(() => { void Promise.all([H(), re()]); }, [H, re]);
     const ue = () => {
             b(""), j(""), B(!0)
         },
@@ -345,7 +353,7 @@ export function ClientsPage() {
                 columns: De,
                 emptyLabel: "还没有客户端，点击右上角创建。"
             })
-        }), n.jsx(ConsoleModal, {
+        }), d !== "pending" && total > 100 && <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ink-3)]"><span>第 {page} / {Math.max(1, Math.ceil(total / 100))} 页 · 共 {total} 条</span><div className="flex items-center gap-2"><ConsoleButton size="sm" variant="ghost" disabled={o || page <= 1} onClick={() => setPage(value => value - 1)}>上一页</ConsoleButton><ConsoleButton size="sm" variant="ghost" disabled={o || page * 100 >= total} onClick={() => setPage(value => value + 1)}>下一页</ConsoleButton></div></div>, n.jsx(ConsoleModal, {
             open: g,
             title: "新建令牌",
             onClose: () => B(!1),

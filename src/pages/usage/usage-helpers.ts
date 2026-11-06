@@ -19,7 +19,7 @@ export const SK: {value: UsageWindow;label: string}[] = [{
         value: "tokens",
         label: "Token"
     }],
-    Qh: [string,string,string,string,string,string] = ["var(--accent)", "var(--info)", "var(--ok)", "var(--warn)", "var(--ink-2)", "var(--err)"];
+    Qh: [string,string,string,string,string,string] = ["var(--chart-model)", "var(--chart-blue)", "var(--chart-green)", "var(--chart-amber)", "var(--chart-purple)", "var(--chart-red)"];
 export function BA(e: number) {
     return Qh[e % Qh.length]!
 }
