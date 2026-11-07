@@ -51,8 +51,10 @@ def choose_port(bind, start, containers, project, own_ids):
                 continue
             for mapping in mappings or []:
                 bindings.append((int(mapping["HostPort"]), mapping.get("HostIp") or "0.0.0.0", own and endpoint == "80/tcp"))
+    # BaoTa panel, web, database and passive FTP ports stay with the host.
+    reserved = {20, 21, 22, 80, 443, 888, 8888, 1233, 1750, 1777, 3000, 3001, 3306, 5000, 15601}
     for port in range(start, min(start + 100, 65536)):
-        if port == 443:
+        if port in reserved or 39000 <= port <= 40000:
             continue
         matching = [(address, own) for number, address, own in bindings if number == port and overlaps(address, bind)]
         if any(not own for _, own in matching):

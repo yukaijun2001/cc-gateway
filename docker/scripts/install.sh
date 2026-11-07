@@ -13,7 +13,7 @@ Usage: ./docker_install.sh [options]
 
 Examples:
   ./docker_install.sh
-  ./docker_install.sh --public-url http://203.0.113.10:18080
+  ./docker_install.sh --public-url http://152.53.53.64:18080
   ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
 
 Missing Docker prerequisites are installed with apt/dnf on supported Linux,
@@ -21,6 +21,7 @@ or Homebrew + Colima on macOS. Existing business settings, secrets and volumes
 are preserved; APP_DEPLOYED_AT records each apply. --public-url only initializes a new env file. A custom
 SECRETS_DIR is read safely from the env file (or exported environment).
 On a new default install, public IPv4 is detected automatically and HTTP listens on host port 18080 (or the next available port).
+The baota branch keeps BaoTa ports 20-22, 80, 443, 888, 8888, 1233, 1750, 1777, 3000, 3001, 3306, 5000, 15601 and 39000-40000.
 Missing curl/Python 3 detection tools are installed with apt/dnf or Homebrew.
 HELP
 }
@@ -270,6 +271,10 @@ except Exception: raise SystemExit(1)')" || die "Cannot read the existing issuer
   fi
   candidate="$requested"
   while (( candidate <= 65535 )); do
+    case "$candidate" in
+      20|21|22|80|443|888|8888|1233|1750|1777|3000|3001|3306|5000|15601) candidate=$((candidate + 1)); continue ;;
+    esac
+    if (( candidate >= 39000 && candidate <= 40000 )); then candidate=40001; continue; fi
     if issuer_port_available "$candidate"; then
       if [[ "$candidate" != "$requested" ]]; then
         log "Issuer HTTP port $requested is occupied; using $candidate instead."

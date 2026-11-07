@@ -74,11 +74,19 @@ install_linux_packages() {
 
 case "$(uname -s)" in
   Linux)
+    if [[ -d /www/server/panel ]]; then
+      log "BaoTa panel detected. Its Nginx, databases and Docker engine will not be replaced."
+      command -v docker >/dev/null 2>&1 || die "BaoTa host has no Docker command. Install Docker from the BaoTa app store, then rerun. No panel package was changed."
+      linux_daemon_ready || die "BaoTa Docker daemon is not reachable. Start it from the BaoTa Docker app, then rerun. No engine was installed."
+      compose_available || die "BaoTa Docker has no Compose v2. Enable Compose in the BaoTa Docker app, then rerun. Official docker-ce packages were not installed."
+      buildx_available || die "BaoTa Docker has no Buildx. Install the Docker Buildx plugin from the BaoTa Docker app, then rerun. Official docker-ce packages were not installed."
+    else
     engine_needed=0
     if ! command -v docker >/dev/null 2>&1; then engine_needed=1
     elif ! linux_daemon_ready && ! command -v dockerd >/dev/null 2>&1; then engine_needed=1
     fi
     if [[ "$engine_needed" == 1 ]] || ! compose_available || ! buildx_available; then install_linux_packages "$engine_needed"; fi
+    fi
     if ! linux_daemon_ready; then
       if root_command docker info >/dev/null 2>&1; then :
       elif command -v systemctl >/dev/null 2>&1; then root_command systemctl enable --now docker
