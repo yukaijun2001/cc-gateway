@@ -1,1 +1,0 @@
-"// Compatibility path; scheduler implementation is strictly checked in TypeScript.\nexport * from '../../dist/domain/usage-refresh-scheduler.js';\n"
