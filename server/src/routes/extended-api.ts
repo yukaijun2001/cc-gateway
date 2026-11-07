@@ -331,14 +331,13 @@ function policyWriteDenied(user: Row) {
   return accountPolicyWriteError(user);
 }
 
-async function oauthDetail(store: ExtendedContext['store'], account: Row,rows: BackendRecord[]=[],templates: Row[]=[],user: Row | null=null,groups: Row[]=[]) {
+function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],user: Row | null=null,groups: Row[]=[]) {
  const canSeePolicy=accountPolicyVisible(user);
+ const view=accountConsoleView(publicOAuthAccount(account),rows,templates);
+ if(isAccountPoolObserver(user)) view.can_manage=false;
  const recent_errors=rows.filter(v=>v.account_id===account.id&&((v.status_code as number)>=400||v.block_reason)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,100);
- const observedAccount = await withOfficialUsage(store, account);
- const view = accountConsoleView(publicOAuthAccount(observedAccount), rows, templates);
- if (isAccountPoolObserver(user)) view.can_manage = false;
  const shaped=canSeePolicy?view:hidePolicyFields(view);
- const account_: BackendRecord=accountDetailDto(shaped,observedAccount,{groups,templates,rows});
+ const account_: BackendRecord=accountDetailDto(shaped,account,{groups,templates,rows});
  // Policy scalars only exist for operators that may read the account policy;
  // the observed vendor-admin detail carries the 41-key contract above.
  if(canSeePolicy){
@@ -350,23 +349,13 @@ async function oauthDetail(store: ExtendedContext['store'], account: Row,rows: B
   account:account_,
   ...(canSeePolicy?{policy:account.policy??view.policy??null}:{}),
   account_policy_visible:canSeePolicy,
-  cost_windows:accountCostWindows(observedAccount,rows),
+  cost_windows:accountCostWindows(account,rows),
   errors:Array.isArray(account.errors)?account.errors:[],
   recent_errors,
   skip_log:Array.isArray(account.skip_log)?account.skip_log:[],
   stats:(()=>{const s=accountDetailStats(shaped);if(canSeePolicy&&shaped.stats?.session_slots)s.session_slots=shaped.stats.session_slots;return s;})(),
   trend:Array.isArray(account.trend)?account.trend:[],
  };
-}
-
-async function withOfficialUsage(store: ExtendedContext['store'], account: Row) {
- if (account.provider && account.provider !== 'anthropic') return account;
- try {
-  const observed = await readClaudeObservation({ store, account, kind: 'usage' });
-  return observed.account || account;
- } catch {
-  return account;
- }
 }
 
 async function oauthApi(ctx: ExtendedContext, p: string) {
@@ -561,7 +550,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       if (cause?.code?.startsWith?.("license_")) throw new OAuthTokenImportError(cause.status || 402, cause.code, cause.message);
       throw cause;
     }
-    return json(res, 201, await oauthDetail(store, account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 201, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
   }
   if (tail[0]! === "model-usage" && req.method === "GET") {
     const captured = await replicaSummary(store, "models", u);
@@ -977,7 +966,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       return json(res, 403, { error: "Not available for vendor accounts" });
     }
   }
-  if (tail.length === 1 && req.method === "GET") return json(res, 200, await oauthDetail(store, account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+  if (tail.length === 1 && req.method === "GET") return json(res, 200, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
   if (tail.length === 1 && req.method === "PATCH") {
     const b = await readOAuthJson();
     // 2026-10-25 目标站 PATCH /admin/oauth-accounts/{id}（供应商管理员）实测顺序：
@@ -1035,7 +1024,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       b.provider = normalizeClaudeProvider(b.provider);
     }
     const next = await updateOAuthAccount(store, account.id, { ...oauthAccountPatch(vendorSafePatch(b, u)), provider: normalizeClaudeProvider(b.provider ?? account.provider) });
-    return json(res, 200, await oauthDetail(store, next,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 200, oauthDetail(next,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
   }
   // 目标站 DELETE 只归档：200 {"ok":true,"id":…,"status":"archived"}。
   if (tail.length === 1 && req.method === "DELETE") { const next = await updateOAuthAccount(store, account.id, { status: "archived", deleted_at: now() }); return json(res, 200, { ok: true, id: next.id, status: next.status }); }

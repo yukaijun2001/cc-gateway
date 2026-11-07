@@ -566,48 +566,6 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  return json(res,200,{buckets:projected});
 }
 
-function officialUsageAmount(value: unknown) {
- if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
- const source = value as ConsoleRecord;
- for (const key of ['cost_usd','cost','spend_usd','amount_usd','used_amount','used_usd','total_cost']) {
-  const amount = Number(source[key]);
-  if (Number.isFinite(amount)) return amount;
- }
- return null;
-}
-function officialUsageCount(value: unknown, keys: string[]) {
- if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
- const source = value as ConsoleRecord;
- for (const key of keys) {
-  const count = Number(source[key]);
-  if (Number.isFinite(count)) return Math.max(0, count);
- }
- return null;
-}
-/** Official Claude windows override the gateway ledger when Anthropic supplies them. */
-export function officialCostWindows(account: ConsoleRecord) {
- const source = account as ConsoleObjectView;
- const quota = (source.claude_utilization || source.stats?.claude_utilization || null) as ConsoleRecord | null;
- if (!quota) return null;
- const windows: Record<string, ConsoleRecord | null> = {
-  '5h': (quota.five_hour || null) as ConsoleRecord | null,
-  '7d': (quota.seven_day || null) as ConsoleRecord | null,
-  '30d': (quota.thirty_day || quota.thirty_days || null) as ConsoleRecord | null,
- };
- const result: Record<string, number> = {};
- let found = false;
- for (const [label, window] of Object.entries(windows)) {
-  const cost = officialUsageAmount(window);
-  const requests = officialUsageCount(window, ['request_count','requests','req']);
-  const tokens = officialUsageCount(window, ['total_tokens','tokens','token_count']);
-  if (cost === null && requests === null && tokens === null) continue;
-  found = true;
-  if (requests !== null) result[`req_${label}`] = requests;
-  if (tokens !== null) result[`tokens_${label}`] = tokens;
-  if (cost !== null) result[`cost_official_${label}`] = cost;
- }
- return found ? result : null;
-}
 export function accountCostWindows(account: ConsoleRecord, rows: ConsoleRecord[]) {
  const mine=rows.filter(v=>v.account_id===account.id),result: Record<string, number>={};
  for(const [label,duration] of [['5h',5*3600000],['7d',7*86400000],['30d',30*86400000]] as [string, number][]){
@@ -615,9 +573,7 @@ export function accountCostWindows(account: ConsoleRecord, rows: ConsoleRecord[]
   result[`req_${label}`]=sum.requests;result[`tokens_${label}`]=sum.tokens;result[`cost_${label}`]=sum.cost;
   result[`cost_official_${label}`]=selected.reduce((n,v)=>n+num(v.cost_official),0);
   result[`cache_credit_loss_${label}`]=selected.reduce((n,v)=>n+num(v.cache_credit_loss),0);
- }
- const official = officialCostWindows(account);
- return official ? { ...result, ...official } : result;
+ }return result;
 }
 
 /**
