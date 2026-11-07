@@ -23,7 +23,7 @@ ISSUER_TEST_DATABASE_URL=postgresql://localhost/ISOLATED_TEST_DB npm test
 将项目复制到发行方服务器后，无需参数即可运行安装脚本。脚本通过两个独立的公网 IP 查询服务（`api.ipify.org` 和 `checkip.amazonaws.com`）探测公网 IPv4，并部署到 `http://DETECTED_PUBLIC_IP:8787`：
 
 ```bash
-cd /opt/cc-gateway-project/docker/license-issuer
+cd /www/wwwroot/cc-gateway/docker/license-issuer
 ./docker_install.sh
 ```
 

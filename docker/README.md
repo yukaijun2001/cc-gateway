@@ -34,7 +34,7 @@ Git 仓库根目录就是 `cc-gateway-project/`。部署时复制或克隆完整
 默认使用自动探测到的公网 IPv4 进行 HTTP 部署：
 
 ```bash
-cd /opt/cc-gateway-project
+cd /www/wwwroot/cc-gateway
 ./docker_install.sh
 ```
 
@@ -554,10 +554,10 @@ dc up -d --wait --wait-timeout 900
 - Gateway image: **node:22.22.3-bookworm-slim**, built by `server/Dockerfile`; Express entrypoint is `/app/server/dist/index.js`. Original OAuth, uTLS, proxy, onboarding, billing and runtime modules remain under `/app/src/backend` as the image compatibility layout.
 - Gateway port **3000 is never published**. Host port `HTTP_PORT` (default 18080) is served only by nginx. The independent issuer retains its original configured host port.
 - Redis, both PostgreSQL databases, Redpanda, Elasticsearch/Kibana, TLS sidecar, account-runtime controller, Docker metrics and log-indexer remain containerized.
-- Reinstall using `./docker_install.sh --public-url http://152.53.83.250:18080` for a NEW configuration, or `./docker_install.sh` for an existing configuration. Do not delete database volumes or encryption keys during an upgrade.
+- Reinstall using `./docker_install.sh --public-url http://152.53.53.64:18080` for a NEW configuration, or `./docker_install.sh` for an existing configuration. Do not delete database volumes or encryption keys during an upgrade.
 - Installer verification checks the initial/current **platform administrator**, not five pre-created role accounts. Full six-role UI/API acceptance requires creating those roles through their parent consoles.
 - Keep `jwt_secret` and `oauth_token_encryption_key` with the database backups. Rotating `jwt_secret` intentionally invalidates active console tokens but does not change model API keys.
 - Default uninstall removes this project's containers and its three built images (`claude-gateway:local`, `claude-gateway-web:local`, `claude-license-issuer:local`), retaining persistent volumes and secrets. `--purge --yes` deletes only this Compose project's data volumes; it does not run any global prune.
 
 
-The root `docker-compose.yml` includes the existing deployment with `project_directory: ./docker` and `docker/.env`; use it only after the installer has created that file and secrets, with `docker compose --env-file docker/.env -f docker-compose.yml ...`. The explicit env flag is required to preserve custom Compose project names and data-volume identity. The canonical manual command remains `docker-compose --env-file docker/.env -f docker/compose.yml ...` (or `docker compose` where the plugin is installed). Neither entrypoint targets the cloud server implicitly: execute it in `/opt/cc-gateway` on that server.
+The root `docker-compose.yml` includes the existing deployment with `project_directory: ./docker` and `docker/.env`; use it only after the installer has created that file and secrets, with `docker compose --env-file docker/.env -f docker-compose.yml ...`. The explicit env flag is required to preserve custom Compose project names and data-volume identity. The canonical manual command remains `docker-compose --env-file docker/.env -f docker/compose.yml ...` (or `docker compose` where the plugin is installed). Neither entrypoint targets the cloud server implicitly: execute it in `/www/wwwroot/cc-gateway` on that server.
