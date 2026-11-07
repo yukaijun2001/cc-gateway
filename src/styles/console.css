@@ -1,24 +1,24 @@
 /* Preserved console styles: maintain source rules here, not generated public assets. */
 :root {
-  --background: #f6f5f1;
-  --foreground: #1b1a17;
-  --card: #ffffff;
-  --card-foreground: #1b1a17;
-  --popover: #ffffff;
-  --popover-foreground: #1b1a17;
-  --primary: #1b1a17;
-  --primary-foreground: #fbfaf7;
-  --secondary: #f1efea;
-  --secondary-foreground: #2a2824;
-  --muted: #f1efea;
-  --muted-foreground: #6d685f;
-  --accent: #e9e6df;
-  --accent-foreground: #1b1a17;
+  --background: oklch(100% 0 0);
+  --foreground: oklch(14.5% 0 0);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(14.5% 0 0);
+  --popover: oklch(100% 0 0);
+  --popover-foreground: oklch(14.5% 0 0);
+  --primary: oklch(20.5% 0 0);
+  --primary-foreground: oklch(98.5% 0 0);
+  --secondary: oklch(97% 0 0);
+  --secondary-foreground: oklch(20.5% 0 0);
+  --muted: oklch(97% 0 0);
+  --muted-foreground: oklch(55.6% 0 0);
+  --accent: oklch(97% 0 0);
+  --accent-foreground: oklch(20.5% 0 0);
   --destructive: oklch(57.7% .245 27.325);
   --destructive-foreground: oklch(100% 0 0);
-  --border: #e6e2da;
-  --input: #e6e2da;
-  --ring: #a9a49a;
+  --border: oklch(92.2% 0 0);
+  --input: oklch(92.2% 0 0);
+  --ring: oklch(70.8% 0 0);
   --chart-1: oklch(81% .1 252);
   --chart-2: oklch(62% .19 260);
   --chart-3: oklch(55% .22 263);
@@ -35,7 +35,7 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --radius: 14px;
+  --radius: .625rem;
   --shadow-x: 0;
   --shadow-y: 1px;
   --shadow-blur: 3px;
@@ -57,34 +57,33 @@
   --color-orange: #ff9500;
   --color-purple: #af52de;
   --color-red: #ff3b30;
-  --color-gray-1: #1b1a17;
-  --color-gray-2: #4c4841;
-  --color-gray-3: #6d685f;
-  --color-gray-4: #9a948a;
-  --color-gray-5: #cfc9bf;
-  --color-gray-6: #ece8e1;
-  --shadow-card: 0 1px 2px #1b1a1705, 0 6px 18px #1b1a1708;
+  --color-gray-1: #1d1d1f;
+  --color-gray-2: #6e6e73;
+  --color-gray-3: #86868b;
+  --color-gray-4: #c7c7cc;
+  --color-gray-5: #d2d2d7;
+  --color-gray-6: #e8e8ed;
 }
 .dark {
-  --background: #161513;
-  --foreground: #f4f1ec;
-  --card: #201e1b;
-  --card-foreground: #f4f1ec;
-  --popover: #262320;
-  --popover-foreground: #f4f1ec;
-  --primary: #f4f1ec;
-  --primary-foreground: #1b1a17;
-  --secondary: #292621;
-  --secondary-foreground: #f4f1ec;
-  --muted: #262320;
-  --muted-foreground: #a9a49a;
-  --accent: #322e29;
-  --accent-foreground: #f4f1ec;
+  --background: oklch(14.5% 0 0);
+  --foreground: oklch(98.5% 0 0);
+  --card: oklch(20.5% 0 0);
+  --card-foreground: oklch(98.5% 0 0);
+  --popover: oklch(26.9% 0 0);
+  --popover-foreground: oklch(98.5% 0 0);
+  --primary: oklch(92.2% 0 0);
+  --primary-foreground: oklch(20.5% 0 0);
+  --secondary: oklch(26.9% 0 0);
+  --secondary-foreground: oklch(98.5% 0 0);
+  --muted: oklch(26.9% 0 0);
+  --muted-foreground: oklch(70.8% 0 0);
+  --accent: oklch(37.1% 0 0);
+  --accent-foreground: oklch(98.5% 0 0);
   --destructive: oklch(70.4% .191 22.216);
   --destructive-foreground: oklch(98.5% 0 0);
-  --border: #2f2b26;
-  --input: #38332c;
-  --ring: #6f6a61;
+  --border: oklch(27.5% 0 0);
+  --input: oklch(32.5% 0 0);
+  --ring: oklch(55.6% 0 0);
   --chart-1: oklch(81% .1 252);
   --chart-2: oklch(62% .19 260);
   --chart-3: oklch(55% .22 263);
@@ -103,13 +102,12 @@
   --color-orange: #ff9f0a;
   --color-purple: #bf5af2;
   --color-red: #ff453a;
-  --color-gray-1: #f4f1ec;
-  --color-gray-2: #d8d2c8;
-  --color-gray-3: #a9a49a;
-  --color-gray-4: #7c766c;
-  --color-gray-5: #4a453e;
-  --color-gray-6: #2b2723;
-  --shadow-card: 0 1px 2px #00000047;
+  --color-gray-1: #f5f5f7;
+  --color-gray-2: #aeaeb2;
+  --color-gray-3: #8e8e93;
+  --color-gray-4: #636366;
+  --color-gray-5: #48484a;
+  --color-gray-6: #2c2c2e;
 }
 .recharts-wrapper :focus,.recharts-wrapper :focus-visible {
   outline: none !important;
@@ -357,53 +355,4 @@
 }
 .xterm .xterm-scrollable-element>.shadow.top.left {
   box-shadow: var(--vscode-scrollbar-shadow, #000) 6px 0 6px -6px inset;
-}
-
-/* Console presentation refresh. These rules refine existing page markup
- * without changing routes, data flow, or component behavior. */
-main h1,
-.font-serif {
-  font-family: var(--font-sans);
-  letter-spacing: -0.022em;
-}
-
-main > div,
-main > section {
-  max-width: 1440px;
-}
-
-main section,
-main article,
-main [class*="border"][class*="bg-[var(--surface)]"],
-main [class*="border"][class*="bg-card"] {
-  border-color: var(--border);
-}
-
-main [class*="rounded"][class*="border"][class*="bg-[var(--surface)]"],
-main [class*="rounded"][class*="border"][class*="bg-card"],
-main [class*="border"][class*="bg-[var(--surface)]"]:not([class*="border-b"]):not([class*="border-t"]):not([class*="border-l"]):not([class*="border-r"]) {
-  border-radius: 14px;
-  box-shadow: var(--shadow-card);
-}
-
-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
-main textarea,
-main select {
-  font-family: var(--font-sans);
-  border-radius: 10px;
-}
-
-main table {
-  font-family: var(--font-sans);
-}
-
-main thead,
-main thead th {
-  font-family: var(--font-sans);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-main tbody tr:hover {
-  background: color-mix(in oklch, var(--secondary) 65%, transparent);
 }

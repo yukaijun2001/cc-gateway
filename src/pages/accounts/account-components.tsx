@@ -19,7 +19,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
   const backend = accountBackend(row.inference_backend), docker = backend === 'docker';
   return <div className="relative">
     {selectable && <div className="absolute left-3 top-3 z-10" onClick={event => event.stopPropagation()}><ConsoleCheckbox checked={selected} onChange={event => onSelect?.(event.target.checked)} aria-label={`选择 ${row.name}`} /></div>}
-    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-[14px] p-4 shadow-[var(--shadow-card)] ${onReauthorize ? 'pb-16' : ''} flex flex-col gap-3.5 hover:border-[var(--ring)] hover:shadow-[var(--shadow-pop)] transition-all ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--border)]'}`}>
+    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${onReauthorize ? 'pb-14' : ''} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm transition-all ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--rule)]'}`}>
       <div className="absolute right-3 top-3 flex items-center gap-1.5">{docker && <DockerLogo />}<ProviderLogo provider={row.provider} /></div>
       <div className={`flex items-start gap-2 min-w-0 ${docker ? 'pr-16' : 'pr-8'} ${selectable ? 'pl-7' : ''}`}>
         <AccountAvatar name={row.name} type={row.account_type} />

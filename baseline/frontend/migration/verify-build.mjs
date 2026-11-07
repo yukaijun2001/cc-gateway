@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { frontendInputDigest } from './build-inputs.mjs';
+import { verifyCssPreservation } from './css-preservation.mjs';
 const assets = await readdir(new URL('../../../dist/assets/', import.meta.url));
 assert.equal(assets.filter(x => x.endsWith('.js')).length, 1, 'Exactly one application JS bundle required');
 assert.equal(assets.filter(x => x.endsWith('.css')).length, 1, 'Exactly one application CSS bundle required');
@@ -16,7 +17,5 @@ assert.equal(manifest.legacy_application_modules, 0);
 assert.ok(manifest.application_typescript_modules > 100, 'Application must be built from its TypeScript modules');
 console.log('Verified build freshness against all frontend inputs');
 
-// The console look is intentionally restyled here, so the frozen
-// declaration-equivalence baseline no longer applies. Bundle identity,
-// freshness, Tailwind registration and cascade layers remain enforced.
-console.log('Skipped frozen visual-equivalence baseline: UI restyle is intentional.');
+const cssProof = await verifyCssPreservation(css);
+console.log(`Verified CSS-first visual declaration equivalence: ${cssProof.declarations} declarations, ${cssProof.registered_properties} @property registrations`);
