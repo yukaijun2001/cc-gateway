@@ -9,13 +9,13 @@ export interface SegmentedControlProps<T extends Key> {
   className?: string;
 }
 export function SegmentedControl<T extends Key>({ options, value, onChange, className = '' }: SegmentedControlProps<T>) {
-  return <div className={`inline-flex border border-[var(--rule)] rounded-[3px] overflow-hidden font-mono text-[11px] ${className}`}>
+  return <div className={`inline-flex gap-0.5 rounded-[12px] bg-[var(--secondary)] p-[3px] ${className}`}>
     {options.map((option, index) => <button
       key={option.value}
       type="button"
       aria-pressed={value === option.value}
       onClick={() => onChange(option.value)}
-      className={`px-3 py-1 transition-colors ${value === option.value ? 'bg-[var(--ink)] text-[var(--bg)]' : 'bg-[var(--surface)] text-[var(--ink-2)] hover:bg-[var(--rule-2)]'} ${index < options.length - 1 ? 'border-r border-[var(--rule)]' : ''}`}
+      className={`h-7 px-3 rounded-[9px] text-[12px] font-medium transition-colors ${value === option.value ? 'bg-[var(--card)] text-[var(--foreground)] shadow-[var(--shadow-elev)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
     >{option.label}</button>)}
   </div>;
 }
@@ -23,19 +23,19 @@ export function SegmentedControl<T extends Key>({ options, value, onChange, clas
 export interface FieldLabelProps { label?: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string }
 export function FieldLabel({ label, hint, children, className = '' }: FieldLabelProps) {
   return <div className={`flex flex-col gap-1 ${className}`}>
-    <span className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground">{label}</span>
+    <span className="text-[11px] font-medium text-[var(--muted-foreground)]">{label}</span>
     {children}
     {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
   </div>;
 }
 
 export function ConsoleInput(props: ComponentProps<'input'>) {
-  return <input {...props} className={`border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow ${props.className ?? ''}`} />;
+  return <input {...props} className={`h-9 w-full rounded-[10px] border border-[var(--input)] bg-[var(--card)] px-3 text-[13px] text-[var(--foreground)] transition-[border-color,box-shadow] placeholder:text-[var(--color-gray-4)] hover:border-[var(--ring)] focus:border-[var(--foreground)] focus:outline-none focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--foreground)_10%,transparent)] ${props.className ?? ''}`} />;
 }
 
 export function ConsoleSelect({ className, ...props }: ComponentProps<'select'>) {
   return <div className="relative inline-block w-full">
-    <select {...props} className={`appearance-none w-full border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 pr-7 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow ${className ?? ''}`} />
+    <select {...props} className={`h-9 w-full appearance-none rounded-[10px] border border-[var(--input)] bg-[var(--card)] px-3 pr-8 text-[13px] text-[var(--foreground)] transition-[border-color,box-shadow] hover:border-[var(--ring)] focus:border-[var(--foreground)] focus:outline-none focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--foreground)_10%,transparent)] ${className ?? ''}`} />
     <svg aria-hidden={true} viewBox="0 0 10 6" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-2.5 h-1.5 text-[var(--ink-2)]">
       <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -44,7 +44,7 @@ export function ConsoleSelect({ className, ...props }: ComponentProps<'select'>)
 
 export interface ChildrenClassProps { children?: ReactNode; className?: string }
 export function ConsoleToolbar({ children, className = '' }: ChildrenClassProps) {
-  return <div className={`flex flex-wrap gap-2 items-center p-2.5 bg-[var(--surface)] border border-[var(--rule)] rounded ${className}`}>{children}</div>;
+  return <div className={`flex flex-wrap items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 shadow-[var(--shadow-card)] ${className}`}>{children}</div>;
 }
 
 const badgeClasses: Record<string, string> = {
@@ -57,11 +57,11 @@ const badgeClasses: Record<string, string> = {
 };
 export interface ConsoleBadgeProps { tone?: string; children?: ReactNode }
 export function ConsoleBadge({ tone = 'mute', children }: ConsoleBadgeProps) {
-  return <span className={`inline-block whitespace-nowrap px-2 py-[2px] rounded text-[10px] uppercase tracking-wider font-mono ${badgeClasses[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-[2px] text-[11px] font-medium ${badgeClasses[tone] ?? badgeClasses.mute}`}>{children}</span>;
 }
 
 export function ConsoleSmallTag({ children, className = '' }: ChildrenClassProps) {
-  return <span className={`inline-block px-1.5 py-[1px] rounded-[3px] text-[10px] font-mono bg-[var(--mute-bg)] text-[var(--ink-2)] ${className}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-[8px] bg-[var(--secondary)] px-1.5 py-[1px] text-[11px] text-[var(--muted-foreground)] ${className}`}>{children}</span>;
 }
 
 export interface ConsoleTableRow { id?: Key | null }
@@ -84,9 +84,9 @@ export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRow
   if (rows.length > 200) return <VirtualConsoleTable rows={rows} columns={columns} onRowClick={onRowClick} density={density} />;
   const padding = density === 'comfortable' ? 'px-3 py-3.5' : 'px-3 py-2';
   return <div className="w-full overflow-x-auto">
-    <table className="w-full border-collapse text-[12px]">
-      <thead><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-        {columns.map(column => <th key={column.key} className={`px-3 py-2 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
+    <table className="w-full border-separate border-spacing-0 text-[12.5px]">
+      <thead><tr>
+        {columns.map(column => <th key={column.key} className={`whitespace-nowrap border-b border-[var(--border)] bg-[var(--secondary)] px-3 py-2 text-left text-[11px] font-medium text-[var(--muted-foreground)] ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
       </tr></thead>
       <tbody>{rows.map((row, index) => <tr
         key={row.id ?? index}
