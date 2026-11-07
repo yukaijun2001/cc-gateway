@@ -242,9 +242,11 @@ function emptyDashboard(window = "24h") { return { window, bucket: window === "2
 function dateKey(value: unknown, bucket = "day") { const d = new Date((value || Date.now()) as string | number); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function numeric(value: unknown, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
 async function userUsageRows(userId: unknown, window = "24h") {
+  const days = String(window).endsWith("d") ? numeric(String(window).slice(0, -1), 1) : String(window).endsWith("h") ? numeric(String(window).slice(0, -1), 24) / 24 : 1;
+  const since = new Date(Date.now() - Math.max(1, days) * 86400000).toISOString();
   const [usage, logs, clients, groups] = await Promise.all([
-    store.find("usage", (x) => x.user_id === userId),
-    store.find("logs", (x) => x.user_id === userId),
+    store.historyWindow ? store.historyWindow("usage", { userId: String(userId), since }) : store.find("usage", (x) => x.user_id === userId),
+    store.historyWindow ? store.historyWindow("logs", { userId: String(userId), since }) : store.find("logs", (x) => x.user_id === userId),
     store.collection("clients").catch(() => []),
     store.collection("groups").catch(() => []),
   ]);
@@ -257,9 +259,8 @@ async function userUsageRows(userId: unknown, window = "24h") {
   // The request writer records both a usage row and a log. Aggregating both
   // would count each completed request twice; logs are a legacy fallback.
   const source = (usage.length ? usage : logs).map(normalize);
-  const days = String(window).endsWith("d") ? numeric(String(window).slice(0, -1), 1) : String(window).endsWith("h") ? numeric(String(window).slice(0, -1), 24) / 24 : 1;
-  const since = Date.now() - Math.max(1, days) * 86400000;
-  return source.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || t >= since; });
+  const sinceMs = Date.parse(since);
+  return source.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || t >= sinceMs; });
 }
 async function snapshotSummary(key: string, user: HttpUser) {
   if (typeof store?.find !== "function") return null;
@@ -285,11 +286,13 @@ async function dashboardFor(user: HttpUser, window = "24h") {
   const untilMs = Date.now();
   const sinceMs = untilMs - (count * width);
   const rows = await userUsageRows(user.id, window);
-  const logs = await store.find("logs", (x) => x.user_id === user.id);
+  const logs = store.historyWindow
+    ? await store.historyWindow("logs", { userId: String(user.id), since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() })
+    : await store.find("logs", (x) => x.user_id === user.id);
   const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); });
   const requestCount = rows.reduce((n, x) => n + numeric(x.request_count ?? x.count, 1), 0);
   const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
-  const success = scopedLogs.length ? scopedLogs.filter((x) => (x.status_code ?? x.response_status ?? 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
+  const success = scopedLogs.length ? scopedLogs.filter((x) => numeric(x.status_code ?? x.response_status, 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
   const trendMap = new Map();
   // The target dashboard labels hourly buckets without a trailing timezone
   // marker, e.g. `2026-10-22T16:00:00`.
@@ -307,7 +310,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     const item = trendMap.get(labelFor(t));
     if (!item) continue;
     item.total += 1;
-    if ((row.status_code ?? row.response_status ?? 200) < 400 && !row.blocked && !row.block_reason) item.success += 1;
+    if (numeric(row.status_code ?? row.response_status, 200) < 400 && !row.blocked && !row.block_reason) item.success += 1;
     if (row.blocked || row.block_reason) item.blocked += 1;
   }
   const trend = [...trendMap.values()];
@@ -357,7 +360,7 @@ async function overviewFor(url: URL) {
     store.collection("clients"),
     store.collection("oauthAccounts"),
     store.collection("groups"),
-    consoleUsageRows(store),
+    consoleUsageRows(store, { since: new Date(Date.now() - (granularity === "hour" ? 86400000 : 7 * 86400000)).toISOString() }),
   ]);
   const span = granularity === "hour" ? 24 * 3600000 : 7 * 86400000;
   const until = Date.now();
@@ -516,7 +519,7 @@ async function systemComponents() {
       error: null,
     });
   } else {
-    const database = await timedProbe("PostgreSQL", () => store.read());
+    const database = await timedProbe("PostgreSQL", () => store.collection("settings"));
     components.push({
       key: "postgres",
       label: "PostgreSQL",
@@ -553,9 +556,7 @@ async function systemComponents() {
   let templates: Row[] = [];
   let profileReadError: string | null = null;
   try {
-    const state = await store.read();
-    profiles = Array.isArray(state.tlsProfiles) ? state.tlsProfiles : [];
-    templates = Array.isArray(state.disguiseTemplates) ? state.disguiseTemplates : [];
+    [profiles, templates] = await Promise.all([store.collection("tlsProfiles"), store.collection("disguiseTemplates")]);
   } catch (caught) { const cause = caught as RuntimeFailure;
     profileReadError = cause?.message || "TLS profile read failed";
   }
@@ -649,8 +650,13 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
   if (p === "/me/logs" && req.method === "GET") {
     const captured = await snapshotSummary("logs", u);
     if (captured && !url.searchParams.has("since") && !url.searchParams.has("until") && !url.searchParams.has("cursor_id") && !url.searchParams.has("cursor_at")) return json(res, 200, captured);
-    const rows = await store.find("logs", (x) => x.user_id === u.id);
-    return json(res, 200, { items: rows, cursor: null });
+    const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") || 100)));
+    const rows = store.historyWindow
+      ? await store.historyWindow("logs", { userId: String(u.id), clientId: url.searchParams.get("client_id"), since: url.searchParams.get("since"), until: url.searchParams.get("until"), limit: limit + 1, cursorAt: url.searchParams.get("cursor_at"), cursorId: url.searchParams.get("cursor_id") })
+      : await store.find("logs", (x) => x.user_id === u.id);
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    return json(res, 200, { items, cursor: last && rows.length > limit ? { createdAt: last.created_at, id: last.id } : null });
   }
   if (p === "/me/usage" && req.method === "GET") {
     const range = url.searchParams.get("range");
@@ -744,7 +750,7 @@ const routes = createGatewayHttpRouter({
   host: HOST, port: PORT, requestTimeoutMs: REQUEST_TIMEOUT_MS,
   upstreamTimeoutMs: positiveInteger(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS, 120_000),
   applyHttpHeaders, auditRequest, requestOrigin, corsAllowed, json, error, backendError,
-  storeRead: () => store.read(), cachePing: () => cache.ping(),
+  storeRead: () => store.readCollections ? store.readCollections([]) : store.read(), cachePing: () => cache.ping(),
   workerStatus: () => {
     const status = onboardingWorker?.status?.() ?? { enabled: false, running: false };
     return { initialized: onboardingWorker !== null, enabled: status.enabled === true, running: status.running === true };

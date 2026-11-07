@@ -58,18 +58,20 @@ export function usageIdentity(row: ConsoleRecord | null | undefined) {
  // frequently has no trace, so a trace-only key bills that request twice.
  return [row?.user_id||'', row?.client_id||'', account, model, row?.created_at||'', row?.input_tokens??'', row?.output_tokens??'', read, write].join('|');
 }
-export function consoleUsageRows(store: ConsoleStore): Promise<NormalizedConsoleLog[]>;
-export function consoleUsageRows<T extends ConsoleRecord>(store: ConsoleStore, options: { normalize: UsageNormalizer<T> }): Promise<T[]>;
-export function consoleUsageRows(store: ConsoleStore, options: { normalize?: UsageNormalizer }): Promise<ConsoleRecord[]>;
-export async function consoleUsageRows(store: ConsoleStore, { normalize = consoleLog }: { normalize?: UsageNormalizer } = {}): Promise<ConsoleRecord[]> {
+interface UsageQuery { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null }
+export function consoleUsageRows(store: ConsoleStore, options?: UsageQuery): Promise<NormalizedConsoleLog[]>;
+export function consoleUsageRows<T extends ConsoleRecord>(store: ConsoleStore, options: UsageQuery & { normalize: UsageNormalizer<T> }): Promise<T[]>;
+export function consoleUsageRows(store: ConsoleStore, options?: UsageQuery & { normalize?: UsageNormalizer }): Promise<ConsoleRecord[]>;
+export async function consoleUsageRows(store: ConsoleStore, { normalize = consoleLog, since = null, until = null, userId = null, clientId = null, accountIds = null, limit = null, cursorAt = null, cursorId = null }: { normalize?: UsageNormalizer; since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}): Promise<ConsoleRecord[]> {
  const [clients, groups] = await Promise.all([
   typeof store.collection==='function'?store.collection('clients').catch(()=>[]):[],
   typeof store.collection==='function'?store.collection('groups').catch(()=>[]):[],
  ]);
  const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
  const multiplierByClient=new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
- const rawLogs=await store.collection('logs');
- const rawUsage=await store.collection('usage');
+ const query = { since, until, userId, clientId, accountIds, limit, cursorAt, cursorId };
+ const rawLogs = store.historyWindow ? await store.historyWindow('logs', query) : await store.collection('logs');
+ const rawUsage = store.historyWindow ? await store.historyWindow('usage', query) : await store.collection('usage');
  const seen=new Set<string>();
  const rows=[];
  // A completed request persists both a log and a usage row. Prefer the log so
@@ -506,7 +508,15 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
   if(captured&&!hasRangeFilters&&requestedLimit===50)return json(res,200,captured);
  }
  const params=url.searchParams;
- const [allRows,accounts]=await Promise.all([consoleUsageRows(store),store.collection('oauthAccounts')]);
+ const range=params.get('range');
+ const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null);
+ const until=params.get('until');
+ const exact=params.get('created_at');
+ const historySince=exact||since;
+ const historyUntil=exact?new Date(Date.parse(exact)+999).toISOString():until;
+ const logCursor=params.get('cursor_id')||params.get('cursor');
+ const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:p==='/me/logs'?Math.max(1,Math.min(1000,Number(params.get('limit'))||100))+(logCursor?0:1):null,cursorAt:params.get('cursor_at'),cursorId:logCursor};
+ const [allRows,accounts]=await Promise.all([consoleUsageRows(store,usageQuery),store.collection('oauthAccounts')]);
  const usageClientIds=new Map<unknown, unknown>();
  if(p==='/me/usage'){
   const capturedUsage=await replicaSummary(store,'usage',u);
@@ -525,14 +535,14 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  // 普通用户和观察员只看自己令牌产生的记录。观察员的账号池是只读视图，不能把全站用量混进个人用量页。
  let rows=u.role==='admin'?allRows:(u.role==='vendor'?allRows.filter(visibleAccount):allRows.filter(v=>v.user_id===u.id));
  if(p==='/me/usage'&&usageClientIds.size)rows=rows.map(row=>row.client_id?row:{...row,client_id:usageClientIds.get(row.client_name)||null});
- const range=params.get('range');const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null),until=params.get('until');
- const exact=params.get('created_at');if(exact)rows=rows.filter(v=>Date.parse((v.created_at) as string)>=Date.parse(exact)&&Date.parse((v.created_at) as string)<Date.parse(exact)+1000);
+ if(exact)rows=rows.filter(v=>Date.parse((v.created_at) as string)>=Date.parse(exact)&&Date.parse((v.created_at) as string)<Date.parse(exact)+1000);
  if(since)rows=rows.filter(v=>Date.parse((v.created_at) as string)>=Date.parse(since));if(until)rows=rows.filter(v=>Date.parse((v.created_at) as string)<=Date.parse(until));
  for(const [param,field] of [['client_id','client_id'],['model','request_model']] as [string, string][])if(params.get(param))rows=rows.filter(v=>(field==='model'?v.request_model||v.model:v[field])===params.get(param));
  if(params.get('owner_user_id'))rows=rows.filter(v=>ownerOf(v)===params.get('owner_user_id'));
  if(p==='/me/logs'){
   // Logs are individual requests; imported usage aggregates are chart-only.
-  const ids=new Set((await store.collection('logs')).map(v=>v.id));rows=rows.filter(v=>ids.has(v.id)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(b.id).localeCompare(String(a.id)));
+  const rawLogs=store.historyWindow?await store.historyWindow('logs',usageQuery):await store.collection('logs');
+  const ids=new Set(rawLogs.map(v=>v.id));rows=rows.filter(v=>ids.has(v.id)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(b.id).localeCompare(String(a.id)));
   const cursor=params.get('cursor_id')||params.get('cursor');if(cursor){const index=rows.findIndex(v=>v.id===cursor);if(index<0)return error(res,400,'invalid_cursor','日志游标已失效，请刷新');rows=rows.slice(index+1);}
   const limit=Math.max(1,Math.min(1000,Number(params.get('limit'))||100));const items=rows.slice(0,limit);
   return json(res,200,{items,cursor:rows.length>limit?{createdAt:items.at(-1)!.created_at,id:items.at(-1)!.id}:null});

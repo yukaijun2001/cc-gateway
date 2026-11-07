@@ -13,9 +13,11 @@ export interface BackendState {
 export interface BackendRepository {
   init(): Promise<unknown>;
   read(): Promise<BackendState>;
+  readCollections?(names: string[]): Promise<Record<string, unknown>>;
   collection(name: string): Promise<BackendRecord[]>;
   clientPage?(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }): Promise<{ items: BackendRecord[]; total: number; page: number; limit: number }>;
   clientUsage?(ids: string[]): Promise<{ usage: BackendRecord[]; logs: BackendRecord[] }>;
+  historyWindow?(name: 'logs' | 'usage', query?: { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null }): Promise<BackendRecord[]>;
   find(name: string, predicate?: (record: BackendRecord) => unknown): Promise<BackendRecord[]>;
   get(name: string, id: unknown): Promise<BackendRecord | null>;
   insert<T extends BackendRecord>(name: string, record: T): Promise<T>;

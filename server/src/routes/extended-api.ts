@@ -464,7 +464,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (!tail.length && req.method === "GET") {
     const all = accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners));
     const readOnly = isAccountPoolObserver(u);
-    const usageRows=await consoleUsageRows(store);
+    const usageRows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
     const templates=await store.collection("disguiseTemplates");
     const policyVisible=accountPolicyVisible(u);
     const views=all.map(item=>accountConsoleView(publicOAuthAccount(item),usageRows,templates));
@@ -555,7 +555,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (tail[0]! === "model-usage" && req.method === "GET") {
     const captured = await replicaSummary(store, "models", u);
     if (captured && !url.searchParams.has("ids")) return json(res, 200, captured);
-    return json(res,200,modelUsage(await consoleUsageRows(store),accounts.filter(v=>!v.deleted_at&&accountVisible(v,u,owners)&&(!url.searchParams.get("ids")||url.searchParams.get("ids")!.split(",").includes(v.id!))).map(v=>v.id)));
+    const modelAccounts=accounts.filter(v=>!v.deleted_at&&accountVisible(v,u,owners)&&(!url.searchParams.get("ids")||url.searchParams.get("ids")!.split(",").includes(v.id!)));
+    return json(res,200,modelUsage(await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: modelAccounts.map(v=>String(v.id)) }),modelAccounts.map(v=>v.id)));
   }
   if (tail[0]! === "usage-windows" && req.method === "GET") {
     const captured = await replicaSummary(store, "windows", u);
@@ -579,7 +580,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     // target answers 404 for a single unknown id and 409 + rejected_account_ids
     // when a batch mixes resolvable and unresolvable ids.  `all` ignores the
     // ids filter entirely (target returns the full report, not a subset).
-    const usageRowsForIds = await consoleUsageRows(store);
+    const usageRowsForIds = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: (tail[1]! === "all" ? visible : requestedIds).map(String) });
     const knownIds = new Set(accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners)).map((item) => item.id));
     if (tail[1]! !== "all" && requestedIds.length) {
       const rejected = [...new Set(requestedIds.filter((id) => !knownIds.has(id)))];
@@ -599,7 +600,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (tail[0]! === "today-summary" && req.method === "GET") {
     const captured = await replicaSummary(store, "today", u);
     if (captured && !url.searchParams.has("since") && !url.searchParams.has("until")) return json(res, 200, captured);
-    const rows=await consoleUsageRows(store), ownerByAccount=new Map<unknown, unknown>(accounts.map(a=>[a.id,a.owner_user_id]));
+    const rows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() }), ownerByAccount=new Map<unknown, unknown>(accounts.map(a=>[a.id,a.owner_user_id]));
     const selected=rows.filter(v=>{
       if(isAdmin(u)) return true;
       const owner=v.account_id?ownerByAccount.get(v.account_id):v.user_id;
@@ -623,7 +624,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     const nowMs = Date.now();
     const isAvailable = (x: Row) => x.status === "active" && x.health_status !== "unhealthy";
     const activeLeases = (list: Row[]) => list.reduce((n, v) => n + (Array.isArray(v.gateway_leases) ? v.gateway_leases.filter((l) => Number(l.expires_at) > nowMs).length : 0), 0);
-    const usageRows = await consoleUsageRows(store);
+    const usageRows = await consoleUsageRows(store, { since: new Date(nowMs - 60000).toISOString(), accountIds: visible.map(item => String(item.id)) });
     const rpmOf = (list: Row[]) => { const ids = new Set<unknown>(list.map((x) => x.id)); return usageRows.filter((v) => ids.has(v.account_id) && Date.parse(v.created_at as string) > nowMs - 60000).length; };
     // The observed target payload carries exactly three counters per scope and
     // no total_accounts key at all.
@@ -1177,7 +1178,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
       const ts = Date.parse((row.created_at || row.createdAt || row.timestamp || "") as string);
       return Number.isFinite(ts) && ts >= startMs && ts <= endMs;
     };
-    const rows: BackendRecord[]=(await consoleUsageRows(store)).filter(inRange).filter(row=>row.account_id?visibleIds.has(row.account_id):(isAdmin(u)||row.user_id===u.id)).map(row=>({...row,requests:Number(row.request_count??1),tokens:row.total_tokens,cost:row.cost}));
+    const rows: BackendRecord[]=(await consoleUsageRows(store, { since: new Date(startMs).toISOString(), until: new Date(endMs).toISOString(), accountIds: [...visibleIds].map(String) })).filter(inRange).filter(row=>row.account_id?visibleIds.has(row.account_id):(isAdmin(u)||row.user_id===u.id)).map(row=>({...row,requests:Number(row.request_count??1),tokens:row.total_tokens,cost:row.cost}));
     const empty = () => ({ requests: 0, tokens: 0, cost: 0, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, model_usage: { opus: 0, fable: 0 } });
     const add = (target: ReturnType<typeof empty>, row: BackendRecord) => {
       target.requests += Number(row.requests || row.request_count || 0);

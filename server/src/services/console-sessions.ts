@@ -17,6 +17,8 @@ export interface SessionRecord {
   updated_at: string;
 }
 export interface SessionRepository {
+  sessionByTokenHash?(hash: string): Promise<SessionRecord | null>;
+  touchSession?(id: string, at: string): Promise<unknown>;
   get(collection: "users", id: string): Promise<SessionUser | null>;
   find(collection: "sessions", predicate: (item: SessionRecord) => boolean): Promise<SessionRecord[]>;
   insert(collection: "sessions", record: SessionRecord): Promise<unknown>;
@@ -55,12 +57,16 @@ export class ConsoleSessions {
     try { claims = verifyConsoleToken(token, { env: this.options.env, now: this.options.clock() }); }
     catch { return null; }
     const hash = tokenHash(token);
-    const session = (await this.repository.find("sessions", item => item.token_hash === hash))[0];
+    const session = this.repository.sessionByTokenHash
+      ? await this.repository.sessionByTokenHash(hash)
+      : (await this.repository.find("sessions", item => item.token_hash === hash))[0];
     const expiresAt = session ? Date.parse(session.expires_at) : NaN;
     if (!session || session.user_id !== claims.userId || session.revoked_at
       || !Number.isFinite(expiresAt) || expiresAt <= this.options.clock()) return null;
-    if (touch) {
-      await this.repository.update("sessions", session.id, item => ({ ...item, last_seen_at: new Date(this.options.clock()).toISOString() }));
+    if (touch && this.options.clock() - Date.parse(session.last_seen_at) >= 60_000) {
+      const at = new Date(this.options.clock()).toISOString();
+      if (this.repository.touchSession) await this.repository.touchSession(session.id, at);
+      else await this.repository.update("sessions", session.id, item => ({ ...item, last_seen_at: at }));
     }
     const user = await this.repository.get("users", session.user_id);
     if (!user || user.status !== "active" || user.deleted_at) return null;

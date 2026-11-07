@@ -340,7 +340,8 @@ export async function handleNewBuildApi({ req, res, url, store, u, json, error, 
     if (client.owner_user_id !== u.id && u.role !== "admin") return error(res, 403, "forbidden", "Client belongs to another user") ?? true;
     const requestedDays = Number(url.searchParams.get("days") || 30);
     const days = Number.isFinite(requestedDays) ? Math.min(90, Math.max(1, Math.trunc(requestedDays))) : 30;
-    const logs = await store.find("logs", (row) => row.client_id === client.id);
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const logs = store.historyWindow ? await store.historyWindow("logs", { clientId: String(client.id), since }) : await store.find("logs", (row) => row.client_id === client.id);
     const ips = summarizeClientIpLogs(logs, {
       days,
       allowedIps: Array.isArray(client.allowed_ips) ? client.allowed_ips : [],

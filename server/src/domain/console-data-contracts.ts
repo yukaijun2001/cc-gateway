@@ -19,6 +19,7 @@ export interface ConsoleObjectView extends ConsoleRecord {
 export interface ConsoleStore {
   collection(name: string): Promise<ConsoleRecord[]>;
   find?(name: string, predicate: (row: ConsoleRecord) => boolean): Promise<ConsoleRecord[]>;
+  historyWindow?(name: 'logs' | 'usage', query?: { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null }): Promise<ConsoleRecord[]>;
 }
 export type UsageNormalizer<T extends ConsoleRecord = ConsoleRecord> = (row: ConsoleRecord, multiplier?: number) => T;
 export interface ConsoleApiContext {

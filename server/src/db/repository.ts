@@ -157,11 +157,64 @@ export async function readClientUsage(client: PoolClient, ids: string[]) {
   return { usage: await read('usage'), logs: await read('logs') };
 }
 
-export async function readState(client: PoolClient): Promise<DomainState> {
+export interface HistoryQuery {
+  since?: string | number | Date | null;
+  until?: string | number | Date | null;
+  userId?: string | null;
+  clientId?: string | null;
+  accountIds?: string[] | null;
+  limit?: number | null;
+  cursorAt?: string | null;
+  cursorId?: string | null;
+}
+
+function historyTimestamp(value: string | number | Date | null | undefined): string | null {
+  if (value == null || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+/** Read only the history window a console page can display. Column filters use
+ * indexes; exceptional legacy JSON values remain visible through OR fallbacks. */
+export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usage', query: HistoryQuery = {}): Promise<DomainRow[]> {
+  const entity = entityFor(name);
+  const since = historyTimestamp(query.since), until = historyTimestamp(query.until);
+  const clauses = ["($1::timestamptz IS NULL OR created_at >= $1 OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz >= $1))",
+    "($2::timestamptz IS NULL OR created_at <= $2 OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz <= $2))"];
+  const parameters: unknown[] = [since, until];
+  const add = (column: string, value: string | null | undefined) => {
+    if (!value) return;
+    parameters.push(value);
+    const marker = `$${parameters.length}`;
+    clauses.push(`(${quote(column)}::text = ${marker} OR extras->>'${column}' = ${marker})`);
+  };
+  add('user_id', query.userId);
+  add('client_id', query.clientId);
+  if (query.accountIds) {
+    parameters.push(query.accountIds);
+    const marker = `$${parameters.length}`;
+    clauses.push(`(account_id::text = ANY(${marker}::text[]) OR oauth_account_id::text = ANY(${marker}::text[]) OR extras->>'account_id' = ANY(${marker}::text[]) OR extras->>'oauth_account_id' = ANY(${marker}::text[]))`);
+  }
+  if (query.cursorAt || query.cursorId) {
+    parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);
+    clauses.push(`((created_at, id) < ($${parameters.length - 1}::timestamptz, $${parameters.length}::uuid) OR ($${parameters.length - 1}::timestamptz IS NULL AND id::text < $${parameters.length}::text))`);
+  }
+  const limit = Number.isFinite(Number(query.limit)) ? Math.min(5000, Math.max(1, Math.trunc(Number(query.limit)))) : null;
+  if (limit !== null) parameters.push(limit);
+  const result = await client.query(`SELECT * FROM ${quote(entity.table)} WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC NULLS LAST, id DESC${limit === null ? '' : ` LIMIT $${parameters.length}`}`, parameters);
+  return result.rows.map((row: DatabaseRow) => decode(row, entity));
+}
+
+export async function readSessionByTokenHash(client: PoolClient, hash: string): Promise<DomainRow | null> {
+  const result = await client.query("SELECT * FROM sessions WHERE (NOT extras ? 'token_hash' AND token_hash = $1) OR (extras ? 'token_hash' AND extras->'token_hash' = to_jsonb($1::text)) ORDER BY ordinal, id LIMIT 1", [hash]);
+  return result.rows[0] ? decode(result.rows[0], entityFor('sessions')) : null;
+}
+
+export async function readState(client: PoolClient, names = Object.keys(ENTITIES)): Promise<DomainState> {
   const metadata = await client.query('SELECT schema_version, created_at, updated_at FROM gateway_metadata WHERE singleton = true');
   const raw = metadata.rows[0] || {};
   const state: DomainState = { schema_version: Number(raw.schema_version || 1), created_at: raw.created_at?.toISOString() || new Date().toISOString(), updated_at: raw.updated_at?.toISOString() || new Date().toISOString() };
-  for (const name of Object.keys(ENTITIES)) state[name] = await readCollection(client, name);
+  for (const name of names) state[name] = await readCollection(client, name);
   return state;
 }
 

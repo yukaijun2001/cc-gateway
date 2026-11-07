@@ -751,11 +751,13 @@ export class BackendService {
   async clientUsageAmounts(selectedClients?: BackendRecord[]) {
     const selectedIds = selectedClients ? new Set(selectedClients.map(row => row.id)) : null;
     if (selectedIds?.size === 0) return new Map<unknown, number>();
-    const history = selectedIds && this.store.clientUsage
-      ? await this.store.clientUsage([...selectedIds] as string[]) : null;
+    const clientIds = selectedIds
+      ? [...selectedIds] as string[]
+      : (await this.store.collection("clients").catch(() => [])).map(client => String(client.id));
+    const history = clientIds.length && this.store.clientUsage ? await this.store.clientUsage(clientIds) : null;
     const [usage, logs, clients, groups] = await Promise.all([
-      history ? history.usage : this.store.collection("usage").catch(() => []),
-      history ? history.logs : this.store.collection("logs").catch(() => []),
+      history ? history.usage : clientIds.length ? this.store.collection("usage").catch(() => []) : [],
+      history ? history.logs : clientIds.length ? this.store.collection("logs").catch(() => []) : [],
       selectedClients ?? this.store.collection("clients").catch(() => []),
       this.store.collection("groups").catch(() => []),
     ]);
@@ -1078,16 +1080,19 @@ export class BackendService {
 
   async listLogs(actor: Actor, options: QueryOptions = {}) {
     assertAuthenticated(actor);
-    let logs = await this.store.collection("logs");
+    const pageLimit = Math.min(MAX_PAGE_SIZE, Math.max(1, asInt(options.limit, DEFAULT_PAGE_SIZE)));
+    let logs = this.store.historyWindow
+      ? await this.store.historyWindow("logs", { userId: isAdmin(actor) ? null : String(actor.id), clientId: options.client_id ? String(options.client_id) : null, since: options.since as string | null, until: options.until as string | null, limit: pageLimit + 1, cursorAt: options.cursor_at as string | null, cursorId: options.cursor_id ? String(options.cursor_id) : null })
+      : await this.store.collection("logs");
     if (!isAdmin(actor)) logs = logs.filter((item) => item.user_id === actor.id);
     if (options.client_id) logs = logs.filter((item) => item.client_id === options.client_id);
     if (String(options.blocked) === "true") logs = logs.filter((item) => item.blocked);
     if (options.since) logs = logs.filter((item) => (item.created_at as string) >= (options.since as string));
     if (options.until) logs = logs.filter((item) => (item.created_at as string) <= (options.until as string));
     logs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, asInt(options.limit, DEFAULT_PAGE_SIZE)));
+    const limit = pageLimit;
     let start = 0;
-    if (options.cursor_id) {
+    if (!this.store.historyWindow && options.cursor_id) {
       const index = logs.findIndex((item) => item.id === options.cursor_id || item.trace_id === options.cursor_id);
       if (index >= 0) start = index + 1;
     }
@@ -1098,7 +1103,9 @@ export class BackendService {
 
   async usage(actor: Actor, options: QueryOptions = {}) {
     assertAuthenticated(actor);
-    let rows = await this.store.collection("usage");
+    let rows = this.store.historyWindow
+      ? await this.store.historyWindow("usage", { userId: isAdmin(actor) ? null : String(actor.id), clientId: options.client_id ? String(options.client_id) : null, since: options.since as string | null, until: options.until as string | null })
+      : await this.store.collection("usage");
     if (!isAdmin(actor)) rows = rows.filter((item) => item.user_id === actor.id);
     for (const key of ["client_id", "model"]) if (options[key]) rows = rows.filter((item) => item[key] === options[key]);
     if (options.since) rows = rows.filter((item) => (item.created_at as string) >= (options.since as string));
@@ -1123,7 +1130,10 @@ export class BackendService {
 
   async vendorUsage(actor: Actor, options: QueryOptions = {}) {
     assertVendorOrAdmin(actor);
-    let rows = await this.store.collection("usage");
+    const since = options.since as string | null || (options.days ? new Date(this.clock() - Math.min(366, Math.max(1, asInt(options.days, 7))) * 86400000).toISOString() : null);
+    let rows = this.store.historyWindow
+      ? await this.store.historyWindow("usage", { userId: isVendor(actor) ? String(actor.id) : options.owner_user_id ? String(options.owner_user_id) : null, since, until: options.until as string | null })
+      : await this.store.collection("usage");
     if (isVendor(actor)) rows = rows.filter((item) => item.user_id === actor.id);
     if (options.owner_user_id && isAdmin(actor)) rows = rows.filter((item) => item.user_id === options.owner_user_id);
     if (options.since) rows = rows.filter((item) => (item.created_at as string) >= (options.since as string));

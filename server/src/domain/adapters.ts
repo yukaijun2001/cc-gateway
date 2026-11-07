@@ -1,7 +1,9 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { readCollection, readClientPage, readClientUsage, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readClientPage, readClientUsage, readHistoryWindow, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import type { HistoryQuery } from '../db/repository.js';
+import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
 
 import type { Pool, PoolClient, PoolConfig } from 'pg';
@@ -43,6 +45,7 @@ export class PostgresStore {
   poolOptions: PoolConfig;
   loaded: boolean;
   initPromise: Promise<this> | null;
+  private historyReads = new Map<string, { revision: string; expires: number; rows: Promise<DomainRow[]> }>();
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
@@ -126,7 +129,27 @@ export class PostgresStore {
     } finally { client.release(); }
   }
 
-  async read() { return this.#snapshot(readState); }
+  async read() { return this.#snapshot(client => readState(client)); }
+
+  async readCollections(names: string[]) { return this.#snapshot(client => readState(client, names)); }
+
+  async sessionByTokenHash(hash: string) { return this.#snapshot(client => readSessionByTokenHash(client, hash)); }
+
+  async touchSession(id: string, at: string): Promise<void> {
+    await this.#ready();
+    const client = await this.pool!.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK]);
+      const result = await client.query("UPDATE sessions SET extras = jsonb_set(extras, '{last_seen_at}', to_jsonb($2::text)) WHERE id = $1", [id, at]);
+      if (!result.rowCount) throw new StoreError('not_found', `Record not found: ${id}`);
+      await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw this.#normalizeError(error);
+    } finally { client.release(); }
+  }
 
   async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
     await this.#ready();
@@ -146,13 +169,37 @@ export class PostgresStore {
     } finally { client.release(); }
   }
 
-  async collection(name: string) { return this.#snapshot(client => readCollection(client, name)); }
+  async collection(name: string) {
+    return this.#snapshot(async client => {
+      if (name !== 'logs' && name !== 'usage') return readCollection(client, name);
+      const table = entityFor(name).table;
+      const result = await client.query('SELECT revision::text FROM history_read_revisions WHERE table_name = $1', [table]);
+      const revision = result.rows[0]?.revision as string | undefined;
+      if (revision === undefined) return readCollection(client, name);
+      const existing = this.historyReads.get(name);
+      if (existing?.revision === revision && existing.expires > Date.now()) return existing.rows;
+      const entry = { revision, expires: Date.now() + 30_000, rows: readCollection(client, name) };
+      this.historyReads.set(name, entry);
+      try {
+        const rows = await entry.rows;
+        if (Buffer.byteLength(JSON.stringify(rows)) > 32 * 1024 * 1024 && this.historyReads.get(name) === entry) this.historyReads.delete(name);
+        return rows;
+      } catch (error) {
+        if (this.historyReads.get(name) === entry) this.historyReads.delete(name);
+        throw error;
+      }
+    });
+  }
 
   async clientPage(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }) {
     return this.#snapshot(client => readClientPage(client, options));
   }
 
   async clientUsage(ids: string[]) { return this.#snapshot(client => readClientUsage(client, ids)); }
+
+  async historyWindow(name: 'logs' | 'usage', query: HistoryQuery = {}) {
+    return this.#snapshot(client => readHistoryWindow(client, name, query));
+  }
 
   async find(name: string, predicate: (row: DomainRecord) => boolean = () => true) {
     return (await this.collection(name)).filter(predicate);
@@ -196,6 +243,7 @@ export class PostgresStore {
   }
 
   async close() {
+    this.historyReads.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
     this.loaded = false;
   }
@@ -282,7 +330,7 @@ export function createConfiguredStore({ dataFile, seed = null, env = process.env
     return new PostgresStore(env.DATABASE_URL || env.POSTGRES_URL, {
       seed,
       poolOptions: {
-        max: Number(env.POSTGRES_POOL_MAX || 10),
+        max: Number(env.POSTGRES_POOL_MAX || 30),
         idleTimeoutMillis: Number(env.POSTGRES_IDLE_TIMEOUT_MS || 30_000),
         connectionTimeoutMillis: Number(env.POSTGRES_CONNECT_TIMEOUT_MS || 5_000),
       },

@@ -151,16 +151,21 @@ async function stateOf(store: MonitoringStore): Promise<MonitoringState> {
 }
 
 async function extraArray(store: MonitoringStore, key: string): Promise<MonitoringRow[]> {
+  if (store?.readCollections) {
+    try {
+      const state = await store.readCollections([key]);
+      return Array.isArray(state[key]) ? state[key] as MonitoringRow[] : [];
+    } catch { return []; }
+  }
   const state = await stateOf(store);
   return Array.isArray(state[key]) ? clone(state[key]) : [];
 }
 
 async function moderationArray(store: MonitoringStore) {
-  const [canonical, state] = await Promise.all([
+  const [canonical, legacy] = await Promise.all([
     collection(store, EXTRA.moderation),
-    stateOf(store),
+    extraArray(store, EXTRA.legacyModeration),
   ]);
-  const legacy = Array.isArray(state?.[EXTRA.legacyModeration]) ? state[EXTRA.legacyModeration]! : [];
   const seen = new Set<string>();
   return [...canonical, ...legacy].filter((row) => {
     const key = String(row?.id || `${row?.trace_id || row?.traceId || ""}:${row?.created_at || row?.createdAt || ""}:${row?.decision || ""}`);
@@ -367,9 +372,9 @@ function normalizedLog(row: MonitoringRow = {}): MonitoringLog {
   };
 }
 
-async function requestLogRows(store: MonitoringStore): Promise<MonitoringLog[]> {
+async function requestLogRows(store: MonitoringStore, query: { since?: string | null; until?: string | null; clientId?: string | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}): Promise<MonitoringLog[]> {
   const [rawLogs, users, clients, accounts, groups] = await Promise.all([
-    collection(store, "logs"),
+    store.historyWindow ? store.historyWindow("logs", query) : collection(store, "logs"),
     collection(store, "users"),
     collection(store, "clients"),
     collection(store, "oauthAccounts"),
@@ -617,7 +622,7 @@ async function handleMetrics({ store, res, json, params }: Pick<MonitoringHandle
   }
   const { from, to } = windowBounds(params);
   let rows, accounts;
-  try { [rows, accounts] = await Promise.all([store.collection("logs"), store.collection("oauthAccounts")]); }
+  try { [rows, accounts] = await Promise.all([store.historyWindow ? store.historyWindow("logs", { since: new Date(from).toISOString(), until: new Date(to).toISOString() }) : store.collection("logs"), store.collection("oauthAccounts")]); }
   catch { return send(json, res, 503, { error: "metrics_store_unavailable", message: "指标数据读取失败，请检查数据库连接后重试。" }); }
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   const source = rows.filter((row) => {
@@ -726,11 +731,11 @@ async function handleModeration({ store, res, json, params }: Pick<MonitoringHan
 }
 
 async function handleUsageKeys({ store, res, json, params }: Pick<MonitoringHandlerContext, "res" | "json" | "params"> & { store: MonitoringStore }) {
+  const { from, to } = windowBounds(params);
   const [clients, usageRows] = await Promise.all([
     collection(store, "clients"),
-    consoleUsageRows(store),
+    consoleUsageRows(store, { since: new Date(from).toISOString(), until: new Date(to).toISOString() }),
   ]);
-  const { from, to } = windowBounds(params);
   const filteredRows = usageRows.map(normalizedLog).filter((row) => {
     const t = rowTime(row);
     return !t || (t >= from && t <= to);
@@ -837,7 +842,20 @@ async function handleAudit({ store, res, json, params }: Pick<MonitoringHandlerC
 }
 
 async function handleRequestLogs({ store, req, res, json, error, readJson, params }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore }) {
-  let rows = await requestLogRows(store);
+  const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 50)));
+  const since = params.get("since") || params.get("created_at");
+  const until = params.get("until");
+  const exact = params.get("created_at");
+  const exactMs = exact ? Date.parse(exact) : NaN;
+  const query = {
+    since: Number.isFinite(exactMs) ? new Date(exactMs).toISOString() : since,
+    until: Number.isFinite(exactMs) && /^\d{4}-\d{2}-\d{2}$/.test(exact || "") ? new Date(exactMs + 86400000 - 1).toISOString() : until,
+    clientId: params.get("client_id"),
+    limit: store.historyWindow && !params.get("q") && !params.get("search") ? limit + 1 : null,
+    cursorAt: params.get("cursor_at"),
+    cursorId: params.get("cursor_id") || params.get("cursor"),
+  };
+  let rows = await requestLogRows(store, query);
   const q = String(params.get("q") || params.get("search") || "").trim().toLowerCase();
   if (q) rows = rows.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
   if (params.get("user_email")) rows = rows.filter((row) => textMatch(row.user_email, params.get("user_email")));
@@ -848,7 +866,6 @@ async function handleRequestLogs({ store, req, res, json, error, readJson, param
     rows = rows.filter((row) => groupId === "__none__" ? !row.selected_group_id : row.selected_group_id === groupId);
   }
   if (params.get("model")) rows = rows.filter((row) => String(row.request_model || row.model || "") === String(params.get("model")));
-  if (params.get("client_id")) rows = rows.filter((row) => String(row.client_id || "") === String(params.get("client_id")));
   if (params.get("trace_id")) rows = rows.filter((row) => String(row.trace_id || "") === String(params.get("trace_id")));
   if (params.get("response_status")) rows = rows.filter((row) => String(row.response_status ?? "") === String(params.get("response_status")));
   if (params.get("status")) {
@@ -856,29 +873,12 @@ async function handleRequestLogs({ store, req, res, json, error, readJson, param
     rows = rows.filter((row) => wanted === String(row.status || "") || wanted === "blocked" && row.blocked || wanted === "success" && row.response_status >= 200 && row.response_status < 400 && !row.blocked || wanted === "error" && row.response_status >= 400);
   }
   if (params.get("block_source")) rows = rows.filter((row) => String(row.block_source || "") === String(params.get("block_source")));
-  if (params.get("streaming")) {
-    const wanted = parseBoolFilter(params.get("streaming"));
-    rows = rows.filter((row) => row.streaming === wanted);
-  }
+  if (params.get("streaming")) rows = rows.filter((row) => row.streaming === parseBoolFilter(params.get("streaming")));
   if (params.get("block_reason")) {
     const reasons = String(params.get("block_reason")).split(",").map((value) => value.trim()).filter(Boolean);
     rows = rows.filter((row) => reasons.includes(String(row.block_reason || "")));
   }
-  const exact = params.get("created_at");
-  if (exact) {
-    const exactMs = Date.parse(exact);
-    if (Number.isFinite(exactMs)) rows = rows.filter((row) => {
-      const at = rowTime(row);
-      return /^\d{4}-\d{2}-\d{2}$/.test(exact) ? at >= exactMs && at < exactMs + 86400000 : at === exactMs;
-    });
-  }
-  if (params.get("since")) rows = rows.filter((row) => rowTime(row) >= Date.parse(params.get("since")!));
-  if (params.get("until")) rows = rows.filter((row) => rowTime(row) <= Date.parse(params.get("until")!));
-  rows.sort((a, b) => rowTime(b) - rowTime(a) || String(b.id).localeCompare(String(a.id)));
-  const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 50)));
-  const cursorAt = params.get("cursor_at");
-  const cursorId = params.get("cursor_id") || params.get("cursor");
-  rows = rowsAfterCursor(rows, cursorAt, cursorId);
+  if (!store.historyWindow) rows = rowsAfterCursor(rows, params.get("cursor_at"), params.get("cursor_id") || params.get("cursor"));
   const items = rows.slice(0, limit);
   const next = rows.length > items.length && items.length ? { createdAt: items.at(-1)!.created_at, id: items.at(-1)!.id } : null;
   if (req.method === "GET") return send(json, res, 200, { logs: items, items, cursor: next });
@@ -973,7 +973,7 @@ async function alertMetricSnapshot(store: MonitoringStore, rule: MonitoringRow) 
 export async function evaluateAlertRules(repository: BackendRepository | undefined) {
   const store = repository as MonitoringStore;
   // Storage failures must not masquerade as an empty pool or a healthy loop.
-  const persistedState = await store.read();
+  const persistedState = store.readCollections ? await store.readCollections([EXTRA.rules]) as MonitoringState : await store.read();
   const rawRules = Array.isArray(persistedState[EXTRA.rules]) ? persistedState[EXTRA.rules]! : [];
   if (!rawRules.length) return [];
   const snapshots = await Promise.all(rawRules.map((row) => alertMetricSnapshot(store, normalizeRule(row, row))));

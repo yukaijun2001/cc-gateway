@@ -2,7 +2,7 @@ import type { Actor, BackendRecord, BackendRepository, BackendState } from './ba
 export type BillingRecord = BackendRecord;
 export type BillingActor = Actor;
 export type BillingState = BackendState;
-export type BillingRepository = Pick<BackendRepository, 'read' | 'collection' | 'find' | 'transact'>;
+export type BillingRepository = Pick<BackendRepository, 'read' | 'readCollections' | 'collection' | 'find' | 'transact' | 'historyWindow'>;
 export type BillingFailure = (status: number, code: string, message: string, details?: unknown) => never;
 export interface BillingOptions { env?: NodeJS.ProcessEnv; clock?: () => number; fail?: BillingFailure }
 export interface DecimalOptions { code?: string; label?: string; min?: number; max?: number; scale?: number; nullable?: boolean; nonzero?: boolean; fail?: BillingFailure }

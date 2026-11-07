@@ -1,0 +1,10 @@
+CREATE INDEX request_logs_window_idx ON request_logs(created_at DESC, id DESC);
+CREATE INDEX request_logs_client_window_idx ON request_logs(client_id, created_at DESC);
+CREATE INDEX request_logs_user_window_idx ON request_logs(user_id, created_at DESC);
+CREATE INDEX request_logs_account_window_idx ON request_logs(account_id, created_at DESC);
+CREATE INDEX usage_records_window_idx ON usage_records(created_at DESC, id DESC);
+CREATE INDEX usage_records_client_window_idx ON usage_records(client_id, created_at DESC);
+CREATE INDEX usage_records_user_window_idx ON usage_records(user_id, created_at DESC);
+CREATE INDEX usage_records_account_window_idx ON usage_records(account_id, created_at DESC);
+CREATE INDEX audit_logs_window_idx ON audit_logs(created_at DESC, id DESC);
+CREATE INDEX moderation_logs_window_idx ON moderation_logs(created_at DESC, id DESC);

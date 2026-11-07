@@ -18,7 +18,7 @@
 import { nowIso } from "./schema.js";
 import type { BackendRecord, BackendRepository } from '../services/backend-contracts.js';
 
-type MonitorStore = Partial<Pick<BackendRepository, 'collection'>> | null | undefined;
+type MonitorStore = (Partial<Pick<BackendRepository, 'collection'>> & { historyWindow?(name: 'logs' | 'usage', query?: { since?: string | null; until?: string | null }): Promise<BackendRecord[]> }) | null | undefined;
 interface CacheOptions { hours?: unknown; clients?: BackendRecord[]; accounts?: BackendRecord[]; now?: number }
 interface CacheBucket { bucket: string; requests: number; fullMisses: number; read: number; write: number; write1h: number; input: number }
 interface CacheHour { hour: string; requests: number; staleMisses: number; freshMisses: number; writes: number; writes1h: number }
@@ -245,8 +245,9 @@ export function networkMonitorView(env = process.env) {
 }
 
 export async function readCacheMonitor(store: MonitorStore, { hours = 3, now = Date.now() }: Pick<CacheOptions, 'hours' | 'now'> = {}) {
+  const windowHours = Math.min(24 * 7, Math.max(1, Math.trunc(Number(hours) || 3)));
   const [logs, clients, accounts] = await Promise.all([
-    collection(store, "logs"),
+    store?.historyWindow ? store.historyWindow("logs", { since: new Date(now - windowHours * HOUR).toISOString(), until: new Date(now).toISOString() }) : collection(store, "logs"),
     collection(store, "clients"),
     collection(store, "oauthAccounts"),
   ]);

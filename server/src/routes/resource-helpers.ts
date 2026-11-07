@@ -25,7 +25,7 @@ export function booleanParam(value: unknown) {
 
 export function queryOptions(params: URLSearchParams): QueryOptions {
   const options: QueryOptions = {};
-  for (const key of ["page", "limit", "page_size", "search", "query", "sortBy", "direction", "since", "until", "client_id", "model", "owner_user_id", "granularity", "cursor_id", "blocked", "days"]) {
+  for (const key of ["page", "limit", "page_size", "search", "query", "sortBy", "direction", "since", "until", "client_id", "model", "owner_user_id", "granularity", "cursor_at", "cursor_id", "blocked", "days"]) {
     if (params.has(key)) options[key] = params.get(key);
   }
   return options;

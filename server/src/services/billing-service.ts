@@ -856,7 +856,12 @@ export class BillingService {
 
   async billing(actor: BillingActor) {
     this.#authenticated(actor);
-    const state = await this.store.read();
+    const usageSince = new Date(Date.parse(new Date(this.clock()).toISOString().slice(0, 10) + "T00:00:00.000Z") - 29 * DAY_MS).toISOString();
+    const [planRows, userRows, subscriptionRows, orderRows, settingRows, usageRows] = await Promise.all([
+      this.store.collection("plans"), this.store.collection("users"), this.store.collection("subscriptions"), this.store.collection("orders"), this.store.collection("settings"),
+      this.store.historyWindow ? this.store.historyWindow("usage", { userId: String(actor.id), since: usageSince }) : this.store.collection("usage"),
+    ]);
+    const state = { plans: planRows, users: userRows, subscriptions: subscriptionRows, orders: orderRows, settings: settingRows, usage: usageRows } as BillingState;
     const plans = state.plans;
     const users = state.users;
     const subscriptions = state.subscriptions
