@@ -122,7 +122,7 @@ export function AccountTinyMetric({ label, value, sub, tone }: { label?: ReactNo
 }
 export function ProviderLogo({ provider, size = 24, className = '' }: { provider: string; size?: number; className?: string }) {
   const artwork = accountProviderArtwork[provider]!;
-  return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title={`${artwork.label} 账号`} role="img" aria-label={`${artwork.label} 账号`}><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path fillRule={artwork.fillRule} clipRule={artwork.fillRule} d={artwork.path} /></svg></span>;
+  return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: artwork.logoColor }} title={`${artwork.label} 账号`} role="img" aria-label={`${artwork.label} 账号`}><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path fillRule={artwork.fillRule} clipRule={artwork.fillRule} d={artwork.path} /></svg></span>;
 }
 export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
