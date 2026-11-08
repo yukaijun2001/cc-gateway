@@ -30,7 +30,7 @@ export function RV(e: unknown, t?: string | null, r = "暂无用量数据") {
         available: s,
         percentage: i,
         valueLabel: s ? `${i.toFixed(1)}%` : "—",
-        caption: s ? t || "重置时间未知" : r
+        caption: s ? t || (Number(e) === 0 ? "当前未占用" : "重置时间未知") : r
     }
 }
 export function UV(e: BoundProxyAccount, t = "native") {

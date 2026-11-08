@@ -18,7 +18,10 @@ export function accountCreatedDate(e?: string | number | null) {
 
 export function accountResetLabel(e?: string | number | null) {
     if (!e) return "";
-    const t = new Date(e).getTime() - Date.now();
+    const raw = typeof e === "number" || /^\d+(?:\.\d+)?$/.test(String(e)) ? Number(e) : Date.parse(String(e));
+    if (!Number.isFinite(raw)) return "";
+    const timestamp = raw > 0 && raw < 1e12 ? raw * 1000 : raw;
+    const t = timestamp - Date.now();
     if (t <= 0) return "已重置";
     const r = Math.floor(t / 36e5),
         s = Math.floor(t % 36e5 / 6e4);

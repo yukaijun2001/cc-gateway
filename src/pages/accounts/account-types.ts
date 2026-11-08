@@ -1,6 +1,6 @@
 import type { AccessSubject } from '../../permissions/console-access.ts';
 export type AccountActor = AccessSubject;
-export interface AccountWindow {utilization?: number | null; used_percent?: number | null; resets_at?: string | null; is_active?: boolean | null; extra_usage_enabled?: boolean | null}
+export interface AccountWindow {utilization?: number | null; used_percent?: number | null; resets_at?: string | number | null; is_active?: boolean | null; extra_usage_enabled?: boolean | null}
 export interface AccountLimit {kind?: string; percent?: unknown; resets_at?: unknown; is_active?: unknown; scope?: {model?: {display_name?: unknown} | null} | null}
 export interface AccountUtilization {
   five_hour?: AccountWindow | null; seven_day?: AccountWindow | null; seven_day_sonnet?: AccountWindow | null;
