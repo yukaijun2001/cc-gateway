@@ -199,7 +199,10 @@ export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usag
     parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);
     clauses.push(`((created_at, id) < ($${parameters.length - 1}::timestamptz, $${parameters.length}::uuid) OR ($${parameters.length - 1}::timestamptz IS NULL AND id::text < $${parameters.length}::text))`);
   }
-  const limit = Number.isFinite(Number(query.limit)) ? Math.min(5000, Math.max(1, Math.trunc(Number(query.limit)))) : null;
+  // Callers pass `limit: null` to mean "no limit"; Number(null) is 0, which
+  // would otherwise clamp to LIMIT 1 and drop every row but the newest.
+  const rawLimit = query.limit as unknown;
+  const limit = rawLimit == null || rawLimit === '' || !Number.isFinite(Number(rawLimit)) ? null : Math.min(5000, Math.max(1, Math.trunc(Number(rawLimit))));
   if (limit !== null) parameters.push(limit);
   const result = await client.query(`SELECT * FROM ${quote(entity.table)} WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC NULLS LAST, id DESC${limit === null ? '' : ` LIMIT $${parameters.length}`}`, parameters);
   return result.rows.map((row: DatabaseRow) => decode(row, entity));
