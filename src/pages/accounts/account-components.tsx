@@ -47,7 +47,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
         <AccountUsageBar label="OpenAI 5h" percentage={codexUsage?.five_hour?.used_percent ?? 0} color={accountWindowColors.five_hour} valueLabel={codexUsage?.five_hour ? undefined : '—'} />
         <AccountUsageBar label="OpenAI 7d" percentage={codexUsage?.seven_day?.used_percent ?? 0} color={accountWindowColors.seven_day} valueLabel={codexUsage?.seven_day ? undefined : '—'} />
       </div> : openai ? <div className="rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[10px] text-[var(--ink-3)]">OpenAI API Key 按量计费，无 5h / 7d 订阅额度窗口</div> : <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-        <AccountUsageBar label="5h" percentage={accountUsagePercent(utilization?.five_hour)} color={accountWindowColors.five_hour} />
+        <AccountUsageBar label="5h" percentage={accountUsagePercent(utilization?.five_hour)} color={accountWindowColors.five_hour} valueLabel={row.stats.official_quota_status?.five_hour === 'disabled' ? '无 5h 限制' : undefined} />
         <AccountUsageBar label="7d" percentage={accountUsagePercent(utilization?.seven_day)} color={accountWindowColors.seven_day} />
         <AccountUsageBar label="Fable 5" percentage={accountUsagePercent(fable)} color={accountWindowColors.fable} valueLabel={accountFableAccess(row.stats, row.subscription_info) ?? (fable ? undefined : accountFableWindowLabel(fable))} />
         <AccountUsageBar label="Sonnet" percentage={accountUsagePercent(utilization?.seven_day_sonnet)} color={accountWindowColors.sonnet} />

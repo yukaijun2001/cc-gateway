@@ -15,6 +15,7 @@ export interface AccountStats {
   fable5_cooldown_until?: string | null; fable5_cooldown_remaining_seconds?: number;
   fable5_cooldown_reason?: string | null; disguise?: {learned?: boolean; tools_count?: number};
   claude_utilization?: AccountUtilization | null;
+  official_quota_status?: { five_hour?: 'active' | 'disabled' | 'unknown'; checked_at?: string; source?: string } | null;
   openai_codex_usage?: {five_hour?: AccountWindow | null; seven_day?: AccountWindow | null; [key: string]: unknown} | null;
   [field: string]: unknown;
 }

@@ -1,5 +1,33 @@
 type ObservationStore=Pick<BackendRepository,'get' | 'update' | 'collection'>;
 type ObservationResult={response: Response | null; body: (BackendRecord & {account?: BackendRecord}) | null};
+
+const DISABLED_QUOTA_STATES = new Set(['disabled', 'inactive', 'unlimited', 'not_applicable', 'not_available', 'removed', 'cancelled', 'canceled']);
+const ACTIVE_QUOTA_STATES = new Set(['active', 'enabled', 'allowed', 'limited']);
+
+function quotaState(value: unknown): 'active' | 'disabled' | null {
+ const normalized=String(value??'').trim().toLowerCase().replace(/[ -]+/g,'_');
+ if (DISABLED_QUOTA_STATES.has(normalized)) return 'disabled';
+ if (ACTIVE_QUOTA_STATES.has(normalized)) return 'active';
+ return null;
+}
+
+/** Only explicit upstream fields prove that Anthropic removed a window. */
+function officialFiveHourStatus(body: BackendRecord, response: Response | null): 'active' | 'disabled' | 'unknown' {
+ if (Object.hasOwn(body,'five_hour') && body.five_hour === null) return 'disabled';
+ const window=body.five_hour&&typeof body.five_hour==='object'&&!Array.isArray(body.five_hour) ? body.five_hour as BackendRecord : null;
+ const explicitStates=[window?.status,window?.state,window?.quota_status,body.five_hour_status,body.five_hour_state]
+  .map(quotaState).find(Boolean) as 'active'|'disabled'|undefined;
+ if (explicitStates) return explicitStates;
+ for (const value of [window?.is_active,window?.enabled,window?.active,body.five_hour_enabled,body.five_hour_active]) {
+  if (value === false) return 'disabled';
+  if (value === true) return 'active';
+ }
+ if (Object.hasOwn(body,'five_hour_limit')) return body.five_hour_limit == null ? 'disabled' : 'active';
+ const header=response?.headers.get('anthropic-ratelimit-unified-5h-status')?.trim().toLowerCase();
+ if (header) return DISABLED_QUOTA_STATES.has(header) ? 'disabled' : ACTIVE_QUOTA_STATES.has(header) ? 'active' : 'unknown';
+ if (window && (Object.hasOwn(window,'utilization') || Object.hasOwn(window,'used_percent') || Object.hasOwn(window,'resets_at'))) return 'active';
+ return 'unknown';
+}
 import type { BackendRecord, BackendRepository } from '../services/backend-contracts.js';
 import type { OAuthImportState, OnboardingInput, OnboardingOptions, ClaudeIdentity, SessionTokenInfo, ProxyBinding, OAuthResult, OAuthToken, OAuthFailure } from './oauth-account-contracts.js';
 import {consoleSubscription} from './console-data.js';
@@ -526,7 +554,13 @@ export async function readClaudeObservation({store,account,kind}: {store: Observ
  const body=result.body,identity=kind==='identity'?profileIdentity(body):null;
  if(kind==='identity'&&!identity)fail('claude_observation_failed','Claude 信息读取失败，请检查凭据权限和代理',502);
  const next=await store.update('oauthAccounts',account.id,v=>{
-  if(kind!=='identity')return {...v,claude_utilization:body,usage_updated_at:time(),last_usage_error:null,updated_at:time()};
+ if(kind!=='identity'){
+  const status=officialFiveHourStatus(body,result.response);
+  const next: BackendRecord={...v,claude_utilization:body,usage_updated_at:time(),last_usage_error:null,updated_at:time()};
+  if(status==='disabled') next.official_quota_status={five_hour:'disabled',checked_at:time(),source:'claude_usage'};
+  else delete next.official_quota_status;
+  return next;
+ }
   const email=identity!.email||v.email;
   const derivedName=shouldDeriveName(v.name)?emailAccountName(email):null;
   return {...v,email,account_uuid:identity!.account_uuid??v.account_uuid,organization_uuid:identity!.organization_uuid??v.organization_uuid,subscription_info:identity!.subscription_info??v.subscription_info,last_identity_at:time(),...(derivedName?{name:derivedName,label:derivedName}:{}),updated_at:time()};
