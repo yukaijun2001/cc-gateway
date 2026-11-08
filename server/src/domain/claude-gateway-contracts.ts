@@ -34,6 +34,7 @@ export interface GatewayStore {
 export interface GatewayBackend {
   authenticateClientToken?(token: string): Promise<GatewayRecord | null>;
   appendRequest?(input: GatewayRecord): Promise<unknown>;
+  appendUsage?(input: GatewayRecord): Promise<unknown>;
 }
 export interface GatewayOptions {
   store?: unknown; backend?: GatewayBackend | null; fetchImpl?: GatewayFetch;

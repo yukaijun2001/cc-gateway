@@ -999,14 +999,22 @@ export class BackendService {
     const usage = defaultUsage({
       user_id: userId,
       client_id: input.client_id || null,
+      client_name: input.client_name || null,
+      account_id: input.account_id || input.oauth_account_id || null,
+      oauth_account_id: input.oauth_account_id || input.account_id || null,
       model: input.request_model || input.model || null,
+      request_model: input.request_model || input.model || null,
+      billed_model: input.billed_model || input.request_model || input.model || null,
       created_at: createdAt,
       cost_official_usd: asNumber(input.cost_official_usd ?? input.official_usd),
       spend_usd: asNumber(input.spend_usd),
+      billing_multiplier: input.billing_multiplier ?? null,
       input_tokens: asInt(input.input_tokens),
       output_tokens: asInt(input.output_tokens),
       cache_creation_input_tokens: asInt(input.cache_creation_input_tokens),
       cache_read_input_tokens: asInt(input.cache_read_input_tokens),
+      total_tokens: asInt(input.total_tokens, asInt(input.input_tokens) + asInt(input.output_tokens) + asInt(input.cache_creation_input_tokens) + asInt(input.cache_read_input_tokens)),
+      status_code: asInt(input.status_code, 200),
       request_count: 1,
     });
     await this.store.transact((state) => {

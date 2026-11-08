@@ -507,8 +507,9 @@ export class ClaudeGateway {
 
   async logRequestIfEnabled(category: string, input: GatewayRecord) {
     const categories = await readRequestLogCategories(this.store);
-    if (!categoryEnabled(categories, category)) return;
-    return this.logRequest(input);
+    if (categoryEnabled(categories, category)) return this.logRequest(input);
+    if (category !== "message" || input.blocked === true || !input.account_id || !this.backend?.appendUsage) return;
+    try { await this.backend.appendUsage(input); } catch { /* best effort */ }
   }
 
   async inboundModeration(payload: GatewayRecord, traceId: string, client: GatewayRow, model: string): Promise<GatewayRecord & {blocked?: boolean; status?: number; code?: string; error?: string}> {
