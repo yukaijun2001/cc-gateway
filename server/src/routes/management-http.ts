@@ -6,6 +6,7 @@ export function createManagementHttpHandler({ backend, store, json, error, readJ
   const managed = p === "/admin/clients/pending" ||
     /^\/admin\/clients\/[^/]+\/(?:approve|reject)$/.test(p) ||
     /^\/admin\/groups\/clients\/[^/]+$/.test(p) ||
+    /^\/admin\/users\/[^/]+\/delete-banned$/.test(p) ||
     /^\/admin\/users\/[^/]+\/(?:ban|unban|role)$/.test(p);
   if (!managed) return false;
   if (!admin(u)) return error(res, 403, "forbidden", "Platform administrator role required");
@@ -36,6 +37,8 @@ export function createManagementHttpHandler({ backend, store, json, error, readJ
   }
   match = p.match(/^\/admin\/users\/([^/]+)\/(ban|unban)$/);
   if (match && req.method === "POST") return json(res, 200, await backend.setUserStatus(u, decodeURIComponent(match[1]!), match[2] === "ban" ? "banned" : "active"));
+  match = p.match(/^\/admin\/users\/([^/]+)\/delete-banned$/);
+  if (match && req.method === "DELETE") return json(res, 200, await backend.deleteBannedUser(u, decodeURIComponent(match[1]!)));
   match = p.match(/^\/admin\/users\/([^/]+)\/role$/);
   if (match && req.method === "POST") return json(res, 200, await backend.setUserRole(u, decodeURIComponent(match[1]!), (await readJson(req)).role));
   return false;

@@ -55,7 +55,7 @@ export interface ManagementStore {
 }
 export interface ManagementHttpDependencies extends CommonHttpDependencies {
   store: ManagementStore;
-  backend: Pick<ResourceService, 'setUserStatus' | 'setUserRole'>;
+  backend: Pick<ResourceService, 'setUserStatus' | 'deleteBannedUser' | 'setUserRole'>;
   publicClient(row: ManagementRecord): Record<string, unknown>;
   withTimestamps(row: ManagementRecord, options: { create: false }): ManagementRecord;
 }

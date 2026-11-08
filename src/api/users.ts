@@ -8,6 +8,7 @@ export function createUsersApi({ requestJson }: ResourceTransport) {
     list: (query: string) => requestJson<{ users?: UserRecord[]; total?: number }>(`/admin/users?${query}`),
     ban: (id: string) => requestJson<UserRecord>(`/admin/users/${id}/ban`, { method: 'POST' }),
     unban: (id: string) => requestJson<UserRecord>(`/admin/users/${id}/unban`, { method: 'POST' }),
+    deleteBanned: (id: string) => requestJson<{ ok?: boolean; id?: string }>(`/admin/users/${id}/delete-banned`, { method: 'DELETE' }),
     subscriptions: (id: string) => requestJson<{ subscriptions?: SubscriptionRecord[] }>(`/admin/users/${id}/subscriptions`),
     setRole: (id: string, body: { role: string }) => requestJson<UserRecord>(`/admin/users/${id}/role`, { method: 'POST', body: JSON.stringify(body) }),
     setPermissions: (id: string, body: { permissions: string[] }) => requestJson<UserRecord>(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),

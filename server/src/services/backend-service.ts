@@ -29,6 +29,7 @@ import { importClaudeOAuthToken, hasCredentialInput, rejectCredentialMutation, O
 import { BillingService } from "./billing-service.js";
 import { normalizeIp } from "../domain/ip-allowlist.js";
 import { checkLicenseCapacity, assertLicenseCapacityInState } from "../domain/license-service.js";
+import { transitionAccountRuntime } from "../domain/account-runtime-client.js";
 import { BackendError } from "./backend-error.js";
 export { BackendError } from "./backend-error.js";
 
@@ -744,6 +745,111 @@ export class BackendService {
     assertAdmin(actor);
     if (!["active", "banned", "disabled"].includes(status as string)) fail(400, "invalid_status", "Unsupported status");
     return publicUser(await this.updateCollection("users", id, { status }, { actor, auditAction: "set_user_status" }));
+  }
+
+  async deleteBannedUser(actor: Actor, id: unknown) {
+    assertAdmin(actor);
+    const target = await this.store.get("users", id);
+    if (!target) fail(404, "user_not_found", "User not found");
+    if (String(target.status || "active").toLowerCase() !== "banned") fail(409, "user_not_banned", "Only banned users can be permanently deleted");
+    if (target.role === "admin") fail(409, "admin_user_protected", "Platform administrator accounts cannot be permanently deleted");
+    const targetId = String(id);
+    const targetEmail = identityKey(target.email);
+    const deletionAt = iso(this.clock);
+    const ownedAccounts = await this.store.find("oauthAccounts", (row) => String(row.owner_user_id ?? "") === targetId && !row.deleted_at);
+    for (const account of ownedAccounts) {
+      await transitionAccountRuntime({ ...account, id: String(account.id) }, { status: "deleted", enabled: false, deleted_at: deletionAt });
+    }
+    const deletedCounts = await this.store.transact((state) => {
+      const counts: Record<string, number> = {};
+      const current = state.users.find((row) => String(row.id) === targetId);
+      if (!current) fail(404, "user_not_found", "User not found");
+      if (String(current.status || "active").toLowerCase() !== "banned") fail(409, "user_not_banned", "Only banned users can be permanently deleted");
+      if (current.role === "admin") fail(409, "admin_user_protected", "Platform administrator accounts cannot be permanently deleted");
+      const rowsFor = (name: string) => Array.isArray(state[name]) ? state[name] as BackendRecord[] : [];
+      const idsOwnedByTarget = (name: string) => new Set(rowsFor(name).filter((row) => String(row.owner_user_id ?? "") === targetId).map((row) => String(row.id)));
+      const deletedClientIds = idsOwnedByTarget("clients");
+      const deletedAccountIds = idsOwnedByTarget("oauthAccounts");
+      const deletedProxyIds = idsOwnedByTarget("outboundProxies");
+      const deletedGroupIds = idsOwnedByTarget("groups");
+      const deletedPolicyIds = idsOwnedByTarget("policyTemplates");
+      const directUserData = new Set(["sessions", "oauthStates", "subscriptions", "orders", "usage", "logs", "billingFailures", "moderationLogs", "auditLogs", "monitoring_audit_logs"]);
+      const ownedData = new Set(["clients", "oauthAccounts", "outboundProxies", "groups", "policyTemplates", "onboardingQueue", "onboardingTasks", "onboardingRuns", "onboardingEvents", "bulkRuns", "proxyTestRuns", "vendorUsageQueries", "settings"]);
+      const referencesDeletedResource = (row: BackendRecord) =>
+        (row.client_id != null && deletedClientIds.has(String(row.client_id))) ||
+        (row.account_id != null && deletedAccountIds.has(String(row.account_id))) ||
+        (row.oauth_account_id != null && deletedAccountIds.has(String(row.oauth_account_id))) ||
+        (row.outbound_proxy_id != null && deletedProxyIds.has(String(row.outbound_proxy_id)));
+      const ownedByTarget = (row: BackendRecord) => ["owner_user_id", "created_by_user_id", "actor_user_id"].some((field) => String(row[field] ?? "") === targetId);
+      for (const [collection, value] of Object.entries(state)) {
+        if (!Array.isArray(value)) continue;
+        const rows = value as BackendRecord[];
+        if (collection === "users" || collection === "vendors") {
+          const kept = rows.filter((row) => String(row.id) !== targetId).map((row) => {
+            const next = { ...row };
+            let changed = false;
+            for (const field of ["parent_vendor_id", "agent_id", "invited_by"]) {
+              if (String(next[field] ?? "") === targetId) { next[field] = null; changed = true; }
+            }
+            return changed ? { ...next, updated_at: deletionAt } : next;
+          });
+          if (rows.length !== kept.length) counts[collection] = rows.length - kept.length;
+          state[collection] = kept;
+          continue;
+        }
+        const kept: BackendRecord[] = [];
+        let removed = 0;
+        let changed = false;
+        for (const row of rows) {
+          const rowOwner = String(row.user_id ?? "") === targetId || ownedByTarget(row);
+          const verification = collection === "verificationChallenges" && targetEmail !== "" && identityKey(row.email) === targetEmail;
+          const direct = directUserData.has(collection) && (rowOwner || referencesDeletedResource(row) || (collection === "auditLogs" && String(row.resource_id ?? "") === targetId));
+          const owned = ownedData.has(collection) && ownedByTarget(row);
+          if (verification || owned || direct) {
+            removed += 1;
+            continue;
+          }
+          if (collection === "outboundProxies" && Array.isArray(row.vendor_ids) && row.vendor_ids.map(String).includes(targetId)) {
+            row.vendor_ids = row.vendor_ids.filter((vendorId) => String(vendorId) !== targetId);
+            changed = true;
+          }
+          if (collection === "users" || collection === "vendors") {
+            for (const field of ["parent_vendor_id", "agent_id", "invited_by"]) {
+              if (String(row[field] ?? "") === targetId) { row[field] = null; changed = true; }
+            }
+          }
+          if (collection === "clients" && deletedGroupIds.has(String(row.group_id ?? ""))) {
+            row.group_id = null; changed = true;
+          }
+          if (collection === "oauthAccounts") {
+            if (deletedGroupIds.has(String(row.group_id ?? ""))) { row.group_id = null; changed = true; }
+            if (Array.isArray(row.group_ids)) {
+              const nextGroups = row.group_ids.filter((groupId) => !deletedGroupIds.has(String(groupId)));
+              if (nextGroups.length !== row.group_ids.length) { row.group_ids = nextGroups; changed = true; }
+            }
+            for (const [field, ids] of [["policy_template_id", deletedPolicyIds], ["outbound_proxy_id", deletedProxyIds]] as const) {
+              if (ids.has(String(row[field] ?? ""))) { row[field] = null; changed = true; }
+            }
+          }
+          if (collection === "policyTemplates" && Array.isArray(row.group_ids)) {
+            const nextGroups = row.group_ids.filter((groupId) => !deletedGroupIds.has(String(groupId)));
+            if (nextGroups.length !== row.group_ids.length) { row.group_ids = nextGroups; changed = true; }
+          }
+          if (collection === "settings" && String(row.owner_user_id ?? "") === targetId) {
+            removed += 1;
+            continue;
+          }
+          kept.push(row);
+        }
+        if (removed > 0 || changed) {
+          counts[collection] = removed;
+          state[collection] = kept;
+        }
+      }
+      return counts;
+    });
+    await this.#audit(actor, "delete_banned_user", "users", targetId, { deleted_counts: deletedCounts, status: "banned" });
+    return { ok: true, id: targetId, deleted_counts: deletedCounts };
   }
 
   // ---- Client/API key lifecycle ---------------------------------------

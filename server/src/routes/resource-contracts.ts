@@ -56,6 +56,7 @@ export interface ResourceService {
   listUsers(actor: ResourceActor, options: QueryOptions): Promise<unknown>;
   updateUser(actor: ResourceActor, id: PathId, input: ResourceBody): Promise<unknown>;
   setUserStatus(actor: ResourceActor, id: PathId, status: string): Promise<unknown>;
+  deleteBannedUser(actor: ResourceActor, id: PathId): Promise<unknown>;
   setUserRole(actor: ResourceActor, id: PathId, role: unknown): Promise<unknown>;
   listVendors(actor: ResourceActor, options: { includeUsage: boolean }): Promise<unknown>;
   createVendor(actor: ResourceActor, input: ResourceBody): Promise<unknown>;
