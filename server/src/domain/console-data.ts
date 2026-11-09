@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { priceModelUsage } from './default-model-pricing.js';
 import { liveGatewaySessions, liveGatewayLeases } from './gateway-sessions.js';
 import type { GatewayRow } from './claude-gateway-contracts.js';
+import { isBlockedRequest, normalizeRequestOutcome } from './request-outcome.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
 const num=(v: unknown)=>Number.isFinite(Number(v))?Number(v):0;
@@ -35,6 +36,7 @@ function positiveMultiplier(value: unknown) {
  return Number.isFinite(parsed)&&parsed>0?parsed:null;
 }
 export function consoleLog(row: ConsoleRecord, fallbackMultiplier: unknown=null): NormalizedConsoleLog {
+ row=normalizeRequestOutcome(row);
  const cacheRead=num(row.cache_read??row.cache_read_input_tokens);
  const cacheWrite=num(row.cache_write??row.cache_creation_input_tokens);
  const totalTokens=num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+cacheRead+cacheWrite));
@@ -541,6 +543,7 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  if(since)rows=rows.filter(v=>Date.parse((v.created_at) as string)>=Date.parse(since));if(until)rows=rows.filter(v=>Date.parse((v.created_at) as string)<=Date.parse(until));
  for(const [param,field] of [['client_id','client_id'],['model','request_model']] as [string, string][])if(params.get(param))rows=rows.filter(v=>(field==='model'?v.request_model||v.model:v[field])===params.get(param));
  if(params.get('owner_user_id'))rows=rows.filter(v=>ownerOf(v)===params.get('owner_user_id'));
+ if(params.get('blocked')==='true')rows=rows.filter(isBlockedRequest);
  if(p==='/me/logs'){
   // Logs are individual requests; imported usage aggregates are chart-only.
   const rawLogs=store.historyWindow?await store.historyWindow('logs',usageQuery):await store.collection('logs');
@@ -550,7 +553,7 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
   return json(res,200,{items,cursor:rows.length>limit?{createdAt:items.at(-1)!.created_at,id:items.at(-1)!.id}:null});
  }
  const buckets=new Map<string, ConsoleUsageBucket>();const day=params.get('granularity')==='day'||['7d','30d'].includes(range as string),width=day?86400000:3600000;
- for(const row of rows){const timestamp=Date.parse((row.created_at) as string);if(!Number.isFinite(timestamp))continue;const t=new Date(Math.floor((timestamp+28800000)/width)*width-28800000).toISOString();const key=`${t}|${row.client_id}|${row.request_model}`;const bucket=buckets.get(key)||{t,timestamp:t,client_id:row.client_id??null,client_name:row.client_name||row.client_id||'Claude',model:row.request_model||row.model||'unknown',requests:0,request_count:0,count:0,tokens:0,total_tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,spend_usd:0,blocked:0};const sum=usageSummary([row]);for(const field of ['requests','tokens','input_tokens','output_tokens','cache_read','cache_write','cost'] as const)bucket[field]+=sum[field];bucket.blocked+=Number(Boolean(row.blocked||row.block_reason));bucket.request_count=bucket.requests;bucket.count=bucket.requests;bucket.total_tokens=bucket.tokens;bucket.spend_usd=bucket.cost;buckets.set(key,bucket);}
+ for(const row of rows){const timestamp=Date.parse((row.created_at) as string);if(!Number.isFinite(timestamp))continue;const t=new Date(Math.floor((timestamp+28800000)/width)*width-28800000).toISOString();const key=`${t}|${row.client_id}|${row.request_model}`;const bucket=buckets.get(key)||{t,timestamp:t,client_id:row.client_id??null,client_name:row.client_name||row.client_id||'Claude',model:row.request_model||row.model||'unknown',requests:0,request_count:0,count:0,tokens:0,total_tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,spend_usd:0,blocked:0};const sum=usageSummary([row]);for(const field of ['requests','tokens','input_tokens','output_tokens','cache_read','cache_write','cost'] as const)bucket[field]+=sum[field];bucket.blocked+=Number(isBlockedRequest(row));bucket.request_count=bucket.requests;bucket.count=bucket.requests;bucket.total_tokens=bucket.tokens;bucket.spend_usd=bucket.cost;buckets.set(key,bucket);}
  const projected = [...buckets.values()].map(v => ({
   t: v.t,
   client_id: v.client_id,

@@ -724,7 +724,10 @@ export class ClaudeGateway {
         await done();
         const cancelled = result.cancelled === true || result.error === "client_cancelled";
         if (!cancelled) await this.updateAccountMetrics(account, {}, { statusCode: result.status || 502, error: result.error, latencyMs: completedLatencyMs, concurrent: getActive(account) });
-        await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: cancelled ? "cancelled" : "error", status_code: result.status || 502, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: result.error, account_id: account.id, oauth_account_id: account.id });
+        await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: cancelled ? "cancelled" : "error", status_code: result.status || 502, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: result.error, account_id: account.id, oauth_account_id: account.id,
+          ...(cancelled ? { block_source: "client", block_reason: null, stream_client_disconnected: true,
+            ...(payload.stream ? { stream_terminal_state: "client_cancelled" } : {}),
+            client_disconnect_event: requestAbort.disconnectEvent(), cancellation_phase: "before_headers", retry_count: attempt } : {}) });
         if (cancelled) return;
         return sendError(res, result.status || 502, "api_error", result.error || "Claude upstream request failed", { request_id: traceId });
       }
@@ -839,8 +842,13 @@ export class ClaudeGateway {
       await this.logRequestIfEnabled(countTokens ? "derived" : "message", {
         ...logBase, request_model: payload.model, status: cancelled ? "cancelled" : "error", status_code: failureStatus,
         latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), blocked: !upstreamFailed && !cancelled,
-        block_source: upstreamFailed ? "up" : "gw", block_reason: failureType,
+        block_source: cancelled ? "client" : upstreamFailed ? "up" : "gw", block_reason: cancelled ? null : failureType,
         error_message: cancelled ? 'client_cancelled' : failureMessage,
+        ...(cancelled ? { stream_client_disconnected: true,
+          ...(payload.stream ? { stream_terminal_state: "client_cancelled" } : {}),
+          client_disconnect_event: requestAbort.disconnectEvent(),
+          cancellation_phase: result?.response ? payload.stream ? "stream" : "response_body" : "before_headers",
+          upstream_http_status: result?.response?.status ?? null, first_token_ms: streamObservation?.value ?? null, retry_count: attempt } : {}),
         ...(streamFailure ? { upstream_http_status: result!.response!.status, upstream_error_type: streamFailure.type } : {}),
         account_id: account.id, oauth_account_id: account.id,
       });

@@ -15,8 +15,8 @@ export function upstreamTimeouts(env: NodeJS.ProcessEnv = process.env): Upstream
   };
   return {
     connectMs: value('CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS', 30000),
-    headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 120000),
-    idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 120000),
+    headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 600000),
+    idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 600000),
     totalMs: value('CLAUDE_UPSTREAM_TIMEOUT_MS', 600000),
   };
 }
@@ -43,17 +43,24 @@ export function transportAbortError(signal?: AbortSignal | null): Error {
 }
 
 /** One total budget across retries, and a separate reason for downstream loss. */
-export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; cleanup(): void } {
+export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; disconnectEvent(): string | null; cleanup(): void } {
   const controller = new AbortController();
-  const cancel = () => controller.abort(upstreamError('client_cancelled'));
-  const close = () => { if (!res.writableEnded) cancel(); };
+  let disconnect: string | null = null;
+  const cancel = (event: string) => {
+    if (controller.signal.aborted) return;
+    disconnect = event;
+    controller.abort(upstreamError('client_cancelled'));
+  };
+  const aborted = () => cancel('request_aborted');
+  const close = () => { if (!res.writableEnded) cancel('response_closed'); };
   const timer = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), totalMs);
-  req.once('aborted', cancel);
+  req.once('aborted', aborted);
   res.once('close', close);
-  if (req.aborted || res.destroyed) cancel();
+  if (req.aborted || res.destroyed) cancel('connection_already_closed');
   return {
     signal: controller.signal,
-    cleanup() { clearTimeout(timer); req.off('aborted', cancel); res.off('close', close); },
+    disconnectEvent: () => disconnect,
+    cleanup() { clearTimeout(timer); req.off('aborted', aborted); res.off('close', close); },
   };
 }
 

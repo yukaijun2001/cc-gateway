@@ -125,6 +125,7 @@ else
   log "Created configuration: $ENV_FILE."
 fi
 
+upgrade_inference_timeouts
 resolve_secrets_dir
 mkdir -p "$SECRETS_DIR"
 SECRETS_DIR="$(cd "$SECRETS_DIR" && pwd -P)"

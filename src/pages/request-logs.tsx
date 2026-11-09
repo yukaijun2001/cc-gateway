@@ -321,9 +321,9 @@ export function RequestLogDetail({
 }
 
 export function requestLogStatus(e: RequestLog) {
-    return e.stream_terminal_state === "client_cancelled" ? n.jsx(ConsoleBadge, {
+    return e.stream_terminal_state === "client_cancelled" || e.response_status === 499 ? n.jsx(ConsoleBadge, {
         tone: "warn",
-        children: "客户端取消"
+        children: "调用方断开"
     }) : e.stream_terminal_state && failedStreamStates.has(e.stream_terminal_state) || e.stream_terminal_state === "incomplete" && e.stream_error_code ? n.jsx(ConsoleBadge, {
         tone: "err",
         children: "流失败"
@@ -399,7 +399,7 @@ export function FirstContentDiagnostics({
 }
 
 export function blockSourceText(e: unknown) {
-    return e ? e === "gw" ? "网关" : "上游" : "-"
+    return e === "gw" ? "网关" : e === "up" ? "上游" : e === "client" ? "调用方" : "-"
 }
 
 export const failedStreamStates = new Set(["failed", "upstream_error", "adapter_error"]);

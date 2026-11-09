@@ -9,15 +9,15 @@ Gateway、runtime controller 和按需创建的账号 Worker 使用相同配置�
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
 | `CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS` | `30000` | cURL/uTLS 建立连接、代理隧道及 TLS 握手的等待上限 |
-| `CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS` | `120000` | 每次上游尝试收到响应头前的等待上限，包含连接阶段 |
-| `CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS` | `120000` | 等待下一段响应数据的上限，收到数据后重新计时 |
+| `CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS` | `600000` | 每次上游尝试收到响应头前最多等待 10 分钟，包含连接阶段 |
+| `CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS` | `600000` | 等待下一段响应数据最多 10 分钟，收到数据后重新计时，受剩余总时限约束 |
 | `CLAUDE_UPSTREAM_TIMEOUT_MS` | `600000` | 整次请求上限，包含重试及重试等待；持续输出也不会无限延期 |
 
-单位为毫秒，有效范围为 `1`～`900000`。原有 `CLAUDE_UPSTREAM_TIMEOUT_MS` 配置继续生效；已有 `.env` 若显式设置为 `120000`，应改为需要的总时限。Node `fetch` 模式的连接阶段还受其内置连接限制约束。
+单位为毫秒，有效范围为 `1`～`900000`。安装/升级会将这三个等待项中缺失、空值或旧默认值 `120000` 迁移到 `600000`，其他显式自定义值保留；连接等待仍为 30 秒。Compose 固定读取持久化 `.env`，避免 shell 中遗留的旧值覆盖。Node `fetch` 模式的连接阶段还受其内置连接限制约束。
 
-推理流持续返回内容或心跳时可超过两分钟；正在等待客户端接收数据时，不计为上游无数据。Nginx 的 `/v1/` 代理等待为 960 秒，允许网关在配置支持的总时限内返回明确错误，管理 API 保持原有超时。
+推理流持续返回内容或心跳时可超过两分钟；正在等待客户端接收数据时，不计为上游无数据。Nginx 的 `/v1/` 与 `/api/v1/` 两个入口均使用 960 秒外层保护，让网关先按默认 600 秒总上限返回明确错误，避免代理抢先断开。普通管理 API 保持原有超时。若前置 New API、宝塔反代或调用客户端设置了更短超时，也需要同步调整。
 
-连接、响应头、流中无数据和总时限分别记录为 `upstream_connect_timeout`、`upstream_header_timeout`、`upstream_idle_timeout`、`upstream_total_timeout`（504）。客户端断开记为 `client_cancelled`（499），不新增账号故障。没有可确认超时原因的上游中断记为 `upstream_aborted`（502）。流已开始时，仍连接的客户端会收到 SSE `error` 事件；HTTP 状态已发送为 200，此时以事件和请求日志中的错误状态为准。失败或取消的部分流不作为成功推理结算。
+连接、响应头、流中无数据和总时限分别记录为 `upstream_connect_timeout`、`upstream_header_timeout`、`upstream_idle_timeout`、`upstream_total_timeout`（504）。调用方断开记为 `client_cancelled`（499）、来源 `client`，不新增账号故障、不计入拦截或上游错误统计，仍保留在请求日志。旧版本误归类的记录在读取时兼容纠正，不改写数据库原始记录。新记录带 `client_disconnect_event`、`cancellation_phase` 和 `upstream_http_status`，可区分连接事件和断开阶段。没有可确认超时原因的上游中断记为 `upstream_aborted`（502）。流已开始时，仍连接的客户端会收到 SSE `error` 事件；HTTP 状态已发送为 200，此时以事件和请求日志中的错误状态为准。失败或取消的部分流不作为成功推理结算。
 
 `./docker_deploy.sh` 会重新创建本项目的按需 Worker，保留命名数据卷、环境文件及密钥。仅重启旧 Worker 不会更新其镜像或环境配置。
 

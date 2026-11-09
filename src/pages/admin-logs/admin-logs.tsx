@@ -65,6 +65,9 @@ const sre = 1e4,
     }, {
         value: "error",
         label: "错误"
+    }, {
+        value: "cancelled",
+        label: "调用方断开"
     }],
     lre = [{
         value: "",
@@ -75,6 +78,9 @@ const sre = 1e4,
     }, {
         value: "up",
         label: "上游"
+    }, {
+        value: "client",
+        label: "调用方"
     }],
     ore = [{
         value: "",
@@ -181,7 +187,7 @@ function k6(e: unknown) {
 }
 const vre = new Set(["failed", "upstream_error", "adapter_error"]);
 function tP(e: AdminRequestLog) {
-    return e.stream_terminal_state === "client_cancelled" ? <ConsoleBadge tone={"warn"}>{"客户端取消"}</ConsoleBadge> : e.stream_terminal_state && vre.has(e.stream_terminal_state) || e.stream_terminal_state === "incomplete" && e.stream_error_code ? <ConsoleBadge tone={"err"}>{"流失败"}</ConsoleBadge> : Bre(e.response_status)
+    return e.stream_terminal_state === "client_cancelled" || e.response_status === 499 ? <ConsoleBadge tone={"warn"}>{"调用方断开"}</ConsoleBadge> : e.stream_terminal_state && vre.has(e.stream_terminal_state) || e.stream_terminal_state === "incomplete" && e.stream_error_code ? <ConsoleBadge tone={"err"}>{"流失败"}</ConsoleBadge> : Bre(e.response_status)
 }
 function Bre(e: number | null | undefined) {
     return e == null || e === 0 ? <ConsoleBadge tone={"err"}>{"日志丢失"}</ConsoleBadge> : e >= 200 && e < 300 ? <ConsoleBadge tone={"ok"}>{e}</ConsoleBadge> : <ConsoleBadge tone={"err"}>{e}</ConsoleBadge>

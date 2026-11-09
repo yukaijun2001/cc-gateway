@@ -17,6 +17,8 @@ import { createConfiguredStore, createConfiguredCache } from '../domain/adapters
 import { BackendError, BackendService, hashPassword } from '../services/backend-service.js';
 import { defaultGroup, defaultUser, publicClient, publicUser, publicAuthUser, publicOAuthAccount, withTimestamps, makeId } from '../domain/schema.js';
 import { consoleLog, consoleUsageRows, handleConsoleUsageApi, handlePublicKeyUsageApi } from '../domain/console-data.js';
+import { isBlockedRequest, normalizeRequestOutcome } from '../domain/request-outcome.js';
+import { upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { handleNewBuildApi } from '../routes/new-build-api.js';
 import { handleExtendedAdminApi } from '../routes/extended-api.js';
 import { templateInput } from '../domain/account-policy-templates.js';
@@ -291,7 +293,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
   const logs = store.historyWindow
     ? await store.historyWindow("logs", { userId: String(user.id), since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() })
     : await store.find("logs", (x) => x.user_id === user.id);
-  const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); });
+  const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); }).map(normalizeRequestOutcome);
   const requestCount = rows.reduce((n, x) => n + numeric(x.request_count ?? x.count, 1), 0);
   const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
   const success = scopedLogs.length ? scopedLogs.filter((x) => numeric(x.status_code ?? x.response_status, 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
@@ -313,7 +315,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     if (!item) continue;
     item.total += 1;
     if (numeric(row.status_code ?? row.response_status, 200) < 400 && !row.blocked && !row.block_reason) item.success += 1;
-    if (row.blocked || row.block_reason) item.blocked += 1;
+    if (isBlockedRequest(row)) item.blocked += 1;
   }
   const trend = [...trendMap.values()];
   const modelMap = new Map();
@@ -334,8 +336,8 @@ async function dashboardFor(user: HttpUser, window = "24h") {
       request_count: requestCount,
       successRate: success,
       success_rate: success,
-      blockedCount: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
-      blocked_count: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
+      blockedCount: scopedLogs.filter(isBlockedRequest).length,
+      blocked_count: scopedLogs.filter(isBlockedRequest).length,
       tokenCount,
       token_count: tokenCount,
       totalCost: Math.round((rows.reduce((n, x) => n + numeric(x.spend_usd ?? x.cost), 0) + Number.EPSILON) * 1e6) / 1e6,
@@ -346,7 +348,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     // The overview chart keys each point by `bucket`, while the aggregate
     // above keys the same rows by model. Keep both shapes from one source.
     modelTrend: usageBucket(rows, bucket).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
-    recentBlocks: scopedLogs.filter((x) => x.blocked || x.block_reason).slice(-20).reverse(),
+    recentBlocks: scopedLogs.filter(isBlockedRequest).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20),
     wallet: (await backend.billing(user)).wallet,
     report_generated_at: new Date().toISOString(),
     report_stale: false,
@@ -399,7 +401,7 @@ async function overviewFor(url: URL) {
     const rowOfficial = numeric(row.cost_official) > 0 ? numeric(row.cost_official) : rowCost;
     const multiplier = numeric(row.billing_multiplier, rowOfficial > 0 ? rowCost / rowOfficial : 1);
     const status = numeric(row.status_code ?? row.response_status, 200);
-    const isBlocked = Boolean(row.blocked || row.block_reason);
+    const isBlocked = isBlockedRequest(row);
     requests += count; tokens += rowTokens; cost += rowCost; official += rowOfficial; weighted += rowOfficial * multiplier;
     cacheRead += numeric(row.cache_read); cacheWrite += numeric(row.cache_write); inputTokens += numeric(row.input_tokens);
     if (isBlocked) blocked += count; else if (status < 400) successful += count;
@@ -750,7 +752,7 @@ async function kibanaProxy(req: RuntimeRequest, res: RuntimeResponse, url: URL) 
 let onboardingWorker: ReturnType<typeof startOnboardingWorker> | null = null;
 const routes = createGatewayHttpRouter({
   host: HOST, port: PORT, requestTimeoutMs: REQUEST_TIMEOUT_MS,
-  upstreamTimeoutMs: positiveInteger(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS, 120_000),
+  upstreamTimeoutMs: upstreamTimeouts().totalMs,
   applyHttpHeaders, auditRequest, requestOrigin, corsAllowed, json, error, backendError,
   storeRead: () => store.readCollections ? store.readCollections([]) : store.read(), cachePing: () => cache.ping(),
   workerStatus: () => {

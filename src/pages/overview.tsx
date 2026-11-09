@@ -61,7 +61,7 @@ export function OverviewPage() {
         { key: 'client_name', header: '客户端', render: row => row.client_name },
         { key: 'request_model', header: '模型', render: row => row.request_model ?? '-' },
         { key: 'block_reason', header: '原因', render: row => row.block_reason ? <ConsoleBadge tone="warn">{row.block_reason}</ConsoleBadge> : '-' },
-        { key: 'block_source', header: '来源', render: row => row.block_source === 'gw' ? '网关' : row.block_source ? '上游' : '-' },
+        { key: 'block_source', header: '来源', render: row => row.block_source === 'gw' ? '网关' : row.block_source === 'up' ? '上游' : row.block_source === 'client' ? '调用方' : '-' },
       ]} rows={report.recentBlocks} emptyLabel={`${windowLabel}没有被拦截的请求。`} />
     </section>
     {loading && <div className="text-[11px] text-[var(--ink-3)]">刷新中…</div>}

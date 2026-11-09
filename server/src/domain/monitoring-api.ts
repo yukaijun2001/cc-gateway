@@ -15,6 +15,7 @@ import { readCacheMonitor, networkMonitorView } from "./system-monitor.js";
 import { accountLifecycleView } from "./account-lifecycle.js";
 import { isScalarSetting, isScalarSettingValue } from "./settings-defaults.js";
 import { consoleUsageRows } from "./console-data.js";
+import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
 import { getGatewayWorkers, setGatewayWorkers } from "./runtime-config.js";
 import { getKafkaRuntimeConfig, kafkaRuntimeStats, setKafkaRuntimeConfig } from "./kafka-runtime.js";
 import { DEFAULT_REQUEST_LOG_CATEGORIES, normalizeRequestLogCategories } from "./request-log-settings.js";
@@ -350,6 +351,7 @@ function rowTime(row: MonitoringRow) {
 }
 
 function normalizedLog(row: MonitoringRow = {}): MonitoringLog {
+  row = normalizeRequestOutcome(row);
   const status = numeric(row.response_status ?? row.status_code ?? row.statusCode, row.status === "success" ? 200 : 500);
   const blocked = bool(row.blocked, false) || row.block_source === "gw" || (!row.block_source && Boolean(row.block_reason));
   const source = row.block_source || (blocked ? "gw" : status >= 400 ? "up" : null);
@@ -638,11 +640,11 @@ async function handleMetrics({ store, res, json, params }: Pick<MonitoringHandle
   const total = source.length;
   const blocked = source.filter((row) => row.blocked || row.block_source === "gw").length;
   const upstream = source.filter((row) =>
-    !row.blocked && (row.block_source === "up" || row.response_status >= 400)
+    !isClientCancellation(row) && !row.blocked && (row.block_source === "up" || row.response_status >= 400)
   ).length;
   const ok = source.filter((row) => row.response_status >= 200 && row.response_status < 300 && !row.blocked).length;
   const byReason = new Map<string, { reason: string; source: unknown; n: number }>();
-  for (const row of source.filter((item) => item.blocked || item.response_status >= 400)) {
+  for (const row of source.filter((item) => !isClientCancellation(item) && (item.blocked || item.response_status >= 400))) {
     const sourceName = row.block_source || (row.blocked ? "gw" : "up");
     const reason = String(row.block_reason || (sourceName === "gw" ? "blocked" : "upstream_error"));
     const key = `${reason}\0${sourceName}`;
