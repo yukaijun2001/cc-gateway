@@ -23,7 +23,8 @@ import { templateInput } from '../domain/account-policy-templates.js';
 import { handleMonitoringApi, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
 import { closeKafkaTransport } from '../domain/integrations.js';
 import { handleBillingApi } from '../routes/billing-http.js';
-import { authMethodsSetting, readAuthMethods, writeAuthMethods } from '../domain/auth-methods.js';
+import { authMethodsSetting, writeAuthMethods } from '../domain/auth-methods.js';
+import { AuthAdmission } from '../services/auth-admission.js';
 import { hydrateSecrets, DEFAULT_SECRET_NAMES } from '../domain/secrets.js';
 import { createClaudeGateway } from '../domain/claude-gateway.js';
 import { createCurlFetch, createUtlsFetch } from '../domain/curl-fetch.js';
@@ -115,6 +116,7 @@ const store = createConfiguredStore({
 // configured and initialized at startup, making dependency failures visible
 // before nginx begins routing traffic; local tests safely use NullCache.
 const cache = createConfiguredCache({ env: process.env });
+const authAdmission = new AuthAdmission('incrementWindow' in cache ? cache : {}, process.env.NODE_ENV === 'production');
 const backend = new BackendService(store, {
   env: {
     ...process.env,
@@ -764,7 +766,8 @@ const routes = createGatewayHttpRouter({
     auth: {
       backend: backend as unknown as HttpAuthService, json, error, readJson, backendError, setSession, clearSession, token, current, requireUser, publicAuthUser,
       loginKey, loginLimit, recordLoginFailure, clearLoginFailures, licenseEnforcementEnabled,
-      checkLicenseAccess: () => checkLicenseAccess(store), readAuthMethods: () => readAuthMethods(store as unknown as AuthMethodsStore, configuredAuthMethods),
+      checkLicenseAccess: () => checkLicenseAccess(store), readAuthMethods: () => backend.publicAuthMethods(),
+      admitAuthRequest: (request, action, identifier) => authAdmission.admit(clientIp(request), action, identifier),
       consoleIdentifier: CAPTURED["public/console-identifier"],
       publicKeyUsage: (req, res, url) => handlePublicKeyUsageApi({ req, res, url, store, json, error, readJson }),
     },

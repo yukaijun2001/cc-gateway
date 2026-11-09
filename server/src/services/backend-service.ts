@@ -3,6 +3,9 @@ import { jwtSecret, signConsoleToken, createPasswordHash, checkPassword } from "
 import { isIP } from "node:net";
 import { ConsoleSessions } from "./console-sessions.js";
 import { resolveAccountPolicyUser } from '../domain/account-policy-access.js';
+import { createVendorIdentity } from '../domain/vendor-identities.js';
+import { readAuthMethods, type AuthMethodsStore } from '../domain/auth-methods.js';
+import { identityInput, normalizeIdentity, PROFILE_FIELDS, ADMIN_USER_FIELDS, CREATE_USER_FIELDS, CONSOLE_ROLES } from './identity-input.js';
 import {
   defaultClient,
   defaultGroup,
@@ -174,8 +177,7 @@ function hasIdentityConflict(users: BackendRecord[], { email = "", username = ""
   const usernameKey = identityKey(username);
   return users.some((item) => {
     if (excludeId && item.id === excludeId) return false;
-    return (emailKey && identityKey(item.email) === emailKey) ||
-      (usernameKey && identityKey(item.username) === usernameKey);
+    return [identityKey(item.email), identityKey(item.username)].some(value => value && (value === emailKey || value === usernameKey));
   });
 }
 
@@ -232,7 +234,8 @@ export class BackendService {
   }
 
   async #hashPassword(password: unknown) {
-    const value = String(password ?? "");
+    if (typeof password !== "string") fail(400, "invalid_password", "Password must be a string");
+    const value = password;
     const allowShort = this.env.NODE_ENV !== "production" || this.env.ALLOW_INSECURE_TEST_CREDENTIALS === "true";
     return hashPassword(value, { allowShort: allowShort && value === "admin" });
   }
@@ -413,17 +416,41 @@ export class BackendService {
 
   // ---- Authentication and sessions ------------------------------------
 
+  async enabledAuthMethods() {
+    const fallback = String(this.env.LOCAL_AUTH_METHODS || "magic_code").split(",").map(value => value.trim()).filter(Boolean);
+    return readAuthMethods(this.store as unknown as AuthMethodsStore, fallback);
+  }
+
+  async publicAuthMethods() {
+    const methods = await this.enabledAuthMethods();
+    try { this.#requirePublicRegistration(); return methods; }
+    catch { return methods.filter(method => method !== "password_register"); }
+  }
+
+  async #requireAuthMethod(method: string) {
+    if (!(await this.enabledAuthMethods()).includes(method)) fail(403, "auth_method_disabled", "该登录或注册方式未开启");
+  }
+
+  #requirePublicRegistration() {
+    // Production is admin-provisioned unless explicitly opened by the operator.
+    const enabled = this.env.PUBLIC_REGISTRATION_ENABLED === "true"
+      || (this.env.PUBLIC_REGISTRATION_ENABLED === undefined && this.env.NODE_ENV !== "production");
+    if (!enabled) fail(403, "registration_disabled", "公开注册已关闭，请联系管理员创建账户");
+  }
+
   async login({ identifier, password, kind = "user" }: BackendRecord = {}) {
+    if (kind !== "admin") await this.#requireAuthMethod("password_login");
     const supplied = identityKey(identifier);
     const users = await this.store.find("users", (item) =>
       item.status === "active" && !item.deleted_at &&
       (identityKey(item.username) === supplied || (item.email && identityKey(item.email) === supplied)) &&
+      (kind !== "admin" || ["admin", "vendor", "account_viewer"].includes(String(item.role))) &&
       (!Array.isArray(item.login_kinds) || item.login_kinds.includes(kind)));
     const user = users[0];
     if (!user || !(await verifyPassword(String(password ?? ""), user.password_hash))) {
       fail(401, "invalid_credentials", "Invalid credentials");
     }
-    const token = await this.createSession(user.id);
+    const token = await this.createSession(user.id, { authenticatedUser: user });
     return { access_token: token, user: await this.getUser(user.id) };
   }
 
@@ -479,6 +506,7 @@ export class BackendService {
   }
 
   async sendVerificationCode(email: unknown, { exposeCode = false } = {}) {
+    await this.#requireAuthMethod("magic_code");
     const normalizedEmail = safeText(email).toLowerCase();
     if (!normalizedEmail) fail(400, "email_required", "Email is required");
     // Local fixtures have no mailbox.  Outside production, mirror the code to
@@ -563,16 +591,20 @@ export class BackendService {
       if (user) {
         // Ordinary email login must not bypass disabled accounts or the
         // separate administrator-only login kind. Consume the code on denial.
-        if (user.status !== "active" || (Array.isArray(user.login_kinds) && !user.login_kinds.includes("user"))) {
+        if (user.status !== "active" || user.deleted_at || (Array.isArray(user.login_kinds) && !user.login_kinds.includes("user"))) {
           failure = { status: 403, code: "account_unavailable", message: "Account is not available for this login method" };
           return;
         }
         user.email_verified = true;
         user.updated_at = nowIsoValue;
         const sessionToken = signConsoleToken(user as unknown as ConsoleIdentity, { env: this.env, now, ttlMs: this.sessionTtlMs });
-        state.sessions.push(this.#sessionRecord(user.id, sessionToken, now, this.sessionTtlMs) as unknown as BackendRecord);
+        state.sessions.push(this.#sessionRecord(user, sessionToken, now, this.sessionTtlMs) as unknown as BackendRecord);
         result = { access_token: sessionToken, user: publicUser(user) };
         return;
+      }
+      if (login) {
+        try { this.#requirePublicRegistration(); }
+        catch { failure = { status: 403, code: "registration_disabled", message: "公开注册已关闭，请联系管理员创建账户" }; return; }
       }
       candidate.item.token_hash = hashToken(rawToken);
       candidate.item.token_expires_at = new Date(now + ttlMs).toISOString();
@@ -587,6 +619,7 @@ export class BackendService {
   }
 
   async verifyCode(email: unknown, code: unknown) {
+    await this.#requireAuthMethod("magic_code");
     const result = await this.#consumeEmailCode(email, code, { login: true });
     if (result?.user) result.user = await this.getUser(result.user.id);
     return result;
@@ -598,6 +631,8 @@ export class BackendService {
    * live behind this seam so HTTP adapters never need direct user-store access.
    */
   async register({ email, username, password, verified_token = null }: BackendRecord = {}) {
+    this.#requirePublicRegistration();
+    await this.#requireAuthMethod(safeText(verified_token) ? "magic_code" : "password_register");
     const normalizedEmail = safeText(email).toLowerCase();
     const normalizedUsername = safeText(username);
     if (!normalizedEmail || !normalizedUsername) fail(400, "missing_fields", "Email and username are required");
@@ -641,13 +676,13 @@ export class BackendService {
     return { access_token: accessToken, user: publicUser(user) };
   }
 
-  async createSession(userId: unknown, { ttlMs = this.sessionTtlMs } = {}) {
-    try { return await this.consoleSessions.create(userId as string, ttlMs); }
+  async createSession(userId: unknown, { ttlMs = this.sessionTtlMs, authenticatedUser }: { ttlMs?: number; authenticatedUser?: BackendRecord } = {}) {
+    try { return await this.consoleSessions.create(userId as string, ttlMs, authenticatedUser as import('./console-sessions.js').SessionUser | undefined); }
     catch (caught) { const cause = caught as ServiceFailure; if (cause.status) fail(cause.status, cause.code as string, cause.message); throw cause; }
   }
 
-  #sessionRecord(userId: unknown, token: string, created: number, ttlMs: number) {
-    return this.consoleSessions.record(userId as string, token, created, ttlMs);
+  #sessionRecord(user: BackendRecord, token: string, created: number, ttlMs: number) {
+    return this.consoleSessions.record(user as unknown as import('./console-sessions.js').SessionUser, token, created, ttlMs);
   }
 
   async resolveSession(token: string | null | undefined, { touch = false } = {}) {
@@ -676,6 +711,7 @@ export class BackendService {
 
   async updateMe(user: Actor, patch: BackendRecord) {
     assertAuthenticated(user);
+    patch = normalizeIdentity(identityInput(patch, PROFILE_FIELDS));
     const safePatch: BackendRecord = {};
     for (const key of ["username", "email", "name", "locale", "timezone"]) {
       if (Object.hasOwn(patch || {}, key)) safePatch[key] = patch[key];
@@ -691,6 +727,8 @@ export class BackendService {
     const updated = await this.store.transact((state) => {
       const current = state.users.find((item) => item.id === user.id);
       if (!current) fail(404, "user_not_found", "User not found");
+      if (current.status !== "active" || current.deleted_at) fail(403, "account_unavailable", "账户已停用或不存在");
+      if (safePatch.email && safePatch.email !== current.email) fail(403, "email_verification_required", "修改登录邮箱需要先完成新邮箱验证，请联系管理员处理");
       const next = withTimestamps({ ...current, ...safePatch });
       if (hasIdentityConflict(state.users, next, user.id)) fail(409, "identity_exists", "Email or username is already registered");
       const index = state.users.findIndex((item) => item.id === user.id);
@@ -701,6 +739,61 @@ export class BackendService {
   }
 
   // ---- Users and roles -------------------------------------------------
+
+  #currentAdmin(state: BackendState, actor: Actor) {
+    const current = state.users.find(user => user.id === actor?.id);
+    if (!current || current.role !== "admin" || current.status !== "active" || current.deleted_at) fail(403, "forbidden", "Platform administrator role required");
+    return current;
+  }
+
+  #revokeUserSessions(state: BackendState, id: unknown) {
+    const at = iso(this.clock);
+    for (const session of state.sessions) if (session.user_id === id && !session.revoked_at) Object.assign(session, { revoked_at: at, updated_at: at });
+  }
+
+  async createUser(actor: Actor, input: BackendRecord) {
+    assertAdmin(actor);
+    const fields = normalizeIdentity(identityInput(input, CREATE_USER_FIELDS));
+    const role = fields.role ?? "user";
+    if (!CONSOLE_ROLES.has(String(role))) fail(400, "invalid_role", "Unsupported role");
+    if (!fields.username || !fields.email) fail(400, "missing_fields", "用户名和邮箱不能为空");
+    const password_hash = await this.#hashPassword(fields.password);
+    const { password: _password, ...safe } = fields;
+    if (role === "vendor") {
+      const result = await createVendorIdentity(this.store as Parameters<typeof createVendorIdentity>[0], { actor, input: safe, passwordHash: password_hash });
+      if (result.error) fail(result.error === "forbidden" ? 403 : result.error === "identity_exists" ? 409 : String(result.error).startsWith("license_") ? 402 : 400, String(result.error), String(result.message));
+      const vendorUser = result.user as BackendRecord;
+      await this.#audit(actor, "create_user", "users", vendorUser.id, { role });
+      return publicUser(vendorUser);
+    }
+    const user = defaultUser({ ...safe, role, password_hash, status: "active", email_verified: false,
+      login_kinds: role === "user" ? ["user"] : ["admin", "user"] });
+    const capacity = await checkLicenseCapacity(this.store, "users", 0);
+    if (capacity.enforced && !["active", "license_limit_exceeded"].includes(capacity.reason ?? "")) fail(402, capacity.reason || "license_invalid", "A valid application license is required");
+    await this.store.transact(state => {
+      this.#currentAdmin(state, actor);
+      if (hasIdentityConflict(state.users, user)) fail(409, "identity_exists", "用户名或邮箱已存在");
+      assertCapacityInState(state, "users", capacity, 1);
+      state.users.push(structuredClone(user));
+    });
+    await this.#audit(actor, "create_user", "users", user.id, { role });
+    return publicUser(user);
+  }
+
+  async changeUserPassword(actor: Actor, id: unknown, password: unknown) {
+    assertAdmin(actor);
+    const password_hash = await this.#hashPassword(password);
+    await this.store.transact(state => {
+      this.#currentAdmin(state, actor);
+      const current = state.users.find(user => user.id === id && !user.deleted_at);
+      if (!current) fail(404, "user_not_found", "User not found");
+      current.password_hash = password_hash;
+      current.updated_at = iso(this.clock);
+      this.#revokeUserSessions(state, id);
+    });
+    await this.#audit(actor, "change_user_password", "users", id);
+    return { ok: true };
+  }
 
   async listUsers(actor: Actor, options: QueryOptions = {}) {
     assertAdmin(actor);
@@ -715,6 +808,7 @@ export class BackendService {
 
   async updateUser(actor: Actor, id: unknown, patch: BackendRecord) {
     assertAdmin(actor);
+    patch = normalizeIdentity(identityInput(patch, ADMIN_USER_FIELDS));
     const allowed: BackendRecord = {};
     for (const key of ["email", "username", "name", "permissions", "can_view_pool_accounts", "vendor_role", "parent_vendor_id", "discount_rate"]) {
       if (Object.hasOwn(patch || {}, key)) allowed[key] = patch[key];
@@ -723,10 +817,12 @@ export class BackendService {
     if (Object.hasOwn(allowed, "username")) allowed.username = safeText(allowed.username);
     if (Object.hasOwn(allowed, "email")) allowed.email = safeText(allowed.email).toLowerCase();
     const updated = await this.store.transact((state) => {
+      this.#currentAdmin(state, actor);
       const current = state.users.find((item) => item.id === id);
       if (!current) fail(404, "user_not_found", "User not found");
       const next = withTimestamps({ ...current, ...allowed });
       if (hasIdentityConflict(state.users, next, id)) fail(409, "identity_exists", "Email or username is already registered");
+      if (Object.keys(allowed).some(key => ["email", "permissions", "vendor_role", "parent_vendor_id", "can_view_pool_accounts"].includes(key) && JSON.stringify(current[key]) !== JSON.stringify(next[key]))) this.#revokeUserSessions(state, id);
       state.users[state.users.findIndex((item) => item.id === id)] = next;
       return structuredClone(next);
     });
@@ -738,13 +834,59 @@ export class BackendService {
     assertAdmin(actor);
     const allowed = new Set(["user", "admin", "vendor", "account_viewer"]);
     if (!allowed.has(role as string)) fail(400, "invalid_role", "Unsupported role");
-    return publicUser(await this.updateCollection("users", id, { role }, { actor, auditAction: "set_user_role" }));
+    const updated = await this.store.transact(state => {
+      this.#currentAdmin(state, actor);
+      const current = state.users.find(user => user.id === id && !user.deleted_at);
+      if (!current) fail(404, "user_not_found", "User not found");
+      if (current.role !== role) {
+        if (current.role === "admin" && !state.users.some(user => user.id !== id && user.role === "admin" && user.status === "active" && !user.deleted_at)) fail(409, "last_admin_protected", "不能撤销最后一个可用超管");
+        current.role = role;
+        current.login_kinds = role === "user" ? ["user"] : ["admin", "user"];
+        current.updated_at = iso(this.clock);
+        this.#revokeUserSessions(state, id);
+      }
+      return structuredClone(current);
+    });
+    await this.#audit(actor, "set_user_role", "users", id, { role });
+    return publicUser(updated);
   }
 
   async setUserStatus(actor: Actor, id: unknown, status: unknown) {
     assertAdmin(actor);
     if (!["active", "banned", "disabled"].includes(status as string)) fail(400, "invalid_status", "Unsupported status");
-    return publicUser(await this.updateCollection("users", id, { status }, { actor, auditAction: "set_user_status" }));
+    if (status !== "active") {
+      const at = iso(this.clock);
+      const user = await this.store.transact(state => {
+        this.#currentAdmin(state, actor);
+        const current = state.users.find(row => row.id === id);
+        if (!current) fail(404, "user_not_found", "User not found");
+        if (current.role === "admin" && !state.users.some(row => row.id !== id && row.role === "admin" && row.status === "active" && !row.deleted_at)) fail(409, "last_admin_protected", "不能停用最后一个可用超管");
+        Object.assign(current, { status, updated_at: at });
+        for (const session of state.sessions) if (session.user_id === id && !session.revoked_at) {
+          Object.assign(session, { revoked_at: at, updated_at: at });
+        }
+        for (const client of state.clients) if (client.owner_user_id === id && !client.deleted_at) {
+          Object.assign(client, { status: "suspended", disabled_by_owner: false, updated_at: at });
+        }
+        return structuredClone(current);
+      });
+      await this.#audit(actor, "set_user_status", "users", id, { status, credentials_revoked: true });
+      return publicUser(user);
+    }
+    const capacity = await checkLicenseCapacity(this.store, "users", 0);
+    const activated = await this.store.transact(state => {
+      this.#currentAdmin(state, actor);
+      const current = state.users.find(row => row.id === id && !row.deleted_at);
+      if (!current) fail(404, "user_not_found", "User not found");
+      if (!consumesLicenseSlot("users", current) && capacity.enforced) {
+        if (!["active", "license_limit_exceeded"].includes(capacity.reason ?? "")) fail(402, capacity.reason || "license_invalid", "A valid application license is required");
+        assertCapacityInState(state, "users", capacity, 1);
+      }
+      Object.assign(current, { status, updated_at: iso(this.clock) });
+      return structuredClone(current);
+    });
+    await this.#audit(actor, "set_user_status", "users", id, { status });
+    return publicUser(activated);
   }
 
   async deleteBannedUser(actor: Actor, id: unknown) {
@@ -761,6 +903,7 @@ export class BackendService {
       await transitionAccountRuntime({ ...account, id: String(account.id) }, { status: "deleted", enabled: false, deleted_at: deletionAt });
     }
     const deletedCounts = await this.store.transact((state) => {
+      this.#currentAdmin(state, actor);
       const counts: Record<string, number> = {};
       const current = state.users.find((row) => String(row.id) === targetId);
       if (!current) fail(404, "user_not_found", "User not found");
@@ -929,6 +1072,8 @@ export class BackendService {
 
   async createClient(actor: Actor, input: BackendRecord = {}) {
     assertAuthenticated(actor);
+    const owner = await this.store.get("users", actor.id);
+    if (!owner || owner.status !== "active" || owner.deleted_at) fail(403, "account_unavailable", "账户已停用或不存在");
     const name = safeText(input.name);
     if (!name) fail(400, "invalid_name", "Client name is required");
     const rawToken = `sk-${randomBytes(24).toString("base64url")}`;
@@ -946,7 +1091,12 @@ export class BackendService {
       token_prefix: rawToken.slice(0, 10),
       token_created_at: iso(this.clock),
     });
-    await this.store.insert("clients", client);
+    await this.store.transact(state => {
+      const currentOwner = state.users.find(row => row.id === actor.id && row.status === "active" && !row.deleted_at);
+      if (!currentOwner) fail(403, "account_unavailable", "账户已停用或不存在");
+      if (isAdmin(actor) && currentOwner.role !== "admin") fail(403, "forbidden", "权限已变更，请重新登录");
+      state.clients.push(structuredClone(client));
+    });
     await this.#audit(actor, "create_client", "clients", client.id, { status: client.status });
     return { ...publicClient(client), token: rawToken };
   }
@@ -972,11 +1122,26 @@ export class BackendService {
 
   async setClientStatus(actor: Actor, id: unknown, status: unknown) {
     assertAuthenticated(actor);
-    const current = await this.store.get("clients", id);
-    if (!current) fail(404, "client_not_found", "Client not found");
-    if (!isAdmin(actor) && current.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
     if (!["active", "disabled", "pending", "suspended"].includes(status as string)) fail(400, "invalid_status", "Unsupported client status");
-    return publicClient(await this.updateCollection("clients", id, { status }, { actor, auditAction: "set_client_status" }));
+    const updated = await this.store.transact(state => {
+      if (isAdmin(actor)) this.#currentAdmin(state, actor);
+      const current = state.clients.find(row => row.id === id && !row.deleted_at);
+      if (!current) fail(404, "client_not_found", "Client not found");
+      if (!isAdmin(actor) && current.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
+      const owner = state.users.find(row => row.id === current.owner_user_id);
+      if (!isAdmin(actor) && (!owner || owner.status !== "active" || owner.deleted_at)) fail(403, "account_unavailable", "账户已停用或不存在");
+      if (status === "active" && (!owner || owner.status !== "active" || owner.deleted_at)) fail(403, "account_unavailable", "Key 所属账户已停用或不存在");
+      if (!isAdmin(actor)) {
+        const selfDisable = status === "disabled" && (current.status === "active" || (current.status === "disabled" && current.disabled_by_owner === true));
+        const selfEnable = status === "active" && (current.status === "active" || (current.status === "disabled" && current.disabled_by_owner === true));
+        if (!selfDisable && !selfEnable) fail(403, "client_approval_required", "此 Key 必须由管理员审核或解除停用");
+      }
+      Object.assign(current, { status, disabled_by_owner: !isAdmin(actor) && status === "disabled", updated_at: iso(this.clock) });
+      if (isAdmin(actor) && status === "active") Object.assign(current, { reviewed_by: actor.id, reviewed_at: iso(this.clock) });
+      return structuredClone(current);
+    });
+    await this.#audit(actor, "set_client_status", "clients", id, { fields: ["status"], status });
+    return publicClient(updated);
   }
 
   async deleteClient(actor: Actor, id: unknown) {
@@ -999,9 +1164,12 @@ export class BackendService {
   }
 
   async authenticateClientToken(token: unknown) {
+    if (typeof token !== "string" || token.length < 8 || token.length > 512) return null;
     const hash = hashToken(token);
     const client = (await this.store.find("clients", (item) => item.token_hash === hash && item.status === "active" && !item.deleted_at))[0];
     if (!client) return null;
+    const owner = await this.store.get("users", client.owner_user_id);
+    if (!owner || owner.status !== "active" || owner.deleted_at) return null;
     return publicClient(client);
   }
 
@@ -1288,27 +1456,16 @@ export class BackendService {
   }
 
   async createVendor(actor: Actor, input: BackendRecord = {}) {
-    assertAdmin(actor);
-    const username = safeText(input.username || input.email);
-    const password = safeText(input.password);
-    if (!username || !password) fail(400, "invalid_vendor", "Username/email and password are required");
-    const email = safeText(input.email || (username.includes("@") ? username : "")).toLowerCase();
-    const passwordHash = await this.#hashPassword(password);
-    const user = defaultUser({ username, email, role: "vendor", vendor_role: input.vendor_role || "standard", password_hash: passwordHash, login_kinds: ["user", "admin"] });
-    const userCapacity = await checkLicenseCapacity(this.store, "users", 1);
-    if (userCapacity.enforced && !userCapacity.allowed) fail(402, userCapacity.reason || "license_limit_exceeded", "当前许可证的用户额度已用完。请升级授权或清理名额后重试。");
-    await this.store.transact((state) => {
-      if (hasIdentityConflict(state.users, user)) fail(409, "identity_exists", "Email or username is already registered");
-      if (userCapacity.enforced) assertCapacityInState(state, "users", userCapacity, 1);
-      state.users.push(structuredClone(user));
-    });
-    await this.#audit(actor, "create_vendor", "users", user.id);
-    return publicUser(user);
+    return this.createUser(actor, { ...input, role: "vendor" });
   }
 
   async updateVendor(actor: Actor, id: unknown, patch: BackendRecord = {}) {
     assertVendorManager(actor);
     if (isVendor(actor) && id !== actor.id) fail(403, "forbidden", "Vendor cannot modify another vendor");
+    patch = normalizeIdentity(identityInput(patch, isAdmin(actor)
+      ? ["email", "username", "vendor_role", "can_view_pool_accounts", "permissions", "status"]
+      : ["email", "username"]));
+    if (Object.hasOwn(patch, "status") && !["active", "suspended", "disabled", "banned"].includes(String(patch.status))) fail(400, "invalid_status", "Unsupported status");
     const current = await this.store.get("users", id);
     if (!current || current.role !== "vendor") fail(404, "vendor_not_found", "Vendor not found");
     const allowed: BackendRecord = {};
@@ -1320,6 +1477,9 @@ export class BackendService {
       ? await checkLicenseCapacity(this.store, "users", 0)
       : null;
     const updated = await this.store.transact((state) => {
+      const liveActor = state.users.find(row => row.id === actor.id && row.status === "active" && !row.deleted_at);
+      if (!liveActor || !(liveActor.role === "admin" || (liveActor.id === id && liveActor.role === "vendor" && liveActor.vendor_role === "admin"))) fail(403, "forbidden", "Vendor management access required");
+      if (isAdmin(actor)) this.#currentAdmin(state, actor);
       const currentInState = state.users.find((item) => item.id === id);
       if (!currentInState) fail(404, "vendor_not_found", "Vendor not found");
       const next = withTimestamps({ ...currentInState, ...allowed });
@@ -1329,6 +1489,7 @@ export class BackendService {
         assertCapacityInState(state, "users", capacity, 1);
       }
       state.users[state.users.findIndex((item) => item.id === id)] = next;
+      this.#revokeUserSessions(state, id);
       return structuredClone(next);
     });
     await this.#audit(actor, "update_vendor", "users", id, { fields: Object.keys(allowed) });
@@ -1338,16 +1499,30 @@ export class BackendService {
   async changeVendorPassword(actor: Actor, id: unknown, password: unknown) {
     assertVendorManager(actor);
     if (isVendor(actor) && id !== actor.id) fail(403, "forbidden", "Vendor cannot modify another vendor");
-    const passwordHash = await this.#hashPassword(safeText(password));
-    await this.updateCollection("users", id, { password_hash: passwordHash }, { actor, auditAction: "change_vendor_password" });
+    const passwordHash = await this.#hashPassword(password);
+    await this.store.transact(state => {
+      const liveActor = state.users.find(row => row.id === actor.id && row.status === "active" && !row.deleted_at);
+      if (!liveActor || !(liveActor.role === "admin" || (liveActor.id === id && liveActor.role === "vendor" && liveActor.vendor_role === "admin"))) fail(403, "forbidden", "Vendor management access required");
+      if (isAdmin(actor)) this.#currentAdmin(state, actor);
+      const current = state.users.find(row => row.id === id && row.role === "vendor" && !row.deleted_at);
+      if (!current) fail(404, "vendor_not_found", "Vendor not found");
+      Object.assign(current, { password_hash: passwordHash, updated_at: iso(this.clock) });
+      this.#revokeUserSessions(state, id);
+    });
+    await this.#audit(actor, "change_vendor_password", "users", id);
     return { ok: true };
   }
 
   async deleteVendor(actor: Actor, id: unknown) {
     assertAdmin(actor);
-    const current = await this.store.get("users", id);
-    if (!current || current.role !== "vendor") fail(404, "vendor_not_found", "Vendor not found");
-    await this.updateCollection("users", id, { status: "disabled", deleted_at: iso(this.clock) }, { actor, auditAction: "delete_vendor" });
+    await this.store.transact(state => {
+      this.#currentAdmin(state, actor);
+      const current = state.users.find(row => row.id === id && row.role === "vendor" && !row.deleted_at);
+      if (!current) fail(404, "vendor_not_found", "Vendor not found");
+      Object.assign(current, { status: "disabled", deleted_at: iso(this.clock), updated_at: iso(this.clock) });
+      this.#revokeUserSessions(state, id);
+    });
+    await this.#audit(actor, "delete_vendor", "users", id, { fields: ["status", "deleted_at"] });
     return { ok: true };
   }
 

@@ -50,7 +50,7 @@ function projectionFromUser(user: Identity, previous: Identity = {}): Identity {
 }
 
 function actorFor(state: IdentityState, actor: Actor) {
-  const current = state.users.find((row) => row.id === actor?.id) ?? actor;
+  const current = state.users.find((row) => row.id === actor?.id);
   return current && isActive(current) && (current.role === "admin" || isVendorOperator(current))
     ? withEffectiveAccountPolicy(current, [...state.vendors, ...state.users], defaultAccountPolicy(state.settings)) : null;
 }

@@ -117,15 +117,23 @@ cc-gateway-project/             # Git 仓库根目录
 
 ## 3. Production administrator and console authentication
 
-A fresh database retains the existing platform-administrator initialization behavior (`sys_wutong` and the project's existing initial credential). No new random bootstrap-password behavior is introduced by this refactor. The other five roles remain created by their permitted parent administrator; production disables development fixtures.
+A fresh database initializes `sys_wutong` with a per-installation password from `docker/secrets/bootstrap_admin_password`. The installer generates this secret once, or uses an explicitly supplied `BOOTSTRAP_ADMIN_PASSWORD` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD`. There is no shared initial password in source. Existing database passwords are never reset by an upgrade. The other five roles remain created by their permitted parent administrator; production disables development fixtures.
 
 Control-panel passwords use bcrypt; control-panel sessions use HS256 JWT. The persistent `docker/secrets/jwt_secret` is injected into `JWT_SECRET`; missing keys prevent production startup. `CORS_ORIGINS` is an explicit browser-origin whitelist (blank defaults to `PUBLIC_BASE_URL`). Claude `/v1/*` requests still use `sk-` API keys, not console JWTs.
+
+生产默认 `PUBLIC_REGISTRATION_ENABLED=false`，关闭陌生用户自助注册，保留已有用户登录。需要公开注册时显式设为 `true`，并在控制台开启对应的密码注册或邮箱验证码方式。后端执行与页面一致的登录方式限制。超管登录恢复入口保留，普通用户不能通过该入口绕过登录方式配置。
+
+非管理员新建的 Key 仍为待审核状态，只能由超管批准。用户只能重新启用自己主动禁用的已审核 Key；管理员禁用、拒绝或挂起的 Key 必须重新由管理员处理。每次模型调用同时检查 Key 与所属用户状态。封禁会撤销已有会话、挂起 Key；解封不会复活旧会话或自动恢复 Key。超管用户列表中已封禁、非超管用户的“删除”按钮会二次确认并清理其数据库数据。
+
+Docker 构建固定使用 BLA 3.1.2 保护 `console-auth` 和 `console-sessions`，完成源码结构验证、打包检查、ESM 适配、运行验证与双模块篡改拒绝验证后才生成镜像。工具依赖只存在于独立 Node 24 构建阶段，应用运行时仍为 Node 22.22.3。失败中止构建，不降级到未验证产物。运行镜像不含后端源码、声明文件和源码映射；前端保持单 JS/CSS，不加入额外混淆体积。镜像内 `/app/server/dist/auth-protection.json` 记录该次构建的范围和哈希。BLA 增加分析与篡改成本，接口权限由服务端与数据库检查保证。
+
+已有部署升级：保留原 `.env`、数据库卷与全部原密钥，运行原有 `./docker_deploy.sh`。如果超管密码已经修改，部署前通过 `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 提供**当前**密码供授权配置和部署验收使用；初始化 secret 不会改变现有数据库密码。新的 secret 由安装脚本创建，因此新增版本第一次升级应运行部署脚本，而非仅直接执行 Compose。不要执行 `--purge`。
 
 ## 4. PostgreSQL、Redis 和数据保留
 
 `STORAGE_BACKEND=postgres` executes numbered SQL migrations from `server/src/db/migrations/` during initialization. Business entities use separate relational tables: users, groups, api_keys, oauth_accounts, oauth_credentials, model_pricing, usage_records, request_logs and settings. A failed migration prevents readiness; it is never reported as a successful empty database.
 
-Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际业务缓存包含运行时指标快照（1 秒 TTL），readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际用途包括运行时指标快照（1 秒 TTL）和跨 Gateway 实例的认证限流计数。readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
 
 | 卷 | 内容 |
 | --- | --- |
@@ -177,6 +185,11 @@ chmod 444 docker/secrets/kafka_sasl_username docker/secrets/kafka_sasl_password
 
 - 控制台仅提供 HTTP 入口，不发布宿主机 443。升级时会备份并清除旧 `CADDY_SITE_ADDRESS` / `HTTPS_PORT` 项，并将 `COOKIE_SECURE=false`；`PUBLIC_BASE_URL` 和 `HTTP_PORT` 会保持一致。上游 Claude HTTPS/TLS 传输和 TLS profile 属于出站鏈路，不会被这个入口设置改动。
 - Gateway 的 3000 端口不发布到宿主机，`TRUST_PROXY=true` 只在经 nginx 的部署边界使用。
+- Gateway 与 TLS sidecar 以非 root 用户运行，移除 Linux capabilities 并设置 `no-new-privileges`。不要给 Gateway 挂载 Docker socket。
+- 公开认证接口使用 Redis 原子计数，按实际来源 IP 和规范化身份双重限流；登录/管理登录共享身份桶，注册别名共享注册桶。Redis 故障或单次计数超过 1.5 秒时认证返回 503，不降级放行；已登录控制台读取和模型推理不走该认证计数桶。
+- 用户创建与修改使用字段允许列表。密码只存 bcrypt 哈希，禁止通过通用 PATCH 写入 `role`、`password_hash`、`login_kinds` 或复用提交的用户 ID。角色、密码、封禁由专用接口处理，并在事务内复核当前管理员身份。
+- Cookie 写操作必须带可信 Origin；Bearer 调用不要求浏览器 Origin。控制台会话绑定当前密码及身份权限，修改角色、密码或关键身份字段会要求重新登录。
+- **本次会话格式升级会让旧控制台登录失效一次**。保留现有用户、密码、角色和推理 `sk-` Key；重新登录即可，不需要清空数据库或卷。
 - Elasticsearch/Kibana 内部安全认证关闭，仅位于 Compose 网络；Kibana 通过 Gateway 的管理员认证反代访问。需要外部/多租户 ES 时应单独启用 TLS 与服务认证。
 - Redpanda 内部 broker 默认无 TLS/SASL，只允许 Compose 网络访问；连接外部 broker 必须配置对应认证。
 - Docker socket 只挂到专用指标代理和账号 runtime controller，Gateway 与账号 worker 不挂载。指标代理按方法、路径和已列出的容器 ID 做只读允许列表；runtime controller 经过内部认证，限制可创建的镜像、网络、资源和本项目 worker 命名空间。`:ro` mount **不等于** Docker API 自带只读权限；这两个服务都属于高权限可信组件，不能对外发布。

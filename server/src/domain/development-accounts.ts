@@ -1,4 +1,4 @@
-import type { SecretEnvironment } from './secrets.js';
+import { getSecret, type SecretEnvironment } from './secrets.js';
 import type { SeedRecord, DevelopmentProfile, DevelopmentState, DevelopmentStore, SeedOptions, SeedAccountResult } from './seed-contracts.js';
 import { defaultUser } from "./schema.js";
 import { hashPassword, verifyPassword } from "../services/backend-service.js";
@@ -6,7 +6,6 @@ import { hashPassword, verifyPassword } from "../services/backend-service.js";
 // These are local reconstruction fixtures, not recovered target credentials.
 // The roles themselves come from the target's captured role predicates.
 export const PRODUCTION_ADMIN_USERNAME = "sys_wutong";
-const PRODUCTION_ADMIN_PASSWORD = "f3RggbXHH6d5T8UKKakg";
 
 export const DEVELOPMENT_ACCOUNT_PROFILES: ReadonlyArray<Readonly<DevelopmentProfile>> = Object.freeze(([
   {
@@ -163,6 +162,7 @@ export async function initializeProductionAdmin(input: unknown, { env = process.
     const username = normalizedIdentity(PRODUCTION_ADMIN_USERNAME);
     const existing = state.users.find((record) => normalizedIdentity(record?.username) === username || normalizedIdentity(record?.email) === username);
     if (existing || state.users.length > 0) return { enabled: true, created: 0, existing: state.users.length };
+    const password = getSecret("BOOTSTRAP_ADMIN_PASSWORD", { env, required: true })!;
     const user = defaultUser({
       id: "a1242cdd-4f7c-48a3-8216-e75128a0b8f7",
       username: PRODUCTION_ADMIN_USERNAME,
@@ -170,7 +170,7 @@ export async function initializeProductionAdmin(input: unknown, { env = process.
       role: "admin",
       vendor_role: null,
       login_kinds: ["admin"],
-      password_hash: await hashPassword(PRODUCTION_ADMIN_PASSWORD),
+      password_hash: await hashPassword(password),
       production_bootstrap_admin: true,
     });
     state.users.push(user);

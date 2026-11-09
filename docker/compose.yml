@@ -39,6 +39,8 @@ x-app-environment: &app-environment
   ENABLE_DEVELOPMENT_ACCOUNTS: "false"
   ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION: "false"
   LOCAL_AUTH_METHODS: ${LOCAL_AUTH_METHODS:-password_login}
+  PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+  BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap_admin_password
   JWT_SECRET_FILE: /run/secrets/jwt_secret
   CORS_ORIGINS: ${CORS_ORIGINS:-${PUBLIC_BASE_URL:-http://localhost:18080}}
   CONSOLE_PUBLIC_URL: ${PUBLIC_BASE_URL:-http://localhost:18080}
@@ -131,11 +133,14 @@ services:
     image: claude-gateway:local
     restart: unless-stopped
     init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     stop_grace_period: 120s
     environment: *app-environment
     secrets:
       - postgres_password
       - jwt_secret
+      - bootstrap_admin_password
       - redis_password
       - oauth_token_encryption_key
       - license_public_key
@@ -174,6 +179,8 @@ services:
     command: ["node", "/app/docker-entrypoint.mjs", "node", "/app/server/dist/runtime/tls-sidecar.js"]
     restart: unless-stopped
     init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       NODE_ENV: production
       DATA_FILE: /data/state.json
@@ -519,6 +526,8 @@ volumes:
   issuer-postgres-data:
 
 secrets:
+  bootstrap_admin_password:
+    file: ${SECRETS_DIR:-./secrets}/bootstrap_admin_password
   jwt_secret:
     file: ${SECRETS_DIR:-./secrets}/jwt_secret
   postgres_password:

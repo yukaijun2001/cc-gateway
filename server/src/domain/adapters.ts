@@ -15,7 +15,9 @@ const runtimeRequire = createRequire(new URL('../../../src/package.json', import
 type Seed = unknown;
 export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig }
 export interface RedisClient {
+  eval?(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
   isOpen: boolean;
+  isReady?: boolean;
   connect(): Promise<unknown>;
   on?(event: 'error', handler: (error: unknown) => void): unknown;
   get(key: string): Promise<string | null>;
@@ -300,6 +302,15 @@ export class RedisCache {
   async del(key: unknown) {
     await this.init();
     return this.client!.del(this.#key(key));
+  }
+
+  async incrementWindow(key: string, windowMs: number): Promise<{ count: number; ttlMs: number }> {
+    await this.init();
+    if (!this.client?.eval) throw new Error('Redis atomic counter is unavailable');
+    if (this.client.isReady === false) throw new Error('Redis atomic counter is offline');
+    const value = await this.client.eval('local n=redis.call("INCR",KEYS[1]); local ttl=redis.call("PTTL",KEYS[1]); if ttl<0 then redis.call("PEXPIRE",KEYS[1],ARGV[1]); ttl=tonumber(ARGV[1]); end; return {n,ttl}', { keys: [this.#key(key)], arguments: [String(windowMs)] });
+    if (!Array.isArray(value) || !Number.isSafeInteger(Number(value[0])) || Number(value[0]) < 1 || !Number.isFinite(Number(value[1])) || Number(value[1]) < 0) throw new Error('Invalid Redis admission counter');
+    return { count: Number(value[0]), ttlMs: Number(value[1]) };
   }
 
   async ping() {

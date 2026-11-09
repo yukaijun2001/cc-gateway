@@ -315,7 +315,8 @@ auto_configure_unified_license() {
   # dotenv file (and never print these values); the persisted file remains the
   # source of defaults for unattended reruns.
   admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID sys_wutong)}"
-  admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD f3RggbXHH6d5T8UKKakg)}"
+  admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}"
+  [[ -n "$admin_password" ]] || admin_password="$(cat "$SECRETS_DIR/bootstrap_admin_password")"
   customer_id="${ISSUER_DEFAULT_CUSTOMER_ID:-$(env_value ISSUER_DEFAULT_CUSTOMER_ID default-customer)}"
   [[ -n "$admin_id" && -n "$admin_password" && -n "$customer_id" ]] || die "Issuer bootstrap identity/password/customer cannot be empty."
   log "Reading the Gateway instance identity before provisioning its unified license..."
@@ -410,6 +411,13 @@ write_secret_if_missing postgres_password
 write_secret_if_missing redis_password
 write_secret_if_missing oauth_token_encryption_key
 write_secret_if_missing jwt_secret
+bootstrap_password="${BOOTSTRAP_ADMIN_PASSWORD:-${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}}"
+if [[ -n "$bootstrap_password" ]]; then
+  write_secret_if_missing bootstrap_admin_password "$bootstrap_password"
+else
+  write_secret_if_missing bootstrap_admin_password
+fi
+unset bootstrap_password
 for name in kafka_sasl_username kafka_sasl_password kafka_api_key kibana_username kibana_password kibana_api_key license_public_key license_api_key; do write_secret_if_missing "$name" ""; done
 # The account-runtime controller is a narrowly scoped Docker control plane.
 # Generate its bearer secret once and retain it across upgrades.
@@ -531,10 +539,19 @@ if [[ "$SKIP_VERIFY" == 1 ]]; then
   log "Health/readiness, automatic onboarding Worker and TLS profile checks passed. Default-account, Kafka and Kibana functional acceptance was skipped (--skip-verify); it is not marked passed."
 else
   log "Checking the platform administrator, PostgreSQL/Redis/TLS, real Kafka publish and Kibana..."
-  if ! compose exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deployment.mjs; then
+  verification_admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID sys_wutong)}"
+  verification_admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}"
+  [[ -n "$verification_admin_password" ]] || verification_admin_password="$(cat "$SECRETS_DIR/bootstrap_admin_password")"
+  # Credentials go through stdin, never command arguments or process listings.
+  if ! printf '%s\n%s\n' "$verification_admin_id" "$verification_admin_password" | compose exec -T gateway node /app/docker-entrypoint.mjs node --input-type=module -e '
+import { verifyDeployment } from "/app/docker-verify-deployment.mjs";
+let raw=""; for await (const chunk of process.stdin) raw+=chunk;
+const [id,password]=raw.split(/\n/);
+await verifyDeployment({env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:id,BOOTSTRAP_ADMIN_PASSWORD:password}}).catch(error=>{console.error(error.message);process.exitCode=1});'; then
     diagnostics
     die "Functional verification failed. Containers/data were retained. If only an existing account password changed, rerun with --skip-verify; this does not claim functional acceptance."
   fi
+  unset verification_admin_password
 fi
 
 base_url="$(env_value PUBLIC_BASE_URL http://localhost:18080)"
@@ -546,6 +563,7 @@ issuer_origin="$(env_value ISSUER_ISSUER '')"
 log "Health: $base_url/healthz | Readiness: $base_url/readyz"
 log "Config: $ENV_FILE | Secrets: $SECRETS_DIR (contents retained on future runs)"
 log "Only the platform administrator is initialized on a fresh production database; other roles are created by their parent administrator."
+log "Fresh-install administrator password: $SECRETS_DIR/bootstrap_admin_password (read locally; existing database passwords are never reset)."
 if [[ "$base_url" == http://localhost || "$base_url" == http://localhost:* ]]; then
   log "PUBLIC_BASE_URL is still localhost. For cloud access, back up $ENV_FILE and update PUBLIC_BASE_URL; an existing configuration is not overwritten by --public-url."
 fi

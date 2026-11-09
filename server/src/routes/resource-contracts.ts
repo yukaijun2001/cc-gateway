@@ -19,6 +19,7 @@ export interface ResourceService {
   verifyCode(email: unknown, code: unknown): Promise<unknown>;
   login(input: ResourceBody): Promise<unknown>;
   register(input: ResourceBody): Promise<unknown>;
+  publicAuthMethods(): Promise<string[]>;
   refreshSession(token: string | null): Promise<string>;
   revokeSession(token: string | null): Promise<unknown>;
   me(actor: OptionalActor): Promise<unknown>;
@@ -31,6 +32,7 @@ export interface ResourceService {
   updateClient(actor: ResourceActor, id: PathId, input: ResourceBody): Promise<unknown>;
   deleteClient(actor: ResourceActor, id: PathId): Promise<unknown>;
   setClientStatus(actor: ResourceActor, id: PathId, status: string): Promise<unknown>;
+  approveClient(actor: ResourceActor, id: PathId, approved?: boolean): Promise<unknown>;
   rotateClient(actor: ResourceActor, id: PathId): Promise<unknown>;
   listGroups(actor: ResourceActor): Promise<unknown>;
   listLogs(actor: ResourceActor, options: QueryOptions): Promise<unknown>;

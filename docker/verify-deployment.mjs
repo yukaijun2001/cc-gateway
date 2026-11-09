@@ -4,10 +4,16 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
-const ACCOUNTS = Object.freeze([
-  { id: process.env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password: process.env.BOOTSTRAP_ADMIN_PASSWORD || "f3RggbXHH6d5T8UKKakg", path: "/api/auth/admin-login", role: "admin" },
-]);
+function verificationAccounts(env) {
+  let password = env.BOOTSTRAP_ADMIN_PASSWORD || env.ISSUER_BOOTSTRAP_ADMIN_PASSWORD;
+  if (!password) {
+    try { password = readFileSync(env.BOOTSTRAP_ADMIN_PASSWORD_FILE || "/run/secrets/bootstrap_admin_password", "utf8").trim(); }
+    catch { throw new Error("Set BOOTSTRAP_ADMIN_PASSWORD to the current administrator password or mount its secret file"); }
+  }
+  return [{ id: env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password, path: "/api/auth/admin-login", role: "admin" }];
+}
 
 function check(condition, message) { if (!condition) throw new Error(message); }
 function isObject(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -122,7 +128,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     passed("gateway readiness and user login configuration");
 
     const sessions = [];
-    for (const account of ACCOUNTS) {
+    for (const account of verificationAccounts(env)) {
       stage = `login ${account.id}`;
       const login = await request(account.path, jsonPost({ identifier: account.id, password: account.password }));
       check(login.status === 200 && typeof login.body?.access_token === "string" && login.body.access_token.length > 0, "Account login failed");

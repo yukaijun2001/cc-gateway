@@ -26,6 +26,19 @@ COPY docker/scripts/write-build-info.mjs /tmp/write-build-info.mjs
 ARG APP_COMMIT=""
 RUN APP_COMMIT="$APP_COMMIT" node /tmp/write-build-info.mjs /app/src/package.json /app/src/build-info.json
 
+# BLA 3.1 requires a newer build-time Node. Application/runtime remains 22.22.3.
+FROM node:24-bookworm-slim AS auth-protection
+WORKDIR /app/docker/hardening
+COPY docker/hardening/package.json docker/hardening/package-lock.json ./
+RUN npm ci --ignore-scripts
+WORKDIR /app/server
+COPY --from=api-build /app/server/package.json ./package.json
+COPY --from=api-build /app/server/node_modules ./node_modules
+COPY --from=api-build /app/server/dist ./dist
+COPY server/scripts/harden-auth.mjs server/scripts/verify-auth-artifacts.mjs ./scripts/
+RUN node scripts/harden-auth.mjs \
+    && find dist -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
+
 FROM node:22.22.3-bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl iputils-ping traceroute \
@@ -38,7 +51,9 @@ WORKDIR /app/src
 COPY --from=api-build --chown=node:node /app/src ./
 COPY --from=api-build --chown=node:node /app/server/package.json /app/server/package-lock.json /app/server/
 COPY --from=api-build --chown=node:node /app/server/node_modules /app/server/node_modules
-COPY --from=api-build --chown=node:node /app/server/dist /app/server/dist
+COPY --from=auth-protection --chown=node:node /app/server/dist /app/server/dist
+COPY server/scripts/verify-auth-artifacts.mjs /tmp/verify-auth-artifacts.mjs
+RUN node /tmp/verify-auth-artifacts.mjs /app/server/dist/services && rm /tmp/verify-auth-artifacts.mjs
 COPY --chown=node:node docker/entrypoint.mjs /app/docker-entrypoint.mjs
 COPY --chown=node:node docker/verify-deployment.mjs /app/docker-verify-deployment.mjs
 COPY --from=tls-transport-build --chown=root:root /out/gateway-utls /usr/local/bin/gateway-utls
