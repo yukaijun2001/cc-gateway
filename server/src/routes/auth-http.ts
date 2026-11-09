@@ -51,6 +51,12 @@ export function createAuthHttpHandler(dependencies: AuthHttpDependencies) {
       return json(res, 200, result);
     } catch (cause) { return backendError(res, cause); }
   }
+  if (req.method === "GET" && p === "/auth/2fa/enrollment") {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    try { return json(res, 200, await backend.twoFactorEnrollment(user)); }
+    catch (cause) { return backendError(res, cause); }
+  }
   if (req.method === "POST" && p === "/auth/refresh") { const oldToken = token(req); const u = await current(req); if (!u) return error(res, 401, "invalid_token", "Invalid or expired token"); const t = await backend.refreshSession(oldToken); setSession(res, t); return json(res, 200, { access_token: t }); }
   if (req.method === "POST" && p === "/auth/logout") { const t = token(req); if (t) await backend.revokeSession(t); clearSession(res); return json(res, 200, { ok: true }); }
   if (req.method === "GET" && p === "/auth/features") return json(res, 200, { openai_features_enabled: false });

@@ -37,6 +37,8 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [enrollment, setEnrollment] = useState<{qr_code:string;secret:string}|null>(null);
+  const [enrollmentBusy, setEnrollmentBusy] = useState(false);
   const trimmed = username.trim();
   const valid = usernamePattern.test(trimmed);
   const changed = trimmed !== (user?.username ?? '');
@@ -61,6 +63,12 @@ export function SettingsPage() {
     }
   };
   const signOut = async () => { await logout(); navigate('/auth'); };
+  const showEnrollment = async () => {
+    setEnrollmentBusy(true); setError(null);
+    try { setEnrollment(await profileResources.twoFactorEnrollment()); }
+    catch (cause) { setError(saveErrorMessage(cause)); }
+    finally { setEnrollmentBusy(false); }
+  };
   return <div className="max-w-[720px] mx-auto space-y-8">
     <div>
       <h1 className="text-[26px] font-serif text-[var(--ink)]">设置</h1>
@@ -80,6 +88,10 @@ export function SettingsPage() {
         {error && <span className="text-[12px] font-mono text-[var(--err)]">{error}</span>}
       </div>
     </section>
+    {user?.totp_enabled === true && <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-5 space-y-4">
+      <div><h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--ink-2)]">Authenticator 绑定</h2><p className="mt-1 text-[12px] text-[var(--mute)]">最高管理员账号可在另一部手机上扫描同一个二维码；原手机上的动态码不会失效。</p></div>
+      {!enrollment ? <ConsoleButton variant="default" onClick={() => void showEnrollment()} disabled={enrollmentBusy}>{enrollmentBusy ? '读取中…' : '显示绑定二维码'}</ConsoleButton> : <div className="space-y-3"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><p className="text-[11px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[11px] text-[var(--err)]">请只在受控环境展示二维码或密钥，绑定完成后关闭本页面。</p></div>}
+    </section>}
     <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-5 space-y-4">
       <h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--ink-2)]">偏好</h2>
       <FieldLabel label="语言"><div className="flex items-center gap-2">

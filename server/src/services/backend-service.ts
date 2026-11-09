@@ -448,6 +448,21 @@ export class BackendService {
     return value === true || String(value).toLowerCase() === 'true';
   }
 
+  /** Return the existing seed to an already authenticated account so a second
+   * Authenticator device can be enrolled without rotating the first device.
+   * The route is session-protected; the seed is never included in public user
+   * DTOs, logs, or audit records. */
+  async twoFactorEnrollment(actor: Actor) {
+    assertAuthenticated(actor);
+    const user = await this.store.get('users', actor.id);
+    if (!user || user.status !== 'active' || user.deleted_at) fail(403, 'account_unavailable', '账户已停用或不存在');
+    if (!(await this.twoFactorEnabled()) || user.totp_enabled !== true || !user.totp_secret_enc) fail(409, 'two_factor_not_bound', '该账号尚未绑定 Authenticator');
+    const secret = openSecret(user.totp_secret_enc, { env: this.env });
+    if (!secret) fail(503, 'two_factor_secret_unavailable', '二次验证密钥无法解密，请检查部署密钥');
+    const uri = totpUri(secret, String(user.email || user.username || user.id));
+    return { secret, otpauth_uri: uri, qr_code: await QRCode.toDataURL(uri, { margin: 1, width: 240 }) };
+  }
+
   async #twoFactorChallenge(user: BackendRecord, purpose: 'totp_bind' | 'totp_login') {
     const challengeToken = `2fa_${randomBytes(32).toString('base64url')}`;
     const now = this.clock();

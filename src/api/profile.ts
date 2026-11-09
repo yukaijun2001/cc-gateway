@@ -9,6 +9,7 @@ export function createProfileApi({ requestJson }: ResourceTransport) {
   return {
     adminLogin: (body: AdminLoginRequest) => requestJson<AdminLoginResponse>("/auth/admin-login", { method: 'POST', body: JSON.stringify(body) }),
     verifyTwoFactor: (body: { challenge_token: string; code: string }) => requestJson<AdminLoginResponse>("/auth/2fa/verify", { method: 'POST', body: JSON.stringify(body) }),
+    twoFactorEnrollment: () => requestJson<{secret:string;otpauth_uri:string;qr_code:string}>("/auth/2fa/enrollment"),
     updateMe: (body: JsonObject) => requestJson<JsonValue>("/auth/me", { method: 'PATCH', body: JSON.stringify(body) }),
   };
 }
