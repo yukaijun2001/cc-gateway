@@ -11,6 +11,10 @@ export interface SessionUser extends ConsoleIdentity {
   parent_vendor_id?: unknown;
   agent_id?: unknown;
   login_kinds?: unknown;
+  totp_enabled?: unknown;
+  totp_bound_at?: unknown;
+  totp_secret_enc?: unknown;
+  totp_revision?: unknown;
 }
 export interface SessionRecord {
   id: string;
@@ -22,6 +26,7 @@ export interface SessionRecord {
   revoked_at: string | null;
   updated_at: string;
   auth_binding?: string;
+  two_factor_verified_at?: string;
 }
 export interface SessionRepository {
   transact?<T>(operation: (state: { users: SessionUser[]; sessions: SessionRecord[] }) => T): Promise<T>;
@@ -56,33 +61,35 @@ function releaseSessionEpoch(repository: SessionRepository, digest: string): voi
  * current user rows, not potentially stale JWT permissions. */
 export class ConsoleSessions {
   constructor(private readonly repository: SessionRepository,
-    private readonly options: { env: NodeJS.ProcessEnv; clock: () => number; ttlMs: number }) {}
+    private readonly options: { env: NodeJS.ProcessEnv; clock: () => number; ttlMs: number; requiresTwoFactor?: () => Promise<boolean> }) {}
 
-  private binding(user: SessionUser): string {
+  credentialBinding(user: SessionUser): string {
     // Bind the session to live credential/privilege state without storing a
     // password hash in the session row. A legitimate change requires login.
     const payload = [user.id, user.role, user.vendor_role ?? null, user.parent_vendor_id ?? null, user.agent_id ?? null,
-      [...(user.permissions ?? [])].sort(), user.login_kinds ?? null, user.password_hash ?? null, user.email ?? null];
+      [...(user.permissions ?? [])].sort(), user.login_kinds ?? null, user.password_hash ?? null, user.email ?? null,
+      user.totp_enabled ?? false, user.totp_bound_at ?? null, user.totp_secret_enc ?? null, user.totp_revision ?? null];
     return createHmac('sha256', jwtSecret(this.options.env)).update(JSON.stringify(payload)).digest('hex');
   }
 
   private matchesBinding(session: SessionRecord, user: SessionUser): boolean {
     if (typeof session.auth_binding !== 'string' || !/^[0-9a-f]{64}$/.test(session.auth_binding)) return false;
-    return timingSafeEqual(Buffer.from(session.auth_binding, 'hex'), Buffer.from(this.binding(user), 'hex'));
+    return timingSafeEqual(Buffer.from(session.auth_binding, 'hex'), Buffer.from(this.credentialBinding(user), 'hex'));
   }
 
   record(user: SessionUser, token: string, created: number, ttlMs: number): SessionRecord {
     const at = new Date(created).toISOString();
-    return { id: randomUUID(), user_id: user.id, token_hash: tokenHash(token), auth_binding: this.binding(user),
+    return { id: randomUUID(), user_id: user.id, token_hash: tokenHash(token), auth_binding: this.credentialBinding(user),
       created_at: at, updated_at: at, last_seen_at: at,
       expires_at: new Date(created + ttlMs).toISOString(), revoked_at: null };
   }
 
   async create(userId: string, ttlMs = this.options.ttlMs, authenticatedUser?: SessionUser): Promise<string> {
+    if (await this.options.requiresTwoFactor?.()) throw new SessionError(403, 'two_factor_required', '请完成 Authenticator 二次验证');
     const user = await this.repository.get("users", userId);
     if (!user) throw new SessionError(404, "user_not_found", "User not found");
     if (user.status !== "active" || user.deleted_at) throw new SessionError(403, "account_unavailable", "Account is not available");
-    if (authenticatedUser && this.binding(authenticatedUser) !== this.binding(user)) throw new SessionError(401, "invalid_credentials", "Credentials changed during login; sign in again");
+    if (authenticatedUser && this.credentialBinding(authenticatedUser) !== this.credentialBinding(user)) throw new SessionError(401, "invalid_credentials", "Credentials changed during login; sign in again");
     const created = this.options.clock();
     const token = signConsoleToken(user, { env: this.options.env, now: created, ttlMs });
     const record = this.record(user, token, created, ttlMs);
@@ -108,6 +115,7 @@ export class ConsoleSessions {
     const expiresAt = session ? Date.parse(session.expires_at) : NaN;
     if (!session || session.user_id !== claims.userId || session.revoked_at
       || !Number.isFinite(expiresAt) || expiresAt <= this.options.clock()) return null;
+    if (await this.options.requiresTwoFactor?.() && !Number.isFinite(Date.parse(session.two_factor_verified_at ?? ''))) return null;
     if (touch && this.options.clock() - Date.parse(session.last_seen_at) >= 60_000) {
       const at = new Date(this.options.clock()).toISOString();
       if (this.repository.touchSession) await this.repository.touchSession(session.id, at);
@@ -138,7 +146,8 @@ export class ConsoleSessions {
         const replacement = signConsoleToken(current, { env: this.options.env, now: created, ttlMs: this.options.ttlMs });
         previous.revoked_at = new Date(created).toISOString();
         previous.updated_at = previous.revoked_at;
-        state.sessions.push(this.record(current, replacement, created, this.options.ttlMs));
+        state.sessions.push({ ...this.record(current, replacement, created, this.options.ttlMs),
+          ...(previous.two_factor_verified_at ? { two_factor_verified_at: previous.two_factor_verified_at } : {}) });
         return replacement;
       });
     } finally { releaseSessionEpoch(this.repository, digest); }

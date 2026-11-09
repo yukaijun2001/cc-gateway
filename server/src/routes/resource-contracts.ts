@@ -18,6 +18,7 @@ export interface ResourceService {
   sendVerificationCode(email: unknown, options?: { exposeCode: boolean }): Promise<unknown>;
   verifyCode(email: unknown, code: unknown): Promise<unknown>;
   login(input: ResourceBody): Promise<unknown>;
+  verifyTwoFactor(input: ResourceBody): Promise<unknown>;
   register(input: ResourceBody): Promise<unknown>;
   publicAuthMethods(): Promise<string[]>;
   refreshSession(token: string | null): Promise<string>;

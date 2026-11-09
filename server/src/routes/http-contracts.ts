@@ -11,7 +11,8 @@ export interface VerificationReply extends Record<string, unknown> { access_toke
 export interface HttpAuthService {
   sendVerificationCode(email: unknown, options: { exposeCode: boolean }): Promise<unknown>;
   verifyCode(email: unknown, code: unknown): Promise<VerificationReply>;
-  login(input: { identifier: unknown; password: unknown; kind: 'admin' | 'user' }): Promise<CredentialReply>;
+  login(input: { identifier: unknown; password: unknown; kind: 'admin' | 'user' }): Promise<Record<string, unknown>>;
+  verifyTwoFactor(input: { challenge_token: unknown; code: unknown }): Promise<Record<string, unknown>>;
   register(input: ResourceBody): Promise<CredentialReply>;
   refreshSession(token: string | null): Promise<string>;
   revokeSession(token: string): Promise<unknown>;

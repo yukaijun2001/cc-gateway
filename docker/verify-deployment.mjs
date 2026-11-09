@@ -12,7 +12,7 @@ function verificationAccounts(env) {
     try { password = readFileSync(env.BOOTSTRAP_ADMIN_PASSWORD_FILE || "/run/secrets/bootstrap_admin_password", "utf8").trim(); }
     catch { throw new Error("Set BOOTSTRAP_ADMIN_PASSWORD to the current administrator password or mount its secret file"); }
   }
-  return [{ id: env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password, path: "/api/auth/admin-login", role: "admin" }];
+  return [{ id: env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password, totp: env.BOOTSTRAP_ADMIN_TOTP || env.ISSUER_BOOTSTRAP_ADMIN_TOTP || "", path: "/api/auth/admin-login", role: "admin" }];
 }
 
 function check(condition, message) { if (!condition) throw new Error(message); }
@@ -115,6 +115,14 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     check(result.status === 200 && result.body !== null, `JSON endpoint failed: ${url.startsWith("/") ? url.split("?")[0] : "configured upstream"}`);
     return result.body;
   }
+  async function loginAccount(account) {
+    const login = await request(account.path, jsonPost({ identifier: account.id, password: account.password }));
+    if (typeof login.body?.access_token === "string") return login;
+    if (!login.body?.challenge_token) return login;
+    if (login.body.two_factor_setup_required === true) throw new Error("TOTP first binding requires interactive Authenticator enrollment; complete the first binding once, then rerun deployment with BOOTSTRAP_ADMIN_TOTP");
+    if (!/^\d{6}$/.test(account.totp)) throw new Error("TOTP is enabled; set BOOTSTRAP_ADMIN_TOTP or ISSUER_BOOTSTRAP_ADMIN_TOTP to the current 6-digit Authenticator code for deployment verification");
+    return request("/api/auth/2fa/verify", jsonPost({ challenge_token: login.body.challenge_token, code: account.totp }));
+  }
   const jsonPost = (body, headers = {}) => ({ method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
   try {
     stage = "health/readiness and authentication methods";
@@ -130,7 +138,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     const sessions = [];
     for (const account of verificationAccounts(env)) {
       stage = `login ${account.id}`;
-      const login = await request(account.path, jsonPost({ identifier: account.id, password: account.password }));
+      const login = await loginAccount(account);
       check(login.status === 200 && typeof login.body?.access_token === "string" && login.body.access_token.length > 0, "Account login failed");
       const headers = { authorization: `Bearer ${login.body.access_token}` };
       cleanup.push({ label: `logout ${account.id}`, action: async () => {

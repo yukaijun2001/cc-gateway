@@ -21,7 +21,8 @@ export interface FeatureState { enabled: boolean }
 export interface SidebarState { viewAs: string; sidebarOpen: boolean }
 export interface ThemeState { theme: string }
 export interface ConsoleState { auth: AuthState; features: FeatureState; sidebar: SidebarState; theme: ThemeState }
-interface LoginResponse { access_token?: string; user?: ConsoleUser; needs_username?: boolean; verified_token?: string }
+interface LoginResponse { access_token?: string; user?: ConsoleUser; needs_username?: boolean; verified_token?: string; two_factor_required?: boolean; two_factor_setup_required?: boolean; challenge_token?: string; expires_at?: string; secret?: string; otpauth_uri?: string; qr_code?: string }
+export interface TwoFactorResult { access_token?: string; user?: ConsoleUser; two_factor_required?: boolean; two_factor_setup_required?: boolean; challenge_token?: string; expires_at?: string; secret?: string; otpauth_uri?: string; qr_code?: string }
 export interface VerificationResult { user?: ConsoleUser; needsUsername?: boolean; verifiedToken?: string }
 export interface UiEnvironment {
   storage(): TokenStorage | null;
@@ -92,16 +93,15 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
     }
     return { needsUsername: value.needs_username, verifiedToken: value.verified_token };
   }, rejectWithValue));
-  async function login(path: string, body: Record<string, string | undefined>) {
+  async function login(path: string, body: Record<string, string | undefined>): Promise<LoginResponse> {
     const value = await api.requestJson<LoginResponse>(path, { method: 'POST', body: JSON.stringify(body) });
-    api.setToken(value.access_token); store.dispatch(authSlice.actions.patch({ user: value.user }));
+    if (value.access_token) { api.setToken(value.access_token); store.dispatch(authSlice.actions.patch({ user: value.user })); }
+    return value;
   }
-  const completeRegister = asyncAction<void, { email: string; username: string; verifiedToken: string; inviteCode?: string }>('auth/completeRegister', async (args, { rejectWithValue }) => guarded(() =>
-    login('/auth/complete-register', { email: args.email, username: args.username, verified_token: args.verifiedToken, invite_code: args.inviteCode || undefined }), rejectWithValue));
-  const passwordLogin = asyncAction<void, { email: string; password: string }>('auth/passwordLogin', async (args, { rejectWithValue }) => guarded(() =>
+  const completeRegister = asyncAction<void, { email: string; username: string; verifiedToken: string; inviteCode?: string }>('auth/completeRegister', async (args, { rejectWithValue }) => guarded(async () => { await login('/auth/complete-register', { email: args.email, username: args.username, verified_token: args.verifiedToken, invite_code: args.inviteCode || undefined }); }, rejectWithValue));
+  const passwordLogin = asyncAction<LoginResponse, { email: string; password: string }>('auth/passwordLogin', async (args, { rejectWithValue }) => guarded(() =>
     login('/auth/login', { email: args.email, password: args.password }), rejectWithValue));
-  const passwordRegister = asyncAction<void, { email: string; username: string; password: string; inviteCode?: string }>('auth/passwordRegister', async (args, { rejectWithValue }) => guarded(() =>
-    login('/auth/register-password', { email: args.email, username: args.username, password: args.password, invite_code: args.inviteCode || undefined }), rejectWithValue));
+  const passwordRegister = asyncAction<void, { email: string; username: string; password: string; inviteCode?: string }>('auth/passwordRegister', async (args, { rejectWithValue }) => guarded(async () => { await login('/auth/register-password', { email: args.email, username: args.username, password: args.password, invite_code: args.inviteCode || undefined }); }, rejectWithValue));
   const logout = asyncAction<void, void>('auth/logout', async (_, { dispatch }) => {
     await api.requestJson('/auth/logout', { method: 'POST' }).catch(() => undefined);
     api.setToken(null); dispatch(authSlice.actions.patch({ user: null }));

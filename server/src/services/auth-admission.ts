@@ -22,7 +22,7 @@ export class AuthAdmission {
   }
 
   async admit(ip: string, action: string, identifier: unknown, now = Date.now()): Promise<number | null> {
-    const kind = action.includes('login') ? 'login' : action.includes('register') ? 'register' : 'email';
+    const kind = action.includes('login') || action.includes('2fa') ? 'login' : action.includes('register') ? 'register' : 'email';
     const identity = typeof identifier === 'string' ? identifier.trim().toLowerCase().slice(0, 254) : '';
     const buckets = [
       { key: `ip:${kind}:${ip}`, limit: kind === 'register' ? 10 : 30, ms: 60_000 },

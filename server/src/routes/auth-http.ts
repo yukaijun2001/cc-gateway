@@ -5,10 +5,10 @@ export function createAuthHttpHandler(dependencies: AuthHttpDependencies) {
   const { backend, json, error, backendError, readJson, setSession, clearSession, token, current, requireUser, publicAuthUser, loginKey, loginLimit, recordLoginFailure, clearLoginFailures, licenseEnforcementEnabled, checkLicenseAccess, readAuthMethods, consoleIdentifier, publicKeyUsage } = dependencies;
   return async function authApi(req: IncomingMessage, res: ServerResponse, p: string, url: URL): Promise<unknown> {
   let authBody: Awaited<ReturnType<typeof readJson>> | undefined;
-  if (req.method === "POST" && ["/auth/login", "/auth/admin-login", "/auth/send-code", "/auth/verify-code", "/auth/register-password", "/auth/complete-register"].includes(p)) {
+  if (req.method === "POST" && ["/auth/login", "/auth/admin-login", "/auth/send-code", "/auth/verify-code", "/auth/register-password", "/auth/complete-register", "/auth/2fa/verify"].includes(p)) {
     authBody = await readJson(req);
     let retry;
-    try { retry = await dependencies.admitAuthRequest(req, p, authBody.identifier ?? authBody.email); }
+    try { retry = await dependencies.admitAuthRequest(req, p, authBody.identifier ?? authBody.email ?? authBody.challenge_token); }
     catch { return error(res, 503, "authentication_unavailable", "认证保护暂时不可用，请稍后重试"); }
     if (retry) return error(res, 429, "auth_rate_limited", "认证请求过于频繁，请稍后重试", { "retry-after": retry });
   }
@@ -36,13 +36,20 @@ export function createAuthHttpHandler(dependencies: AuthHttpDependencies) {
     try {
       const result = await backend.login({ identifier: b.identifier ?? b.email, password: b.password, kind });
       clearLoginFailures(key);
-      setSession(res, result.access_token);
+      if (typeof result.access_token === 'string') setSession(res, result.access_token);
       return json(res, 200, result);
     } catch (cause) {
       if (!(cause instanceof BackendError) || cause.code !== "invalid_credentials") throw cause;
       const nextRetry = recordLoginFailure(key);
       return error(res, nextRetry ? 429 : cause.status, nextRetry ? "login_rate_limited" : cause.code, nextRetry ? "Too many failed login attempts" : cause.message, nextRetry ? { "retry-after": nextRetry } : {});
     }
+  }
+  if (req.method === "POST" && p === "/auth/2fa/verify") {
+    try {
+      const result = await backend.verifyTwoFactor(authBody! as { challenge_token: unknown; code: unknown });
+      if (typeof result.access_token === 'string') setSession(res, result.access_token);
+      return json(res, 200, result);
+    } catch (cause) { return backendError(res, cause); }
   }
   if (req.method === "POST" && p === "/auth/refresh") { const oldToken = token(req); const u = await current(req); if (!u) return error(res, 401, "invalid_token", "Invalid or expired token"); const t = await backend.refreshSession(oldToken); setSession(res, t); return json(res, 200, { access_token: t }); }
   if (req.method === "POST" && p === "/auth/logout") { const t = token(req); if (t) await backend.revokeSession(t); clearSession(res); return json(res, 200, { ok: true }); }

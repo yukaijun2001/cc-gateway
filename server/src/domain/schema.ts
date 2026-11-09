@@ -340,7 +340,7 @@ export function publicUser(user: null | undefined): null;
 export function publicUser(user: DomainRecord | null | undefined): PublicUser | null;
 export function publicUser(user: DomainRecord | null | undefined): PublicUser | null {
   if (!user) return null;
-  const { password_hash: _passwordHash, password_salt: _passwordSalt, ...safe } = user;
+  const { password_hash: _passwordHash, password_salt: _passwordSalt, totp_secret_enc: _totpSecret, ...safe } = user;
   return { ...safe, permissions: Array.isArray(safe.permissions) ? [...safe.permissions] : [] };
 }
 
@@ -368,6 +368,7 @@ export function publicAuthUser(user: DomainRecord | null | undefined) {
     can_view_account_policy: Boolean(user.can_view_account_policy),
     can_edit_account_policy: Boolean(user.can_edit_account_policy),
     can_delegate_account_policy: Boolean(user.can_delegate_account_policy ?? user.account_policy_delegate),
+    ...(user.totp_enabled === true ? { totp_enabled: true } : {}),
   };
 }
 

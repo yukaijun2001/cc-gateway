@@ -127,7 +127,7 @@ Control-panel passwords use bcrypt; control-panel sessions use HS256 JWT. The pe
 
 Docker 构建固定使用 BLA 3.1.2 保护 `console-auth` 和 `console-sessions`，完成源码结构验证、打包检查、ESM 适配、运行验证与双模块篡改拒绝验证后才生成镜像。工具依赖只存在于独立 Node 24 构建阶段，应用运行时仍为 Node 22.22.3。失败中止构建，不降级到未验证产物。运行镜像不含后端源码、声明文件和源码映射；前端保持单 JS/CSS，不加入额外混淆体积。镜像内 `/app/server/dist/auth-protection.json` 记录该次构建的范围和哈希。BLA 增加分析与篡改成本，接口权限由服务端与数据库检查保证。
 
-已有部署升级：保留原 `.env`、数据库卷与全部原密钥，运行原有 `./docker_deploy.sh`。如果超管密码已经修改，部署前通过 `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 提供**当前**密码供授权配置和部署验收使用；初始化 secret 不会改变现有数据库密码。新的 secret 由安装脚本创建，因此新增版本第一次升级应运行部署脚本，而非仅直接执行 Compose。不要执行 `--purge`。
+已有部署升级：保留原 `.env`、数据库卷与全部原密钥，运行原有 `./docker_deploy.sh`。如果超管密码已经修改，部署前通过 `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 提供**当前**密码供授权配置和部署验收使用；初始化 secret 不会改变现有数据库密码。若系统设置已开启 Authenticator 2FA，还要临时提供当前 6 位码 `ISSUER_BOOTSTRAP_ADMIN_TOTP`；该值仅通过 stdin 传入授权/验收容器，不写入 `.env`、日志或镜像。首次绑定 2FA 必须在网页登录页扫描二维码并完成一次绑定，不能由无人值守部署脚本代替。新的 secret 由安装脚本创建，因此新增版本第一次升级应运行部署脚本，而非仅直接执行 Compose。不要执行 `--purge`。
 
 ## 4. PostgreSQL、Redis 和数据保留
 

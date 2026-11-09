@@ -26,7 +26,10 @@ import {
 } from "../domain/schema.js";
 import { consoleLog, usageIdentity } from "../domain/console-data.js";
 import { normalizeRequestOutcome } from '../domain/request-outcome.js';
-import { kafkaPublishEvent } from "../domain/integrations.js";
+import { clearAccountErrors } from '../domain/account-errors.js';
+import { kafkaPublishEvent, openSecret, sealSecret } from "../domain/integrations.js";
+import QRCode from 'qrcode';
+import { randomTotpSecret, totpCode, totpUri, verifyTotp } from './totp.js';
 import { readSmtpConfig, sendSmtpMail } from "../domain/smtp.js";
 import { probeProxy } from "../domain/proxy-transport.js";
 import { importClaudeOAuthToken, hasCredentialInput, rejectCredentialMutation, OAuthTokenImportError } from "../domain/oauth-token-import.js";
@@ -230,7 +233,7 @@ export class BackendService {
     this.clock = clock;
     this.sessionTtlMs = sessionTtlMs;
     jwtSecret(env);
-    this.consoleSessions = new ConsoleSessions(store as unknown as SessionRepository, { env, clock, ttlMs: sessionTtlMs });
+    this.consoleSessions = new ConsoleSessions(store as unknown as SessionRepository, { env, clock, ttlMs: sessionTtlMs, requiresTwoFactor: () => this.twoFactorEnabled() });
     this.billingDomain = new BillingService(store, { env, clock, fail });
   }
 
@@ -424,8 +427,86 @@ export class BackendService {
 
   async publicAuthMethods() {
     const methods = await this.enabledAuthMethods();
-    try { this.#requirePublicRegistration(); return methods; }
-    catch { return methods.filter(method => method !== "password_register"); }
+    const twoFactor = await this.twoFactorEnabled();
+    const effectiveMethods = twoFactor
+      ? [...new Set([...methods.filter(method => !['magic_code', 'password_register'].includes(method)), 'password_login'])]
+      : methods;
+    try { this.#requirePublicRegistration(); return effectiveMethods; }
+    catch { return effectiveMethods.filter(method => method !== "password_register"); }
+  }
+
+  async twoFactorEnabled() {
+    let rows: BackendRecord[] = [];
+    try {
+      if (typeof this.store.find === 'function') rows = await this.store.find('settings', row => row.key === 'two_factor_enabled');
+      else if (typeof this.store.collection === 'function') rows = await this.store.collection('settings').then(items => items.filter(row => row.key === 'two_factor_enabled'));
+    } catch (error) {
+      if (this.env.NODE_ENV === 'production') fail(503, 'two_factor_policy_unavailable', '二次验证策略暂时不可用，请稍后重试');
+      return false;
+    }
+    const value = rows[0]?.value;
+    return value === true || String(value).toLowerCase() === 'true';
+  }
+
+  async #twoFactorChallenge(user: BackendRecord, purpose: 'totp_bind' | 'totp_login') {
+    const challengeToken = `2fa_${randomBytes(32).toString('base64url')}`;
+    const now = this.clock();
+    const secret = purpose === 'totp_bind' ? randomTotpSecret() : null;
+    const secretEnc = secret ? sealSecret(secret, { env: this.env }) : null;
+    if (purpose === 'totp_bind' && !secretEnc) fail(503, 'two_factor_secret_unavailable', '二次验证密钥加密配置不可用，请联系管理员检查部署密钥');
+    const challenge: BackendRecord = withTimestamps({
+      id: makeId('2fa_'), purpose, user_id: user.id, token_hash: hashToken(challengeToken),
+      secret_enc: secretEnc,
+      attempts: 0, max_attempts: 5, expires_at: new Date(now + 5 * 60_000).toISOString(),
+      consumed_at: null,
+    }, { create: true });
+    await this.store.transact(state => {
+      state.verificationChallenges = state.verificationChallenges.filter(row =>
+        !(row.purpose === 'totp_bind' || row.purpose === 'totp_login') || row.user_id !== user.id);
+      state.verificationChallenges.push(challenge);
+    });
+    const openedSecret = purpose === 'totp_bind' ? openSecret(challenge.secret_enc, { env: this.env }) : null;
+    if (purpose === 'totp_bind' && !openedSecret) fail(503, 'two_factor_secret_unavailable', '二次验证密钥加密配置不可用，请联系管理员检查部署密钥');
+    return {
+      challenge_token: challengeToken,
+      expires_at: challenge.expires_at,
+      ...(openedSecret ? { secret: openedSecret, otpauth_uri: totpUri(openedSecret, String(user.email || user.username || user.id)), qr_code: await QRCode.toDataURL(totpUri(openedSecret, String(user.email || user.username || user.id)), { margin: 1, width: 240 }) } : {}),
+    };
+  }
+
+  async verifyTwoFactor({ challenge_token, code }: BackendRecord = {}) {
+    if (typeof challenge_token !== 'string' || !/^2fa_[A-Za-z0-9_-]{20,}$/.test(challenge_token)) fail(400, 'invalid_two_factor_challenge', '二次验证挑战无效');
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) fail(400, 'invalid_two_factor_code', '请输入 6 位验证码');
+    const now = this.clock();
+    let result: BackendRecord | null = null;
+    let failure: { status: number; code: string; message: string } | null = null;
+    await this.store.transact(async state => {
+      const row = state.verificationChallenges.find(item => item.token_hash === hashToken(challenge_token) && ['totp_bind', 'totp_login'].includes(String(item.purpose)) && !item.consumed_at);
+      if (!row || Date.parse(String(row.expires_at)) <= now || Number(row.attempts || 0) >= Number(row.max_attempts || 5)) fail(401, 'invalid_two_factor_challenge', '二次验证挑战已失效，请重新登录');
+      row.attempts = Number(row.attempts || 0) + 1;
+      const user = state.users.find(item => item.id === row.user_id && item.status === 'active' && !item.deleted_at);
+      if (!user) fail(403, 'account_unavailable', '账户已停用或不存在');
+      const secret = row.purpose === 'totp_bind' ? openSecret(row.secret_enc, { env: this.env }) : openSecret(user.totp_secret_enc, { env: this.env });
+      if (!secret || !verifyTotp(secret, code, now)) {
+        if (Number(row.attempts) >= Number(row.max_attempts || 5)) row.consumed_at = new Date(now).toISOString();
+        row.updated_at = new Date(now).toISOString();
+        failure = { status: 401, code: 'invalid_two_factor_code', message: '验证码错误或已过期' };
+        return;
+      }
+      row.consumed_at = new Date(now).toISOString();
+      row.updated_at = new Date(now).toISOString();
+      if (row.purpose === 'totp_bind') {
+        user.totp_secret_enc = row.secret_enc;
+        user.totp_enabled = true;
+        user.totp_bound_at = new Date(now).toISOString();
+      }
+      const token = signConsoleToken(user as unknown as import('./console-auth.js').ConsoleIdentity, { env: this.env, now, ttlMs: this.sessionTtlMs });
+      state.sessions.push({ ...this.#sessionRecord(user, token, now, this.sessionTtlMs), two_factor_verified_at: new Date(now).toISOString() } as unknown as BackendRecord);
+      result = { access_token: token, user: publicUser(user) };
+    });
+    const rejected = failure as { status: number; code: string; message: string } | null;
+    if (rejected) fail(rejected.status, rejected.code, rejected.message);
+    return result;
   }
 
   async #requireAuthMethod(method: string) {
@@ -440,7 +521,7 @@ export class BackendService {
   }
 
   async login({ identifier, password, kind = "user" }: BackendRecord = {}) {
-    if (kind !== "admin") await this.#requireAuthMethod("password_login");
+    if (kind !== "admin" && !(await this.twoFactorEnabled())) await this.#requireAuthMethod("password_login");
     const supplied = identityKey(identifier);
     const users = await this.store.find("users", (item) =>
       item.status === "active" && !item.deleted_at &&
@@ -450,6 +531,11 @@ export class BackendService {
     const user = users[0];
     if (!user || !(await verifyPassword(String(password ?? ""), user.password_hash))) {
       fail(401, "invalid_credentials", "Invalid credentials");
+    }
+    if (await this.twoFactorEnabled()) {
+      const setup = user.totp_enabled && user.totp_secret_enc ? null : await this.#twoFactorChallenge(user, 'totp_bind');
+      if (setup) return { two_factor_setup_required: true, ...setup, user: publicUser(user) };
+      return { two_factor_required: true, ...(await this.#twoFactorChallenge(user, 'totp_login')), user: publicUser(user) };
     }
     const token = await this.createSession(user.id, { authenticatedUser: user });
     return { access_token: token, user: await this.getUser(user.id) };
@@ -508,6 +594,7 @@ export class BackendService {
 
   async sendVerificationCode(email: unknown, { exposeCode = false } = {}) {
     await this.#requireAuthMethod("magic_code");
+    if (await this.twoFactorEnabled()) fail(403, 'auth_method_disabled', 'Authenticator 二次验证已启用，请使用密码登录');
     const normalizedEmail = safeText(email).toLowerCase();
     if (!normalizedEmail) fail(400, "email_required", "Email is required");
     // Local fixtures have no mailbox.  Outside production, mirror the code to
@@ -621,6 +708,7 @@ export class BackendService {
 
   async verifyCode(email: unknown, code: unknown) {
     await this.#requireAuthMethod("magic_code");
+    if (await this.twoFactorEnabled()) fail(403, 'auth_method_disabled', 'Authenticator 二次验证已启用，请使用密码登录');
     const result = await this.#consumeEmailCode(email, code, { login: true });
     if (result?.user) result.user = await this.getUser(result.user.id);
     return result;
@@ -632,6 +720,7 @@ export class BackendService {
    * live behind this seam so HTTP adapters never need direct user-store access.
    */
   async register({ email, username, password, verified_token = null }: BackendRecord = {}) {
+    if (await this.twoFactorEnabled()) fail(403, 'registration_disabled_with_two_factor', '启用 Authenticator 二次验证后，公开注册已关闭，请联系管理员创建账户');
     this.#requirePublicRegistration();
     await this.#requireAuthMethod(safeText(verified_token) ? "magic_code" : "password_register");
     const normalizedEmail = safeText(email).toLowerCase();
@@ -1629,7 +1718,13 @@ export class BackendService {
     const current = await this.store.get("oauthAccounts", id);
     if (!current) fail(404, "oauth_account_not_found", "OAuth account not found");
     assertClaudeAccount(current);
-    const patch = action === "clear-error" ? { error_code: null, error_message: null, status: "active" } : action === "refresh" ? { last_refreshed_at: iso(this.clock), error_code: null, error_message: null } : action === "refresh-usage" ? { usage_refreshed_at: iso(this.clock) } : action === "pull-identity" ? { identity_pulled_at: iso(this.clock) } : { last_action: action };
+    if (action === "clear-error") {
+      if (isVendor(actor) && current.owner_user_id && current.owner_user_id !== actor.id) fail(403, "forbidden", "Account is owned by another vendor");
+      const result = await this.store.update("oauthAccounts", id, row => clearAccountErrors(row, iso(this.clock)));
+      await this.#audit(actor, "oauth_clear-error", "oauthAccounts", id);
+      return { ...publicOAuthAccount(result), offline: true };
+    }
+    const patch = action === "refresh" ? { last_refreshed_at: iso(this.clock), error_code: null, error_message: null } : action === "refresh-usage" ? { usage_refreshed_at: iso(this.clock) } : action === "pull-identity" ? { identity_pulled_at: iso(this.clock) } : { last_action: action };
     const result = await this.updateCollection("oauthAccounts", id, patch, { actor, auditAction: `oauth_${action}` });
     return { ...publicOAuthAccount(result), offline: true };
   }

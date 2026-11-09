@@ -20,7 +20,7 @@ export function createOauthAccountsApi({ requestJson }: ResourceTransport) {
     refresh: <T = JsonValue>(id1: ResourceSegment, body: JsonObject) => requestJson<T>(`/admin/oauth-accounts/${id1}/refresh`, { method: 'POST', body: JSON.stringify(body) }),
     pullIdentity: <T = JsonValue>(id1: ResourceSegment) => requestJson<T>(`/admin/oauth-accounts/${id1}/pull-identity`, { method: 'POST' }),
     refreshUsage: <T = JsonValue>(id1: ResourceSegment) => requestJson<T>(`/admin/oauth-accounts/${id1}/refresh-usage`, { method: 'POST' }),
-    clearError: (id1: ResourceSegment) => requestJson<JsonValue>(`/admin/oauth-accounts/${id1}/clear-error`, { method: 'POST' }),
+    clearError: (id1: ResourceSegment) => requestJson<{ ok: boolean; account: JsonObject }>(`/admin/oauth-accounts/${id1}/clear-error`, { method: 'POST' }),
     purge: (id1: ResourceSegment) => requestJson<JsonValue>(`/admin/oauth-accounts/${id1}/purge`, { method: 'POST' }),
     setInferenceBackend: (id1: ResourceSegment, body: JsonObject) => requestJson<JsonValue>(`/admin/oauth-accounts/${id1}/inference-backend`, { method: 'POST', body: JSON.stringify(body) }),
     removeDisguiseTemplate: (id1: ResourceSegment) => requestJson<JsonValue>(`/admin/oauth-accounts/${id1}/disguise-template`, { method: 'DELETE' }),

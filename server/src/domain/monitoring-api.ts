@@ -1710,9 +1710,22 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
   if (pathname.startsWith("/admin/settings/") && ["PUT", "PATCH"].includes(method)) {
     const key = decodeURIComponent(pathname.slice("/admin/settings/".length));
     if ([SMTP_SETTING_KEY, "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"].includes(key)) return fail(error, res, 400, "smtp_managed_separately", "请通过 /admin/settings/smtp 管理 SMTP 配置"), true;
-    if (isScalarSetting(key)) {
+    if (isScalarSetting(key) || key === 'two_factor_enabled') {
       const body = await bodyOf(req, readJson, res, json);
       if (body == null) return true;
+      if (key === 'two_factor_enabled') {
+        const value = body.value === true || String(body.value ?? '').toLowerCase() === 'true' ? 'true' : body.value === false || String(body.value ?? '').toLowerCase() === 'false' ? 'false' : null;
+        if (value === null) return fail(error, res, 400, 'invalid_two_factor_setting', 'two_factor_enabled must be true or false'), true;
+        const result = await store.transact(state => {
+          const existing = state.settings.find(row => row.key === key);
+          const now = nowIso();
+          const record = { id: existing?.id || makeId('setting_'), key, value, created_at: existing?.created_at || now, updated_at: now };
+          if (existing) Object.assign(existing, record); else state.settings.push(record);
+          if (value === 'true') for (const session of state.sessions || []) if (!session.revoked_at) Object.assign(session, { revoked_at: now, updated_at: now });
+          return record;
+        });
+        return send(json, res, 200, result);
+      }
       const write = scalarSettingWrite(key, body);
       if (write.error) return fail(error, res, 400, "invalid_setting_value", `${key}: ${write.error}`), true;
       const record = await putSetting(store, key, write.value);

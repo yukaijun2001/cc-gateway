@@ -12,6 +12,7 @@ if (verb === "POST" && p.join("/") === "auth/verify-code") return ok(await servi
 if (verb === "POST" && (p.join("/") === "auth/login" || p.join("/") === "auth/admin-login")) {
   return ok(await service.login({ ...body, kind: p[1] === "admin-login" ? "admin" : "user" }));
 }
+if (verb === "POST" && p.join("/") === "auth/2fa/verify") return ok(await service.verifyTwoFactor(body));
 if (verb === "POST" && ["auth/register-password", "auth/complete-register"].includes(p.join("/"))) {
   return created(await service.register(body));
 }

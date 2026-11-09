@@ -703,6 +703,20 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
         ? json(res, 200, setting)
         : error(res, 400, "invalid_auth_methods", "At least one supported authentication method must be enabled");
     }
+    if (key === 'two_factor_enabled') {
+      const value = b.value === true || String(b.value ?? '').toLowerCase() === 'true'
+        ? 'true' : b.value === false || String(b.value ?? '').toLowerCase() === 'false' ? 'false' : null;
+      if (value === null) return error(res, 400, 'invalid_two_factor_setting', 'two_factor_enabled must be true or false');
+      const record = await store.transact(state => {
+        const existing = state.settings.find(row => row.key === key);
+        const now = new Date().toISOString();
+        const next = { id: existing?.id || makeId('setting_'), key, value, created_at: existing?.created_at || now, updated_at: now };
+        if (existing) Object.assign(existing, next); else state.settings.push(next);
+        if (value === 'true') for (const session of state.sessions || []) if (!session.revoked_at) Object.assign(session, { revoked_at: now, updated_at: now });
+        return next;
+      });
+      return json(res, 200, record);
+    }
     const found = (await store.find("settings", (x) => x.key === key))[0];
     if (found) return json(res, 200, await store.update("settings", found.id, (x) => ({ ...x, value: b.value ?? b, updated_at: new Date().toISOString() })));
     const x = withTimestamps({ id: makeId("setting_"), key, value: b.value ?? b }, { create: true });

@@ -321,8 +321,8 @@ auto_configure_unified_license() {
   customer_id="${ISSUER_DEFAULT_CUSTOMER_ID:-$(env_value ISSUER_DEFAULT_CUSTOMER_ID default-customer)}"
   [[ -n "$admin_id" && -n "$admin_password" && -n "$customer_id" ]] || die "Issuer bootstrap identity/password/customer cannot be empty."
   log "Reading the Gateway instance identity before provisioning its unified license..."
-  status_json="$(printf '%s\n%s\n' "$admin_id" "$admin_password" | compose exec -T gateway node -e '
-let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const token=lj.access_token;const r=await fetch(base+"/api/admin/license/status",{headers:{authorization:`Bearer ${token}`}});const body=await r.json();process.stdout.write(JSON.stringify({instanceId:body.instanceId,ok:body.ok,status:body.status}));}catch{process.exit(22)}})'
+  status_json="$(printf '%s\n%s\n%s\n' "$admin_id" "$admin_password" "${ISSUER_BOOTSTRAP_ADMIN_TOTP:-}" | compose exec -T gateway node -e '
+let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw,totp]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();let token=lj.access_token;if(!token&&lj.challenge_token&&lj.two_factor_setup_required!==true&&/^\d{6}$/.test(totp)){const v=await fetch(base+"/api/auth/2fa/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challenge_token:lj.challenge_token,code:totp})});if(v.ok)token=(await v.json()).access_token;}if(!token)process.exit(23);const r=await fetch(base+"/api/admin/license/status",{headers:{authorization:`Bearer ${token}`}});const body=await r.json();process.stdout.write(JSON.stringify({instanceId:body.instanceId,ok:body.ok,status:body.status}));}catch{process.exit(22)}})'
   )" || die "Could not log in to Gateway to read its license instance ID. Set ISSUER_BOOTSTRAP_ADMIN_ID/PASSWORD to the current platform administrator credentials; no license credential was changed."
   instance_id="$(printf '%s' "$status_json" | json_field_from_stdin instanceId)" || die "Gateway returned no stable license instance ID; no license credential was changed."
   [[ "$instance_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "Gateway returned an invalid license instance ID; no license credential was changed."
@@ -544,11 +544,11 @@ else
   verification_admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}"
   [[ -n "$verification_admin_password" ]] || verification_admin_password="$(cat "$SECRETS_DIR/bootstrap_admin_password")"
   # Credentials go through stdin, never command arguments or process listings.
-  if ! printf '%s\n%s\n' "$verification_admin_id" "$verification_admin_password" | compose exec -T gateway node /app/docker-entrypoint.mjs node --input-type=module -e '
+  if ! printf '%s\n%s\n%s\n' "$verification_admin_id" "$verification_admin_password" "${ISSUER_BOOTSTRAP_ADMIN_TOTP:-}" | compose exec -T gateway node /app/docker-entrypoint.mjs node --input-type=module -e '
 import { verifyDeployment } from "/app/docker-verify-deployment.mjs";
 let raw=""; for await (const chunk of process.stdin) raw+=chunk;
-const [id,password]=raw.split(/\n/);
-await verifyDeployment({env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:id,BOOTSTRAP_ADMIN_PASSWORD:password}}).catch(error=>{console.error(error.message);process.exitCode=1});'; then
+const [id,password,totp]=raw.split(/\n/);
+await verifyDeployment({env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:id,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_TOTP:totp}}).catch(error=>{console.error(error.message);process.exitCode=1});'; then
     diagnostics
     die "Functional verification failed. Containers/data were retained. If only an existing account password changed, rerun with --skip-verify; this does not claim functional acceptance."
   fi

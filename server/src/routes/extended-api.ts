@@ -12,6 +12,7 @@ import { systemRewriteUpdates } from '../domain/console-system-rewrite.js';
 import { accountCostWindows, accountConsoleView, accountDetailDto, accountDetailStats, accountListDto, accountPatchDto, sessionSlotsView, consoleSubscription, consoleUsageRows, todaySummary, effectiveCapacity, modelUsage, filterConsoleAccounts, usageWindowEntry } from '../domain/console-data.js';
 import { hashPassword } from '../services/backend-service.js';
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from '../domain/oauth-token-import.js';
+import { clearAccountErrors } from '../domain/account-errors.js';
 import { createPkcePair, oauthAuthorizeUrl, oauthExchange, oauthIdentity, oauthRefresh, sealSecret, requestJson } from '../domain/integrations.js';
 import { vendorOwnerIds } from '../domain/vendor-scope.js';
 import { assignVendorsToAgent, createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from '../domain/vendor-identities.js';
@@ -1090,7 +1091,10 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (tail[1]! === "refresh" && req.method === "POST") return json(res,200,{...await refreshClaudeAccount({store,account}),force_refresh:Boolean((await readOAuthJson()).force),reused_db_token:false});
   if (tail[1]! === "pull-identity" && req.method === "POST") return json(res,200,await readClaudeObservation({store,account,kind:"identity"}));
   if (tail[1]! === "refresh-usage" && req.method === "POST") return json(res,200,await readClaudeObservation({store,account,kind:"usage"}));
-  if (tail[1]! === "clear-error" && req.method === "POST") { const next = await store.update("oauthAccounts", account.id, (x) => ({ ...x, error: null, error_code: null, error_message:null, probe_error:null, status:x.status==="error"?"active":x.status, updated_at: now() })); return json(res, 200, { ok: true, account: publicOAuthAccount(next) }); }
+  if (tail[1]! === "clear-error" && req.method === "POST" && tail.length === 2) {
+    const next = await store.update("oauthAccounts", account.id, x => clearAccountErrors(x, now()));
+    return json(res, 200, { ok: true, account: publicOAuthAccount(next) });
+  }
   if (tail[1]! === "inference-backend" && req.method === "POST") { const b = await readOAuthJson(); if (!isClaudeInferenceBackend(b.inference_backend)) return error(res, 400, "unsupported_inference_backend", "Claude runtime must be native or docker"); const next = await updateOAuthAccount(store, account.id, { inference_backend: String(b.inference_backend).toLowerCase(), auth_kind: "oauth" }); return json(res, 200, { ok: true, account: publicOAuthAccount(next) }); }
   if (tail[1]! === "disguise-template" && req.method === "DELETE") {
     const cleared = Boolean(account.disguise_template_id || account.cc_template_id);
