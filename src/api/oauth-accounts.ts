@@ -4,10 +4,13 @@ import type {AccountModelUsageResult} from '../components/console-widgets.tsx';
 import type { CreatedAccount, ImportResult, ProxyPreview } from '../pages/accounts/create-account-types.ts';
 import type { AccountListResponse, AccountUsageResponse, AccountTodaySummary, AccountPoolSummary, EffectiveCapacity } from '../pages/accounts/page-types.ts';
 import type { ResourceTransport, JsonValue, JsonObject, ResourceSegment } from './resource-transport.ts';
+import type { AccountModelsStatus } from '../pages/accounts/account-models-panel.tsx';
 
 /** OauthAccounts endpoints; caller-owned DTO/query serialization is preserved. */
 export function createOauthAccountsApi({ requestJson }: ResourceTransport) {
   return {
+    models: (id: ResourceSegment, signal?: AbortSignal) => requestJson<AccountModelsStatus>(`/admin/oauth-accounts/${id}/models`, { signal }),
+    refreshModels: (id: ResourceSegment) => requestJson<AccountModelsStatus>(`/admin/oauth-accounts/${id}/models`, { method: 'POST', body: '{}' }),
     list: (query: string = "") => requestJson<AccountListResponse>(query ? `/admin/oauth-accounts?${query}` : "/admin/oauth-accounts"),
     importTokens: (kind: "si" | "access", body: AccountTokenImportPayload) => requestJson<ImportResult>(kind === "si" ? "/admin/oauth-accounts/import-si-token/batch" : "/admin/oauth-accounts/import-access-token/batch", { method: "POST", body: JSON.stringify(body) }),
     listModelUsageValue: (query: ResourceSegment | URLSearchParams, signal: AbortSignal) => requestJson<AccountModelUsageResult>(`/admin/oauth-accounts/model-usage?${query}`, { signal }),

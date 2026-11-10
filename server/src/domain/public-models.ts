@@ -1,10 +1,10 @@
 /**
- * Caller-facing catalog for GET /v1/models.
+ * Compatibility candidates for model probes and discovery-disabled deployments.
  *
- * The gateway accepts any claude-* model id at request time, but clients need
- * a stable list they can discover with the same API key used for inference.
- * Console filters and previously verified aliases are the built-in baseline;
- * operators can append ids with PUBLIC_MODELS without editing source.
+ * Live discovery and Key-scoped verification are implemented in model-discovery.
+ * This list supplies fallback candidates when an account cannot read the
+ * official catalogue; it is never proof that a particular account has access.
+ * Operators can append probe candidates with PUBLIC_MODELS.
  */
 export interface PublicClaudeModel { id: string; display_name: string }
 

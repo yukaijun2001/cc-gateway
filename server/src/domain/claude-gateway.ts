@@ -21,6 +21,7 @@ import { accountUpstreamHeaders } from "./upstream-headers.js";
 import { isPublicClaudeModel, publicClaudeModels } from "./public-models.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamError, upstreamTimeouts, type UpstreamTimeouts } from './upstream-timeouts.js';
 import { acquireGatewaySession, gatewaySessionCapacity, liveGatewayLeases, prepareGatewaySessions, releaseGatewaySession } from './gateway-sessions.js';
+import { ClaudeModelDiscovery, classifyModelResult, modelCapabilityState, modelDiscoveryReserved } from './model-discovery.js';
 
 /**
  * Claude Messages API gateway.  The gateway intentionally knows one upstream
@@ -125,15 +126,14 @@ function bearer(req: GatewayRequest) {
   const raw = req.headers.authorization || req.headers["x-api-key"] || "";
   return /^Bearer\s+/i.test(raw as string) ? String(raw).replace(/^Bearer\s+/i, "").trim() : String(raw).trim();
 }
-function publicModelPayload() {
-  const models = publicClaudeModels(process.env);
+function publicModelPayload(models: Array<{id: string; display_name: string; created_at?: string | null}> = publicClaudeModels(process.env)) {
   return {
     object: "list",
     data: models.map((model) => ({
       type: "model",
       id: model.id,
       display_name: model.display_name,
-      created_at: "2026-10-29T00:00:00Z",
+      created_at: model.created_at === undefined ? "2026-10-29T00:00:00Z" : model.created_at,
     })),
   };
 }
@@ -187,6 +187,7 @@ const STREAM_ERROR_STATUS: Readonly<Record<string, number>> = Object.freeze({ in
 // so an error after partial content cannot be counted/billed as success.
 function streamObserver(started: number) {
   let pending = "", measured: number | null = null, failure: {type: string; status: number} | null = null, eventName = "", data: string[] = [];
+  let completed = false;
   const dispatch = () => {
     let event;
     try { event = JSON.parse(data.join("\n")); } catch { /* error events still fail closed below */ }
@@ -197,6 +198,7 @@ function streamObserver(started: number) {
       failure = typeof code === 'string' && /^upstream_(?:connect|header|idle|total)_timeout$/.test(code)
         ? { type: code, status: 504 } : { type, status: STREAM_ERROR_STATUS[type] || 502 };
     }
+    if (event?.type === 'message_stop') completed = true;
     const delta = event?.delta;
     const generated = event?.type === "content_block_delta" && delta &&
       [delta.text, delta.thinking, delta.partial_json].some(value => typeof value === "string" && value.length > 0);
@@ -218,6 +220,7 @@ function streamObserver(started: number) {
     },
     get value() { return measured; },
     get error() { return failure; },
+    get completed() { return completed && !failure; },
   };
 }
 function parseUpstreamBody(bodyText: string) {
@@ -239,6 +242,7 @@ export class ClaudeGateway {
   licenseAccess: (() => Promise<GatewayRecord>) | null; env: NodeJS.ProcessEnv; upstreamUrl: string;
   anthropicVersion: string; maxRetries: number; requestTimeoutMs: number; accountMaxConcurrency: number; oauthBeta: string;
   timeouts: UpstreamTimeouts;
+  models: ClaudeModelDiscovery;
   constructor({ store, backend = null, fetchImpl = globalThis.fetch, runtimeFetchImpl = globalThis.fetch, licenseAccess = null, env = process.env }: GatewayOptions = {}) {
     if (!store) throw new TypeError("ClaudeGateway requires a store");
     this.store = store as GatewayStore;
@@ -255,6 +259,30 @@ export class ClaudeGateway {
     this.requestTimeoutMs = this.timeouts.totalMs;
     this.accountMaxConcurrency = optionInteger("CLAUDE_ACCOUNT_MAX_CONCURRENCY", 5, 1, 10000);
     this.oauthBeta = String(env.CLAUDE_OAUTH_BETA === undefined ? "oauth-2025-04-20" : env.CLAUDE_OAUTH_BETA).trim();
+    this.models = new ClaudeModelDiscovery({ store: this.store, env,
+      allowed: this.licenseAccess ? async () => { const access = await this.licenseAccess!(); return access.allowed === true && access.limit_exceeded !== true; } : null,
+      request: async (account, { model, afterId, signal }) => {
+        const prepared = await this.prepareRequest(account, { model: model || 'claude-sonnet-4-5', max_tokens: 1, messages: [{ role: 'user', content: 'Reply OK.' }] }, {}, false);
+        let endpoint = this.upstreamUrl;
+        let payload: GatewayRecord = {};
+        if (model) {
+          // A capability probe needs no tools, thinking budget or cached
+          // conversation. Keep the account's client identity/header policy.
+          const blocks = Array.isArray(prepared.payload.system) ? prepared.payload.system : [];
+          const identity = blocks.find(block => block && typeof block === 'object' && /You are Claude Code/.test(String((block as GatewayRecord).text || '')));
+          payload = { model, max_tokens: 1, stream: false, messages: [{ role: 'user', content: 'Reply OK.' }],
+            ...(identity ? { system: [{ type: 'text', text: String((identity as GatewayRecord).text).slice(0, 512) }] } : {}) };
+        } else {
+          const url = new URL(this.upstreamUrl.replace(/\/messages\/?$/, '/models'));
+          url.searchParams.set('limit', '100');
+          if (afterId) url.searchParams.set('after_id', afterId);
+          endpoint = url.toString();
+        }
+        const timeoutMs = this.models.timeoutMs;
+        return this.upstream(account, payload, { endpoint, headers: prepared.headers, signal, method: model ? 'POST' : 'GET',
+          timeouts: { connectMs: Math.min(this.timeouts.connectMs, timeoutMs), headerMs: timeoutMs, idleMs: timeoutMs, totalMs: timeoutMs } });
+      },
+    });
   }
 
   async accounts() {
@@ -264,24 +292,28 @@ export class ClaudeGateway {
     });
   }
 
-  async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = ""): Promise<AccountSelection> {
+  async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = "", model = ""): Promise<AccountSelection> {
     const callerSessionId = sessionId || randomUUID();
+    const modelAllowed = (account: GatewayRow) => !this.models.enabled || !model || modelCapabilityState(account, model) !== 'unsupported';
+    const modelPriority = (account: GatewayRow) => Number(this.models.enabled && !!model && modelCapabilityState(account, model) === 'available');
     // Store-backed lease acquisition is the cross-container concurrency seam.
     // JsonStore/PostgresStore transact() serializes this read-modify-write so
     // two gateway replicas cannot select the same account past its limit.
     if (typeof this.store.transact === "function") {
       const acquired = await this.store.transact((state) => {
         const rows = (state.oauthAccounts || []).filter((account) => {
-          return isSupportedClaudeAccount(account) && statusOf(account) === "active" && account.enabled !== false && !account.deleted_at && account.id !== excludedId && accountHasCredential(account) && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id)));
+          return isSupportedClaudeAccount(account) && statusOf(account) === "active" && account.enabled !== false && !account.deleted_at && account.id !== excludedId && accountHasCredential(account) && modelAllowed(account) && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id)));
         });
         for (const account of rows) {
           if (client.id) prepareGatewaySessions(account);
           else { account.gateway_leases = liveLeases(account); account.active_concurrency = account.gateway_leases.length; }
         }
-        const available = rows.filter((account) => account.active_concurrency! < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
+        const available = rows.filter((account) => account.active_concurrency! + modelDiscoveryReserved(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
           && gatewaySessionCapacity(account, client, callerSessionId).available);
         if (!available.length) return { account: null, reason: rows.length ? "all_accounts_busy" : "no_usable_account", retryAfter: 1 };
         available.sort((a, b) => {
+          const capability = modelPriority(b) - modelPriority(a);
+          if (capability) return capability;
           const sticky = Number(gatewaySessionCapacity(b, client, callerSessionId).existing) - Number(gatewaySessionCapacity(a, client, callerSessionId).existing);
           if (sticky) return sticky;
           const concurrency = asInt(a.active_concurrency) - asInt(b.active_concurrency);
@@ -306,16 +338,18 @@ export class ClaudeGateway {
       }
       return acquired;
     }
-    const rows = (await this.accounts()).filter((account) => account.id !== excludedId && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id))));
+    const rows = (await this.accounts()).filter((account) => account.id !== excludedId && modelAllowed(account) && (!client.group_id || account.group_id === client.group_id || (Array.isArray(account.group_ids) && account.group_ids.includes(client.group_id))));
     if (!rows.length) return { account: null, reason: "no_usable_account" };
-    const available = rows.filter((account) => getActive(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
+    const available = rows.filter((account) => getActive(account) + modelDiscoveryReserved(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
       && gatewaySessionCapacity(account, client, callerSessionId).available);
     if (!available.length) return { account: null, reason: "all_accounts_busy", retryAfter: 1 };
-    available.sort(accountSort);
+    available.sort((a, b) => modelPriority(b) - modelPriority(a) || accountSort(a, b));
+    const priority = modelPriority(available[0]!);
+    const preferred = available.filter(account => modelPriority(account) === priority);
     // Stable tie-breaker avoids every process choosing the same account after a restart.
-    const min = getActive(available[0]);
-    const ties = available.filter((x) => getActive(x) === min);
-    const sticky = available.find(account => gatewaySessionCapacity(account, client, callerSessionId).existing);
+    const min = getActive(preferred[0]);
+    const ties = preferred.filter((x) => getActive(x) === min);
+    const sticky = preferred.find(account => gatewaySessionCapacity(account, client, callerSessionId).existing);
     const account = sticky || ties[(roundRobin++) % ties.length] || available[0]!;
     setActive(account, getActive(account) + 1);
     if (client.id) {
@@ -323,7 +357,7 @@ export class ClaudeGateway {
         let leaseId: string | undefined, upstreamSession: string | undefined;
         const saved = await this.store.update('oauthAccounts', account.id, old => {
           prepareGatewaySessions(old);
-          if (old.active_concurrency! >= (old.max_concurrency ? accountConcurrency(old) : this.accountMaxConcurrency)) throw new Error('all_accounts_busy');
+          if (old.active_concurrency! + modelDiscoveryReserved(old) >= (old.max_concurrency ? accountConcurrency(old) : this.accountMaxConcurrency)) throw new Error('all_accounts_busy');
           const lease = acquireGatewaySession(old, client, callerSessionId, Date.now() + this.requestTimeoutMs + 30000);
           old.gateway_leases!.push(lease); old.active_concurrency = old.gateway_leases!.length;
           leaseId = lease.id; upstreamSession = lease.derived_session_id;
@@ -412,7 +446,7 @@ export class ClaudeGateway {
     };
   }
 
-  async upstream(account: GatewayRow, payload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {} }: UpstreamOptions = {}): Promise<UpstreamResult> {
+  async upstream(account: GatewayRow, payload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {}, method = 'POST', timeouts = this.timeouts }: UpstreamOptions = {}): Promise<UpstreamResult> {
     const selectedProxy = await this.accountProxy(account);
     if (!selectedProxy.ok) return { response: null, error: selectedProxy.error, status: 502 };
     const proxyUrl = selectedProxy.proxyUrl;
@@ -439,13 +473,14 @@ export class ClaudeGateway {
     signal?.addEventListener?.("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
     try {
-      const isDockerRuntime = String(account?.inference_backend || "native").trim().toLowerCase() === "docker";
-      // Docker is an actual inference transport, never merely a UI state. The
-      // local controller hop uses Node fetch, not the upstream TLS transport.
+      const isDockerRuntime = method === "POST" && String(account?.inference_backend || "native").trim().toLowerCase() === "docker";
+      // Generation probes use the account's actual inference runtime. Model
+      // catalogue GETs run in Gateway with the same bound proxy/TLS profile;
+      // the existing worker protocol remains limited to inference POSTs.
       const fetcher: GatewayFetch = isDockerRuntime
         ? (_url, options) => proxyAccountInference({ accountId: account.id, endpoint, payload, headers, signal: options.signal || undefined, proxyUrl, ...(tlsProfile ? { tlsProfile } : {}), env: this.env, fetchImpl: this.runtimeFetch })
         : this.fetch;
-      const response = await fetchWithTimeouts(fetcher, endpoint, { method: "POST", headers, body: JSON.stringify(payload), signal: controller.signal, redirect: "manual", ...(proxyUrl ? { proxyUrl } : {}), ...(tlsProfile ? { tlsProfile } : {}) }, this.timeouts);
+      const response = await fetchWithTimeouts(fetcher, endpoint, { method, headers, ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}), signal: controller.signal, redirect: "manual", ...(proxyUrl ? { proxyUrl } : {}), ...(tlsProfile ? { tlsProfile } : {}) }, timeouts);
       return { response, cleanup: () => { signal?.removeEventListener?.("abort", onAbort); controller.abort(upstreamError('client_cancelled')); } };
     } catch (caught) {
       const cause = failure(inferenceFailure(caught, controller.signal));
@@ -609,7 +644,7 @@ export class ClaudeGateway {
     delete payload.safeguards;
     if (countTokens && !callerSuppliedMaxTokens) delete payload.max_tokens;
     if (typeof payload.model !== "string" || !/^claude-[A-Za-z0-9._:-]{1,150}$/.test(payload.model)) return sendError(res, 400, "invalid_request_error", "A Claude model is required");
-    if (!isPublicClaudeModel(payload.model, this.env)) return sendError(res, 400, "invalid_request_error", "Requested model is not available");
+    if (!this.models.enabled && !isPublicClaudeModel(payload.model, this.env)) return sendError(res, 400, "invalid_request_error", "Requested model is not available");
     if (!Array.isArray(payload.messages) || !payload.messages.length) return sendError(res, 400, "invalid_request_error", "messages are required");
     if (countTokens) {
       if (payload.stream !== undefined || payload.max_tokens !== undefined) return sendError(res, 400, "invalid_request_error", "count_tokens does not accept stream or max_tokens");
@@ -648,6 +683,7 @@ export class ClaudeGateway {
       });
       return sendError(res, 403, "permission_error", "Request source IP is not allowed", { request_id: traceId, block_reason: "ip_not_allowed", block_source: "gw" });
     }
+    if (this.models.enabled && !countTokens && !await this.models.pricingReady(payload.model)) return sendError(res, 503, 'model_pricing_unconfigured', 'This model requires an effective price configuration before inference', { request_id: traceId });
     // Enter-request moderation is executed before account selection, matching
     // the console description and ensuring a blocked request never consumes an
     // OAuth lease or reaches Anthropic.
@@ -674,7 +710,7 @@ export class ClaudeGateway {
       }
     }
     const requestSession = requestSessionId(payload, req.headers);
-    let selected = await this.selectAccount(client, null, requestSession);
+    let selected = await this.selectAccount(client, null, requestSession, payload.model);
     if (!selected.account) {
       await this.logRequestIfEnabled(countTokens ? "derived" : "message", {
         ...logBase, request_model: payload.model, status: "blocked", status_code: 503,
@@ -704,8 +740,23 @@ export class ClaudeGateway {
         outbound.headers['x-claude-code-session-id'] = sessionId;
         result = await this.upstream(account, outbound.payload, { signal: controller.signal, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers });
         const code = result.response?.status || result.status || 502;
+        if (this.models.enabled && !countTokens && result.response && [400, 403, 404].includes(code)) {
+          const response = result.response;
+          const text = await response.text(), body = parseUpstreamBody(text);
+          await this.models.observe(account, payload.model, code, body, { headers: response.headers }).catch(() => {});
+          result.response = new Response(text, { status: response.status, headers: response.headers });
+          if (classifyModelResult(code, body).state === 'unsupported' && attempt < this.maxRetries) {
+            const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
+            if (replacement.account) {
+              result.cleanup?.();
+              await this.releaseAccount(account, selected.leaseId);
+              account = replacement.account; selected = replacement; attempt += 1;
+              continue;
+            }
+          }
+        }
         if ((code === 401 || code === 429) && attempt < this.maxRetries) {
-          const replacement = await this.selectAccount(client, account.id, requestSession);
+          const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
           if (replacement?.account) {
             await cancelResponse(result.response); result.cleanup?.();
             await this.releaseAccount(account, selected.leaseId);
@@ -733,6 +784,7 @@ export class ClaudeGateway {
       }
       if (!response.ok) {
         const text = await response.text(); const body = parseUpstreamBody(text); const message = body?.error?.message || body?.message || `Claude upstream returned ${response.status}`;
+        if (!countTokens) await this.models.observe(account, payload.model, response.status, body, { headers: response.headers }).catch(() => {});
         completedLatencyMs = Date.now() - started;
         await done();
         await this.updateAccountMetrics(account, {}, { statusCode: response.status, error: message, latencyMs: completedLatencyMs, concurrent: getActive(account) });
@@ -744,6 +796,7 @@ export class ClaudeGateway {
         const text = await response.text();
         completedLatencyMs = Date.now() - started;
         const body = parseUpstreamBody(text); const usage = pickUsage(body); await done();
+        if (!countTokens) await this.models.observe(account, payload.model, response.status, body, { headers: response.headers }).catch(() => {});
         if (!countTokens) await this.updateAccountMetrics(account, usage, { statusCode: response.status, latencyMs: completedLatencyMs, concurrent: getActive(account) });
         if (!countTokens) {
           const billing = await this.settleBilling({
@@ -816,6 +869,7 @@ export class ClaudeGateway {
         });
         return;
       }
+      if (observation.completed) await this.models.observe(account, payload.model, response.status, { type: 'message', content: [], usage }, { headers: response.headers }).catch(() => {});
       await this.updateAccountMetrics(account, usage, { statusCode: response.status, latencyMs: completedLatencyMs, concurrent: getActive(account) });
       const billing = await this.settleBilling({
         traceId,
@@ -885,7 +939,10 @@ export class ClaudeGateway {
         return sendJson(res, 402, { type: "error", error: { type: "license_error", message: reason }, code: reason });
       }
     }
-    return sendJson(res, 200, publicModelPayload());
+    if (!this.models.enabled) return sendJson(res, 200, publicModelPayload());
+    const models = await this.models.visibleModels(client);
+    const body = { ...publicModelPayload(models), has_more: false, first_id: models[0]?.id || null, last_id: models.at(-1)?.id || null };
+    return sendJson(res, 200, body);
   }
 }
 

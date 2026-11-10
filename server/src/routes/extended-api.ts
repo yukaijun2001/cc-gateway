@@ -22,6 +22,7 @@ import { TlsProfileInputError, tlsProfileInput, tlsProfileView } from '../domain
 import { checkLicenseCapacity, assertLicenseCapacityInState } from '../domain/license-service.js';
 import { onboardingWorkerStatus } from '../domain/onboarding-worker.js';
 import { accountPolicyInputError, accountPolicyWriteError, defaultAccountPolicy, resolveAccountPolicyUser, withEffectiveAccountPolicy } from '../domain/account-policy-access.js';
+import type { GatewayRow } from '../domain/claude-gateway-contracts.js';
 
 const now = () => new Date().toISOString();
 const hash = (value: unknown) => createHash("sha256").update(String(value ?? "")).digest("hex");
@@ -918,6 +919,20 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   // `{error:"not_found", message:"OAuth account not found"}`）。
   if (!account || account.deleted_at || !accountVisible(account, u, owners)) return json(res, 404, { error: "Account not found" });
   if (req.method !== "GET" && !accountWritable(account, u, owners)) return json(res, 404, { error: "Account not found" });
+  if (tail.length === 2 && tail[1] === 'models' && ['GET', 'POST'].includes(req.method)) {
+    if (!ctx.modelDiscovery) return error(res, 503, 'model_discovery_unavailable', 'Model discovery is not initialized');
+    if (req.method === 'POST') {
+      if (!ctx.modelDiscovery.enabled) return error(res, 409, 'model_discovery_disabled', 'Model discovery is disabled');
+      try {
+        const status = await ctx.modelDiscovery.requestRefresh(String(account.id));
+        return json(res, 202, { ...status, refresh_requested: true });
+      } catch (caught) {
+        const cause = caught as ExtendedFailure;
+        return error(res, cause.status || 503, cause.code || 'model_refresh_failed', cause.status ? cause.message : 'Model refresh failed');
+      }
+    }
+    return json(res, 200, await ctx.modelDiscovery.accountStatus(account as GatewayRow));
+  }
   // 2026-10-25 用 wutong_admin 直连目标站逐条实测（active 与 disabled 账号各一轮）：
   //   GET  session-slots / disguise-status            → 200（vendor 可用）
   //   GET  cc-template / disguise-template /

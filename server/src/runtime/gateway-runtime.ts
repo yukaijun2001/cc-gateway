@@ -792,7 +792,7 @@ const routes = createGatewayHttpRouter({
     billing: (req, res, url, user) => handleBillingApi({ req, res, url, user, backend, json, error, readJson }),
     special,
     newBuild: (req, res, u, url) => handleNewBuildApi({ req, res, url, store, u, json, error, readJson }),
-    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u } as unknown as ExtendedContext),
+    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u, modelDiscovery: claudeGateway.models } as unknown as ExtendedContext),
     monitoring: (req, res, u, url) => handleMonitoringApi({ req, res, u, url, store, cache, json, error: error as import('../domain/monitoring-contracts.js').MonitoringError, readJson, text }),
     consoleUsage: (req, res, u, url) => handleConsoleUsageApi({ req, res, url, store, u, json, error }),
     system: systemApi, resources: resourceApi,
@@ -816,6 +816,7 @@ if (productionAdmin.enabled) {
 }
 const modelPricing = await ensureDefaultModelPricing(store as unknown as DefaultPricingStore);
 if (modelPricing.created) console.log(`Claude model pricing: ${modelPricing.created} default price row(s) created`);
+claudeGateway.models.start();
 // The account cards render Anthropic's own quota percentages, so the stored
 // usage snapshot has to be re-read on a schedule; otherwise the bars and the
 // "用量 … 更新" timestamp stay frozen at import time.
@@ -837,7 +838,7 @@ onboardingWorker = startOnboardingWorker({
 });
 async function close() {
   usageRefresh?.stop();
-  await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop()]);
+  await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop(), claudeGateway.models.stop()]);
   await closeKafkaTransport().catch(() => undefined);
   await cache.close().catch(() => undefined);
   await store.close?.();
