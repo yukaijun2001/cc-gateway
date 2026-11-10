@@ -48,7 +48,8 @@ cd /www/wwwroot/cc-gateway
 - `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
 - `docs/`：六角色开发账号、生产初始化规则及迁移验证记录。
 - `docker_install.sh`：首次部署入口。
-- `docker_deploy.sh`：服务器拉取当前分支最新代码、清理本项目旧容器和构建镜像后重新部署；保留全部数据卷、配置和密钥。
+- `docker_deploy.sh --branch baota --app-only`：日常定向更新，只拉取最新代码并重建 Gateway/Web，保留中间件和已有授权，无需部署登录或 2FA；网页登录规则不变。
+- `docker_deploy.sh`：完整部署，更新项目服务和配置，保留全部数据卷、配置和密钥；开启 2FA 时在容器就绪后按提示验证管理员。
 - `docker_uninstall.sh`：停止服务并删除本项目构建镜像，默认保留数据。
 - `start.sh`、`stop.sh`：本地启动和停止入口。
 

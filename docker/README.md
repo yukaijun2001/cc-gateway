@@ -44,7 +44,7 @@ cd /www/wwwroot/cc-gateway
 
 本项目控制台入口仅使用 HTTP，nginx 容器监听 80，Compose 不发布宿主机 443，也不会申请或配置证书。授权签发服务现在与主项目使用同一份 Compose 编排：安装器先启动内部 `issuer-postgres`/`issuer`，再启动 Gateway，自动为该 Gateway 的持久 instance ID provision 专属 API Key、创建一次性激活码并完成在线激活。首次部署时，脚本通过 `api.ipify.org` 与 `checkip.amazonaws.com` 两个公网地址查询服务自动探测 IPv4；两者均成功时要求地址一致，单个服务不可用时使用另一个结果。探测失败、返回私网地址或结果不一致会在创建/修改 `.env` 和 secrets 前停止。默认优先发布宿主机 TCP `18080`，授权服务优先发布 `8787`；若已被宿主机进程或其他 Docker 项目占用，会分别顺延选择后续可用端口并同步更新公网 issuer 身份。安装结束时会输出实际控制台 URL 和授权服务 URL，请在云安全组和服务器防火墙开放这两个端口。
 
-地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。统一授权首次激活使用 `ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD`（默认本项目平台管理员初始凭据）；若该管理员已改密，请在执行安装时通过环境变量提供当前凭据。密码不会写入日志或镜像；正式部署后应修改初始管理员密码并重新运行安装。
+地址探测需要宿主机的 `curl` 和 Python 3；脚本仅在缺失时补齐，Linux 使用 apt/dnf，macOS 使用 Homebrew。安装失败会停止且不创建部署配置或密钥。公网查询反映服务器出口 IP，云平台仍须将该公网 IP 的实际 HTTP 入站端口映射到本机；经 NAT、负载均衡或独立出口网关部署时，可用下面的显式地址覆盖。自动端口检测不会停止任何其他服务。完整部署的授权步骤使用 `ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD`；若管理员已改密，提供当前凭据或按终端提示输入。启用 Authenticator 时，容器就绪后提示输入当前验证码。日常定向更新见下文 `--app-only`，不会执行部署登录。密码和验证码不会写入日志或镜像。
 
 若服务器禁止访问公网地址查询服务，可手动指定：
 
@@ -69,13 +69,13 @@ cd /www/wwwroot/cc-gateway
 5. 构建 Gateway、nginx 前端与授权签发镜像，先执行 issuer `up --wait`，再执行完整 Compose `up --wait`。Gateway 健康后，安装器自动读取 instance ID、调用内部 issuer 创建绑定凭证和一次性激活码、重建 Gateway 并验证 `access.allowed=true`。默认最多等待 900 秒；可通过 `DEPLOY_WAIT_TIMEOUT=1200` 调整。
 6. 检查 Gateway 数据库/缓存 readiness、TLS profile，再执行真实部署验收程序。验收失败返回非零退出码并保留容器、卷和密钥供诊断。
 
-升级前先备份。替换源码后重跑相同命令即可；如果账号已经改密，使用：
+替换源码后，完整部署使用当前管理员凭据；仅在明确跳过 Kafka/Kibana 等功能验收时使用：
 
 ```bash
 ./docker_install.sh --env-file /etc/claude-gateway/production.env --skip-verify
 ```
 
-`--skip-verify` 保留容器健康、Gateway readiness、自动上号 Worker 运行状态和 TLS profile 检查，但跳过默认密码登录及 Kafka/Kibana 等基础设施业务验收。Worker 必须按 `ONBOARDING_WORKER_ENABLED` 配置报告一致状态；默认启用时要求实际 running。被跳过的项目不得标记通过，需用当前账号补做验收。
+`--skip-verify` 保留容器健康、Gateway readiness、自动上号 Worker 运行状态和 TLS profile 检查，但跳过完整功能验收。它仍会执行授权初始化所需的管理员认证，不能用来免除该步骤的 2FA；仅更新已有站点应用时使用 `--app-only`。Worker 必须按 `ONBOARDING_WORKER_ENABLED` 配置报告一致状态；默认启用时要求实际 running。被跳过的项目不得标记通过。
 
 ## 2. 结构、入口及内部服务
 
@@ -131,7 +131,20 @@ Control-panel passwords use bcrypt; control-panel sessions use HS256 JWT. The pe
 
 Docker 构建固定使用 BLA 3.1.2 保护 `console-auth` 和 `console-sessions`，完成源码结构验证、打包检查、ESM 适配、运行验证与双模块篡改拒绝验证后才生成镜像。工具依赖只存在于独立 Node 24 构建阶段，应用运行时仍为 Node 22.22.3。失败中止构建，不降级到未验证产物。运行镜像不含后端源码、声明文件和源码映射；前端保持单 JS/CSS，不加入额外混淆体积。镜像内 `/app/server/dist/auth-protection.json` 记录该次构建的范围和哈希。BLA 增加分析与篡改成本，接口权限由服务端与数据库检查保证。
 
-已有部署升级：保留原 `.env`、数据库卷与全部原密钥，运行原有 `./docker_deploy.sh`。如果超管密码已经修改，部署前通过 `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 提供**当前**密码供授权配置和部署验收使用；初始化 secret 不会改变现有数据库密码。若系统设置已开启 Authenticator 2FA，还要临时提供当前 6 位码 `ISSUER_BOOTSTRAP_ADMIN_TOTP`；该值仅通过 stdin 传入授权/验收容器，不写入 `.env`、日志或镜像。首次绑定 2FA 必须在网页登录页扫描二维码并完成一次绑定，不能由无人值守部署脚本代替。新的 secret 由安装脚本创建，因此新增版本第一次升级应运行部署脚本，而非仅直接执行 Compose。不要执行 `--purge`。
+已有部署的日常源码升级（数据库、Issuer 等中间件配置不变），使用定向更新：
+
+```bash
+cd /www/wwwroot/cc-gateway
+git pull --ff-only origin baota
+./docker_deploy.sh --branch baota --app-only
+```
+
+`--app-only` 等价于只执行 `build gateway web` 和 `up -d --no-deps --force-recreate --wait gateway web`，随后检查 Gateway readiness。它保留中间件、已有授权、数据库卷、`.env` 和密钥；不调用管理员登录、2FA 或授权初始化，也不把 readiness 当作完整业务验收。网页登录仍正常要求已启用的 2FA。替换 Gateway/Web 容器时会短暂中断服务。
+
+首次安装、需要创建新 secret 或变更中间件时，使用完整的 `./docker_install.sh` / `./docker_deploy.sh`。完整部署在容器就绪后登录管理员读取实例 ID；当前密码与初始化 secret 不同会明确提示，交互终端可重新输入当前账号密码。启用了 Authenticator 时，此时才提示输入手机上的当前 6 位码，完成后用同一个已验证会话执行授权和验收，最后注销。验证码、密码和会话不写入 `.env` 或日志，升级不会重置现有数据库密码。
+
+无人值守的完整部署需通过 `ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 和必要时的 `ISSUER_BOOTSTRAP_ADMIN_TOTP` 提供当前认证资料；验证码过期会明确报出 2FA 错误。首次绑定必须在网页登录页扫描二维码并完成一次绑定。已有站点的日常自动升级可使用 `--app-only`。不要执行 `--purge`。
+
 
 ## 4. PostgreSQL、Redis 和数据保留
 

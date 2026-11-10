@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
+source "$SCRIPT_DIR/deployment-auth.sh"
 
 usage() {
   cat <<'HELP'
@@ -52,7 +53,7 @@ on_error() {
 }
 trap 'on_error "$LINENO"' ERR
 apply_log=""
-trap '[[ -z "$apply_log" ]] || rm -f "$apply_log"' EXIT
+trap 'cleanup_deployment_auth; [[ -z "$apply_log" ]] || rm -f "$apply_log"' EXIT
 
 [[ -f "$COMPOSE_FILE" && -f "$DOCKER_DIR/.env.example" ]] || die "Deployment files are incomplete under $DOCKER_DIR."
 umask 077
@@ -310,20 +311,12 @@ write_secret_atomically() {
 
 auto_configure_unified_license() {
   [[ "$(env_value ISSUER_AUTO_CONFIGURE true)" == true ]] || return 0
-  local admin_id admin_password customer_id status_json instance_id license_ok api_key_json api_key code_json activation_code key_file
-  # Explicit environment overrides are useful when an existing deployment has
-  # changed its administrator password.  Do not require callers to rewrite the
-  # dotenv file (and never print these values); the persisted file remains the
-  # source of defaults for unattended reruns.
-  admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID sys_wutong)}"
-  admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}"
-  [[ -n "$admin_password" ]] || admin_password="$(cat "$SECRETS_DIR/bootstrap_admin_password")"
+  local customer_id status_json instance_id license_ok api_key_json api_key code_json activation_code key_file
   customer_id="${ISSUER_DEFAULT_CUSTOMER_ID:-$(env_value ISSUER_DEFAULT_CUSTOMER_ID default-customer)}"
-  [[ -n "$admin_id" && -n "$admin_password" && -n "$customer_id" ]] || die "Issuer bootstrap identity/password/customer cannot be empty."
+  [[ -n "$customer_id" ]] || die "Issuer bootstrap customer cannot be empty."
   log "Reading the Gateway instance identity before provisioning its unified license..."
-  status_json="$(printf '%s\n%s\n%s\n' "$admin_id" "$admin_password" "${ISSUER_BOOTSTRAP_ADMIN_TOTP:-}" | compose exec -T gateway node -e '
-let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw,totp]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();let token=lj.access_token;if(!token&&lj.challenge_token&&lj.two_factor_setup_required!==true&&/^\d{6}$/.test(totp)){const v=await fetch(base+"/api/auth/2fa/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challenge_token:lj.challenge_token,code:totp})});if(v.ok)token=(await v.json()).access_token;}if(!token)process.exit(23);const r=await fetch(base+"/api/admin/license/status",{headers:{authorization:`Bearer ${token}`}});const body=await r.json();process.stdout.write(JSON.stringify({instanceId:body.instanceId,ok:body.ok,status:body.status}));}catch{process.exit(22)}})'
-  )" || die "Could not log in to Gateway to read its license instance ID. Set ISSUER_BOOTSTRAP_ADMIN_ID/PASSWORD to the current platform administrator credentials; no license credential was changed."
+  read_gateway_deployment_identity
+  status_json="$DEPLOYMENT_IDENTITY_JSON"
   instance_id="$(printf '%s' "$status_json" | json_field_from_stdin instanceId)" || die "Gateway returned no stable license instance ID; no license credential was changed."
   [[ "$instance_id" =~ ^[0-9a-fA-F-]{36}$ ]] || die "Gateway returned an invalid license instance ID; no license credential was changed."
   license_ok="$(printf '%s' "$status_json" | json_field_from_stdin ok 2>/dev/null || true)"
@@ -380,9 +373,10 @@ except Exception: raise SystemExit(1)')" || die "Issuer returned an invalid acti
     write_secret_atomically "$pending_code_file" "$activation_code|$pending_expires"
   fi
   log "Activating the Gateway against the internal issuer endpoint..."
-  status_json="$(printf '%s\n%s\n%s\n' "$admin_id" "$admin_password" "$activation_code" | compose exec -T gateway node -e '
-let raw=""; process.stdin.on("data",c=>raw+=c); process.stdin.on("end",async()=>{try{const [id,pw,code]=raw.split(/\n/);const base="http://127.0.0.1:3000";const login=await fetch(base+"/api/auth/admin-login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:id,password:pw})});if(!login.ok)process.exit(21);const lj=await login.json();const h={authorization:`Bearer ${lj.access_token}`};const a=await fetch(base+"/api/admin/license/online",{method:"POST",headers:{...h,"content-type":"application/json"},body:JSON.stringify({authorization_code:code})});const aj=await a.json();const s=await fetch(base+"/api/admin/license/status",{headers:h});const sj=await s.json();process.stdout.write(JSON.stringify({activation:a.ok,activation_code:aj.code||null,activation_error:aj.code||aj.error||null,ok:sj.ok,status:sj.status,accessAllowed:sj.access?.allowed===true}));}catch{process.exit(22)}})'
-  )" || die "Gateway online license activation request failed; existing secrets were retained."
+  if ! status_json="$(printf '\0\0\0%s\0\0%s\0' "$DEPLOYMENT_ADMIN_ACCESS_TOKEN" "$activation_code" |
+    compose exec -T gateway node /app/server/dist/runtime/deployment-auth.js activate)"; then
+    die "$(printf '%s' "$status_json" | json_field_from_stdin message 2>/dev/null || printf '%s' 'Gateway online license activation request failed; existing secrets were retained.')"
+  fi
   if [[ "$(printf '%s' "$status_json" | json_field_from_stdin ok 2>/dev/null || true)" != true || "$(printf '%s' "$status_json" | json_field_from_stdin accessAllowed 2>/dev/null || true)" != true ]]; then
     # The service may have consumed a code before a failed response/persistence
     # step. Do not keep replaying a definitively rejected one-time code forever.
@@ -540,19 +534,19 @@ if [[ "$SKIP_VERIFY" == 1 ]]; then
   log "Health/readiness, automatic onboarding Worker and TLS profile checks passed. Default-account, Kafka and Kibana functional acceptance was skipped (--skip-verify); it is not marked passed."
 else
   log "Checking the platform administrator, PostgreSQL/Redis/TLS, real Kafka publish and Kibana..."
-  verification_admin_id="${ISSUER_BOOTSTRAP_ADMIN_ID:-$(env_value ISSUER_BOOTSTRAP_ADMIN_ID sys_wutong)}"
-  verification_admin_password="${ISSUER_BOOTSTRAP_ADMIN_PASSWORD:-$(env_value ISSUER_BOOTSTRAP_ADMIN_PASSWORD '')}"
-  [[ -n "$verification_admin_password" ]] || verification_admin_password="$(cat "$SECRETS_DIR/bootstrap_admin_password")"
-  # Credentials go through stdin, never command arguments or process listings.
-  if ! printf '%s\n%s\n%s\n' "$verification_admin_id" "$verification_admin_password" "${ISSUER_BOOTSTRAP_ADMIN_TOTP:-}" | compose exec -T gateway node /app/docker-entrypoint.mjs node --input-type=module -e '
+  read_gateway_deployment_identity
+  # Reuse the session whose password and Authenticator were already verified.
+  # A long build cannot expire a pre-entered code, and activation/acceptance do
+  # not create another login challenge. The verifier logs this session out.
+  if ! printf '%s\0%s\0' "$DEPLOYMENT_ADMIN_ID" "$DEPLOYMENT_ADMIN_ACCESS_TOKEN" | compose exec -T gateway node /app/docker-entrypoint.mjs node --input-type=module -e '
 import { verifyDeployment } from "/app/docker-verify-deployment.mjs";
 let raw=""; for await (const chunk of process.stdin) raw+=chunk;
-const [id,password,totp]=raw.split(/\n/);
-await verifyDeployment({env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:id,BOOTSTRAP_ADMIN_PASSWORD:password,BOOTSTRAP_ADMIN_TOTP:totp}}).catch(error=>{console.error(error.message);process.exitCode=1});'; then
+const [id,accessToken]=raw.split("\0");
+await verifyDeployment({env:{...process.env,BOOTSTRAP_ADMIN_USERNAME:id},adminAccessToken:accessToken}).catch(error=>{console.error(error.message);process.exitCode=1});'; then
     diagnostics
-    die "Functional verification failed. Containers/data were retained. If only an existing account password changed, rerun with --skip-verify; this does not claim functional acceptance."
+    die "Functional verification failed. Containers/data were retained. See the reported verification stage; --skip-verify does not claim functional acceptance."
   fi
-  unset verification_admin_password
+  unset DEPLOYMENT_ADMIN_ACCESS_TOKEN
 fi
 
 base_url="$(env_value PUBLIC_BASE_URL http://localhost:18080)"
