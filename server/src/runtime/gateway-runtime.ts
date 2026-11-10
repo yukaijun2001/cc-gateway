@@ -22,6 +22,7 @@ import { upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { handleNewBuildApi } from '../routes/new-build-api.js';
 import { handleExtendedAdminApi } from '../routes/extended-api.js';
 import { templateInput } from '../domain/account-policy-templates.js';
+import { withoutRequestDetail } from '../domain/request-detail.js';
 import { handleMonitoringApi, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
 import { closeKafkaTransport } from '../domain/integrations.js';
 import { handleBillingApi } from '../routes/billing-http.js';
@@ -658,7 +659,7 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
     const rows = store.historyWindow
       ? await store.historyWindow("logs", { userId: String(u.id), clientId: url.searchParams.get("client_id"), since: url.searchParams.get("since"), until: url.searchParams.get("until"), limit: limit + 1, cursorAt: url.searchParams.get("cursor_at"), cursorId: url.searchParams.get("cursor_id") })
       : await store.find("logs", (x) => x.user_id === u.id);
-    const items = rows.slice(0, limit);
+    const items = rows.slice(0, limit).map(row => withoutRequestDetail(row));
     const last = items.at(-1);
     return json(res, 200, { items, cursor: last && rows.length > limit ? { createdAt: last.created_at, id: last.id } : null });
   }

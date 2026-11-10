@@ -26,6 +26,7 @@ import {
 } from "../domain/schema.js";
 import { consoleLog, usageIdentity } from "../domain/console-data.js";
 import { normalizeRequestOutcome } from '../domain/request-outcome.js';
+import { withoutRequestDetail } from '../domain/request-detail.js';
 import { billingEvidenceFields } from '../domain/model-pricing-mode.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
 import { kafkaPublishEvent, openSecret, sealSecret } from "../domain/integrations.js";
@@ -1487,7 +1488,7 @@ export class BackendService {
       const index = logs.findIndex((item) => item.id === options.cursor_id || item.trace_id === options.cursor_id);
       if (index >= 0) start = index + 1;
     }
-    const items = logs.slice(start, start + limit).map(clone);
+    const items = logs.slice(start, start + limit).map(row => clone(withoutRequestDetail(row)));
     const last = items.at(-1);
     return { items, cursor: last && start + limit < logs.length ? { createdAt: last.created_at, id: last.id } : null };
   }

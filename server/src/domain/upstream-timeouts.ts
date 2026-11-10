@@ -34,6 +34,19 @@ function knownFailure(cause: unknown): cause is ReturnType<typeof upstreamError>
 export function inferenceFailure(cause: unknown, signal?: AbortSignal): Error {
   if (signal?.aborted && knownFailure(signal.reason)) return signal.reason;
   if (knownFailure(cause)) return cause;
+  // Node fetch wraps undici's phase code in `cause`; preserve the phase
+  // through Native and Worker hops without returning private endpoints.
+  let current: unknown = cause; const seen = new Set<unknown>();
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current);
+    if (knownFailure(current)) return current;
+    const value = current as { code?: unknown; message?: unknown; cause?: unknown };
+    const code = String(value.code || '');
+    if (code === 'UND_ERR_CONNECT_TIMEOUT') return upstreamError('upstream_connect_timeout');
+    if (code === 'UND_ERR_HEADERS_TIMEOUT') return upstreamError('upstream_header_timeout');
+    if (code === 'UND_ERR_BODY_TIMEOUT') return upstreamError('upstream_idle_timeout');
+    current = value.cause;
+  }
   if ((cause as { name?: string } | null)?.name === 'AbortError') return upstreamError('upstream_aborted');
   return cause instanceof Error ? cause : new Error('upstream_request_failed');
 }

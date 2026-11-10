@@ -6,6 +6,7 @@ import {
   normalizeAccountOptions,
 } from "./account-policy-templates.js";
 import { ccTemplateHeaders } from "./cc-template-payload.js";
+import { normalizeRequestProtocol } from './request-protocol.js';
 
 const isObject = (value: unknown): value is RewriteRecord => value !== null && typeof value === "object" && !Array.isArray(value);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -378,11 +379,33 @@ export function relocateMisplacedRequestFields(value: unknown, target: RewriteRe
   if (!isObject(value) && !Array.isArray(value)) return;
   if (seen.has(value)) return;
   seen.add(value);
+  if (value === target) {
+    const hoist = (source: RewriteRecord) => {
+      for (const key of ['output_config', 'thinking']) {
+        if (!Object.hasOwn(source, key)) continue;
+        // Signed thinking strings are content. Only request-shaped objects in
+        // actual protocol positions are relocatable, never schema/tool data.
+        if (key === 'thinking' && (!isObject(source[key]) || !['adaptive', 'enabled', 'disabled', 'between_tools'].includes(String(source[key].type)))) continue;
+        if (target[key] === undefined) target[key] = source[key];
+        delete source[key];
+      }
+    };
+    const content = (blocks: unknown) => {
+      if (!Array.isArray(blocks)) return;
+      for (const block of blocks) {
+        if (!isObject(block)) continue;
+        hoist(block);
+        if (['tool_result', 'mcp_tool_result'].includes(String(block.type))) content(block.content);
+      }
+    };
+    for (const message of Array.isArray(target.messages) ? target.messages : []) if (isObject(message)) { hoist(message); content(message.content); }
+    content(target.system);
+  }
   if (isObject(value) && value !== target) sanitizeNestedRequestFields(target, value);
   for (const [key, nested] of Object.entries(value)) {
     // These are caller-owned contracts/data, not Messages request envelopes.
     // A tool may legitimately accept "max_tokens" or "safeguards" as input.
-    if (isObject(value) && (key === 'input_schema' || key === 'parameters'
+    if (isObject(value) && (key === 'input_schema' || key === 'parameters' || key === 'output_config'
       || key === 'input' && ['tool_use', 'server_tool_use', 'mcp_tool_use'].includes(String(value.type)))) continue;
     relocateMisplacedRequestFields(nested, target, seen);
   }
@@ -392,12 +415,79 @@ function thinkingActive(payload: RewritePayloadView) {
   return isObject(payload?.thinking) && ["enabled", "adaptive"].includes(String(payload.thinking.type));
 }
 
+// Explicit published capabilities, including pinned date variants. Do not
+// assume future/unknown model versions have the same restrictions.
+const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
+const NO_FORCED_TOOLS = /^claude-(?:(?:opus|sonnet)-5-5|(?:fable|mythos)-5-[12])(?:-\d{8})?$/;
+const adaptiveOnly = (payload: RewritePayloadView) => ADAPTIVE_ONLY.test(String(payload.model || ""));
+function forcedToolChoice(payload: RewritePayloadView) {
+  return isObject(payload?.tool_choice) && ["any", "tool"].includes(String(payload.tool_choice.type));
+}
+function autoToolChoice(payload: RewritePayloadView) {
+  const { name: _name, ...choice } = payload.tool_choice as RewriteRecord;
+  payload.tool_choice = { ...choice, type: "auto" };
+}
+function removeThinkingEdit(payload: RewritePayloadView) {
+  const context = payload.context_management;
+  if (!isObject(context) || !Array.isArray(context.edits)) return;
+  const edits = context.edits.filter(edit => !isObject(edit) || edit.type !== "clear_thinking_20251015");
+  if (edits.length === context.edits.length) return;
+  const { edits: _edits, ...rest } = context;
+  if (edits.length) payload.context_management = { ...rest, edits };
+  else if (Object.keys(rest).length) payload.context_management = rest;
+  else delete payload.context_management;
+}
+function continuingThinkingToolTurn(payload: RewritePayloadView) {
+  const messages = Array.isArray(payload.messages) ? payload.messages : [];
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (!isObject(message) || message.role !== "assistant") continue;
+    const content = Array.isArray(message.content) ? message.content : [];
+    return content.some(block => isObject(block) && block.type === "tool_use")
+      && content.some(block => isObject(block) && ["thinking", "redacted_thinking"].includes(String(block.type)))
+      && messages.slice(index + 1).some(next => isObject(next) && next.role === "user"
+        && Array.isArray(next.content) && next.content.some(block => isObject(block) && block.type === "tool_result"));
+  }
+  return false;
+}
+
+/** Apply to the cloned request for every policy and Native/Docker transport.
+ * Keep caller-owned tool schemas and signed thinking history untouched. */
+export function normalizeThinkingToolChoice(payload: RewritePayloadView) {
+  if (!isObject(payload)) return;
+  if (isObject(payload.thinking) && ['adaptive', 'enabled'].includes(String(payload.thinking.type))) {
+    if (payload.thinking.display != null && !['summarized', 'omitted'].includes(String(payload.thinking.display))) delete payload.thinking.display;
+    if (payload.thinking.type === 'adaptive') delete payload.thinking.budget_tokens;
+  }
+  if (adaptiveOnly(payload) && payload.thinking?.type === "enabled") {
+    const { budget_tokens: _budget, ...thinking } = payload.thinking;
+    payload.thinking = { ...thinking, type: "adaptive" };
+  }
+  if (!forcedToolChoice(payload)) return;
+  if (NO_FORCED_TOOLS.test(String(payload.model || ""))) {
+    autoToolChoice(payload);
+    if (payload.thinking?.type === "disabled") payload.thinking = { type: "adaptive" };
+    return;
+  }
+  if (payload.thinking?.type === "enabled") {
+    // A tool-result continuation belongs to the same assistant turn. Changing
+    // its thinking mode would cause another provider error, so retain it.
+    if (continuingThinkingToolTurn(payload)) autoToolChoice(payload);
+    else { payload.thinking = { type: "disabled" }; removeThinkingEdit(payload); }
+  }
+  if (forcedToolChoice(payload) && !thinkingActive(payload)) removeThinkingEdit(payload);
+}
+
 function applyThinkingContextManagement(payload: RewritePayloadView) {
+  // Do not inject manual thinking (or raise max_tokens for its budget) into
+  // a compatible forced-tool request that did not ask for thinking.
+  if (forcedToolChoice(payload) && !thinkingActive(payload)) return;
+  if (payload.thinking?.type === "between_tools") return;
   payload.context_management = { edits: [{ type: "clear_thinking_20251015", keep: "all" }] };
   // Anthropic rejects this edit strategy unless thinking is also enabled.
   // Preserve an explicit caller choice and only fill the minimum valid budget.
   if (!thinkingActive(payload)) {
-    payload.thinking = { type: "enabled", budget_tokens: 1024 };
+    payload.thinking = adaptiveOnly(payload) ? { type: "adaptive" } : { type: "enabled", budget_tokens: 1024 };
   }
   const budget = Number(payload.thinking?.budget_tokens);
   if (payload.thinking?.type === "enabled" && (!Number.isSafeInteger(budget) || budget < 1024)) {
@@ -479,6 +569,8 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   const canonical = Boolean(template) && Boolean(suppliedOptions ?? account?.options);
   const options = normalizeAccountOptions(suppliedOptions ?? account?.options ?? DEFAULT_ACCOUNT_OPTIONS);
   const body = clone(payload) as RewritePayloadView;
+  if (isObject(body)) relocateMisplacedRequestFields(body, body);
+  normalizeThinkingToolChoice(body);
   const mapping = new Map<string, string>();
   let restoreKeys = false;
   let mode = "passthrough";
@@ -523,6 +615,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     normalizeTemperature(body, options);
   }
   if (!canonical) reconcileToolReferences(body);
+  normalizeRequestProtocol(body);
   if (isObject(body)) relocateMisplacedRequestFields(body, body);
   // Anthropic rejects this beta field at the public Messages API root too.
   if (isObject(body)) delete body.safeguards;

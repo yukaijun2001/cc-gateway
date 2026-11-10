@@ -15,6 +15,7 @@ import { readCacheMonitor, networkMonitorView } from "./system-monitor.js";
 import { accountLifecycleView } from "./account-lifecycle.js";
 import { isScalarSetting, isScalarSettingValue } from "./settings-defaults.js";
 import { consoleUsageRows } from "./console-data.js";
+import { withoutRequestDetail, extractRequestDetail, safeRequestDetail, requestDetailState } from './request-detail.js';
 import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
 import { getGatewayWorkers, setGatewayWorkers } from "./runtime-config.js";
 import { getKafkaRuntimeConfig, kafkaRuntimeStats, setKafkaRuntimeConfig } from "./kafka-runtime.js";
@@ -374,9 +375,9 @@ function normalizedLog(row: MonitoringRow = {}): MonitoringLog {
   };
 }
 
-async function requestLogRows(store: MonitoringStore, query: { since?: string | null; until?: string | null; clientId?: string | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}): Promise<MonitoringLog[]> {
+async function requestLogRows(store: MonitoringStore, query: { since?: string | null; until?: string | null; clientId?: string | null; filters?: Record<string, unknown> | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}, supplied?: MonitoringRow[]): Promise<MonitoringLog[]> {
   const [rawLogs, users, clients, accounts, groups] = await Promise.all([
-    store.historyWindow ? store.historyWindow("logs", query) : collection(store, "logs"),
+    supplied || (store.historyWindow ? store.historyWindow("logs", query) : collection(store, "logs")),
     collection(store, "users"),
     collection(store, "clients"),
     collection(store, "oauthAccounts"),
@@ -391,14 +392,14 @@ async function requestLogRows(store: MonitoringStore, query: { since?: string | 
     const client = clientById.get(row.client_id);
     const accountId = row.oauth_account_id || row.account_id;
     const account = accountById.get(accountId);
-    const selectedGroupId = row.selected_group_id || row.group_id || account?.group_id || account?.group_ids?.[0] || null;
+    const selectedGroupId = row.selected_group_id || row.group_id || client?.group_id || account?.group_id || account?.group_ids?.[0] || null;
     const group = selectedGroupId ? groupById.get(selectedGroupId) : null;
     const actor = userById.get(row.user_id);
     return {
       ...row,
       user_email: row.user_email || actor?.email || actor?.username || null,
       client_name: row.client_name || client?.name || "—",
-      oauth_account_name: row.oauth_account_name || account?.name || account?.email || "—",
+      oauth_account_name: row.oauth_account_name && row.oauth_account_name !== "—" ? row.oauth_account_name : account?.name || account?.email || "—",
       oauth_account_id: row.oauth_account_id || accountId || null,
       selected_group_id: selectedGroupId,
       selected_group_name: row.selected_group_name || group?.name || null,
@@ -843,45 +844,63 @@ async function handleAudit({ store, res, json, params }: Pick<MonitoringHandlerC
   return send(json, res, 200, { total: rows.length, items: rows.slice(offset, offset + limit), limit, offset });
 }
 
+function requestLogFilters(params: URLSearchParams) {
+  const reasons = String(params.get("block_reason") || "").split(",").map(value => value.trim()).filter(Boolean);
+  return {
+    q: String(params.get("q") || params.get("search") || "").trim().toLowerCase() || null,
+    userEmail: params.get("user_email"),
+    clientName: params.get("client_name"),
+    accountName: params.get("oauth_account_name"),
+    groupId: params.get("group_id"),
+    model: params.get("model"),
+    traceId: params.get("trace_id"),
+    responseStatus: params.get("response_status"),
+    status: params.get("status"),
+    blockSource: params.get("block_source"),
+    streaming: parseBoolFilter(params.get("streaming")),
+    blockReasons: reasons.length ? reasons : null,
+  };
+}
+
+function requestLogMatches(row: MonitoringLog, filters: ReturnType<typeof requestLogFilters>) {
+  const status = String(row.status || "");
+  const code = Number(row.response_status);
+  const cancelled = status === "cancelled" || row.block_source === "client" || code === 499;
+  const failed = !cancelled && (Boolean(row.blocked) || code >= 400 || status === "error" || row.block_source === "gw" || row.block_source === "up");
+  return (!filters.q || JSON.stringify(row).toLowerCase().includes(filters.q))
+    && textMatch(row.user_email, filters.userEmail)
+    && textMatch(row.client_name, filters.clientName)
+    && textMatch(row.oauth_account_name, filters.accountName)
+    && (!filters.groupId || (filters.groupId === "__none__" ? !row.selected_group_id : row.selected_group_id === filters.groupId))
+    && (!filters.model || textMatch(row.request_model || row.model, filters.model))
+    && (!filters.traceId || String(row.trace_id || "") === filters.traceId)
+    && (!filters.responseStatus || String(row.response_status ?? "") === String(filters.responseStatus))
+    && (!filters.status || filters.status === status || filters.status === "cancelled" && cancelled || filters.status === "blocked" && row.blocked || filters.status === "success" && !cancelled && !row.blocked && code >= 200 && code < 400 || filters.status === "error" && failed)
+    && (!filters.blockSource || String(row.block_source || "") === filters.blockSource)
+    && (filters.streaming == null || row.streaming === filters.streaming)
+    && (!filters.blockReasons || filters.blockReasons.includes(String(row.block_reason || "")));
+}
+
 async function handleRequestLogs({ store, req, res, json, error, readJson, params }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore }) {
   const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 50)));
   const since = params.get("since") || params.get("created_at");
   const until = params.get("until");
   const exact = params.get("created_at");
   const exactMs = exact ? Date.parse(exact) : NaN;
+  const filters = requestLogFilters(params);
   const query = {
     since: Number.isFinite(exactMs) ? new Date(exactMs).toISOString() : since,
     until: Number.isFinite(exactMs) && /^\d{4}-\d{2}-\d{2}$/.test(exact || "") ? new Date(exactMs + 86400000 - 1).toISOString() : until,
     clientId: params.get("client_id"),
-    limit: store.historyWindow && !params.get("q") && !params.get("search") ? limit + 1 : null,
+    filters,
+    limit: store.historyWindow ? limit + 1 : null,
     cursorAt: params.get("cursor_at"),
     cursorId: params.get("cursor_id") || params.get("cursor"),
   };
   let rows = await requestLogRows(store, query);
-  const q = String(params.get("q") || params.get("search") || "").trim().toLowerCase();
-  if (q) rows = rows.filter((row) => JSON.stringify(row).toLowerCase().includes(q));
-  if (params.get("user_email")) rows = rows.filter((row) => textMatch(row.user_email, params.get("user_email")));
-  if (params.get("client_name")) rows = rows.filter((row) => textMatch(row.client_name, params.get("client_name")));
-  if (params.get("oauth_account_name")) rows = rows.filter((row) => textMatch(row.oauth_account_name, params.get("oauth_account_name")));
-  if (params.get("group_id")) {
-    const groupId = params.get("group_id");
-    rows = rows.filter((row) => groupId === "__none__" ? !row.selected_group_id : row.selected_group_id === groupId);
-  }
-  if (params.get("model")) rows = rows.filter((row) => String(row.request_model || row.model || "") === String(params.get("model")));
-  if (params.get("trace_id")) rows = rows.filter((row) => String(row.trace_id || "") === String(params.get("trace_id")));
-  if (params.get("response_status")) rows = rows.filter((row) => String(row.response_status ?? "") === String(params.get("response_status")));
-  if (params.get("status")) {
-    const wanted = String(params.get("status"));
-    rows = rows.filter((row) => wanted === String(row.status || "") || wanted === "blocked" && row.blocked || wanted === "success" && row.response_status >= 200 && row.response_status < 400 && !row.blocked || wanted === "error" && row.response_status >= 400);
-  }
-  if (params.get("block_source")) rows = rows.filter((row) => String(row.block_source || "") === String(params.get("block_source")));
-  if (params.get("streaming")) rows = rows.filter((row) => row.streaming === parseBoolFilter(params.get("streaming")));
-  if (params.get("block_reason")) {
-    const reasons = String(params.get("block_reason")).split(",").map((value) => value.trim()).filter(Boolean);
-    rows = rows.filter((row) => reasons.includes(String(row.block_reason || "")));
-  }
+  rows = rows.filter(row => requestLogMatches(row, filters));
   if (!store.historyWindow) rows = rowsAfterCursor(rows, params.get("cursor_at"), params.get("cursor_id") || params.get("cursor"));
-  const items = rows.slice(0, limit);
+  const items = rows.slice(0, limit).map(row => withoutRequestDetail(row));
   const next = rows.length > items.length && items.length ? { createdAt: items.at(-1)!.created_at, id: items.at(-1)!.id } : null;
   if (req.method === "GET") return send(json, res, 200, { logs: items, items, cursor: next });
   if (req.method === "DELETE") {
@@ -1805,15 +1824,20 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
     fail(error, res, 403, "forbidden", "Platform administrator role required");
     return true;
   }
+  if (/^\/admin\/request-logs(?:\/|$)/.test(pathname) && u.role !== 'admin') return fail(error, res, 403, 'forbidden', 'Platform administrator role required'), true;
   const params = paramsOf(url);
   if (pathname === "/admin/metrics" && method === "GET") { await handleMetrics({ store, res, json, params }); return true; }
   if (pathname === "/admin/request-logs" && (method === "GET" || method === "DELETE")) { await handleRequestLogs({ store, req, res, json, error, readJson, params }); return true; }
   if (/^\/admin\/request-logs\/[^/]+$/.test(pathname) && method === "GET") {
     const id = decodeURIComponent(pathname.split("/").pop()!);
-    const rows = await requestLogRows(store);
-    const item = rows.find((row) => row.id === id || row.trace_id === id);
+    const raw = store.requestLogDetail ? await store.requestLogDetail(id) : (await collection(store, 'logs')).find(row => row.id === id || row.trace_id === id);
+    const item = raw ? (await requestLogRows(store, {}, [raw]))[0] : null;
     if (!item) fail(error, res, 404, "not_found", "Request log not found");
-    else send(json, res, 200, { ...item, ...(await moderationDetail(store, item.trace_id)) });
+    else {
+      const detail = { ...item, detail_capture: requestDetailState(item), stream_saw_message_stop: item.stream_saw_message_stop ?? null, ...(await moderationDetail(store, item.trace_id)) };
+      const captured = safeRequestDetail(extractRequestDetail(detail), 4 * 1024 * 1024).value as MonitoringRow;
+      send(json, res, 200, { ...withoutRequestDetail(detail), ...captured });
+    }
     return true;
   }
   if (pathname === "/admin/moderation-logs" && method === "GET") { await handleModeration({ store, res, json, params }); return true; }

@@ -14,6 +14,7 @@ export interface ModelCapability {
   state: ModelAvailability; last_result: ModelAvailability; source: 'probe' | 'inference';
   checked_at: string; verified_at: string | null; expires_at: string | null; retry_at: string;
   reason: string; http_status: number | null; request_id: string | null; resolved_model?: string;
+  classifier_version?: number;
 }
 interface DiscoveryLease { id: string; expires_at: number }
 interface DiscoverySnapshot {
@@ -38,6 +39,8 @@ const MODEL_ID = /^claude-[A-Za-z0-9._:-]{1,150}$/;
 const MAX_MODELS = 256;
 const MAX_PAGES = 16;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const CLASSIFIER_VERSION = 2;
+const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
 const stamp = () => new Date().toISOString();
 const time = (value: unknown) => Date.parse(String(value || '')) || 0;
 const object = (value: unknown): GatewayRecord => value && typeof value === 'object' && !Array.isArray(value) ? value as GatewayRecord : {};
@@ -70,9 +73,15 @@ function probeCandidates(data: DiscoverySnapshot, env: NodeJS.ProcessEnv): strin
 export function modelDiscoveryReserved(account: GatewayRow, now = Date.now()) {
   return Number(Number(object(object(account.model_discovery).lease).expires_at) > now);
 }
+function staleNegative(result: ModelCapability | undefined) {
+  // Version 1 did not retain the response message, so an old negative cannot
+  // be safely distinguished from a feature rejection. Reverify, never mark it
+  // available or erase account identity, positive evidence, or live leases.
+  return result?.state === 'unsupported' && Number(result.classifier_version || 0) < CLASSIFIER_VERSION;
+}
 export function modelCapabilityState(account: GatewayRow, model: string, now = Date.now()): ModelAvailability {
   const result = snapshot(account).capabilities[model];
-  return result && time(result.expires_at) > now ? result.state : 'unconfirmed';
+  return result && !staleNegative(result) && time(result.expires_at) > now ? result.state : 'unconfirmed';
 }
 export function modelAccountEligible(account: GatewayRow): boolean {
   return isSupportedClaudeAccount(account) && !account.deleted_at && !account.archived_at
@@ -109,9 +118,11 @@ export function classifyModelResult(status: number, value: unknown): { state: Mo
   const message = String(error.message || '').toLowerCase();
   // An available model may reject a particular feature or parameter. Those
   // request-shape errors must not poison account-wide model routing.
-  const featureError = type === 'invalid_request_error' && /\b(?:thinking|max_tokens|temperature|tools?|cache|caching|streaming|context|images?|documents?|speed|effort|budget|beta|features?|parameters?|prefill|output|batch|tokens?)\b/.test(message);
+  const featureError = type === 'invalid_request_error' && /\b(?:thinking|tool_choice|output_config|service_tier|stop_sequences|top_[pk]|context_management|inference_geo|max_tokens|temperature|tools?|cache|caching|streaming|context|images?|documents?|speed|effort|budget|beta|features?|parameters?|prefill|output|batch|tokens?)\b/.test(message);
   const routeError = /\b(?:endpoint|route|path)\b/.test(message);
-  const modelDenial = !featureError && !routeError && /\bmodel\b/.test(message) && /not (?:found|available|supported|permitted)|does not exist|does not support (?:this )?model|(?:do|does) not have access|no access|access (?:denied|to.*denied)|permission|unsupported model/.test(message);
+  // Feature sentences such as "does not support thinking" are not entitlement
+  // denials, even when they also contain the word "model".
+  const modelDenial = !featureError && !routeError && /\bmodel\b/.test(message) && /(?:model\b.*\bnot (?:found|available|supported|permitted)|\bnot (?:found|available|supported|permitted)\b.*\bmodel\b|model\b.*\bdoes not exist|\bdoes not exist\b.*\bmodel\b|(?:do|does) not have access(?: to(?: this)? model)?|no access to(?: this)? model|access to(?: this)? model (?:is )?denied|unsupported model)/.test(message);
   if ([400, 403, 404].includes(status) && ['not_found_error', 'permission_error', 'invalid_request_error'].includes(type) && modelDenial) return { state: 'unsupported', reason: 'model_access_denied' };
   return { state: 'unconfirmed', reason: !status ? 'transport_failed' : status === 429 ? 'rate_limited' : status === 401 ? 'authentication_failed' : status >= 500 ? 'upstream_unavailable' : status >= 400 ? 'request_rejected' : 'invalid_probe_response' };
 }
@@ -226,7 +237,7 @@ export class ClaudeModelDiscovery {
       if (current.deleted_at || modelCapabilityRevision(current) !== revision) return current;
       const data = snapshot(current), previous = data.capabilities[model];
       if (previous && time(previous.checked_at) > now) return current;
-      const retained = verdict.state === 'unconfirmed' && previous && time(previous.expires_at) > now ? previous : null;
+      const retained = verdict.state === 'unconfirmed' && previous && !staleNegative(previous) && time(previous.expires_at) > now ? previous : null;
       const ttl = verdict.state === 'available' ? this.availableTtlMs : this.unsupportedTtlMs;
       const entry: ModelCapability = {
         state: retained?.state || verdict.state, last_result: verdict.state, source, checked_at: checked,
@@ -234,6 +245,7 @@ export class ClaudeModelDiscovery {
         expires_at: verdict.state === 'unconfirmed' ? retained?.expires_at || null : new Date(now + ttl).toISOString(),
         retry_at: verdict.state === 'unconfirmed' ? retryTime(headers, now, this.retryMs) : new Date(now + ttl * .9).toISOString(),
         reason: verdict.reason, http_status: status || null,
+        classifier_version: CLASSIFIER_VERSION,
         request_id: String(headers?.get('request-id') || headers?.get('x-request-id') || '').replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 160) || null,
         ...(MODEL_ID.test(String(object(body).model || '')) ? { resolved_model: String(object(body).model) } : {}),
       };
@@ -339,7 +351,7 @@ export class ClaudeModelDiscovery {
       if (!current || !modelAccountEligible(current) || modelCapabilityRevision(current) !== revision) return;
       const latest = snapshot(current);
       if (Date.now() < time(latest.probe_retry_at)) return;
-      const due = [...candidates].filter(id => forced || Date.now() >= time(latest.capabilities[id]?.retry_at))
+      const due = [...candidates].filter(id => forced || staleNegative(latest.capabilities[id]) || Date.now() >= time(latest.capabilities[id]?.retry_at))
         .sort((a, b) => time(latest.capabilities[a]?.checked_at) - time(latest.capabilities[b]?.checked_at));
       for (const model of due.slice(0, this.probesPerPass)) {
         if (controller.signal.aborted || this.stopped) break;
@@ -379,7 +391,7 @@ export class ClaudeModelDiscovery {
         if (now >= time(data.catalog_retry_at)) return true;
         if (now < time(data.probe_retry_at)) return false;
         const candidates = probeCandidates(data, this.env);
-        return candidates.some(model => now >= time(data.capabilities[model]?.retry_at));
+        return candidates.some(model => staleNegative(data.capabilities[model]) || now >= time(data.capabilities[model]?.retry_at));
       }).sort((a, b) => Number(Boolean(snapshot(b).refresh_requested_at)) - Number(Boolean(snapshot(a).refresh_requested_at)));
       for (let i = 0; i < accounts.length && !this.stopped; i += this.concurrency) {
         await Promise.allSettled(accounts.slice(i, i + this.concurrency).map(account => this.refreshAccount(account.id)));

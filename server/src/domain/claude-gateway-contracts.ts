@@ -41,8 +41,8 @@ export interface GatewayOptions {
   runtimeFetchImpl?: typeof fetch; licenseAccess?: (() => Promise<GatewayRecord>) | null;
   env?: NodeJS.ProcessEnv;
 }
-export interface AccountSelection { account: GatewayRow | null; leaseId?: string; sessionId?: string; reason?: string; retryAfter?: number }
-export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string>; method?: 'GET' | 'POST'; timeouts?: import('./upstream-timeouts.js').UpstreamTimeouts }
+export interface AccountSelection { account: GatewayRow | null; leaseId?: string; sessionId?: string; reason?: string; blockReason?: string; retryAfter?: number }
+export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string>; onDispatch?: (headers: Record<string, string>, payload: GatewayRecord, endpoint: string) => void; method?: 'GET' | 'POST'; timeouts?: import('./upstream-timeouts.js').UpstreamTimeouts }
 export interface UpstreamResult { response: Response | null; error?: string; status?: number; cancelled?: boolean; cleanup?: () => void }
 export interface GatewayFailure { name?: string; message?: string; status?: number; code?: string }
 export interface MetricOptions { statusCode?: number; error?: string | null; latencyMs?: number; concurrent?: number | null }
