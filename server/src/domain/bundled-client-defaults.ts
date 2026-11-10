@@ -1,8 +1,39 @@
-import type { ClientDefaultsState, InstallClientDefaultsOptions } from './client-defaults-contracts.js';
+import type { ClientRecord, ClientDefaultsState, InstallClientDefaultsOptions } from './client-defaults-contracts.js';
 import { suppliedCcTemplateHeaders, suppliedCcTemplatePayload } from "./cc-template-payload.js";
-import { cliproxyApiCcTemplatePayload } from "./cc-template-payload.js";
-import { CLIPROXYAPI_CC_DISGUISE_TEMPLATE, TARGET_CC_DISGUISE_TEMPLATE } from "./target-catalog.js";
+import { TARGET_CC_DISGUISE_TEMPLATE } from "./target-catalog.js";
 import { installCliproxyApiTlsProfiles, installSuppliedClaudeCodeTlsProfile } from "./tls-profiles.js";
+
+const RETIRED_CC_TEMPLATE_ID = "c1a0c1a0-2800-4220-8c11-c11c0de280c1";
+
+function migrateRetiredTemplateBindings(state: ClientDefaultsState, timestamp: string) {
+  for (const collection of ["oauthAccounts", "onboardingTasks", "onboardingQueue", "users", "vendors"]) {
+    const rows = state[collection];
+    if (!Array.isArray(rows)) continue;
+    for (const entry of rows) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const row = entry as ClientRecord;
+      let changed = false;
+      for (const field of ["cc_template_id", "disguise_template_id"]) {
+        if (row[field] !== RETIRED_CC_TEMPLATE_ID) continue;
+        row[field] = TARGET_CC_DISGUISE_TEMPLATE.id;
+        changed = true;
+      }
+      if (Array.isArray(row.cc_template_ids) && row.cc_template_ids.includes(RETIRED_CC_TEMPLATE_ID)) {
+        row.cc_template_ids = [...new Set(row.cc_template_ids.map(id => id === RETIRED_CC_TEMPLATE_ID ? TARGET_CC_DISGUISE_TEMPLATE.id : id))];
+        changed = true;
+      }
+      if (["onboardingTasks", "onboardingQueue"].includes(collection) && row.config && typeof row.config === "object" && !Array.isArray(row.config)) {
+        const config = row.config as ClientRecord;
+        for (const field of ["cc_template_id", "disguise_template_id"]) {
+          if (config[field] !== RETIRED_CC_TEMPLATE_ID) continue;
+          config[field] = TARGET_CC_DISGUISE_TEMPLATE.id;
+          changed = true;
+        }
+      }
+      if (changed) row.updated_at = timestamp;
+    }
+  }
+}
 
 /**
  * Install the project-shipped Claude Code 2.1.290 CC template and TLS profile.
@@ -15,6 +46,7 @@ export function installBundledClientDefaults(input: unknown, { timestamp = new D
   const state = input as ClientDefaultsState;
   if (!Array.isArray(state.disguiseTemplates)) state.disguiseTemplates = [];
   if (!Array.isArray(state.tlsProfiles)) state.tlsProfiles = [];
+  state.disguiseTemplates = state.disguiseTemplates.filter(row => row.id !== RETIRED_CC_TEMPLATE_ID);
 
   let template = state.disguiseTemplates.find((row) => row.id === TARGET_CC_DISGUISE_TEMPLATE.id);
   const inserted = !template;
@@ -67,29 +99,14 @@ export function installBundledClientDefaults(input: unknown, { timestamp = new D
     template!.updated_at = timestamp;
   }
 
-  let cliproxy = state.disguiseTemplates.find((row) => row.id === CLIPROXYAPI_CC_DISGUISE_TEMPLATE.id);
-  const cliproxyInserted = !cliproxy;
-  if (cliproxyInserted) {
-    cliproxy = {
-      ...structuredClone(CLIPROXYAPI_CC_DISGUISE_TEMPLATE),
-      ...cliproxyApiCcTemplatePayload(),
-      is_default: false,
-      created_at: timestamp,
-      updated_at: timestamp,
-    };
-    state.disguiseTemplates.push(cliproxy);
-  } else if (!cliproxy!.config?.headers) {
-    Object.assign(cliproxy!, cliproxyApiCcTemplatePayload(), { is_default: false });
-  }
-  const cliproxyTls = installCliproxyApiTlsProfiles(state, { templateId: cliproxy!.id, timestamp });
+  migrateRetiredTemplateBindings(state, timestamp);
+  const cliproxyTls = installCliproxyApiTlsProfiles(state, { timestamp });
 
   return {
     template,
     tlsProfile: tls.profile,
     templateInserted: inserted,
     tlsProfileInserted: tls.installed,
-    cliproxyTemplate: cliproxy,
-    cliproxyTemplateInserted: cliproxyInserted,
     cliproxyTlsProfile: cliproxyTls.inference,
     cliproxyOauthTlsProfile: cliproxyTls.oauth,
   };

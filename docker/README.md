@@ -440,6 +440,8 @@ Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 
 
 镜像内置 **claude-code 2.1.290** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
 
+CLIProxyAPI 2.1.280 CC 伪装模板已移除。更新镜像并启动 Gateway 时，会在同一数据库事务内删除该内置模板，并将引用它的账号、上号规则、队列配置及供应商授权列表迁到 2.1.290 模板。账号凭据、状态、分组、倍率及历史用量保留；其他自定义模板和独立 TLS 配置保留。后续重启不会重新补建该模板。
+
 通过测试端捕获的 ClientHello 已计算出 JA3 `1523504b38f0fae0d881d4b6554aac1b`。FoxIO 标准 JA4 是三段值 `t13d1713h1_5b57614c22b0_6a3d802a7139`；用户提供的四段值作为来源元数据保留，不能宣称与标准 JA4 算法输出相同。此证据验证本地 helper 实际握手，不代表 Anthropic 生产请求已成功。
 
 ### 按账号独立 Docker runtime

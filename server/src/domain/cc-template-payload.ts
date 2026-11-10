@@ -42,27 +42,6 @@ export function suppliedCcTemplateHeaders() {
   return headers;
 }
 
-const cliproxyBytes = await readFile(new URL("../../../src/fixtures/cliproxyapi-claude-code-2.1.280-template.json", import.meta.url));
-export const CLIPROXYAPI_CC_TEMPLATE_SHA256 = "fa062d780ee43a7fec712b3ce1e45ade3e9040b4ce20f4e6cb2c5d079fd457d4";
-if (createHash("sha256").update(cliproxyBytes).digest("hex") !== CLIPROXYAPI_CC_TEMPLATE_SHA256) {
-  throw Error("CLIProxyAPI CC template fixture has changed");
-}
-const cliproxySample = JSON.parse(cliproxyBytes.toString()) as TemplateSample;
-
-export function cliproxyApiCcTemplatePayload() {
-  const cliproxyBody = cliproxySample.request?.body ?? {};
-  return {
-    source_ua: cliproxySample.request.headers["User-Agent"],
-    tools: structuredClone(Array.isArray(cliproxyBody.tools) ? cliproxyBody.tools as unknown[] : []),
-    system_blocks: structuredClone(Array.isArray(cliproxyBody.system) ? cliproxyBody.system as unknown[] : []),
-    config: {
-      profile_label: "CLIProxyAPI",
-      fingerprint_profile: "claude-code-cli",
-      headers: structuredClone(cliproxySample.request.headers),
-    },
-  };
-}
-
 export function ccTemplateHeaders(template: ClientRecord | null | undefined) {
   const configured = (template?.config as ClientRecord | null | undefined)?.headers;
   if (configured && typeof configured === "object" && !Array.isArray(configured)) {
