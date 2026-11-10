@@ -1,24 +1,3 @@
-// GET /api/plans, observed 2026-10-23. Internal availability metadata is
-// separate from the public DTO projected by the billing service.
-export const TARGET_PLAN = Object.freeze({
-  id: "f72994c7-ca16-4e2d-99dd-4f3751baa6fb",
-  name: "管理员套餐",
-  type: "quota",
-  subtype: null,
-  price: "0",
-  currency: "USD",
-  quota_amount: "1000000000",
-  duration_days: null,
-  max_concurrent: 1,
-  description: "离线部署初始化：管理员默认套餐",
-  features: null,
-  recommended: false,
-  limit_5h_usd: null,
-  limit_1d_usd: null,
-  limit_7d_usd: null,
-  limit_30d_usd: null,
-});
-
 export const TARGET_GROUP = Object.freeze({
   id: "6836ac45-7d2a-49c2-b748-00bf70a7f204",
   name: "wutong",

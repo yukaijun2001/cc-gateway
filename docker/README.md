@@ -1,5 +1,7 @@
 # Claude Gateway 容器部署
 
+套餐不再自动初始化，空库的套餐列表为空，由超管按需手动创建。旧版自动生成、未修改且没有任何订阅或订单引用的“管理员套餐”会在启动时清理，之后不会重建；手动创建或修改的套餐、订阅与订单保留。
+
 本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
 
 ### 客户端工具兼容

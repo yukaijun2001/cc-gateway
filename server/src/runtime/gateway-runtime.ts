@@ -37,7 +37,8 @@ import { resumeProxyTestRuns } from '../domain/proxy-test-runs.js';
 import { startUsageRefreshScheduler } from '../domain/usage-refresh-scheduler.js';
 import { startAlertScheduler } from '../domain/alert-scheduler.js';
 import { startOnboardingWorker } from '../domain/onboarding-worker.js';
-import { TARGET_DEFAULT_POLICY, TARGET_GROUP, TARGET_PLAN } from '../domain/target-catalog.js';
+import { TARGET_DEFAULT_POLICY, TARGET_GROUP } from '../domain/target-catalog.js';
+import { removeUnusedBootstrapPlan } from '../domain/plan-defaults.js';
 import { resolveClientIp } from '../domain/ip-allowlist.js';
 import { installBundledClientDefaults } from '../domain/bundled-client-defaults.js';
 import { ensureDefaultModelPricing } from '../domain/default-model-pricing.js';
@@ -618,9 +619,7 @@ async function seedState() {
     // and deployments bootstrapped from a captured snapshot.
     installBundledClientDefaults(state);
 
-    if (!REPLICA_SNAPSHOT_DIR && !state.plans.some((plan) => plan.id === TARGET_PLAN.id)) {
-      state.plans.push({ ...structuredClone(TARGET_PLAN), enabled: true, sort_order: 0 });
-    }
+    if (!REPLICA_SNAPSHOT_DIR) removeUnusedBootstrapPlan(state);
   });
 }
 
