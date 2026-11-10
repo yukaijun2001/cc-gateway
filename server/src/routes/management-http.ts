@@ -1,11 +1,12 @@
 import { isAdmin as admin } from "../services/console-authorization.js";
 import type { AuthenticatedHandler, ManagementHttpDependencies } from "./http-contracts.js";
-export function createManagementHttpHandler({ backend, store, json, error, readJson, publicClient, withTimestamps }: ManagementHttpDependencies): AuthenticatedHandler {
+export function createManagementHttpHandler({ backend, store, json, error, readJson, publicClient, withTimestamps, backendError }: ManagementHttpDependencies): AuthenticatedHandler {
   return async function adminManagementApi(req, res, u, url) {
   const p = url.pathname.slice(4);
   const managed = p === "/admin/clients/pending" ||
     /^\/admin\/clients\/[^/]+\/(?:approve|reject)$/.test(p) ||
     /^\/admin\/groups\/clients\/[^/]+$/.test(p) ||
+    /^\/admin\/users\/[^/]+\/delete-banned$/.test(p) ||
     /^\/admin\/users\/[^/]+\/(?:ban|unban|role)$/.test(p);
   if (!managed) return false;
   if (!admin(u)) return error(res, 403, "forbidden", "Platform administrator role required");
@@ -19,10 +20,8 @@ export function createManagementHttpHandler({ backend, store, json, error, readJ
   let match = p.match(/^\/admin\/clients\/([^/]+)\/(approve|reject)$/);
   if (match && req.method === "POST") {
     const id = decodeURIComponent(match[1]!);
-    if (!(await store.get("clients", id))) return error(res, 404, "not_found", "Client not found");
-    const status = match[2] === "approve" ? "active" : "rejected";
-    const next = await store.update("clients", id, (x) => withTimestamps({ ...x, status, reviewed_by: u.id, reviewed_at: new Date().toISOString() }, { create: false }));
-    return json(res, 200, publicClient(next));
+    try { return json(res, 200, await backend.approveClient(u, id, match[2] === "approve")); }
+    catch (cause) { return backendError(res, cause); }
   }
   match = p.match(/^\/admin\/groups\/clients\/([^/]+)$/);
   if (match && req.method === "POST") {
@@ -36,6 +35,8 @@ export function createManagementHttpHandler({ backend, store, json, error, readJ
   }
   match = p.match(/^\/admin\/users\/([^/]+)\/(ban|unban)$/);
   if (match && req.method === "POST") return json(res, 200, await backend.setUserStatus(u, decodeURIComponent(match[1]!), match[2] === "ban" ? "banned" : "active"));
+  match = p.match(/^\/admin\/users\/([^/]+)\/delete-banned$/);
+  if (match && req.method === "DELETE") return json(res, 200, await backend.deleteBannedUser(u, decodeURIComponent(match[1]!)));
   match = p.match(/^\/admin\/users\/([^/]+)\/role$/);
   if (match && req.method === "POST") return json(res, 200, await backend.setUserRole(u, decodeURIComponent(match[1]!), (await readJson(req)).role));
   return false;

@@ -1,5 +1,33 @@
 type ObservationStore=Pick<BackendRepository,'get' | 'update' | 'collection'>;
-type ObservationResult={response: Response | null; body: (BackendRecord & {account?: BackendRecord}) | null};
+type ObservationResult={response: Response | null; body: (BackendRecord & {account?: BackendRecord}) | null; error?: unknown};
+
+const DISABLED_QUOTA_STATES = new Set(['disabled', 'inactive', 'unlimited', 'not_applicable', 'not_available', 'removed', 'cancelled', 'canceled']);
+const ACTIVE_QUOTA_STATES = new Set(['active', 'enabled', 'allowed', 'limited']);
+
+function quotaState(value: unknown): 'active' | 'disabled' | null {
+ const normalized=String(value??'').trim().toLowerCase().replace(/[ -]+/g,'_');
+ if (DISABLED_QUOTA_STATES.has(normalized)) return 'disabled';
+ if (ACTIVE_QUOTA_STATES.has(normalized)) return 'active';
+ return null;
+}
+
+/** Only explicit upstream fields prove that Anthropic removed a window. */
+function officialFiveHourStatus(body: BackendRecord, response: Response | null): 'active' | 'disabled' | 'unknown' {
+ if (Object.hasOwn(body,'five_hour') && body.five_hour === null) return 'disabled';
+ const window=body.five_hour&&typeof body.five_hour==='object'&&!Array.isArray(body.five_hour) ? body.five_hour as BackendRecord : null;
+ const explicitStates=[window?.status,window?.state,window?.quota_status,body.five_hour_status,body.five_hour_state]
+  .map(quotaState).find(Boolean) as 'active'|'disabled'|undefined;
+ if (explicitStates) return explicitStates;
+ for (const value of [window?.is_active,window?.enabled,window?.active,body.five_hour_enabled,body.five_hour_active]) {
+  if (value === false) return 'disabled';
+  if (value === true) return 'active';
+ }
+ if (Object.hasOwn(body,'five_hour_limit')) return body.five_hour_limit == null ? 'disabled' : 'active';
+ const header=response?.headers.get('anthropic-ratelimit-unified-5h-status')?.trim().toLowerCase();
+ if (header) return DISABLED_QUOTA_STATES.has(header) ? 'disabled' : ACTIVE_QUOTA_STATES.has(header) ? 'active' : 'unknown';
+ if (window && (Object.hasOwn(window,'utilization') || Object.hasOwn(window,'used_percent') || Object.hasOwn(window,'resets_at'))) return 'active';
+ return 'unknown';
+}
 import type { BackendRecord, BackendRepository } from '../services/backend-contracts.js';
 import type { OAuthImportState, OnboardingInput, OnboardingOptions, ClaudeIdentity, SessionTokenInfo, ProxyBinding, OAuthResult, OAuthToken, OAuthFailure } from './oauth-account-contracts.js';
 import {consoleSubscription} from './console-data.js';
@@ -52,6 +80,33 @@ async function fetchClaudeIdentity({accessToken,proxyUrl,oauthFingerprint='proje
   }
   return result.response?.ok?profileIdentity(result.body):null;
  } catch { return null; }
+}
+
+/** Keep actionable upstream diagnostics without copying JSON/HTML that could
+ * contain credentials. A local Key allowlist never decides organization OAuth. */
+function observationFailure(result: ObservationResult,kind: string) {
+ const status=result.response?.status??null;
+ const body=objectValue(result.body),upstream=objectValue(body.error);
+ const rawType=typeof body.error==='string'?body.error:upstream.type;
+ const knownTypes=new Set(['permission_error','authentication_error','authorization_error','invalid_request_error','rate_limit_error','overloaded_error','api_error','invalid_scope','insufficient_scope','invalid_token']);
+ const upstreamType=typeof rawType==='string'&&knownTypes.has(rawType)?rawType:null;
+ const rawMessage=upstream.message??body.message??body.error;
+ const rawId=result.response?.headers.get('request-id')||result.response?.headers.get('x-request-id')||body.request_id;
+ const requestId=typeof rawId==='string'&&/^[A-Za-z0-9._:-]{1,128}$/.test(rawId)?rawId:null;
+ const detail={observation:kind,upstream_status:status,upstream_request_id:requestId,...upstreamType?{upstream_error:upstreamType}:{}};
+ const label=kind==='identity'?'账号资料':'官方用量';
+ if(result.response&&!result.response.ok&&typeof rawMessage==='string'&&/OAuth authentication is currently not allowed for this organization\.?/i.test(rawMessage)) {
+  return new OAuthTokenImportError(502,'oauth_organization_not_allowed',`Claude 上游当前不允许该组织使用 OAuth 认证（HTTP ${status}），请检查账号所属组织及 OAuth 使用权限`,detail);
+ }
+ if(!result.response) {
+  const timedOut=result.error==='upstream_timeout';
+  return new OAuthTokenImportError(timedOut?504:502,timedOut?'claude_observation_timeout':'claude_observation_network_error',timedOut?`读取 Claude ${label}超时，请检查服务器出口和账号代理`:`无法连接 Claude ${label}接口，请检查服务器网络、DNS 和账号代理`,detail);
+ }
+ if(status===401)return new OAuthTokenImportError(502,'claude_observation_unauthorized',`Claude ${label}接口拒绝凭据（HTTP 401），请刷新 Token 或重新授权`,detail);
+ if(status===403)return new OAuthTokenImportError(502,'claude_observation_forbidden',`Claude ${label}接口拒绝访问（HTTP 403），请核对 OAuth 权限、账号组织和出口访问策略`,detail);
+ if(status===429)return new OAuthTokenImportError(502,'claude_observation_rate_limited',`Claude ${label}接口返回 HTTP 429（请求受限），请稍后重试；这不代表模型调用额度已耗尽`,detail);
+ if(!result.response.ok)return new OAuthTokenImportError(502,'claude_observation_failed',`Claude ${label}接口返回 HTTP ${status}，请核对上游服务状态`,detail);
+ return new OAuthTokenImportError(502,'claude_observation_invalid_response',`Claude ${label}接口未返回可识别的数据，请检查接口配置及响应格式`,detail);
 }
 
 function jwtClaims(token: unknown): BackendRecord | null {
@@ -514,7 +569,11 @@ export async function readClaudeObservation({store,account,kind}: {store: Observ
  if(!token)fail('oauth_token_missing','账号没有 Access Token，请先刷新或重新授权',409);
  const proxy=await resolveAccountProxy(store,current);
  const endpoint=kind==='identity'?(process.env.OAUTH_USERINFO_URL||process.env.OAUTH_USERINFO_ENDPOINT||'https://api.anthropic.com/api/oauth/profile'):(process.env.CLAUDE_USAGE_URL||'https://api.anthropic.com/api/oauth/usage');
- const request=(accessToken: string)=>requestJson(endpoint,{headers:{accept:'application/json',authorization:`Bearer ${accessToken}`,'anthropic-beta':'oauth-2025-04-20'},proxyUrl:proxy.proxyUrl});
+ const templateId=current.cc_template_id||current.disguise_template_id;
+ const template=templateId?(await store.collection('disguiseTemplates')).find(row=>row.id===templateId):null;
+ const oauthFingerprint=oauthFingerprintForTemplate(template);
+ const request=(accessToken: string)=>requestJson(endpoint,{method:'GET',headers:{...claudeOAuthControlPlaneHeaders(accessToken),'anthropic-beta':'oauth-2025-04-20'},proxyUrl:proxy.proxyUrl},
+  oauthRequestOptions(endpoint,{env:process.env,proxyUrl:proxy.proxyUrl,method:'GET',oauthFingerprint},Number(process.env.OAUTH_TIMEOUT_MS)||8000));
  let result=await request(token) as ObservationResult;
  if(result.response?.status===401&&current.refresh_token_enc){
   await refreshClaudeAccount({store,account:current});
@@ -522,11 +581,17 @@ export async function readClaudeObservation({store,account,kind}: {store: Observ
   token=openSecret(current.access_token_enc);
   if(token)result=await request(token) as ObservationResult;
  }
- if(!result.response?.ok||!result.body||typeof result.body!=='object'||Array.isArray(result.body)||result.body.error||!(kind==='identity'?(result.body.email||result.body.account?.email||result.body.account_uuid||result.body.account?.uuid||result.body.id):Object.keys(result.body).some(k=>/^five_hour|^seven_day/.test(k))))fail('claude_observation_failed','Claude 信息读取失败，请检查凭据权限和代理',502);
+ if(!result.response?.ok||!result.body||typeof result.body!=='object'||Array.isArray(result.body)||result.body.error||!(kind==='identity'?(result.body.email||result.body.account?.email||result.body.account_uuid||result.body.account?.uuid||result.body.id):Object.keys(result.body).some(k=>/^five_hour|^seven_day/.test(k))))throw observationFailure(result,kind);
  const body=result.body,identity=kind==='identity'?profileIdentity(body):null;
- if(kind==='identity'&&!identity)fail('claude_observation_failed','Claude 信息读取失败，请检查凭据权限和代理',502);
+ if(kind==='identity'&&!identity)throw observationFailure(result,kind);
  const next=await store.update('oauthAccounts',account.id,v=>{
-  if(kind!=='identity')return {...v,claude_utilization:body,usage_updated_at:time(),last_usage_error:null,updated_at:time()};
+ if(kind!=='identity'){
+  const status=officialFiveHourStatus(body,result.response);
+  const next: BackendRecord={...v,claude_utilization:body,usage_updated_at:time(),last_usage_error:null,updated_at:time()};
+  if(status==='disabled') next.official_quota_status={five_hour:'disabled',checked_at:time(),source:'claude_usage'};
+  else delete next.official_quota_status;
+  return next;
+ }
   const email=identity!.email||v.email;
   const derivedName=shouldDeriveName(v.name)?emailAccountName(email):null;
   return {...v,email,account_uuid:identity!.account_uuid??v.account_uuid,organization_uuid:identity!.organization_uuid??v.organization_uuid,subscription_info:identity!.subscription_info??v.subscription_info,last_identity_at:time(),...(derivedName?{name:derivedName,label:derivedName}:{}),updated_at:time()};

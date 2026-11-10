@@ -32,6 +32,7 @@ if (p[0] === "admin" && p[1] === "users") {
   requireRole(actor);
   if (p.length === 2 && verb === "GET") return ok(await service.listUsers(actor, { ...queryOptions(params), search: params.get("search") }));
   if (p.length === 3 && verb === "PATCH") return ok(await service.updateUser(actor, p[2], body));
+  if (p.length === 4 && p[3] === "delete-banned" && verb === "DELETE") return ok(await service.deleteBannedUser(actor, p[2]));
   if (p.length === 4 && ["ban", "unban"].includes(p[3] ?? "") && verb === "POST") return ok(await service.setUserStatus(actor, p[2], p[3] === "ban" ? "banned" : "active"));
   if (p.length === 4 && p[3] === "role" && verb === "POST") return ok(await service.setUserRole(actor, p[2], body.role));
   if (p.length === 4 && p[3] === "subscriptions" && verb === "GET") return ok(await service.listSubscriptions(actor, { user_id: p[2] }));

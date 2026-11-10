@@ -1,10 +1,11 @@
 import { previewBillingExpression } from "./billing-expression.js";
 import { priceModelUsage } from "../domain/default-model-pricing.js";
+import { BILLING_MODE_FACTOR, FABLE_5_2_MODEL, resolveBillingMode, type BillingModeUsage, type BillingModeEvidence } from '../domain/model-pricing-mode.js';
 import { randomUUID } from "node:crypto";
 const nowIso = () => new Date().toISOString();
 const makeId = (_prefix: string) => randomUUID();
 
-export interface TokenUsage {
+export interface TokenUsage extends BillingModeUsage {
   input_tokens?: unknown; output_tokens?: unknown; cache_read_input_tokens?: unknown;
   cache_creation_input_tokens?: unknown; cache_creation_1h_input_tokens?: unknown;
 }
@@ -23,8 +24,9 @@ export interface BillingRepository {
 export interface SettlementInput {
   store: BillingRepository; traceId: string; model: string; usage: TokenUsage;
   payload?: Record<string, unknown>; userId?: string | null; clientId?: string | null; groupId?: string | null; at?: number;
+  executionKind?: 'messages' | 'batch';
 }
-interface FailureInput { traceId: string; userId: string | null; clientId: string | null; model: string; usage: TokenUsage; prebill: number; error: unknown; }
+interface FailureInput { traceId: string; userId: string | null; clientId: string | null; model: string; usage: TokenUsage; prebill: number; error: unknown; payload?: Record<string, unknown>; executionKind?: 'messages' | 'batch'; }
 const DEFAULT_PREBILL_USD = 0.025;
 
 function round(value: unknown, scale = 6) {
@@ -73,7 +75,7 @@ export function selectModelPricing(rows: PricingRow[], model: string, at = Date.
   return candidates[0]?.row ?? null;
 }
 
-export function fixedPriceCost(pricing: PricingRow, usage: TokenUsage) {
+export function fixedPriceCost(pricing: PricingRow, usage: TokenUsage, modeFactor = 1) {
   const input = usageCount(usage.input_tokens);
   const output = usageCount(usage.output_tokens);
   const cacheRead = usageCount(usage.cache_read_input_tokens);
@@ -87,11 +89,11 @@ export function fixedPriceCost(pricing: PricingRow, usage: TokenUsage) {
     ? decimal(pricing.cache_write_1h_mtok)
     : inputMtok * 2;
   return round(
-    input / 1_000_000 * inputMtok +
+    (input / 1_000_000 * inputMtok +
     output / 1_000_000 * outputMtok +
     cacheRead / 1_000_000 * cacheReadMtok +
     (cacheWrite - cacheWrite1h) / 1_000_000 * cacheWriteMtok +
-    cacheWrite1h / 1_000_000 * cacheWrite1hMtok,
+    cacheWrite1h / 1_000_000 * cacheWrite1hMtok) * modeFactor,
     6,
   );
 }
@@ -134,7 +136,7 @@ async function groupMultiplier(store: BillingRepository, groupId: string | null)
   return Number.isFinite(value) && value >= 0 ? value : 1;
 }
 
-function failureRow({ traceId, userId, clientId, model, usage, prebill, error }: FailureInput) {
+function failureRow({ traceId, userId, clientId, model, usage, prebill, error, payload, executionKind }: FailureInput) {
   const timestamp = nowIso();
   return {
     id: makeId("billing_failure_"),
@@ -148,6 +150,10 @@ function failureRow({ traceId, userId, clientId, model, usage, prebill, error }:
       cache_read_input_tokens: usageCount(usage.cache_read_input_tokens),
       cache_creation_input_tokens: usageCount(usage.cache_creation_input_tokens),
       cache_creation_1h_input_tokens: Math.min(usageCount(usage.cache_creation_input_tokens), usageCount(usage.cache_creation_1h_input_tokens)),
+      ...(usage.speed == null ? {} : { upstream_speed: usage.speed }),
+      ...(usage.service_tier == null ? {} : { upstream_service_tier: usage.service_tier }),
+      ...(payload?.speed == null ? {} : { requested_speed: payload.speed }),
+      ...(executionKind ? { execution_kind: executionKind } : {}),
     },
     prebill_usd: String(round(prebill, 6)),
     error: String(error).slice(0, 1000),
@@ -166,13 +172,21 @@ export async function settleRequestBilling({
   clientId = null,
   groupId = null,
   at = Date.now(),
+  executionKind = 'messages',
 }: SettlementInput) {
   const pricingRows = await store.collection("modelPricing");
   const pricing = selectModelPricing(pricingRows, model, at);
   const setting = await settingValue(store, "prebill_usd");
   const configuredPrebill = setting === null || setting === undefined || String(setting).trim() === "" ? NaN : Number(setting);
   const prebill = Number.isFinite(configuredPrebill) ? Math.max(0, configuredPrebill) : DEFAULT_PREBILL_USD;
-  const builtin = priceModelUsage(model, usage);
+  let modeEvidence: BillingModeEvidence | undefined;
+  try {
+    if (model === FABLE_5_2_MODEL) modeEvidence = resolveBillingMode(usage, payload, executionKind);
+  } catch (cause) {
+    await store.insert('billingFailures', failureRow({ traceId, userId, clientId, model, usage, prebill, payload, executionKind, error: cause instanceof Error ? cause.message : 'Billing mode could not be verified' }));
+    return { official_usd: 0, spend_usd: 0, billing_multiplier: 1, billing_failure: true };
+  }
+  const builtin = priceModelUsage(model, usage, modeEvidence?.billing_mode);
   if (!pricing) {
     if (builtin.matched) {
       const multiplier = await groupMultiplier(store, groupId);
@@ -182,16 +196,20 @@ export async function settleRequestBilling({
         billing_multiplier: multiplier,
         billing_failure: false,
         pricing_source: "builtin",
+        ...modeEvidence,
       };
     }
-    const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, error: `No effective model pricing for ${model}` });
+    const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, payload, executionKind, error: `No effective model pricing for ${model}` });
     await store.insert("billingFailures", failure);
     return { official_usd: 0, spend_usd: 0, billing_multiplier: 1, billing_failure: true };
   }
   try {
+    // Caller-supplied speed/tier cannot choose a Fable price. Expressions see
+    // confirmed upstream execution (or the explicit Standard default).
+    const billingPayload = modeEvidence ? { ...payload, speed: modeEvidence.billing_mode === 'fast' ? 'fast' : 'standard', service_tier: modeEvidence.billing_mode === 'batch' ? 'batch' : 'standard' } : payload;
     let base = String(pricing.billing_expression ?? "").trim()
-      ? expressionCost(pricing, usage, payload).cost
-      : fixedPriceCost(pricing, usage);
+      ? expressionCost(pricing, usage, billingPayload).cost
+      : fixedPriceCost(pricing, usage, modeEvidence ? BILLING_MODE_FACTOR[modeEvidence.billing_mode] : 1);
     // A stored row can be an all-zero placeholder created before prices were
     // configured. Prefer the shipped Anthropic table so the console does not
     // keep rendering $0 for a request that already has token usage.
@@ -203,9 +221,10 @@ export async function settleRequestBilling({
       spend_usd: round(base * multiplier, 6),
       billing_multiplier: multiplier,
       billing_failure: false,
+      ...modeEvidence,
     };
   } catch (cause) {
-    const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, error: cause instanceof Error ? cause.message : "Billing evaluation failed" });
+    const failure = failureRow({ traceId, userId, clientId, model, usage, prebill, payload, executionKind, error: cause instanceof Error ? cause.message : "Billing evaluation failed" });
     await store.insert("billingFailures", failure);
     return { official_usd: 0, spend_usd: 0, billing_multiplier: 1, billing_failure: true };
   }

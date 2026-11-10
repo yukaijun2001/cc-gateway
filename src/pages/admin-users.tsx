@@ -111,6 +111,15 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
       catch (error) { handleUserOperationError(error, onError); }
       finally { setBusy(false); }
     }
+    async function deleteBannedUser() {
+      if (user.status !== 'banned') return;
+      if (await confirm(`永久删除已封禁用户 ${user.email}？\n该用户的客户端、会话、订阅、订单、用量、请求日志及名下账号都会被删除，且无法恢复。`, { danger: true })) {
+        setBusy(true);
+        try { await userResources.deleteBanned(user.id); onChange(); }
+        catch (error) { handleUserOperationError(error, onError); }
+        finally { setBusy(false); }
+      }
+    }
     async function bindGroup(clientId: string, selected: string) {
       setBusy(true);
       try {
@@ -160,6 +169,7 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
             <ConsoleButton size="sm" variant="ghost" onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '展开'}</ConsoleButton>
             <ConsoleButton size="sm" variant="default" disabled={busy} onClick={() => setEditing(true)}>编辑</ConsoleButton>
             {user.status === 'active' ? <ConsoleButton size="sm" variant="danger" disabled={busy} onClick={ban}>封禁</ConsoleButton> : <ConsoleButton size="sm" variant="default" disabled={busy} onClick={unban}>解封</ConsoleButton>}
+            {user.status === 'banned' && <ConsoleButton size="sm" variant="danger" disabled={busy} onClick={deleteBannedUser}>删除</ConsoleButton>}
           </div>
         </td>
       </tr>

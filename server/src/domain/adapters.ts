@@ -1,7 +1,7 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readClientPage, readClientUsage, readHistoryWindow, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
 import type { HistoryQuery } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -15,7 +15,9 @@ const runtimeRequire = createRequire(new URL('../../../src/package.json', import
 type Seed = unknown;
 export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig }
 export interface RedisClient {
+  eval?(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
   isOpen: boolean;
+  isReady?: boolean;
   connect(): Promise<unknown>;
   on?(event: 'error', handler: (error: unknown) => void): unknown;
   get(key: string): Promise<string | null>;
@@ -32,6 +34,17 @@ function property(value: unknown, key: string): unknown { return (value as Recor
 function recordId(value: unknown): unknown { return (value as DomainRecord).id; }
 function clone<T>(value: T): T {
   return value == null ? value : structuredClone(value);
+}
+
+// Queue local writers before checkout; the SQL lock still serializes replicas.
+const DATABASE_WRITES = new WeakMap<Pool, Promise<unknown>>();
+async function queueDatabaseWrite<T>(pool: Pool, operation: () => Promise<T>): Promise<T> {
+  const previous = DATABASE_WRITES.get(pool) || Promise.resolve();
+  const task = previous.then(operation, operation);
+  const settled = task.then(() => undefined, () => undefined);
+  DATABASE_WRITES.set(pool, settled);
+  try { return await task; }
+  finally { if (DATABASE_WRITES.get(pool) === settled) DATABASE_WRITES.delete(pool); }
 }
 
 /** PostgreSQL relational repository. Domain read/modify/write transactions are
@@ -76,7 +89,7 @@ export class PostgresStore {
       this.pool = createDatabasePool(this.connectionString ?? undefined, this.poolOptions);
     }
     await migrateDatabase(this.pool);
-    const client = await this.pool!.connect();
+    const client = await this.#connect();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
@@ -103,10 +116,16 @@ export class PostgresStore {
 
   #normalizeError(error: unknown) {
     if (error instanceof StoreError) return error;
+    if (String(property(error, 'message') || '') === 'timeout exceeded when trying to connect') return Object.assign(new StoreError('database_pool_timeout', 'PostgreSQL connection pool is busy; retry after pending database operations complete'), { status: 503 });
     if (property(error, "code") === "42P01") return new StoreError("missing_table", property(error, "message") as string);
     if (property(error, "code") === "28P01" || property(error, "code") === "3D000") return new StoreError("database_auth", "PostgreSQL authentication or database selection failed", { cause: property(error, "message") });
     if (property(error, "code") === "ECONNREFUSED" || property(error, "code") === "ENOTFOUND") return new StoreError("database_unavailable", "PostgreSQL is unavailable", { cause: property(error, "message") });
     return error;
+  }
+
+  async #connect(): Promise<PoolClient> {
+    try { return await this.pool!.connect(); }
+    catch (error) { throw this.#normalizeError(error); }
   }
 
   async #ready(): Promise<this> {
@@ -115,7 +134,7 @@ export class PostgresStore {
 
   async #snapshot<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
     await this.#ready();
-    const client = await this.pool!.connect();
+    const client = await this.#connect();
     try {
       // Multi-table reads must see one committed version, not a mixture while a
       // worker is updating OAuth credentials, grants, balances or usage rows.
@@ -137,36 +156,40 @@ export class PostgresStore {
 
   async touchSession(id: string, at: string): Promise<void> {
     await this.#ready();
-    const client = await this.pool!.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK]);
-      const result = await client.query("UPDATE sessions SET extras = jsonb_set(extras, '{last_seen_at}', to_jsonb($2::text)) WHERE id = $1", [id, at]);
-      if (!result.rowCount) throw new StoreError('not_found', `Record not found: ${id}`);
-      await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw this.#normalizeError(error);
-    } finally { client.release(); }
+    return queueDatabaseWrite(this.pool!, async () => {
+      const client = await this.#connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK]);
+        const result = await client.query("UPDATE sessions SET extras = jsonb_set(extras, '{last_seen_at}', to_jsonb($2::text)) WHERE id = $1", [id, at]);
+        if (!result.rowCount) throw new StoreError('not_found', `Record not found: ${id}`);
+        await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw this.#normalizeError(error);
+      } finally { client.release(); }
+    });
   }
 
   async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
     await this.#ready();
-    const client = await this.pool!.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
-      const original = migrateState(await readState(client));
-      const working = clone(original);
-      const result = await mutator(working);
-      await writeStateDiff(client, original, migrateState(working));
-      await client.query("COMMIT");
-      return clone(result);
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw this.#normalizeError(error);
-    } finally { client.release(); }
+    return queueDatabaseWrite(this.pool!, async () => {
+      const client = await this.#connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
+        const original = migrateState(await readState(client));
+        const working = clone(original);
+        const result = await mutator(working);
+        await writeStateDiff(client, original, migrateState(working));
+        await client.query("COMMIT");
+        return clone(result);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw this.#normalizeError(error);
+      } finally { client.release(); }
+    });
   }
 
   async collection(name: string) {
@@ -194,6 +217,8 @@ export class PostgresStore {
   async clientPage(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }) {
     return this.#snapshot(client => readClientPage(client, options));
   }
+
+  async requestLogDetail(id: string) { return this.#snapshot(client => readRequestLogDetail(client, id)); }
 
   async clientUsage(ids: string[]) { return this.#snapshot(client => readClientUsage(client, ids)); }
 
@@ -300,6 +325,15 @@ export class RedisCache {
   async del(key: unknown) {
     await this.init();
     return this.client!.del(this.#key(key));
+  }
+
+  async incrementWindow(key: string, windowMs: number): Promise<{ count: number; ttlMs: number }> {
+    await this.init();
+    if (!this.client?.eval) throw new Error('Redis atomic counter is unavailable');
+    if (this.client.isReady === false) throw new Error('Redis atomic counter is offline');
+    const value = await this.client.eval('local n=redis.call("INCR",KEYS[1]); local ttl=redis.call("PTTL",KEYS[1]); if ttl<0 then redis.call("PEXPIRE",KEYS[1],ARGV[1]); ttl=tonumber(ARGV[1]); end; return {n,ttl}', { keys: [this.#key(key)], arguments: [String(windowMs)] });
+    if (!Array.isArray(value) || !Number.isSafeInteger(Number(value[0])) || Number(value[0]) < 1 || !Number.isFinite(Number(value[1])) || Number(value[1]) < 0) throw new Error('Invalid Redis admission counter');
+    return { count: Number(value[0]), ttlMs: Number(value[1]) };
   }
 
   async ping() {

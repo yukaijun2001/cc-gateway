@@ -10,6 +10,8 @@ usage() {
 Usage: ./docker_deploy.sh [options]
   --env-file PATH    Deployment dotenv file (default: docker/.env).
   --branch NAME      Fast-forward this existing local branch (default: current).
+  --app-only         Rebuild/recreate Gateway and Web only; retain middleware
+                     and the existing license. No administrator/2FA login.
   --skip-verify      Forwarded to docker_install.sh after image replacement.
   --help             Show help without pulling, stopping or deleting anything.
 
@@ -17,10 +19,13 @@ The script updates only the Git checkout containing it. The worktree must be
 clean, and docker/.env, docker/secrets and docker/license-issuer/secrets are
 never reset. It stops this Compose project and removes its built images, then
 runs docker_install.sh. Named data volumes and shared base images are retained.
+With --app-only, only Gateway/Web are rebuilt and recreated, followed by a
+readiness check. The existing issuer, license and middleware are retained.
 HELP
 }
 
 BRANCH=""
+APP_ONLY=0
 INSTALL_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,6 +39,7 @@ while [[ $# -gt 0 ]]; do
       BRANCH="$2"
       shift 2 ;;
     --skip-verify) INSTALL_ARGS+=(--skip-verify); shift ;;
+    --app-only) APP_ONLY=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) die "Unknown option: $1 (see --help)." ;;
   esac
@@ -63,6 +69,18 @@ before="$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD)"
 git -C "$PROJECT_ROOT" merge --ff-only "FETCH_HEAD"
 after="$(git -C "$PROJECT_ROOT" rev-parse --verify HEAD)"
 log "Source updated: $before -> $after"
+
+if [[ "$APP_ONLY" == 1 ]]; then
+  wait_timeout="${DEPLOY_WAIT_TIMEOUT:-900}"
+  [[ "$wait_timeout" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_WAIT_TIMEOUT must be a positive number of seconds."
+  log "Updating Gateway and Web only; keeping the existing license, middleware and data..."
+  APP_COMMIT="$after" compose build gateway web
+  compose up -d --no-deps --force-recreate --wait --wait-timeout "$wait_timeout" gateway web
+  compose exec -T gateway node -e 'fetch("http://127.0.0.1:3000/readyz",{signal:AbortSignal.timeout(10000)}).then(async r=>{const b=await r.json();if(!r.ok||b.ok!==true||b.status!=="ready")throw Error("gateway_not_ready")}).catch(e=>{console.error(e.message);process.exitCode=1})'
+  compose ps gateway web
+  log "Gateway/Web update and readiness checks passed. No administrator login or license provisioning was performed; full functional acceptance was not run."
+  exit 0
+fi
 
 log "Stopping this Compose project and removing only its built images..."
 compose stop account-runtime-controller

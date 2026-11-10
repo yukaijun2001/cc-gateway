@@ -15,8 +15,8 @@ export function upstreamTimeouts(env: NodeJS.ProcessEnv = process.env): Upstream
   };
   return {
     connectMs: value('CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS', 30000),
-    headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 120000),
-    idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 120000),
+    headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 600000),
+    idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 600000),
     totalMs: value('CLAUDE_UPSTREAM_TIMEOUT_MS', 600000),
   };
 }
@@ -34,6 +34,19 @@ function knownFailure(cause: unknown): cause is ReturnType<typeof upstreamError>
 export function inferenceFailure(cause: unknown, signal?: AbortSignal): Error {
   if (signal?.aborted && knownFailure(signal.reason)) return signal.reason;
   if (knownFailure(cause)) return cause;
+  // Node fetch wraps undici's phase code in `cause`; preserve the phase
+  // through Native and Worker hops without returning private endpoints.
+  let current: unknown = cause; const seen = new Set<unknown>();
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current);
+    if (knownFailure(current)) return current;
+    const value = current as { code?: unknown; message?: unknown; cause?: unknown };
+    const code = String(value.code || '');
+    if (code === 'UND_ERR_CONNECT_TIMEOUT') return upstreamError('upstream_connect_timeout');
+    if (code === 'UND_ERR_HEADERS_TIMEOUT') return upstreamError('upstream_header_timeout');
+    if (code === 'UND_ERR_BODY_TIMEOUT') return upstreamError('upstream_idle_timeout');
+    current = value.cause;
+  }
   if ((cause as { name?: string } | null)?.name === 'AbortError') return upstreamError('upstream_aborted');
   return cause instanceof Error ? cause : new Error('upstream_request_failed');
 }
@@ -43,17 +56,24 @@ export function transportAbortError(signal?: AbortSignal | null): Error {
 }
 
 /** One total budget across retries, and a separate reason for downstream loss. */
-export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; cleanup(): void } {
+export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; disconnectEvent(): string | null; cleanup(): void } {
   const controller = new AbortController();
-  const cancel = () => controller.abort(upstreamError('client_cancelled'));
-  const close = () => { if (!res.writableEnded) cancel(); };
+  let disconnect: string | null = null;
+  const cancel = (event: string) => {
+    if (controller.signal.aborted) return;
+    disconnect = event;
+    controller.abort(upstreamError('client_cancelled'));
+  };
+  const aborted = () => cancel('request_aborted');
+  const close = () => { if (!res.writableEnded) cancel('response_closed'); };
   const timer = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), totalMs);
-  req.once('aborted', cancel);
+  req.once('aborted', aborted);
   res.once('close', close);
-  if (req.aborted || res.destroyed) cancel();
+  if (req.aborted || res.destroyed) cancel('connection_already_closed');
   return {
     signal: controller.signal,
-    cleanup() { clearTimeout(timer); req.off('aborted', cancel); res.off('close', close); },
+    disconnectEvent: () => disconnect,
+    cleanup() { clearTimeout(timer); req.off('aborted', aborted); res.off('close', close); },
   };
 }
 

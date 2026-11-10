@@ -1,6 +1,6 @@
 import type { AccessSubject } from '../../permissions/console-access.ts';
 export type AccountActor = AccessSubject;
-export interface AccountWindow {utilization?: number | null; used_percent?: number | null; resets_at?: string | null; is_active?: boolean | null; extra_usage_enabled?: boolean | null}
+export interface AccountWindow {utilization?: number | null; used_percent?: number | null; resets_at?: string | number | null; is_active?: boolean | null; extra_usage_enabled?: boolean | null}
 export interface AccountLimit {kind?: string; percent?: unknown; resets_at?: unknown; is_active?: unknown; scope?: {model?: {display_name?: unknown} | null} | null}
 export interface AccountUtilization {
   five_hour?: AccountWindow | null; seven_day?: AccountWindow | null; seven_day_sonnet?: AccountWindow | null;
@@ -15,6 +15,7 @@ export interface AccountStats {
   fable5_cooldown_until?: string | null; fable5_cooldown_remaining_seconds?: number;
   fable5_cooldown_reason?: string | null; disguise?: {learned?: boolean; tools_count?: number};
   claude_utilization?: AccountUtilization | null;
+  official_quota_status?: { five_hour?: 'active' | 'disabled' | 'unknown'; checked_at?: string; source?: string } | null;
   openai_codex_usage?: {five_hour?: AccountWindow | null; seven_day?: AccountWindow | null; [key: string]: unknown} | null;
   [field: string]: unknown;
 }

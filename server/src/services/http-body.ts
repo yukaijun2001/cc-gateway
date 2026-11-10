@@ -17,13 +17,23 @@ export async function readBody(request: IncomingMessage, maximumBytes = 1024 * 1
   return Buffer.concat(chunks);
 }
 export async function readJsonObject(request: IncomingMessage, maximumBytes: number): Promise<unknown> {
+  const type = String(request.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+  if (type && type !== 'application/json' && !/^application\/[a-z0-9.+-]+\+json$/.test(type)) throw new RequestInputError('Content-Type must be application/json', 415);
   const bytes = await readBody(request, maximumBytes);
   if (!bytes.length) return {};
+  if (!type) throw new RequestInputError('Content-Type must be application/json', 415);
   const text = bytes.toString("utf8");
   const first = text.trimStart()[0];
-  if (first !== "{" && first !== "[") throw new RequestInputError(`Unexpected token '${first}', "${text}" is not valid JSON`);
-  try { return JSON.parse(text) as unknown; }
-  catch (cause) { throw new RequestInputError(cause instanceof Error ? cause.message : "Invalid JSON"); }
+  if (first !== "{" && first !== "[") throw new RequestInputError('Request body must be a JSON object');
+  let parsed: unknown;
+  try { parsed = JSON.parse(text) as unknown; }
+  catch { throw new RequestInputError("Invalid JSON"); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new RequestInputError('Request body must be a JSON object');
+  // Do not reject nested JSON Schema property names: user tool definitions may
+  // legitimately describe fields such as "constructor". Identity writes use
+  // their own strict field allowlist rather than a global payload rewrite.
+  if (Object.keys(parsed).some(key => ['__proto__', 'constructor', 'prototype'].includes(key))) throw new RequestInputError('Reserved JSON property');
+  return parsed;
 }
 
 export function parseCookies(raw = ""): Record<string, string> {
@@ -31,7 +41,8 @@ export function parseCookies(raw = ""): Record<string, string> {
   for (const part of raw.split(";")) {
     const at = part.indexOf("=");
     if (at <= 0) continue;
-    result[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
+    try { result[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim()); }
+    catch { /* Ignore malformed cookies without turning an anonymous request into a 500. */ }
   }
   return result;
 }

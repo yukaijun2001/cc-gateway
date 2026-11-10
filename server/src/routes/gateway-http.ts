@@ -81,6 +81,10 @@ export function createGatewayHttpRouter(dependencies: GatewayHttpDependencies): 
     }
     const origin = dependencies.requestOrigin(request);
     if (origin === 'invalid' || !dependencies.corsAllowed(request, origin)) return error(response, 403, 'cors_forbidden', 'Origin is not allowed');
+    const cookieMutation = /^\/api\//.test(url.pathname) && !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+      && !/^Bearer\s+\S+$/i.test(request.headers.authorization ?? '')
+      && /(?:^|;\s*)offline_session=/.test(request.headers.cookie ?? '');
+    if (cookieMutation && (!origin || request.headers['sec-fetch-site'] === 'cross-site')) return error(response, 403, 'csrf_forbidden', 'Cookie requests must include a trusted Origin');
     next();
   }));
   router.all('/healthz', execute(async (request, response) => {

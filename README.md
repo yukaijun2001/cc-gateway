@@ -8,10 +8,10 @@
 
 主项目使用 Docker Compose 部署，包含 Gateway、内置授权签发器及其独立数据库、PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch/Kibana、TLS sidecar 和监控适配器。根目录一键安装会先启动授权签发器，再启动 Gateway，并自动绑定当前实例完成在线授权。若需要由发行方单独托管授权签发器，仍可使用 [`docker/license-issuer/README.md`](docker/license-issuer/README.md) 的独立部署方式。
 
-本仓库根目录就是 `cc-gateway-project/`，部署时复制或克隆整个仓库目录，不要只复制 `docker/` 子目录。以下示例假定仓库放在服务器的 `/opt/cc-gateway-project`：
+本仓库根目录就是 `cc-gateway-project/`，部署时复制或克隆整个仓库目录，不要只复制 `docker/` 子目录。以下示例假定仓库放在服务器的 `/www/wwwroot/cc-gateway`：
 
 ```bash
-cd /opt/cc-gateway-project
+cd /www/wwwroot/cc-gateway
 ./docker_install.sh
 ```
 
@@ -40,7 +40,7 @@ cd /opt/cc-gateway-project
 
 ## 项目结构
 
-- `src/`：TypeScript 前端，以及 Claude Code 2.1.280 的内置模板和指纹配置。
+- `src/`：TypeScript 前端，以及 Claude Code 2.1.290 的内置模板和指纹配置。
 - `server/src/`：TypeScript API、领域/业务服务、SQL 迁移与运行服务。
 - `server/compat/`：保留原启动入口和模块路径的兼容层。
 - `baseline/frontend/`：冻结的前端回归基线、迁移差分和构建校验，不进入生产包。
@@ -48,9 +48,14 @@ cd /opt/cc-gateway-project
 - `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
 - `docs/`：六角色开发账号、生产初始化规则及迁移验证记录。
 - `docker_install.sh`：首次部署入口。
-- `docker_deploy.sh`：服务器拉取当前分支最新代码、清理本项目旧容器和构建镜像后重新部署；保留全部数据卷、配置和密钥。
+- `docker_deploy.sh --branch baota --app-only`：日常定向更新，只拉取最新代码并重建 Gateway/Web，保留中间件和已有授权，无需部署登录或 2FA；网页登录规则不变。
+- `docker_deploy.sh`：完整部署，更新项目服务和配置，保留全部数据卷、配置和密钥；开启 2FA 时在容器就绪后按提示验证管理员。
 - `docker_uninstall.sh`：停止服务并删除本项目构建镜像，默认保留数据。
 - `start.sh`、`stop.sh`：本地启动和停止入口。
+
+## Fable 5.2 计费
+
+`claude-fable-5-2` 内置 Standard、Fast 与 Batch 费率。Fast 按上游实际速度结算，保留分组倍率与缓存 TTL；Batch 提供费率试算，当前同步 Messages 接口不执行异步 Batch。升级保留已有自定义定价。费率、试算、验收与部署方法见 [Fable 5.2 计费说明](docs/fable-5-2-pricing.md)。
 
 ## 构建检查
 

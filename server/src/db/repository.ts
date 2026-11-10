@@ -1,3 +1,4 @@
+import { extractRequestDetail, withoutRequestDetail } from '../domain/request-detail.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ENTITIES, CREDENTIAL_FIELDS, UUID_RE } from './entities.js';
 import type { PoolClient } from 'pg';
@@ -163,10 +164,32 @@ export interface HistoryQuery {
   userId?: string | null;
   clientId?: string | null;
   accountIds?: string[] | null;
+  filters?: RequestLogFilters | null;
   limit?: number | null;
   cursorAt?: string | null;
   cursorId?: string | null;
 }
+
+/** Filters are applied by SQL before LIMIT so a page of mixed statuses cannot
+ * hide later matching rows. Text matches the displayed fallback identities. */
+export interface RequestLogFilters {
+  q?: string | null;
+  userEmail?: string | null;
+  clientName?: string | null;
+  accountName?: string | null;
+  groupId?: string | null;
+  model?: string | null;
+  traceId?: string | null;
+  responseStatus?: string | null;
+  status?: string | null;
+  blockSource?: string | null;
+  streaming?: boolean | null;
+  blockReasons?: string[] | null;
+}
+
+const logText = (column: string, extra: string) => `lower(COALESCE(NULLIF(${column}, ''), NULLIF(extras->>'${extra}', ''), ''))`;
+const logIdentity = (stored: string | null, extra: string, lookup: string) =>
+  `lower(COALESCE(${stored ? `NULLIF(${stored}, '')` : 'NULL'}, NULLIF(extras->>'${extra}', ''), (${lookup}), ''))`;
 
 function historyTimestamp(value: string | number | Date | null | undefined): string | null {
   if (value == null || value === '') return null;
@@ -195,14 +218,51 @@ export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usag
     const marker = `$${parameters.length}`;
     clauses.push(`(account_id::text = ANY(${marker}::text[]) OR oauth_account_id::text = ANY(${marker}::text[]) OR extras->>'account_id' = ANY(${marker}::text[]) OR extras->>'oauth_account_id' = ANY(${marker}::text[]))`);
   }
+  if (name === 'logs' && query.filters) requestLogFilterSql(query.filters, clauses, parameters);
   if (query.cursorAt || query.cursorId) {
     parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);
     clauses.push(`((created_at, id) < ($${parameters.length - 1}::timestamptz, $${parameters.length}::uuid) OR ($${parameters.length - 1}::timestamptz IS NULL AND id::text < $${parameters.length}::text))`);
   }
-  const limit = Number.isFinite(Number(query.limit)) ? Math.min(5000, Math.max(1, Math.trunc(Number(query.limit)))) : null;
+  // Callers pass `limit: null` to mean "no limit"; Number(null) is 0, which
+  // would otherwise clamp to LIMIT 1 and drop every row but the newest.
+  const rawLimit = query.limit as unknown;
+  const limit = rawLimit == null || rawLimit === '' || !Number.isFinite(Number(rawLimit)) ? null : Math.min(5000, Math.max(1, Math.trunc(Number(rawLimit))));
   if (limit !== null) parameters.push(limit);
   const result = await client.query(`SELECT * FROM ${quote(entity.table)} WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC NULLS LAST, id DESC${limit === null ? '' : ` LIMIT $${parameters.length}`}`, parameters);
   return result.rows.map((row: DatabaseRow) => decode(row, entity));
+}
+
+function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], parameters: unknown[]) {
+  const add = (sql: string, ...values: unknown[]) => { parameters.push(...values); clauses.push(sql); };
+  const marker = (offset = 0) => `$${parameters.length + 1 + offset}`;
+  const displayedUser = logIdentity(null, 'user_email', "SELECT COALESCE(email, username, '') FROM users WHERE id::text = COALESCE(request_logs.user_id::text, request_logs.extras->>'user_id')");
+  const displayedClient = logIdentity('client_name', 'client_name', "SELECT COALESCE(name, '') FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')");
+  const displayedAccount = logIdentity(null, 'oauth_account_name', "SELECT COALESCE(name, email, '') FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')");
+  const groupExpression = `COALESCE(NULLIF(group_id::text, ''), NULLIF(extras->>'selected_group_id', ''), NULLIF(extras->>'group_id', ''), (SELECT group_id::text FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')), (SELECT COALESCE(group_id::text, (SELECT group_id::text FROM oauth_account_groups WHERE parent_id = oauth_accounts.id ORDER BY ordinal LIMIT 1)) FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')))`;
+  const statusCode = `COALESCE(status_code, CASE WHEN extras ? 'response_status' THEN (extras->>'response_status')::bigint WHEN extras ? 'status_code' THEN (extras->>'status_code')::bigint END)`;
+  const rowStatus = `lower(COALESCE(status, extras->>'status', ''))`;
+  const cancellation = `(${rowStatus} = 'cancelled' OR lower(COALESCE(extras->>'stream_terminal_state', '')) = 'client_cancelled' OR lower(COALESCE(block_reason, error_message, extras->>'error_code', '')) IN ('client_cancelled', 'client_disconnected') OR ${statusCode} = 499)`;
+  const blocked = `(NOT ${cancellation} AND (blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR lower(COALESCE(block_source, '')) = 'gw'))`;
+  if (filters.q) add(`lower(row_to_json(request_logs)::text) LIKE ${marker()}`, `%${filters.q.toLowerCase()}%`);
+  if (filters.userEmail) add(`${displayedUser} LIKE ${marker()}`, `%${filters.userEmail.toLowerCase()}%`);
+  if (filters.clientName) add(`${displayedClient} LIKE ${marker()}`, `%${filters.clientName.toLowerCase()}%`);
+  if (filters.accountName) add(`${displayedAccount} LIKE ${marker()}`, `%${filters.accountName.toLowerCase()}%`);
+  if (filters.groupId === '__none__') clauses.push(`(${groupExpression}) IS NULL`);
+  else if (filters.groupId) add(`(${groupExpression}) = ${marker()}`, filters.groupId);
+  if (filters.model) {
+    const needle = `%${filters.model.toLowerCase()}%`;
+    add(`(${logText('request_model', 'request_model')} LIKE ${marker()} OR ${logText('model', 'model')} LIKE ${marker(1)})`, needle, needle);
+  }
+  if (filters.traceId) add(`COALESCE(trace_id, extras->>'trace_id', '') = ${marker()}`, filters.traceId);
+  if (filters.responseStatus != null && filters.responseStatus !== '') add(`${statusCode}::text = ${marker()}`, String(filters.responseStatus));
+  if (filters.status === 'cancelled') clauses.push(cancellation);
+  else if (filters.status === 'blocked') clauses.push(blocked);
+  else if (filters.status === 'success') clauses.push(`(NOT ${cancellation} AND NOT ${blocked} AND ${statusCode} >= 200 AND ${statusCode} < 400)`);
+  else if (filters.status === 'error') clauses.push(`(NOT ${cancellation} AND (${blocked} OR ${statusCode} >= 400 OR ${rowStatus} = 'error' OR NULLIF(COALESCE(block_source, extras->>'block_source'), '') IN ('gw', 'up')))`);
+  else if (filters.status) add(`${rowStatus} = ${marker()}`, filters.status.toLowerCase());
+  if (filters.blockSource) add(`lower(COALESCE(block_source, extras->>'block_source', '')) = ${marker()}`, filters.blockSource.toLowerCase());
+  if (filters.streaming != null) add(`COALESCE(streaming, (extras->>'streaming')::boolean) = ${marker()}`, filters.streaming);
+  if (filters.blockReasons?.length) add(`COALESCE(block_reason, extras->>'block_reason', '') = ANY(${marker()}::text[])`, filters.blockReasons);
 }
 
 export async function readSessionByTokenHash(client: PoolClient, hash: string): Promise<DomainRow | null> {
@@ -219,8 +279,10 @@ export async function readState(client: PoolClient, names = Object.keys(ENTITIES
 }
 
 async function upsertRow(client: PoolClient, row: DomainRow, entity: Entity, ordinal: number): Promise<void> {
-  const data = encode(row, entity, ordinal), names = Object.keys(data);
+  const detail = entity.table === 'request_logs' ? extractRequestDetail(row) : {};
+  const data = encode(entity.table === 'request_logs' ? withoutRequestDetail(row) : row, entity, ordinal), names = Object.keys(data);
   await client.query(`INSERT INTO ${quote(entity.table)} (${names.map(quote).join(',')}) VALUES (${names.map((_,i)=>`$${i+1}`).join(',')}) ON CONFLICT(id) DO UPDATE SET ${names.filter(n=>n!=='id').map(name=>`${quote(name)}=EXCLUDED.${quote(name)}`).join(',')}`, Object.values(data));
+  if (Object.keys(detail).length) await client.query('INSERT INTO request_log_details(log_id, details) VALUES ($1,$2::jsonb) ON CONFLICT(log_id) DO UPDATE SET details = EXCLUDED.details', [row.id, JSON.stringify(detail)]);
 }
 async function writeRelations(client: PoolClient, row: DomainRow, entity: Entity): Promise<void> {
   for (const [field, [table, , targetCol]] of Object.entries(entity.arrays || {})) {
@@ -259,4 +321,13 @@ export async function writeStateDiff(client: PoolClient, before: Record<string, 
   for (const {row,entity} of changes) await writeRelations(client,row,entity);
   for (const {id,entity} of removals.reverse()) await client.query(`DELETE FROM ${quote(entity.table)} WHERE id = $1`,[id]);
   await client.query(`INSERT INTO gateway_metadata (singleton,schema_version,created_at,updated_at) VALUES (true,$1,$2,now()) ON CONFLICT(singleton) DO UPDATE SET schema_version=EXCLUDED.schema_version,updated_at=now()`, [after.schema_version, after.created_at || new Date().toISOString()]);
+}
+
+/** Single indexed lookup; large bodies never enter history list snapshots. */
+export async function readRequestLogDetail(client: PoolClient, id: string): Promise<DomainRow | null> {
+  const byId = UUID_RE.test(id) ? await client.query('SELECT * FROM request_logs WHERE id = $1', [id]) : { rows: [] };
+  const row = byId.rows[0] || (await client.query('SELECT * FROM request_logs WHERE trace_id = $1 ORDER BY created_at DESC LIMIT 1', [id])).rows[0];
+  if (!row) return null;
+  const detail = await client.query('SELECT details FROM request_log_details WHERE log_id = $1', [row.id]);
+  return { ...decode(row, entityFor('logs')), ...(detail.rows[0]?.details || {}) };
 }

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, createSecretKey, randomBytes, randomUUID, type KeyObject } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
@@ -26,6 +26,27 @@ export class AuthenticationError extends Error {
 // Only local development gets a process-local random secret. Production never
 // falls back to a default key, including when no login request has arrived yet.
 const developmentSecret = randomBytes(48).toString("base64url");
+// A bounded key schedule shared by signing and verification. Rotation replaces
+// the previous key; tokens, identities and permission decisions are not cached.
+const sessionKeyState: { commitment: string; key: KeyObject | null } = { commitment: "", key: null };
+const passwordWorkState = { active: 0, maximum: 32 };
+async function withPasswordWork<T>(operation: () => Promise<T>): Promise<T> {
+  if (passwordWorkState.active >= passwordWorkState.maximum) throw Object.assign(new Error("Authentication service is busy"), { statusCode: 503 });
+  passwordWorkState.active += 1;
+  try { return await operation(); }
+  finally { passwordWorkState.active -= 1; }
+}
+function commitSessionKey(secret: string, commitment: string): KeyObject {
+  sessionKeyState.key = createSecretKey(Buffer.from(secret, "utf8"));
+  sessionKeyState.commitment = commitment;
+  return sessionKeyState.key;
+}
+function resolveSessionKey(env?: NodeJS.ProcessEnv): KeyObject {
+  const secret = jwtSecret(env);
+  const commitment = createHash("sha256").update(secret).digest("hex");
+  if (!sessionKeyState.key || sessionKeyState.commitment !== commitment) return commitSessionKey(secret, commitment);
+  return sessionKeyState.key;
+}
 export function jwtSecret(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.JWT_SECRET?.trim();
   if (configured) {
@@ -49,13 +70,13 @@ export function signConsoleToken(identity: ConsoleIdentity, options: {
     iat: issued,
     exp: issued + lifetime,
     jti: randomUUID(),
-  }, jwtSecret(options.env), { algorithm: "HS256" });
+  }, resolveSessionKey(options.env), { algorithm: "HS256" });
 }
 
 export function verifyConsoleToken(token: unknown, options: {
   env?: NodeJS.ProcessEnv; now?: number;
 } = {}): ConsoleClaims {
-  const secret = jwtSecret(options.env);
+  const secret = resolveSessionKey(options.env);
   try {
     if (typeof token !== "string" || token.length > 16384) throw new AuthenticationError();
     const value = jwt.verify(token, secret, {
@@ -78,10 +99,12 @@ export function verifyConsoleToken(token: unknown, options: {
 
 export async function createPasswordHash(password: string): Promise<string> {
   if (Buffer.byteLength(password, "utf8") > 72) throw new RangeError("Password must not exceed 72 UTF-8 bytes");
-  return bcrypt.hash(password, 12);
+  return withPasswordWork(() => bcrypt.hash(password, 12));
 }
 export async function checkPassword(password: unknown, hash: unknown): Promise<boolean> {
   if (typeof password !== "string" || typeof hash !== "string"
     || Buffer.byteLength(password, "utf8") > 72 || !/^\$2[ab]\$\d{2}\$/.test(hash)) return false;
-  try { return await bcrypt.compare(password, hash); } catch { return false; }
+  return withPasswordWork(async () => {
+    try { return await bcrypt.compare(password, hash); } catch { return false; }
+  });
 }

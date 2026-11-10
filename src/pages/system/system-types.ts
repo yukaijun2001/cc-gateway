@@ -23,7 +23,7 @@ export interface SystemPageDependencies {
  Components: {
   kne: ComponentType<{open:boolean;onClose():void;revision:string|number|null}>;
   vp: ComponentType<{label:string;tone?:string;value?:ReactNode;sub?:ReactNode}>;
-  Bne: ComponentType<ToastPort>; _ne:ComponentType<ToastPort>; yne:ComponentType<Record<string, never>>; wne:ComponentType<ToastPort>; jne:ComponentType<ToastPort>;
+  Bne: ComponentType<ToastPort>; _ne:ComponentType<ToastPort>; yne:ComponentType<Record<string, never>>; wne:ComponentType<ToastPort>; jne:ComponentType<ToastPort>; twoFactor: ComponentType<ToastPort>;
   $h:ComponentType<ToastPort & {fields:SystemField[]}>;
  };
  AB(value:SystemLicenseStatus):string;

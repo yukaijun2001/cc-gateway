@@ -3,8 +3,8 @@ name: ${COMPOSE_PROJECT_NAME:-claude-gateway}
 x-inference-timeouts: &inference-timeouts
   CLAUDE_UPSTREAM_TIMEOUT_MS: ${CLAUDE_UPSTREAM_TIMEOUT_MS:-600000}
   CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS: ${CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS:-30000}
-  CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS: ${CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS:-120000}
-  CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS: ${CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS:-120000}
+  CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS: ${CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS:-600000}
+  CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS: ${CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS:-600000}
 
 x-app-environment: &app-environment
   <<: *inference-timeouts
@@ -40,6 +40,8 @@ x-app-environment: &app-environment
   ENABLE_DEVELOPMENT_ACCOUNTS: "false"
   ALLOW_DEVELOPMENT_ACCOUNTS_IN_PRODUCTION: "false"
   LOCAL_AUTH_METHODS: ${LOCAL_AUTH_METHODS:-password_login}
+  PUBLIC_REGISTRATION_ENABLED: ${PUBLIC_REGISTRATION_ENABLED:-false}
+  BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap_admin_password
   JWT_SECRET_FILE: /run/secrets/jwt_secret
   CORS_ORIGINS: ${CORS_ORIGINS:-${PUBLIC_BASE_URL:-http://localhost:18080}}
   CONSOLE_PUBLIC_URL: ${PUBLIC_BASE_URL:-http://localhost:18080}
@@ -90,6 +92,17 @@ x-app-environment: &app-environment
   KIBANA_PROXY_URL: ${KIBANA_PROXY_URL:-}
   ANTHROPIC_MESSAGES_URL: https://api.anthropic.com/v1/messages
   CLAUDE_UPSTREAM_TRANSPORT: ${CLAUDE_UPSTREAM_TRANSPORT:-utls}
+  CLAUDE_MODEL_DISCOVERY_ENABLED: ${CLAUDE_MODEL_DISCOVERY_ENABLED:-true}
+  PUBLIC_MODELS: ${PUBLIC_MODELS:-}
+  CLAUDE_MODEL_SCAN_MS: ${CLAUDE_MODEL_SCAN_MS:-60000}
+  CLAUDE_MODEL_FIRST_DELAY_MS: ${CLAUDE_MODEL_FIRST_DELAY_MS:-10000}
+  CLAUDE_MODEL_CATALOG_TTL_MS: ${CLAUDE_MODEL_CATALOG_TTL_MS:-900000}
+  CLAUDE_MODEL_AVAILABLE_TTL_MS: ${CLAUDE_MODEL_AVAILABLE_TTL_MS:-86400000}
+  CLAUDE_MODEL_UNSUPPORTED_TTL_MS: ${CLAUDE_MODEL_UNSUPPORTED_TTL_MS:-21600000}
+  CLAUDE_MODEL_RETRY_MS: ${CLAUDE_MODEL_RETRY_MS:-300000}
+  CLAUDE_MODEL_PROBE_TIMEOUT_MS: ${CLAUDE_MODEL_PROBE_TIMEOUT_MS:-30000}
+  CLAUDE_MODEL_PROBES_PER_PASS: ${CLAUDE_MODEL_PROBES_PER_PASS:-4}
+  CLAUDE_MODEL_SCAN_CONCURRENCY: ${CLAUDE_MODEL_SCAN_CONCURRENCY:-2}
   OAUTH_HTTP_TRANSPORT: ${OAUTH_HTTP_TRANSPORT:-utls}
   OAUTH_TIMEOUT_MS: ${OAUTH_TIMEOUT_MS:-8000}
   # Blank overrides retain the adapter's distinct login/setup_token defaults.
@@ -132,11 +145,14 @@ services:
     image: claude-gateway:local
     restart: unless-stopped
     init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     stop_grace_period: 120s
     environment: *app-environment
     secrets:
       - postgres_password
       - jwt_secret
+      - bootstrap_admin_password
       - redis_password
       - oauth_token_encryption_key
       - license_public_key
@@ -175,6 +191,8 @@ services:
     command: ["node", "/app/docker-entrypoint.mjs", "node", "/app/server/dist/runtime/tls-sidecar.js"]
     restart: unless-stopped
     init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     environment:
       NODE_ENV: production
       DATA_FILE: /data/state.json
@@ -520,6 +538,8 @@ volumes:
   issuer-postgres-data:
 
 secrets:
+  bootstrap_admin_password:
+    file: ${SECRETS_DIR:-./secrets}/bootstrap_admin_password
   jwt_secret:
     file: ${SECRETS_DIR:-./secrets}/jwt_secret
   postgres_password:

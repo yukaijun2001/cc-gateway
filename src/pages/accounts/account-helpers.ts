@@ -507,7 +507,7 @@ export function accountFableUsage(e?: AccountUtilization | null) {
     const r = Number(t.percent);
     return {
         utilization: Number.isFinite(r) ? Math.min(100, Math.max(0, r)) : null,
-        resets_at: typeof t.resets_at == "string" ? t.resets_at : null,
+        resets_at: typeof t.resets_at == "string" || typeof t.resets_at == "number" ? t.resets_at : null,
         is_active: typeof t.is_active == "boolean" ? t.is_active : null,
         extra_usage_enabled: typeof((a = e == null ? void 0 : e.extra_usage) == null ? void 0 : a.is_enabled) == "boolean" ? e!.extra_usage!.is_enabled : null
     }

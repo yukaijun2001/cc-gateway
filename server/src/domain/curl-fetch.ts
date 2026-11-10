@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { transportAbortError, upstreamError, type UpstreamTimeouts } from './upstream-timeouts.js';
+import { transportAbortError, upstreamError, upstreamTimeouts, type UpstreamTimeouts } from './upstream-timeouts.js';
 
 export type TransportHeaders = object;
 export interface CurlFetchOptions {
@@ -110,7 +110,7 @@ function parseHead(buffer: Buffer): ParsedHead | null {
 export async function curlFetch(url: string | URL, options: CurlFetchOptions = {}): Promise<Response> {
   const { proxyUrl, httpVersion, timeouts, compressed = false, allowConnectionHeader = false, ...requestOptions } = options;
   const method = String(requestOptions.method || "GET").toUpperCase();
-  const timeoutMs = timeouts?.totalMs ?? (Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000);
+  const timeoutMs = timeouts?.totalMs ?? upstreamTimeouts().totalMs;
   const proxyConfig = await privateCurlConfig(proxyUrl, requestOptions.headers, { allowConnectionHeader });
   const args = [
     "-sS",
@@ -236,7 +236,7 @@ export async function utlsFetch(url: string | URL, options: UtlsFetchOptions = {
     if (value === undefined || value === null) continue;
     headers[name] = Array.isArray(value) ? value.map(String).join(", ") : String(value);
   }
-  const timeoutMs = timeouts?.totalMs ?? (Number(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS) || 120000);
+  const timeoutMs = timeouts?.totalMs ?? upstreamTimeouts().totalMs;
   const config = await privateUtlsConfig({
     url: String(url),
     method: String(requestOptions.method || "GET").toUpperCase(),

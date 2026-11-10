@@ -11,7 +11,9 @@ export interface VerificationReply extends Record<string, unknown> { access_toke
 export interface HttpAuthService {
   sendVerificationCode(email: unknown, options: { exposeCode: boolean }): Promise<unknown>;
   verifyCode(email: unknown, code: unknown): Promise<VerificationReply>;
-  login(input: { identifier: unknown; password: unknown; kind: 'admin' | 'user' }): Promise<CredentialReply>;
+  login(input: { identifier: unknown; password: unknown; kind: 'admin' | 'user' }): Promise<Record<string, unknown>>;
+  verifyTwoFactor(input: { challenge_token: unknown; code: unknown }): Promise<Record<string, unknown>>;
+  twoFactorEnrollment(actor: HttpUser): Promise<Record<string, unknown>>;
   register(input: ResourceBody): Promise<CredentialReply>;
   refreshSession(token: string | null): Promise<string>;
   revokeSession(token: string): Promise<unknown>;
@@ -25,6 +27,7 @@ export interface CommonHttpDependencies {
 }
 export interface LicenseAccess { allowed: boolean; reason?: string; blocked?: boolean }
 export interface AuthHttpDependencies extends CommonHttpDependencies {
+  admitAuthRequest(request: IncomingMessage, action: string, identifier: unknown): Promise<number | null>;
   backend: HttpAuthService;
   licenseEnforcementEnabled(): boolean;
   checkLicenseAccess(): Promise<LicenseAccess>;
@@ -55,7 +58,7 @@ export interface ManagementStore {
 }
 export interface ManagementHttpDependencies extends CommonHttpDependencies {
   store: ManagementStore;
-  backend: Pick<ResourceService, 'setUserStatus' | 'setUserRole'>;
+  backend: Pick<ResourceService, 'setUserStatus' | 'deleteBannedUser' | 'setUserRole' | 'approveClient'>;
   publicClient(row: ManagementRecord): Record<string, unknown>;
   withTimestamps(row: ManagementRecord, options: { create: false }): ManagementRecord;
 }
@@ -81,7 +84,7 @@ export interface ConsoleHttpDependencies extends CommonHttpDependencies {
 }
 
 export type ResourceCollection = 'groups' | 'users' | 'vendors' | 'outboundProxies' | 'policyTemplates'
-  | 'disguiseTemplates' | 'tlsProfiles' | 'oauthAccounts' | 'clients';
+  | 'disguiseTemplates' | 'tlsProfiles' | 'oauthAccounts' | 'clients' | 'sessions';
 export interface ResourceStore {
   collection(name: ResourceCollection): Promise<ManagementRecord[]>;
   get(name: ResourceCollection, id: string): Promise<ManagementRecord | null>;
@@ -96,6 +99,10 @@ export interface GenericResourceDependencies extends CommonHttpDependencies {
   definitions: readonly ResourceDefinition[];
   store: ResourceStore;
   backend: {
+    createUser(actor: HttpUser, input: ResourceBody): Promise<ManagementRecord>;
+    updateUser(actor: HttpUser, id: string, input: ResourceBody): Promise<ManagementRecord>;
+    changeUserPassword(actor: HttpUser, id: string, password: unknown): Promise<unknown>;
+    deleteBannedUser(actor: HttpUser, id: string): Promise<unknown>;
     createGroup(actor: HttpUser, input: ResourceBody): Promise<ManagementRecord>;
     deleteGroup(actor: HttpUser, id: string): Promise<unknown>;
     updateGroup(actor: HttpUser, id: string, input: ResourceBody): Promise<ManagementRecord>;

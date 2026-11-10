@@ -247,7 +247,7 @@ export function oauthRequestOptions(url: string | URL, options: OAuthOptions = {
   const https = new URL(url).protocol === "https:";
   const method = String(options.method || "POST").toUpperCase();
   const requestTarget = new URL(url).pathname;
-  const isControlPlaneGet = method === "GET" && ["/api/oauth/profile", "/api/oauth/claude_cli/roles"].includes(requestTarget);
+  const isControlPlaneGet = method === "GET" && ["/api/oauth/profile", "/api/oauth/claude_cli/roles", "/api/oauth/usage"].includes(requestTarget);
   const headerOrder = isControlPlaneGet
     ? ["Accept", "Content-Type", "Authorization", "Cache-Control", "User-Agent", "Accept-Encoding", "Host", "Connection"]
     : ["Accept", "Content-Type", "User-Agent", "Content-Length", "Accept-Encoding", "Host", "Connection"];

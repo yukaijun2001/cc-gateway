@@ -5,13 +5,14 @@ import { response, ok, created, booleanParam, queryOptions, requireRole, hasAcco
 export async function authResources(context: ResourceContext): Promise<ResourceReply | undefined> {
   const { service, verb, p, params, actor, body, token } = context;
 // Public/authentication endpoints.
-if (verb === "GET" && p.join("/") === "auth/methods") return ok({ methods: ["magic_code"] });
+if (verb === "GET" && p.join("/") === "auth/methods") return ok({ methods: await service.publicAuthMethods() });
 if (verb === "GET" && p.join("/") === "public/console-identifier") return ok({ value: "" });
 if (verb === "POST" && p.join("/") === "auth/send-code") return ok(await service.sendVerificationCode(body.email));
 if (verb === "POST" && p.join("/") === "auth/verify-code") return ok(await service.verifyCode(body.email, body.code));
 if (verb === "POST" && (p.join("/") === "auth/login" || p.join("/") === "auth/admin-login")) {
   return ok(await service.login({ ...body, kind: p[1] === "admin-login" ? "admin" : "user" }));
 }
+if (verb === "POST" && p.join("/") === "auth/2fa/verify") return ok(await service.verifyTwoFactor(body));
 if (verb === "POST" && ["auth/register-password", "auth/complete-register"].includes(p.join("/"))) {
   return created(await service.register(body));
 }

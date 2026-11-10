@@ -98,6 +98,10 @@ compose() {
     "HTTP_PORT=$(env_value HTTP_PORT 18080)"
     "HTTP_BIND_ADDRESS=$(env_value HTTP_BIND_ADDRESS 0.0.0.0)"
     "COOKIE_SECURE=$(env_value COOKIE_SECURE false)"
+    "CLAUDE_UPSTREAM_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_TIMEOUT_MS 600000)"
+    "CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS 30000)"
+    "CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS 600000)"
+    "CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS 600000)"
     "ONBOARDING_WORKER_ENABLED=$(env_value ONBOARDING_WORKER_ENABLED true)"
     "ONBOARDING_WORKER_INTERVAL_MS=$(env_value ONBOARDING_WORKER_INTERVAL_MS 5000)"
     "ONBOARDING_WORKER_CONCURRENCY=$(env_value ONBOARDING_WORKER_CONCURRENCY 1)"
@@ -195,10 +199,24 @@ set_new_env_value() {
   temporary="$(mktemp "${file}.edit.XXXXXX")"
   awk -v key="$key" -v value="$value" '
     BEGIN { found=0 }
-    $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { print key "=" value; found=1; next }
+    $0 ~ "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*=" { print key "=" value; found=1; next }
     { print }
     END { if (!found) print key "=" value }
   ' "$file" > "$temporary"
   chmod 600 "$temporary"
   mv "$temporary" "$file"
+}
+
+# Upgrade the old shipped two-minute defaults and fill absent settings without
+# replacing deliberate custom budgets or touching unrelated config/secrets.
+upgrade_inference_timeouts() {
+  local timeout_key timeout_value
+  for timeout_key in CLAUDE_UPSTREAM_TIMEOUT_MS CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS; do
+    timeout_value="$(env_value "$timeout_key" '')"
+    case "$timeout_value" in
+      ''|120000)
+        set_new_env_value "$ENV_FILE" "$timeout_key" 600000
+        log "Updated $timeout_key to 600000 ms (10 minutes)." ;;
+    esac
+  done
 }

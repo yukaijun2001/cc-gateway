@@ -4,10 +4,18 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+const packagedAuth = new URL('./server/dist/runtime/deployment-auth.js', import.meta.url);
+const { deploymentAdminLogin, DeploymentAuthError } = await import(existsSync(packagedAuth) ? packagedAuth.href : new URL('../server/dist/runtime/deployment-auth.js', import.meta.url).href);
 
-const ACCOUNTS = Object.freeze([
-  { id: process.env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password: process.env.BOOTSTRAP_ADMIN_PASSWORD || "f3RggbXHH6d5T8UKKakg", path: "/api/auth/admin-login", role: "admin" },
-]);
+function verificationAccounts(env, accessToken) {
+  let password = env.BOOTSTRAP_ADMIN_PASSWORD || env.ISSUER_BOOTSTRAP_ADMIN_PASSWORD;
+  if (!password && !accessToken) {
+    try { password = readFileSync(env.BOOTSTRAP_ADMIN_PASSWORD_FILE || "/run/secrets/bootstrap_admin_password", "utf8").trim(); }
+    catch { throw new Error("Set BOOTSTRAP_ADMIN_PASSWORD to the current administrator password or mount its secret file"); }
+  }
+  return [{ id: env.BOOTSTRAP_ADMIN_USERNAME || "sys_wutong", password, accessToken, totp: env.BOOTSTRAP_ADMIN_TOTP || env.ISSUER_BOOTSTRAP_ADMIN_TOTP || "", path: "/api/auth/admin-login", role: "admin" }];
+}
 
 function check(condition, message) { if (!condition) throw new Error(message); }
 function isObject(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -122,7 +130,7 @@ async function loadDependencies() {
   throw new Error("Install src production dependencies before running deployment verification");
 }
 
-export async function verifyDeployment({ env = process.env, fetchImpl = fetch, dependencies = loadDependencies, log = console.log } = {}) {
+export async function verifyDeployment({ env = process.env, fetchImpl = fetch, dependencies = loadDependencies, log = console.log, adminAccessToken = "" } = {}) {
   const base = String(env.DEPLOYMENT_VERIFY_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
   const cleanup = [];
   const checks = [];
@@ -146,6 +154,10 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     check(result.status === 200 && result.body !== null, `JSON endpoint failed: ${url.startsWith("/") ? url.split("?")[0] : "configured upstream"}`);
     return result.body;
   }
+  async function loginAccount(account) {
+    const token = await deploymentAdminLogin({ identifier: account.id, password: account.password, totp: account.totp, accessToken: account.accessToken }, { baseUrl: base, fetchImpl });
+    return { status: 200, body: { access_token: token } };
+  }
   const jsonPost = (body, headers = {}) => ({ method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
   try {
     stage = "health/readiness and authentication methods";
@@ -159,9 +171,9 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
     passed("gateway readiness and user login configuration");
 
     const sessions = [];
-    for (const account of ACCOUNTS) {
+    for (const account of verificationAccounts(env, adminAccessToken)) {
       stage = `login ${account.id}`;
-      const login = await request(account.path, jsonPost({ identifier: account.id, password: account.password }));
+      const login = await loginAccount(account);
       check(login.status === 200 && typeof login.body?.access_token === "string" && login.body.access_token.length > 0, "Account login failed");
       const headers = { authorization: `Bearer ${login.body.access_token}` };
       cleanup.push({ label: `logout ${account.id}`, action: async () => {
@@ -362,7 +374,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
   } catch (cause) {
     // Never echo exception response bodies, connection strings or library messages.
     // Check messages are authored locally and contain no credentials.
-    const detail = typeof cause?.message === "string" && cause.message && !/postgres(ql)?:\/\/|redis:\/\/|password|secret|token|authorization/i.test(cause.message)
+    const detail = typeof cause?.message === "string" && cause.message && (cause instanceof DeploymentAuthError || !/postgres(ql)?:\/\/|redis:\/\/|password|secret|token|authorization/i.test(cause.message))
       ? `: ${cause.message.slice(0, 240)}`
       : "";
     failure = new Error(`Deployment verification failed at ${stage}${detail}`, { cause });

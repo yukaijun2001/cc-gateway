@@ -119,7 +119,7 @@ issuer、公钥或 API key 需要经发行方/部署运维正式发布并重建�
 `docker_install.sh` 会在 Issuer 健康、Gateway 已生成实例 ID 后自动执行等价流程，并在同一
 次运行中完成在线激活。重复运行会复用已有 API 凭证和有效许可证；只有缺失或未激活时才
 会继续执行初始化。若自动激活因管理员已改密而失败，应设置当前的
-`ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 后重跑，不要删除数据库卷。
+`ISSUER_BOOTSTRAP_ADMIN_ID` / `ISSUER_BOOTSTRAP_ADMIN_PASSWORD` 后重跑；交互终端也会提示重新输入。开启 Authenticator 时，在容器就绪后的提示中输入当前六位码，后续授权与验收复用此次会话。首次绑定仍需在网页完成。已有激活站点仅更新 Gateway/Web 时，可用 `./docker_deploy.sh --branch baota --app-only`，不进入授权初始化。不要删除数据库卷。
 
 ## 离线导入（仅开发/测试）
 

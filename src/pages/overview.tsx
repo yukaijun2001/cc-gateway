@@ -33,7 +33,7 @@ export function OverviewPage() {
     </header>
     <ReportFreshness report={report} />
     {error && <p role="alert" className="text-xs text-[var(--ink-3)]">{error}{' · 正在显示上次统计'}</p>}
-    <button type="button" className="text-xs underline" disabled={loading} onClick={() => setRevision(value => value + 1)}>刷新统计</button>
+    <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="border border-[var(--rule)] px-3 py-1.5 text-[12px] disabled:opacity-50">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
     <WalletSummary wallet={report.wallet} compact={true} onSubscribe={() => navigate('/plans')} onRecharge={() => navigate('/plans')} />
     <MetricGrid items={[{ label: '请求数', value: report.kpis.requestCount.toLocaleString() }, { label: '成功率', value: (report.kpis.successRate * 100).toFixed(1) + '%' }, { label: '被拦截', value: report.kpis.blockedCount.toLocaleString() }, { label: 'Token 消耗', value: formatDashboardNumber(report.kpis.tokenCount) }]} />
     <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-4">
@@ -61,7 +61,7 @@ export function OverviewPage() {
         { key: 'client_name', header: '客户端', render: row => row.client_name },
         { key: 'request_model', header: '模型', render: row => row.request_model ?? '-' },
         { key: 'block_reason', header: '原因', render: row => row.block_reason ? <ConsoleBadge tone="warn">{row.block_reason}</ConsoleBadge> : '-' },
-        { key: 'block_source', header: '来源', render: row => row.block_source === 'gw' ? '网关' : row.block_source ? '上游' : '-' },
+        { key: 'block_source', header: '来源', render: row => row.block_source === 'gw' ? '网关' : row.block_source === 'up' ? '上游' : row.block_source === 'client' ? '调用方' : '-' },
       ]} rows={report.recentBlocks} emptyLabel={`${windowLabel}没有被拦截的请求。`} />
     </section>
     {loading && <div className="text-[11px] text-[var(--ink-3)]">刷新中…</div>}

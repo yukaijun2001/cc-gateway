@@ -11,3 +11,9 @@
 **/.DS_Store
 rebuild
 src/test
+**/test
+**/tests
+**/*.test.*
+**/*.spec.*
+**/.bla-hardened
+**/.security-build

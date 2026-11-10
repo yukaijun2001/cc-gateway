@@ -17,13 +17,17 @@ import { createConfiguredStore, createConfiguredCache } from '../domain/adapters
 import { BackendError, BackendService, hashPassword } from '../services/backend-service.js';
 import { defaultGroup, defaultUser, publicClient, publicUser, publicAuthUser, publicOAuthAccount, withTimestamps, makeId } from '../domain/schema.js';
 import { consoleLog, consoleUsageRows, handleConsoleUsageApi, handlePublicKeyUsageApi } from '../domain/console-data.js';
+import { isBlockedRequest, normalizeRequestOutcome } from '../domain/request-outcome.js';
+import { upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { handleNewBuildApi } from '../routes/new-build-api.js';
 import { handleExtendedAdminApi } from '../routes/extended-api.js';
 import { templateInput } from '../domain/account-policy-templates.js';
+import { withoutRequestDetail } from '../domain/request-detail.js';
 import { handleMonitoringApi, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
 import { closeKafkaTransport } from '../domain/integrations.js';
 import { handleBillingApi } from '../routes/billing-http.js';
-import { authMethodsSetting, readAuthMethods, writeAuthMethods } from '../domain/auth-methods.js';
+import { authMethodsSetting, writeAuthMethods } from '../domain/auth-methods.js';
+import { AuthAdmission } from '../services/auth-admission.js';
 import { hydrateSecrets, DEFAULT_SECRET_NAMES } from '../domain/secrets.js';
 import { createClaudeGateway } from '../domain/claude-gateway.js';
 import { createCurlFetch, createUtlsFetch } from '../domain/curl-fetch.js';
@@ -33,7 +37,8 @@ import { resumeProxyTestRuns } from '../domain/proxy-test-runs.js';
 import { startUsageRefreshScheduler } from '../domain/usage-refresh-scheduler.js';
 import { startAlertScheduler } from '../domain/alert-scheduler.js';
 import { startOnboardingWorker } from '../domain/onboarding-worker.js';
-import { TARGET_DEFAULT_POLICY, TARGET_GROUP, TARGET_PLAN } from '../domain/target-catalog.js';
+import { TARGET_DEFAULT_POLICY, TARGET_GROUP } from '../domain/target-catalog.js';
+import { removeUnusedBootstrapPlan } from '../domain/plan-defaults.js';
 import { resolveClientIp } from '../domain/ip-allowlist.js';
 import { installBundledClientDefaults } from '../domain/bundled-client-defaults.js';
 import { ensureDefaultModelPricing } from '../domain/default-model-pricing.js';
@@ -115,6 +120,7 @@ const store = createConfiguredStore({
 // configured and initialized at startup, making dependency failures visible
 // before nginx begins routing traffic; local tests safely use NullCache.
 const cache = createConfiguredCache({ env: process.env });
+const authAdmission = new AuthAdmission('incrementWindow' in cache ? cache : {}, process.env.NODE_ENV === 'production');
 const backend = new BackendService(store, {
   env: {
     ...process.env,
@@ -289,7 +295,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
   const logs = store.historyWindow
     ? await store.historyWindow("logs", { userId: String(user.id), since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() })
     : await store.find("logs", (x) => x.user_id === user.id);
-  const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); });
+  const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); }).map(normalizeRequestOutcome);
   const requestCount = rows.reduce((n, x) => n + numeric(x.request_count ?? x.count, 1), 0);
   const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
   const success = scopedLogs.length ? scopedLogs.filter((x) => numeric(x.status_code ?? x.response_status, 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
@@ -311,7 +317,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     if (!item) continue;
     item.total += 1;
     if (numeric(row.status_code ?? row.response_status, 200) < 400 && !row.blocked && !row.block_reason) item.success += 1;
-    if (row.blocked || row.block_reason) item.blocked += 1;
+    if (isBlockedRequest(row)) item.blocked += 1;
   }
   const trend = [...trendMap.values()];
   const modelMap = new Map();
@@ -332,8 +338,8 @@ async function dashboardFor(user: HttpUser, window = "24h") {
       request_count: requestCount,
       successRate: success,
       success_rate: success,
-      blockedCount: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
-      blocked_count: scopedLogs.filter((x) => x.blocked || x.block_reason).length,
+      blockedCount: scopedLogs.filter(isBlockedRequest).length,
+      blocked_count: scopedLogs.filter(isBlockedRequest).length,
       tokenCount,
       token_count: tokenCount,
       totalCost: Math.round((rows.reduce((n, x) => n + numeric(x.spend_usd ?? x.cost), 0) + Number.EPSILON) * 1e6) / 1e6,
@@ -344,7 +350,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     // The overview chart keys each point by `bucket`, while the aggregate
     // above keys the same rows by model. Keep both shapes from one source.
     modelTrend: usageBucket(rows, bucket).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
-    recentBlocks: scopedLogs.filter((x) => x.blocked || x.block_reason).slice(-20).reverse(),
+    recentBlocks: scopedLogs.filter(isBlockedRequest).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20),
     wallet: (await backend.billing(user)).wallet,
     report_generated_at: new Date().toISOString(),
     report_stale: false,
@@ -397,7 +403,7 @@ async function overviewFor(url: URL) {
     const rowOfficial = numeric(row.cost_official) > 0 ? numeric(row.cost_official) : rowCost;
     const multiplier = numeric(row.billing_multiplier, rowOfficial > 0 ? rowCost / rowOfficial : 1);
     const status = numeric(row.status_code ?? row.response_status, 200);
-    const isBlocked = Boolean(row.blocked || row.block_reason);
+    const isBlocked = isBlockedRequest(row);
     requests += count; tokens += rowTokens; cost += rowCost; official += rowOfficial; weighted += rowOfficial * multiplier;
     cacheRead += numeric(row.cache_read); cacheWrite += numeric(row.cache_write); inputTokens += numeric(row.input_tokens);
     if (isBlocked) blocked += count; else if (status < 400) successful += count;
@@ -608,14 +614,12 @@ async function seedState() {
       }
     }
 
-    // These two supplied Claude Code 2.1.280 defaults are project assets, not
+    // These two supplied Claude Code 2.1.290 defaults are project assets, not
     // replica-specific catalog data. Install them for both normal deployments
     // and deployments bootstrapped from a captured snapshot.
     installBundledClientDefaults(state);
 
-    if (!REPLICA_SNAPSHOT_DIR && !state.plans.some((plan) => plan.id === TARGET_PLAN.id)) {
-      state.plans.push({ ...structuredClone(TARGET_PLAN), enabled: true, sort_order: 0 });
-    }
+    if (!REPLICA_SNAPSHOT_DIR) removeUnusedBootstrapPlan(state);
   });
 }
 
@@ -654,7 +658,7 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
     const rows = store.historyWindow
       ? await store.historyWindow("logs", { userId: String(u.id), clientId: url.searchParams.get("client_id"), since: url.searchParams.get("since"), until: url.searchParams.get("until"), limit: limit + 1, cursorAt: url.searchParams.get("cursor_at"), cursorId: url.searchParams.get("cursor_id") })
       : await store.find("logs", (x) => x.user_id === u.id);
-    const items = rows.slice(0, limit);
+    const items = rows.slice(0, limit).map(row => withoutRequestDetail(row));
     const last = items.at(-1);
     return json(res, 200, { items, cursor: last && rows.length > limit ? { createdAt: last.created_at, id: last.id } : null });
   }
@@ -698,6 +702,20 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
       return setting
         ? json(res, 200, setting)
         : error(res, 400, "invalid_auth_methods", "At least one supported authentication method must be enabled");
+    }
+    if (key === 'two_factor_enabled') {
+      const value = b.value === true || String(b.value ?? '').toLowerCase() === 'true'
+        ? 'true' : b.value === false || String(b.value ?? '').toLowerCase() === 'false' ? 'false' : null;
+      if (value === null) return error(res, 400, 'invalid_two_factor_setting', 'two_factor_enabled must be true or false');
+      const record = await store.transact(state => {
+        const existing = state.settings.find(row => row.key === key);
+        const now = new Date().toISOString();
+        const next = { id: existing?.id || makeId('setting_'), key, value, created_at: existing?.created_at || now, updated_at: now };
+        if (existing) Object.assign(existing, next); else state.settings.push(next);
+        if (value === 'true') for (const session of state.sessions || []) if (!session.revoked_at) Object.assign(session, { revoked_at: now, updated_at: now });
+        return next;
+      });
+      return json(res, 200, record);
     }
     const found = (await store.find("settings", (x) => x.key === key))[0];
     if (found) return json(res, 200, await store.update("settings", found.id, (x) => ({ ...x, value: b.value ?? b, updated_at: new Date().toISOString() })));
@@ -748,7 +766,7 @@ async function kibanaProxy(req: RuntimeRequest, res: RuntimeResponse, url: URL) 
 let onboardingWorker: ReturnType<typeof startOnboardingWorker> | null = null;
 const routes = createGatewayHttpRouter({
   host: HOST, port: PORT, requestTimeoutMs: REQUEST_TIMEOUT_MS,
-  upstreamTimeoutMs: positiveInteger(process.env.CLAUDE_UPSTREAM_TIMEOUT_MS, 120_000),
+  upstreamTimeoutMs: upstreamTimeouts().totalMs,
   applyHttpHeaders, auditRequest, requestOrigin, corsAllowed, json, error, backendError,
   storeRead: () => store.readCollections ? store.readCollections([]) : store.read(), cachePing: () => cache.ping(),
   workerStatus: () => {
@@ -764,7 +782,8 @@ const routes = createGatewayHttpRouter({
     auth: {
       backend: backend as unknown as HttpAuthService, json, error, readJson, backendError, setSession, clearSession, token, current, requireUser, publicAuthUser,
       loginKey, loginLimit, recordLoginFailure, clearLoginFailures, licenseEnforcementEnabled,
-      checkLicenseAccess: () => checkLicenseAccess(store), readAuthMethods: () => readAuthMethods(store as unknown as AuthMethodsStore, configuredAuthMethods),
+      checkLicenseAccess: () => checkLicenseAccess(store), readAuthMethods: () => backend.publicAuthMethods(),
+      admitAuthRequest: (request, action, identifier) => authAdmission.admit(clientIp(request), action, identifier),
       consoleIdentifier: CAPTURED["public/console-identifier"],
       publicKeyUsage: (req, res, url) => handlePublicKeyUsageApi({ req, res, url, store, json, error, readJson }),
     },
@@ -773,7 +792,7 @@ const routes = createGatewayHttpRouter({
     billing: (req, res, url, user) => handleBillingApi({ req, res, url, user, backend, json, error, readJson }),
     special,
     newBuild: (req, res, u, url) => handleNewBuildApi({ req, res, url, store, u, json, error, readJson }),
-    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u } as unknown as ExtendedContext),
+    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u, modelDiscovery: claudeGateway.models } as unknown as ExtendedContext),
     monitoring: (req, res, u, url) => handleMonitoringApi({ req, res, u, url, store, cache, json, error: error as import('../domain/monitoring-contracts.js').MonitoringError, readJson, text }),
     consoleUsage: (req, res, u, url) => handleConsoleUsageApi({ req, res, url, store, u, json, error }),
     system: systemApi, resources: resourceApi,
@@ -797,6 +816,7 @@ if (productionAdmin.enabled) {
 }
 const modelPricing = await ensureDefaultModelPricing(store as unknown as DefaultPricingStore);
 if (modelPricing.created) console.log(`Claude model pricing: ${modelPricing.created} default price row(s) created`);
+claudeGateway.models.start();
 // The account cards render Anthropic's own quota percentages, so the stored
 // usage snapshot has to be re-read on a schedule; otherwise the bars and the
 // "用量 … 更新" timestamp stay frozen at import time.
@@ -818,7 +838,7 @@ onboardingWorker = startOnboardingWorker({
 });
 async function close() {
   usageRefresh?.stop();
-  await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop()]);
+  await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop(), claudeGateway.models.stop()]);
   await closeKafkaTransport().catch(() => undefined);
   await cache.close().catch(() => undefined);
   await store.close?.();

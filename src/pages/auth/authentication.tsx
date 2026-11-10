@@ -38,6 +38,8 @@ export function AuthenticationPage() {
         [$, Y] = p.useState(!1),
         [V, W] = p.useState(0),
         [X, L] = p.useState(0),
+        [twoFactor, setTwoFactor] = p.useState<{challenge_token:string;setup:boolean;qr_code?:string;secret?:string}|null>(null),
+        [twoFactorCode, setTwoFactorCode] = p.useState(''),
         H = useAuth(pe => pe.authMethods),
         re = useAuth(pe => pe.fetchAuthMethods),
         ue = useAuth(pe => pe.sendCode),
@@ -54,7 +56,7 @@ export function AuthenticationPage() {
             L(ke => ke + 1), h(pe)
         }, []),
         Ze = p.useCallback((pe: AuthMode) => {
-            L(ke => ke + 1), u(pe), A(""), h("email"), B(""), I(!1), Y(!1)
+            L(ke => ke + 1), u(pe), A(""), h("email"), B(""), I(!1), Y(!1), setTwoFactor(null), setTwoFactorCode('')
         }, []);
     p.useEffect(() => {
         let pe = !0;
@@ -133,6 +135,11 @@ export function AuthenticationPage() {
         } finally {
             G(!1)
         }
+    }, verifyTwoFactor = async () => {
+        if (!twoFactor || !/^\d{6}$/.test(twoFactorCode)) { A('请输入 Authenticator 中的 6 位验证码'); return; }
+        A(''); G(!0);
+        try { const result = await consoleApi.requestJson<{access_token?:string;user?:Record<string,unknown>}>('/auth/2fa/verify', { method:'POST', body:JSON.stringify({challenge_token:twoFactor.challenge_token, code:twoFactorCode}) }); if (!result.access_token || !result.user) throw Error('二次验证响应无效'); consoleApi.setToken(result.access_token); useAuth.setState({ user: result.user as never, loading:false }); _e('/'); }
+        catch (ke) { A((ke as Error).message); } finally { G(!1); }
     }, dt = async (pe: SubmitEvent<HTMLFormElement>) => {
         if (pe.preventDefault(), A(""), !m.trim()) {
             A(e("auth.enterEmail"));
@@ -144,7 +151,9 @@ export function AuthenticationPage() {
         }
         G(!0);
         try {
-            await Re(m.trim(), k), _e("/")
+            const result = await Re(m.trim(), k);
+            if (result.two_factor_required || result.two_factor_setup_required) { setTwoFactor({ challenge_token: result.challenge_token!, setup: result.two_factor_setup_required === true, qr_code: result.qr_code, secret: result.secret }); return; }
+            _e("/")
         } catch (ke) {
             A((ke as Error).message)
         } finally {
@@ -181,6 +190,7 @@ export function AuthenticationPage() {
         mode: "password-register" as const,
         label: e("auth.passwordRegister")
     }] : []], q = o === "magic" && De || o === "password-login" && Z || o === "password-register" && le;
+    if (twoFactor) return <div className="min-h-screen flex items-center justify-center bg-background p-8"><div className="w-full max-w-sm px-8 py-10 bg-card rounded-2xl border border-[var(--color-gray-6)] shadow-sm space-y-4"><h1 className="text-[24px] font-bold text-[var(--color-gray-1)]">{twoFactor.setup ? '绑定 Authenticator' : '二次验证'}</h1>{twoFactor.setup ? <><p className="text-[13px] text-[var(--color-gray-2)]">首次登录请扫描二维码，然后输入手机 Authenticator 显示的 6 位验证码。</p>{twoFactor.qr_code && <img src={twoFactor.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px] mx-auto" />}{twoFactor.secret && <p className="text-[11px] font-mono break-all text-[var(--color-gray-3)]">手动密钥：{twoFactor.secret}</p>}</> : <p className="text-[13px] text-[var(--color-gray-2)]">请输入 Authenticator 当前显示的 6 位验证码。</p>}<input inputMode="numeric" maxLength={6} autoFocus value={twoFactorCode} onChange={pe => setTwoFactorCode(pe.target.value.replace(/\D/g, '').slice(0,6))} placeholder="000000" className={ct + " text-center text-[20px] tracking-[0.4em] font-mono"} />{M && <p className="text-[13px] text-[var(--color-red)]">{M}</p>}<button type="button" disabled={z || twoFactorCode.length !== 6} onClick={() => void verifyTwoFactor()} className="w-full py-3.5 bg-[var(--primary)] text-[var(--primary-foreground)] rounded-xl text-[15px] font-semibold disabled:opacity-40">{z ? '验证中…' : '完成验证'}</button><button type="button" onClick={() => { setTwoFactor(null); setTwoFactorCode(''); }} className="w-full text-[12px] text-[var(--color-gray-3)]">返回密码登录</button></div></div>;
     return <div className={"flex min-h-screen"}>{<div className={"hidden lg:flex w-[440px] shrink-0 relative overflow-hidden border-r border-[var(--color-gray-6)] bg-background"}>{<div className={"relative z-10 flex flex-col justify-between p-10 w-full"}>{<div>{<div className={"flex items-center gap-2.5 mb-2"}>{<div className={"w-8 h-8 rounded-lg bg-[var(--primary)] flex items-center justify-center"}>{<svg width={"16"} height={"16"} viewBox={"0 0 24 24"} fill={"none"} stroke={"var(--primary-foreground)"} strokeWidth={"2.5"} strokeLinecap={"round"} strokeLinejoin={"round"}>{<path d={"M13 2L3 14h9l-1 8 10-12h-9l1-8z"} />}</svg>}</div>}{<span className={"text-[var(--color-gray-1)] text-[15px] font-semibold tracking-tight"}>{e("brand.name")}</span>}</div>}</div>}{<div className={"my-auto"}>{<h1 className={"text-[32px] font-bold text-[var(--color-gray-1)] leading-[1.2] tracking-tight mb-4"}>{e("brand.heroTitle")}{<br />}{<span style={{
                                 color: "var(--primary)"
                             }}>{e("brand.heroHighlight")}</span>}</h1>}{<p className={"text-[15px] text-[var(--color-gray-2)] leading-relaxed max-w-[300px]"}>{e("brand.heroDesc")}</p>}{<div className={"mt-10 space-y-3.5"}>{[

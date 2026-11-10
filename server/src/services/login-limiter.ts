@@ -14,6 +14,11 @@ export class LoginLimiter {
     return null;
   }
   fail(key: string, now = Date.now()): number | null {
+    // Rotating identifiers must not retain an unbounded set of expired rows.
+    if (this.failures.size >= 10_000) {
+      for (const [id, value] of this.failures) if (value.locked_until <= now && value.window_started + this.options.windowMs <= now) this.failures.delete(id);
+      if (!this.failures.has(key) && this.failures.size >= 10_000) return Math.max(1, Math.ceil(this.options.lockMs / 1000));
+    }
     const previous = this.failures.get(key);
     const state = !previous || previous.window_started + this.options.windowMs <= now
       ? { count: 0, window_started: now, locked_until: 0 } : previous;

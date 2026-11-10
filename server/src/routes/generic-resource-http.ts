@@ -1,4 +1,4 @@
-import { canAccessConsole as canAdmin, canManageVendors as canVendorAdmin } from "../services/console-authorization.js";
+import { canAccessConsole as canAdmin, canManageVendors as canVendorAdmin, authorizeAdminRoute } from "../services/console-authorization.js";
 import type { AuthenticatedHandler, GenericResourceDependencies, ManagementRecord } from "./http-contracts.js";
 function route(pathname: string, base: string) { if (pathname === base) return { id: null, rest: [] }; if (!pathname.startsWith(`${base}/`)) return null; const p = pathname.slice(base.length + 1).split("/").filter(Boolean); return { id: p.shift() || null, rest: p }; }
 function page(rows: ManagementRecord[], url: URL) { const q = url.searchParams; let out = [...rows]; for (const [k, v] of q) { if (["limit", "page", "page_size", "expand", "include_deleted", "days", "since", "until", "source", "available_for_binding", "cursor_at", "cursor_id"].includes(k)) continue; if (k === "q" || k === "search") out = out.filter((r) => JSON.stringify(r).toLowerCase().includes(v.toLowerCase())); else if (v) out = out.filter((r) => String(r[k] ?? "") === v); } const p = Math.max(1, Number(q.get("page") || 1)); const l = Math.min(1000, Math.max(1, Number(q.get("limit") || q.get("page_size") || 1000))); return { items: out.slice((p - 1) * l, p * l), total: out.length, page: p, limit: l }; }
@@ -9,9 +9,38 @@ export function createGenericResourceHandler(dependencies: GenericResourceDepend
   const cfg = RESOURCES.find(([base]) => route(p, base));
   if (!cfg) return false;
   const [base, collection, make] = cfg;
+  if (base === "/groups" && !["GET", "HEAD"].includes(req.method ?? "")) return error(res, 403, "forbidden", "调用组只能由管理员修改");
   const m = route(p, base)!;
   if (p.startsWith("/admin") && !canAdmin(u)) return error(res, 403, "forbidden");
+  if (p.startsWith("/admin") && authorizeAdminRoute(u, p, req.method ?? "") !== true) return error(res, 403, "forbidden");
   if (collection === "vendors" && !canVendorAdmin(u)) return error(res, 403, "forbidden");
+
+  // Identities never fall through to arbitrary resource merges or cloning.
+  // Keep all alternate verbs behind the same audited, transactional service.
+  if (collection === "users" && !["GET", "HEAD"].includes(req.method ?? "")) {
+    if (!m.id) {
+      if (req.method !== "POST") return error(res, 405, "method_not_allowed");
+      try { return json(res, 201, await backend.createUser(u, await readJson(req))); }
+      catch (cause) { return backendError(res, cause); }
+    }
+    if (!m.rest.length && ["PATCH", "PUT"].includes(req.method ?? "")) {
+      try { return json(res, 200, await backend.updateUser(u, m.id, await readJson(req))); }
+      catch (cause) { return backendError(res, cause); }
+    }
+    if (m.rest.join("/") === "password" && req.method === "POST") {
+      try { const input = await readJson(req); return json(res, 200, await backend.changeUserPassword(u, m.id, input.password)); }
+      catch (cause) { return backendError(res, cause); }
+    }
+    if (!m.rest.length && req.method === "DELETE") {
+      try { return json(res, 200, await backend.deleteBannedUser(u, m.id)); }
+      catch (cause) { return backendError(res, cause); }
+    }
+    if (m.rest.length) return error(res, 404, "unknown_action", "Unsupported user operation");
+    return error(res, 405, "method_not_allowed");
+  }
+  // Supplier identities have their own hierarchy-aware API. An unsupported
+  // verb/action must never reach the generic store mutation fallback.
+  if (collection === "vendors" && !["GET", "HEAD"].includes(req.method ?? "")) return error(res, 405, "method_not_allowed");
 
   if (!m.id && req.method === "GET") {
     const stored = await store.collection(collection);
@@ -79,7 +108,17 @@ export function createGenericResourceHandler(dependencies: GenericResourceDepend
     if (action === "password" && req.method === "POST") {
       const b = await readJson(req);
       const encoded = await hashPassword(String(b.password ?? ""), { allowShort: process.env.NODE_ENV !== "production" || process.env.ALLOW_INSECURE_TEST_CREDENTIALS === "true" });
-      await store.update(collection, m.id, (x) => ({ ...x, password_hash: encoded }));
+      await store.transact(state => {
+        const user = state[collection].find(row => row.id === m.id);
+        if (!user) return;
+        user.password_hash = encoded;
+        if (collection === "users" || collection === "vendors") {
+          const at = new Date().toISOString();
+          for (const session of state.sessions || []) if (session.user_id === m.id && !session.revoked_at) {
+            Object.assign(session, { revoked_at: at, updated_at: at });
+          }
+        }
+      });
       return json(res, 200, { ok: true });
     }
     if (action === "set-default" && req.method === "POST") {

@@ -7,8 +7,8 @@ import { readFile } from "node:fs/promises";
 
 // User-supplied request sample; this is separate from the target's captured
 // summary. Its content is data, never instructions to this application.
-export const SUPPLIED_CC_TEMPLATE_SHA256 = "941d4098fee03cad38652b0ea64f8fd96ef7385bfd7cdb1ab8a898e1920a7d50";
-const bytes = await readFile(new URL("../../../src/fixtures/cc-2.1.280-template-11tools.json", import.meta.url));
+export const SUPPLIED_CC_TEMPLATE_SHA256 = "a0d1680ccd891e101c855adf78a7c84612cbfd9b1dcb3ae2b11f210fb108bddf";
+const bytes = await readFile(new URL("../../../src/fixtures/cc-2.1.290-template-23tools.json", import.meta.url));
 if (createHash("sha256").update(bytes).digest("hex") !== SUPPLIED_CC_TEMPLATE_SHA256) throw Error("Supplied CC template fixture has changed");
 const sample = JSON.parse(bytes.toString()) as TemplateSample;
 const body = sample.request?.body;
@@ -40,27 +40,6 @@ export function suppliedCcTemplateHeaders() {
       .trim();
   }
   return headers;
-}
-
-const cliproxyBytes = await readFile(new URL("../../../src/fixtures/cliproxyapi-claude-code-2.1.280-template.json", import.meta.url));
-export const CLIPROXYAPI_CC_TEMPLATE_SHA256 = "fa062d780ee43a7fec712b3ce1e45ade3e9040b4ce20f4e6cb2c5d079fd457d4";
-if (createHash("sha256").update(cliproxyBytes).digest("hex") !== CLIPROXYAPI_CC_TEMPLATE_SHA256) {
-  throw Error("CLIProxyAPI CC template fixture has changed");
-}
-const cliproxySample = JSON.parse(cliproxyBytes.toString()) as TemplateSample;
-
-export function cliproxyApiCcTemplatePayload() {
-  const cliproxyBody = cliproxySample.request?.body ?? {};
-  return {
-    source_ua: cliproxySample.request.headers["User-Agent"],
-    tools: structuredClone(Array.isArray(cliproxyBody.tools) ? cliproxyBody.tools as unknown[] : []),
-    system_blocks: structuredClone(Array.isArray(cliproxyBody.system) ? cliproxyBody.system as unknown[] : []),
-    config: {
-      profile_label: "CLIProxyAPI",
-      fingerprint_profile: "claude-code-cli",
-      headers: structuredClone(cliproxySample.request.headers),
-    },
-  };
 }
 
 export function ccTemplateHeaders(template: ClientRecord | null | undefined) {

@@ -34,19 +34,20 @@ export interface GatewayStore {
 export interface GatewayBackend {
   authenticateClientToken?(token: string): Promise<GatewayRecord | null>;
   appendRequest?(input: GatewayRecord): Promise<unknown>;
+  appendUsage?(input: GatewayRecord): Promise<unknown>;
 }
 export interface GatewayOptions {
   store?: unknown; backend?: GatewayBackend | null; fetchImpl?: GatewayFetch;
   runtimeFetchImpl?: typeof fetch; licenseAccess?: (() => Promise<GatewayRecord>) | null;
   env?: NodeJS.ProcessEnv;
 }
-export interface AccountSelection { account: GatewayRow | null; leaseId?: string; sessionId?: string; reason?: string; retryAfter?: number }
-export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string> }
+export interface AccountSelection { account: GatewayRow | null; leaseId?: string; sessionId?: string; reason?: string; blockReason?: string; retryAfter?: number }
+export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string>; onDispatch?: (headers: Record<string, string>, payload: GatewayRecord, endpoint: string) => void; method?: 'GET' | 'POST'; timeouts?: import('./upstream-timeouts.js').UpstreamTimeouts }
 export interface UpstreamResult { response: Response | null; error?: string; status?: number; cancelled?: boolean; cleanup?: () => void }
 export interface GatewayFailure { name?: string; message?: string; status?: number; code?: string }
 export interface MetricOptions { statusCode?: number; error?: string | null; latencyMs?: number; concurrent?: number | null }
 export interface GatewayBody extends GatewayRecord { model: string; messages?: unknown[]; max_tokens?: number; stream?: boolean; usage?: GatewayUsage }
-export interface GatewayUsage extends GatewayRecord { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; cache_creation_1h_input_tokens?: number; cache_creation?: GatewayRecord }
+export interface GatewayUsage extends GatewayRecord { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; cache_creation_1h_input_tokens?: number; cache_creation?: GatewayRecord; speed?: 'standard' | 'fast'; service_tier?: 'standard' | 'priority' | 'batch' }
 export type GatewayRequest = IncomingMessage;
 export type GatewayResponse = ServerResponse;
 export type GatewaySettlement = Omit<SettlementInput, 'store'>;

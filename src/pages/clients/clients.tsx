@@ -14,7 +14,7 @@ import { ConsoleModal } from '../../components/console-overlays.tsx';
 export interface ClientView extends ClientRecord {owner_username?: string | null;owner_email?: string | null;token_preview?: string | null;group_name?: string | null}
 export interface ClientToastValue {message: string;tone: string}
 export interface ClientReveal {title: string;description: string;token?: string}
-export interface ClientRowActionsProps {client: ClientView;statusBusy: boolean;onEdit(client: ClientView): void;onToggleStatus(client: ClientView): unknown;onRotate(client: ClientView): void;onDelete(client: ClientView): void}
+export interface ClientRowActionsProps {client: ClientView;statusBusy: boolean;isAdmin?: boolean;onEdit(client: ClientView): void;onToggleStatus(client: ClientView): unknown;onRotate(client: ClientView): void;onDelete(client: ClientView): void}
 export interface ClientIpEditorProps {clientId: string;mode: string;text: string;onModeChange(mode: string): void;onTextChange(text: string): void}
 export interface ClientIpResult {clientId: string;rows: ClientIp[];error: string}
 export interface ClipboardEnvironment {navigator?: {clipboard?: {writeText?(text: string): Promise<void>}};document?: Document}
@@ -242,6 +242,7 @@ export function ClientsPage() {
             }),
             render: le => n.jsx(ClientRowActions, {
                 client: le,
+                isAdmin: t,
                 statusBusy: P === le.id,
                 onEdit: Y,
                 onToggleStatus: Re,
@@ -618,13 +619,14 @@ export function clientStatusLabel(e?: string) {
 
 export function ClientRowActions({
     client: e,
+    isAdmin = false,
     statusBusy: t,
     onEdit: r,
     onToggleStatus: s,
     onRotate: i,
     onDelete: a
 }: ClientRowActionsProps) {
-    const o = e.status === "active" || e.status === "disabled",
+    const o = e.status === "active" || (e.status === "disabled" && (isAdmin || e.disabled_by_owner === true)),
         u = e.status === "disabled";
     return n.jsxs("div", {
         className: "flex items-center gap-1.5 justify-end",

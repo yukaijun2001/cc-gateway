@@ -23,7 +23,7 @@ export class ApiError extends Error {
     this.detail = detail;
   }
 }
-const publicAuthPaths = new Set(['/auth/admin-login', '/auth/login', '/auth/register-password', '/auth/send-code', '/auth/verify-code', '/auth/complete-register', '/auth/methods']);
+const publicAuthPaths = new Set(['/auth/admin-login', '/auth/login', '/auth/register-password', '/auth/send-code', '/auth/verify-code', '/auth/complete-register', '/auth/2fa/verify', '/auth/methods']);
 export const browserClientEnvironment: ClientEnvironment = {
   fetch: (input, options) => globalThis.fetch(input, options),
   storage: () => typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage,
