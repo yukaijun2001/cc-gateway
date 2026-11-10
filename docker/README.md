@@ -2,6 +2,10 @@
 
 本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
 
+### 客户端工具兼容
+
+内置 11 工具是捕获的模板样本，不是客户端工具数量上限。Gateway 转发本次请求实际携带的 MCP/本机工具、Schema 和延迟加载标记；不再用模板覆盖客户端注册表，也不注入客户端未注册的 `ToolSearch`。模板、TLS 配置和数据库绑定保留，用户的工具定义不写入共享模板。工具别名与 `tool_choice`、历史调用和 JSON/SSE 响应同步还原。需要重建 Gateway 镜像后生效，详见 [定位与验收记录](../docs/client-tool-registry-2026-11-10.md)。
+
 ### 推理请求超时
 
 Gateway、runtime controller 和按需创建的账号 Worker 使用相同配置，写入 `docker/.env` 后重新部署即可应用：

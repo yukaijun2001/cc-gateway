@@ -80,7 +80,9 @@ function convertOpenAiTools(tools: unknown, options: NormalizedAccountOptions) {
   return tools.map((tool) => {
     if (!isObject(tool) || tool.type !== "function" || !isObject(tool.function)) return tool;
     const fn = tool.function;
+    const { type: _type, function: _fn, ...extensions } = tool;
     return {
+      ...extensions,
       name: String(fn.name ?? ""),
       ...(typeof fn.description === "string" ? { description: fn.description } : {}),
       input_schema: isObject(fn.parameters) ? fn.parameters : { type: "object", properties: {} },
@@ -110,44 +112,28 @@ function canonicalToolName(name: unknown, templateNames: string[]): string {
   return raw;
 }
 
-function snakeCaseKey(key: string) {
-  return String(key).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/-/g, "_").toLowerCase();
-}
-
 function camelCaseKey(key: string) {
   return String(key).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
-}
-
-function mapSchemaKeys(schema: unknown, convert: (key: string) => string, seen = new WeakSet<object>()): unknown {
-  if (!isObject(schema) || seen.has(schema)) return schema;
-  seen.add(schema);
-  const next = { ...schema };
-  if (isObject(next.properties)) {
-    next.properties = Object.fromEntries(Object.entries(next.properties).map(([key, value]) => [convert(key), mapSchemaKeys(value, convert, seen)]));
-  }
-  if (isObject(next.items)) next.items = mapSchemaKeys(next.items, convert, seen);
-  if (Array.isArray(next.anyOf)) next.anyOf = next.anyOf.map((item) => mapSchemaKeys(item, convert, seen));
-  if (Array.isArray(next.oneOf)) next.oneOf = next.oneOf.map((item) => mapSchemaKeys(item, convert, seen));
-  if (Array.isArray(next.allOf)) next.allOf = next.allOf.map((item) => mapSchemaKeys(item, convert, seen));
-  if (isObject(next.$defs)) {
-    next.$defs = Object.fromEntries(Object.entries(next.$defs).map(([key, value]) => [key, mapSchemaKeys(value, convert, seen)]));
-  }
-  return next;
 }
 
 function canonicalizeTools(tools: unknown, template: RewriteTemplateView | null | undefined) {
   if (!Array.isArray(tools)) return { tools, mapping: new Map<string, string>() };
   const templateNames = (template?.tools ?? []).map((tool) => String(tool?.name ?? "")).filter(Boolean);
   const mapping = new Map<string, string>();
+  const names = new Set(tools.flatMap(tool => isObject(tool) && typeof tool.name === 'string' ? [tool.name] : []));
+  const used = new Set<string>();
   const next = tools.map((tool) => {
     if (!isObject(tool) || typeof tool.name !== "string") return tool;
+    // Native server tools have provider-owned schemas and names, not a local
+    // client function to alias (for example tool_search_tool_regex_*).
+    if (tool.type != null && tool.type !== 'custom') { used.add(tool.name); return tool; }
     const canonical = canonicalToolName(tool.name, templateNames);
-    if (canonical === tool.name && !isObject(tool.input_schema)) return tool;
+    if (canonical === tool.name || names.has(canonical) || used.has(canonical)) { used.add(tool.name); return tool; }
+    used.add(canonical);
     mapping.set(canonical, tool.name);
     return {
       ...tool,
       name: canonical,
-      ...(isObject(tool.input_schema) ? { input_schema: mapSchemaKeys(tool.input_schema, snakeCaseKey) } : {}),
     };
   });
   return { tools: next, mapping };
@@ -164,15 +150,23 @@ function compatToolName(name: unknown, used: Set<string>) {
 
 function rewriteThirdPartyToolNames(tools: unknown) {
   if (!Array.isArray(tools)) return { tools, mapping: new Map<string, string>() };
-  const used = new Set<string>();
+  const used = new Set<string>(tools.flatMap(tool => isObject(tool) && typeof tool.name === 'string' ? [tool.name] : []));
   const mapping = new Map<string, string>();
   const next = tools.map((tool) => {
     if (!isObject(tool) || typeof tool.name !== "string") return tool;
+    if (tool.type != null && tool.type !== 'custom') return tool;
     const name = compatToolName(tool.name, used);
     mapping.set(name, tool.name);
     return { ...tool, name };
   });
   return { tools: next, mapping };
+}
+
+function rewriteToolChoice(payload: RewritePayloadView, mapping: ToolMapping) {
+  if (!isObject(payload.tool_choice) || payload.tool_choice.type !== 'tool' || typeof payload.tool_choice.name !== 'string') return;
+  for (const [outbound, original] of mapping) {
+    if (payload.tool_choice.name === original) { payload.tool_choice = { ...payload.tool_choice, name: outbound }; return; }
+  }
 }
 
 function billingText(account: RewriteRecord | null | undefined, payload: RewritePayloadView) {
@@ -385,7 +379,13 @@ export function relocateMisplacedRequestFields(value: unknown, target: RewriteRe
   if (seen.has(value)) return;
   seen.add(value);
   if (isObject(value) && value !== target) sanitizeNestedRequestFields(target, value);
-  for (const nested of Object.values(value)) relocateMisplacedRequestFields(nested, target, seen);
+  for (const [key, nested] of Object.entries(value)) {
+    // These are caller-owned contracts/data, not Messages request envelopes.
+    // A tool may legitimately accept "max_tokens" or "safeguards" as input.
+    if (isObject(value) && (key === 'input_schema' || key === 'parameters'
+      || key === 'input' && ['tool_use', 'server_tool_use', 'mcp_tool_use'].includes(String(value.type)))) continue;
+    relocateMisplacedRequestFields(nested, target, seen);
+  }
 }
 
 function thinkingActive(payload: RewritePayloadView) {
@@ -487,7 +487,9 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     body.tools = convertOpenAiTools(body.tools, options) as RewritePayloadView["tools"];
     if (options.validate.aggressiveDisguise && !options.clean.thirdPartyAppCompat) {
       mode = "aggressive";
-      body.tools = clone(template!.tools ?? []);
+      // Templates describe a captured client; they are not an executor or the
+      // registry of tools actually registered on this caller's computer.
+      // Never advertise a template-only tool (including ToolSearch).
       body.system = templateSystem(template, account, body, options);
       applyThinkingContextManagement(body);
     } else {
@@ -504,16 +506,17 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
         const canonicalized = canonicalizeTools(body.tools, template);
         body.tools = canonicalized.tools as RewritePayloadView["tools"];
         for (const [from, to] of canonicalized.mapping) mapping.set(from, to);
-        restoreKeys = mapping.size > 0;
+        // Only names are aliased; JSON Schema and arguments stay client-owned.
       }
       normalizeSystem(body, options);
     }
     if (options.clean.metadata) delete body.metadata;
     cleanThinking(body, options.clean.thinkingHistoryPolicy);
     if (options.clean.toolUseTrailing) truncateToolTrailing(body);
+    rewriteToolChoice(body, mapping);
     reconcileToolReferences(body, mapping);
-    // Only the fixed template toolset can orphan a caller's private tool.
-    // Canonical and third-party modes continue forwarding the caller's tools.
+    // Historical tools no longer registered by the caller retain the existing
+    // text fallback, without growing or changing the shared template.
     if (mode === "aggressive") detachUnavailableToolReferences(body);
     if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
     if (options.clean.capCacheControl) capCacheControl(body);
@@ -557,6 +560,10 @@ function restoreObject(value: unknown, mapping: ToolMapping, restoreKeys: boolea
     const original = mapping.get(next.name);
     if (original) next.name = original;
   }
+  if (next.type === 'tool_reference' && typeof next.tool_name === 'string') {
+    const original = mapping.get(next.tool_name);
+    if (original) next.tool_name = original;
+  }
   if (restoreKeys && next.type === "tool_use" && isObject(next.input)) {
     next.input = Object.fromEntries(Object.entries(next.input).map(([key, item]) => [camelCaseKey(key), restoreObject(item, mapping, restoreKeys)]));
   }
@@ -564,7 +571,7 @@ function restoreObject(value: unknown, mapping: ToolMapping, restoreKeys: boolea
     if (key === "input" || key === "content") continue;
     if (isObject(item) || Array.isArray(item)) next[key] = restoreObject(item, mapping, restoreKeys);
   }
-  if (Array.isArray(next.content)) next.content = restoreObject(next.content, mapping, restoreKeys);
+  if (Array.isArray(next.content) || next.type === 'tool_search_tool_result' && isObject(next.content)) next.content = restoreObject(next.content, mapping, restoreKeys);
   return next;
 }
 
@@ -580,25 +587,26 @@ export function restoreClaudeResponse(body: unknown, mapping: ToolMapping | null
 export function createSseRestorer(mapping: ToolMapping | null | undefined, restoreKeys = false) {
   let buffer = "";
   const map = mapping ?? new Map<string, string>();
+  const restoreLine = (line: string) => {
+    if (!line.startsWith('data:')) return line;
+    const raw = line.slice(5).trim();
+    if (!raw || raw === '[DONE]') return line;
+    try { return `data: ${JSON.stringify(restoreClaudeResponse(JSON.parse(raw), map, restoreKeys))}`; }
+    catch { return line; }
+  };
   return {
     push(chunk: unknown) {
       buffer += String(chunk);
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? "";
-      const output = lines.map((line) => {
-        if (!line.startsWith("data:")) return line;
-        const raw = line.slice(5).trim();
-        if (!raw || raw === "[DONE]") return line;
-        try { return `data: ${JSON.stringify(restoreClaudeResponse(JSON.parse(raw), map, restoreKeys))}`; }
-        catch { return line; }
-      }).join("\n");
+      const output = lines.map(restoreLine).join("\n");
       return output + (lines.length ? "\n" : "");
     },
     flush() {
       if (!buffer) return "";
       const value = buffer;
       buffer = "";
-      return this.push(value);
+      return restoreLine(value);
     },
     get active() { return map.size > 0; },
   };
