@@ -4,7 +4,7 @@
 
 ### 客户端工具兼容
 
-内置 11 工具是捕获的模板样本，不是客户端工具数量上限。Gateway 转发本次请求实际携带的 MCP/本机工具、Schema 和延迟加载标记；不再用模板覆盖客户端注册表，也不注入客户端未注册的 `ToolSearch`。模板、TLS 配置和数据库绑定保留，用户的工具定义不写入共享模板。工具别名与 `tool_choice`、历史调用和 JSON/SSE 响应同步还原。需要重建 Gateway 镜像后生效，详见 [定位与验收记录](../docs/client-tool-registry-2026-11-10.md)。
+内置 23 工具是 Claude Code 2.1.290 的捕获模板样本，不是客户端工具数量上限。Gateway 转发本次请求实际携带的 MCP/本机工具、Schema 和延迟加载标记；不再用模板覆盖客户端注册表，也不注入客户端未注册的 `ToolSearch`。模板、TLS 配置和数据库绑定保留，用户的工具定义不写入共享模板。工具别名与 `tool_choice`、历史调用和 JSON/SSE 响应同步还原。需要重建 Gateway 镜像后生效，详见 [定位与验收记录](../docs/client-tool-registry-2026-11-10.md)。
 
 ### 推理请求超时
 
@@ -438,7 +438,7 @@ Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 
 
 ## 9. TLS 与 Claude 上游能力边界
 
-镜像内置 **claude-code 2.1.280** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
+镜像内置 **claude-code 2.1.290** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
 
 通过测试端捕获的 ClientHello 已计算出 JA3 `1523504b38f0fae0d881d4b6554aac1b`。FoxIO 标准 JA4 是三段值 `t13d1713h1_5b57614c22b0_6a3d802a7139`；用户提供的四段值作为来源元数据保留，不能宣称与标准 JA4 算法输出相同。此证据验证本地 helper 实际握手，不代表 Anthropic 生产请求已成功。
 

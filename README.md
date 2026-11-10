@@ -40,7 +40,7 @@ cd /www/wwwroot/cc-gateway
 
 ## 项目结构
 
-- `src/`：TypeScript 前端，以及 Claude Code 2.1.280 的内置模板和指纹配置。
+- `src/`：TypeScript 前端，以及 Claude Code 2.1.290 的内置模板和指纹配置。
 - `server/src/`：TypeScript API、领域/业务服务、SQL 迁移与运行服务。
 - `server/compat/`：保留原启动入口和模块路径的兼容层。
 - `baseline/frontend/`：冻结的前端回归基线、迁移差分和构建校验，不进入生产包。

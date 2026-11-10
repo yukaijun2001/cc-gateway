@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { parseTlsProfileYaml, tlsProfileYamlFor, mergeTlsProfileYaml } from "./tls-profile-yaml.js";
 
 export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE_ID = "b469a7e8-0805-4bbf-a712-d3c60ee6f505";
-export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE_REVISION = 1;
+export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE_REVISION = 2;
 export const CLIPROXYAPI_CLAUDE_CODE_TLS_PROFILE_ID = "d5825c1c-6fa9-40f8-b54c-0b185edcb0b4";
 export const CLIPROXYAPI_OAUTH_TLS_PROFILE_ID = "eb3a84a7-74ea-4e7b-8d09-4567bbf4b97b";
 
@@ -137,11 +137,11 @@ export function tlsProfileView(profile: ClientRecord, disguiseTemplates: ClientR
 
 export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE = Object.freeze({
   id: SUPPLIED_CLAUDE_CODE_TLS_PROFILE_ID,
-  name: "claude-code 2.1.280 · darwin-arm64",
-  description: "用户提供的 Claude Code 2.1.280 / Bun 1.4.3 / BoringSSL TLS 指纹（darwin-arm64）",
+  name: "claude-code 2.1.290 · darwin-arm64",
+  description: "用户提供的 Claude Code 2.1.290 / Bun 1.4.3 / BoringSSL TLS 指纹（darwin-arm64）",
   source: "user_supplied",
-  source_fixture: "fixtures/claude-code-2.1.280-tls-fingerprint.yaml",
-  config_yaml: readFileSync(new URL("../../../src/fixtures/claude-code-2.1.280-tls-fingerprint.yaml", import.meta.url), "utf8"),
+  source_fixture: "fixtures/claude-code-2.1.290-tls-fingerprint.yaml",
+  config_yaml: readFileSync(new URL("../../../src/fixtures/claude-code-2.1.290-tls-fingerprint.yaml", import.meta.url), "utf8"),
   seed_revision: SUPPLIED_CLAUDE_CODE_TLS_PROFILE_REVISION,
   enable_grease: false,
   cipher_suites: Object.freeze([4865, 4866, 4867, 49195, 49199, 49196, 49200, 52393, 52392, 49161, 49171, 49162, 49172, 156, 157, 47, 53]),
@@ -151,9 +151,7 @@ export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE = Object.freeze({
   alpn_protocols: Object.freeze(["http/1.1"]),
   supported_versions: Object.freeze([772, 771]),
   key_share_groups: Object.freeze([4588, 29]),
-  // The supplied capture lists the extension but not the offered mode value.
-  // Preserve that unknown as an empty editor array instead of inventing mode 1.
-  psk_modes: Object.freeze([]),
+  psk_modes: Object.freeze([1]),
   extensions: Object.freeze([0, 23, 65281, 10, 11, 35, 16, 5, 13, 18, 51, 45, 43]),
   ja3: "1523504b38f0fae0d881d4b6554aac1b",
   ja3n: "e6759247183ca29ba372be81846a29b6",
@@ -162,7 +160,7 @@ export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE = Object.freeze({
   ja3n_string: "771,47-53-156-157-4865-4866-4867-49161-49162-49171-49172-49195-49196-49199-49200-52392-52393,0-5-10-11-13-16-18-23-35-43-45-51-65281,23-24-29-4588,0",
   client: Object.freeze({
     name: "claude-code",
-    version: "2.1.280",
+    version: "2.1.290",
     runtime: "Bun 1.4.3",
     node: "v26.3.0",
     platform: "darwin-arm64",
@@ -191,7 +189,6 @@ export const SUPPLIED_CLAUDE_CODE_TLS_PROFILE = Object.freeze({
     Object.freeze({ group: "0x11ec", name: "X25519MLKEM768", length: 1216 }),
     Object.freeze({ group: "0x001d", name: "x25519", length: 32 }),
   ]),
-  capture_notes: Object.freeze({ psk_modes: "not supplied" }),
   is_default: true,
   is_builtin: false,
 });
@@ -207,7 +204,18 @@ export function installSuppliedClaudeCodeTlsProfile(input: unknown, {
   if (!Array.isArray(state.disguiseTemplates)) state.disguiseTemplates = [];
   const existing = state.tlsProfiles.find((profile) => profile.id === SUPPLIED_CLAUDE_CODE_TLS_PROFILE_ID);
   if (existing) {
-    if (typeof existing.config_yaml !== "string" || !existing.config_yaml.trim()) {
+    const legacy = String(existing.source_fixture || "").includes("2.1.280")
+      || String((existing.client as ClientRecord | null | undefined)?.version || "") === "2.1.280"
+      || Number(existing.seed_revision || 0) < SUPPLIED_CLAUDE_CODE_TLS_PROFILE_REVISION;
+    if (legacy) {
+      Object.assign(existing, structuredClone(SUPPLIED_CLAUDE_CODE_TLS_PROFILE), {
+        id: SUPPLIED_CLAUDE_CODE_TLS_PROFILE_ID,
+        is_default: existing.is_default === true,
+        is_builtin: existing.is_builtin === true,
+        created_at: existing.created_at,
+        updated_at: timestamp,
+      });
+    } else if (typeof existing.config_yaml !== "string" || !existing.config_yaml.trim()) {
       existing.config_yaml = mergeTlsProfileYaml(SUPPLIED_CLAUDE_CODE_TLS_PROFILE.config_yaml, existing);
     }
     return { installed: false, bound: false, profile: existing };

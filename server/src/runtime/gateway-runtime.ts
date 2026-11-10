@@ -613,7 +613,7 @@ async function seedState() {
       }
     }
 
-    // These two supplied Claude Code 2.1.280 defaults are project assets, not
+    // These two supplied Claude Code 2.1.290 defaults are project assets, not
     // replica-specific catalog data. Install them for both normal deployments
     // and deployments bootstrapped from a captured snapshot.
     installBundledClientDefaults(state);

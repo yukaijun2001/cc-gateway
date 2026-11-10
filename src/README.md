@@ -14,11 +14,11 @@
 | `backend/` | 原 `.mjs` 导入路径的轻量重导出；业务实现位于 `../server/src/` |
 | `source/parts/`、`source/local-overrides/` | 冻结的迁移前页面与已有修正，用于行为差分和来源校验 |
 | `public/` | 原 HTML/CSS/字体/基线 bundle 与 YAML 第三方依赖；生产静态产物来自根 `dist/` |
-| `fixtures/` | Claude Code 2.1.280 请求模板和 TLS YAML 默认配置 |
+| `fixtures/` | Claude Code 2.1.290 请求模板和 TLS YAML 默认配置 |
 | `sidecar/` | TLS sidecar 原入口兼容；容器运行编译后的 TS 服务 |
 | `build.mjs` | 历史基线拼装工具；不是当前生产构建命令 |
 
-`fixtures/cc-2.1.280-template-11tools.json` 与 `fixtures/claude-code-2.1.280-tls-fingerprint.yaml` 都是生产运行依赖，不应删除或随意替换；请求模板加载时会核对内容摘要。
+`fixtures/cc-2.1.290-template-23tools.json` 与 `fixtures/claude-code-2.1.290-tls-fingerprint.yaml` 都是生产运行依赖，不应删除或随意替换；请求模板加载时会核对内容摘要。
 
 ## 构建与启动
 

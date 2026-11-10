@@ -1,11 +1,11 @@
 import type { ClientDefaultsState, InstallClientDefaultsOptions } from './client-defaults-contracts.js';
-import { suppliedCcTemplatePayload } from "./cc-template-payload.js";
+import { suppliedCcTemplateHeaders, suppliedCcTemplatePayload } from "./cc-template-payload.js";
 import { cliproxyApiCcTemplatePayload } from "./cc-template-payload.js";
 import { CLIPROXYAPI_CC_DISGUISE_TEMPLATE, TARGET_CC_DISGUISE_TEMPLATE } from "./target-catalog.js";
 import { installCliproxyApiTlsProfiles, installSuppliedClaudeCodeTlsProfile } from "./tls-profiles.js";
 
 /**
- * Install the project-shipped Claude Code 2.1.280 CC template and TLS profile.
+ * Install the project-shipped Claude Code 2.1.290 CC template and TLS profile.
  * This runs after either an empty-state startup or replica snapshot loading.
  * Existing template/profile content and an explicitly selected alternative
  * default remain untouched.
@@ -29,10 +29,24 @@ export function installBundledClientDefaults(input: unknown, { timestamp = new D
     };
     state.disguiseTemplates.push(template);
   } else {
-    // Older replica snapshots kept only the summary DTO. Enrich those rows
-    // once, but preserve any full or intentionally empty administrator edit.
-    if (!Object.hasOwn(template!, "tools") && !Object.hasOwn(template!, "system_blocks") && !Object.hasOwn(template!, "config")) {
+    const currentVersion = String(template!.source_ua || "");
+    const legacy = /claude-cli\/2\.1\.280\b/.test(currentVersion)
+      || String(template!.name || "").includes("2.1.280")
+      || Number(template!.tools_count || 0) === 11;
+    // Older snapshots kept only the summary DTO. Enrich those rows once. A
+    // bundled 2.1.280 row is upgraded in place so existing account bindings
+    // immediately use the new client version and tool set after restart.
+    if (legacy || (!Object.hasOwn(template!, "tools") && !Object.hasOwn(template!, "system_blocks") && !Object.hasOwn(template!, "config"))) {
       Object.assign(template!, suppliedCcTemplatePayload());
+      template!.config = { ...(template!.config && typeof template!.config === "object" && !Array.isArray(template!.config) ? template!.config : {}), headers: suppliedCcTemplateHeaders() };
+      Object.assign(template!, {
+        name: TARGET_CC_DISGUISE_TEMPLATE.name,
+        description: TARGET_CC_DISGUISE_TEMPLATE.description,
+        source: TARGET_CC_DISGUISE_TEMPLATE.source,
+        tools_count: TARGET_CC_DISGUISE_TEMPLATE.tools_count,
+        system_blocks_count: TARGET_CC_DISGUISE_TEMPLATE.system_blocks_count,
+        updated_at: timestamp,
+      });
     }
     if (template!.learned_at === undefined || template!.learned_at === null) {
       template!.learned_at = TARGET_CC_DISGUISE_TEMPLATE.learned_at;

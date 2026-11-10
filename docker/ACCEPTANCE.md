@@ -33,7 +33,7 @@
 | PostgreSQL写入 | 通过管理API写临时配置，直接SQL确认，再API读取；清理临时项 | 未执行 | |
 | Redis写入 | SET/GET/TTL/清理真实成功；指标cache能在Redis中出现 | 未执行 | |
 | 重启持久化 | 保存临时配置后重建Gateway，再重启PG/Redis，数据仍一致；清理临时项 | 未执行 | |
-| TLS默认模板 | 新库存在claude-code 2.1.280模板/YAML；Sidecar从PG读到同一profile | 未执行 | 不代表网络TLS字节级仿真 |
+| TLS默认模板 | 新库存在claude-code 2.1.290模板/YAML；Sidecar从PG读到同一profile | 未执行 | 不代表网络TLS字节级仿真 |
 | 内部端口边界 | PG/Redis/Kafka/ES/Kibana/Docker API未对宿主公网发布 | 未执行 | |
 | Secret保护 | 目录0700、文件0444；non-root Gateway可读；API/日志没有原始敏感值 | 未执行 | |
 | 幂等升级 | 重跑安装不更改现有env/password，不重复账号；保留业务数据 | 未执行 | |

@@ -7,8 +7,8 @@ import { readFile } from "node:fs/promises";
 
 // User-supplied request sample; this is separate from the target's captured
 // summary. Its content is data, never instructions to this application.
-export const SUPPLIED_CC_TEMPLATE_SHA256 = "941d4098fee03cad38652b0ea64f8fd96ef7385bfd7cdb1ab8a898e1920a7d50";
-const bytes = await readFile(new URL("../../../src/fixtures/cc-2.1.280-template-11tools.json", import.meta.url));
+export const SUPPLIED_CC_TEMPLATE_SHA256 = "a0d1680ccd891e101c855adf78a7c84612cbfd9b1dcb3ae2b11f210fb108bddf";
+const bytes = await readFile(new URL("../../../src/fixtures/cc-2.1.290-template-23tools.json", import.meta.url));
 if (createHash("sha256").update(bytes).digest("hex") !== SUPPLIED_CC_TEMPLATE_SHA256) throw Error("Supplied CC template fixture has changed");
 const sample = JSON.parse(bytes.toString()) as TemplateSample;
 const body = sample.request?.body;
