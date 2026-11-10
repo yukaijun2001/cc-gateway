@@ -71,6 +71,43 @@ export function verifyAccountLifecycleContract(result) {
   return true;
 }
 
+export async function verifyHostMetrics({ collect, env = process.env, log = console.log, attempts = 3,
+  wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) } = {}) {
+  let problem = "Host metrics are unavailable";
+  const services = new Set(["gateway", "web", "tls-sidecar", "postgres", "redis", "redpanda", "elasticsearch", "kibana", "issuer", "issuer-postgres", "log-indexer", "docker-metrics-proxy", "account-runtime-controller"]);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const metrics = await collect();
+      check(metrics.current?.host?.available === true && finite(metrics.current.host.memory?.totalBytes) && metrics.current.host.memory.totalBytes > 0, "Host metrics are unavailable");
+      check(Array.isArray(metrics.series), "Host metrics series is malformed");
+      if (flag(env.DOCKER_METRICS_ENABLED)) {
+        const containers = metrics.current?.containers;
+        check(containers?.available === true && Array.isArray(containers.containers) && containers.containers.length > 0, "Docker metrics are unavailable");
+        const project = String(env.COMPOSE_PROJECT_NAME || "");
+        const scoped = containers.containers.filter(row => !project || row.compose_project === project);
+        check(scoped.some(row => row.state === "running"), "Deployment has no running containers in Docker metrics");
+        for (const container of scoped) {
+          const label = String(container.compose_service || container.id || "unknown").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80);
+          if (container.state !== "running") {
+            check(!services.has(container.compose_service) && !["restarting", "dead"].includes(container.state), `Deployment container ${label} is ${String(container.state).replace(/[^a-z_]/g, "_").slice(0, 24)}`);
+            continue;
+          }
+          const reason = /^(docker_api_http_\d{3}|docker_stats_missing|container_not_running|docker_socket_timeout)$/.test(container.stats_error) ? container.stats_error : "stats_unavailable";
+          check(!container.stats_error && finite(container.memory_used_bytes) && finite(container.cpu_percent), `Running container metrics could not be collected (${label}: ${reason})`);
+        }
+      }
+      return metrics;
+    } catch (cause) {
+      problem = cause?.message || "Host metrics are unavailable";
+      if (attempt < attempts) {
+        log(`WAIT host/container metrics (${attempt}/${attempts}); collecting a fresh sample`);
+        await wait(1250);
+      }
+    }
+  }
+  throw new Error(problem);
+}
+
 async function loadDependencies() {
   // In the image this file sits next to package.json; in a checkout it lives
   // in docker/ and resolves production dependencies through src/package.json.
@@ -319,16 +356,7 @@ export async function verifyDeployment({ env = process.env, fetchImpl = fetch, d
       passed(`${name} read contract`);
     }
     stage = "twelve-menu read contracts (宿主机监控)";
-    const metrics = await getJson("/api/admin/host-metrics?intervalMs=1000", authorization);
-    check(metrics.current?.host?.available === true && finite(metrics.current.host.memory?.totalBytes) && metrics.current.host.memory.totalBytes > 0, "Host metrics are unavailable");
-    check(Array.isArray(metrics.series), "Host metrics series is malformed");
-    if (flag(env.DOCKER_METRICS_ENABLED)) {
-      const containers = metrics.current?.containers;
-      check(containers?.available === true && Array.isArray(containers.containers) && containers.containers.length > 0, "Docker metrics are unavailable");
-      for (const container of containers.containers.filter((row) => row.state === "running")) {
-        check(!container.stats_error && finite(container.memory_used_bytes) && finite(container.cpu_percent), "Running container metrics could not be collected");
-      }
-    }
+    await verifyHostMetrics({ collect: () => getJson("/api/admin/host-metrics?intervalMs=1000", authorization), env, log });
     passed("宿主机监控 real runtime/container measurements");
     log("NOTE 12-menu read contracts checked; external proxy, webhook, and inference delivery need their separate integration checks.");
   } catch (cause) {

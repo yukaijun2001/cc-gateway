@@ -16,14 +16,14 @@ const HOST = String(process.env.TLS_SIDECAR_HOST || "127.0.0.1").trim();
 const PORT = Number(process.env.TLS_SIDECAR_PORT || 39090);
 const STATE_FILE = String(process.env.TLS_SIDECAR_STATE_FILE || path.join(APP_DIR, ".data", "state.json")).trim();
 const persistenceBackend = String(process.env.STORAGE_BACKEND || process.env.PERSISTENCE_BACKEND || (process.env.DATABASE_URL ? "postgres" : "json")).toLowerCase();
-const store: { read(): Promise<unknown>; init(): Promise<unknown>; close?: () => Promise<unknown> } | null = ["postgres", "postgresql", "pg"].includes(persistenceBackend)
+const store: { collection(name: string): Promise<unknown[]>; init(): Promise<unknown>; close?: () => Promise<unknown> } | null = ["postgres", "postgresql", "pg"].includes(persistenceBackend)
   ? createConfiguredStore({ dataFile: STATE_FILE, env: process.env })
   : null;
 const SERVICE_VERSION = "1.0.0";
 const STARTED_AT = Date.now();
 
 async function readState(): Promise<unknown> {
-  if (store) return store.read();
+  if (store) return { tlsProfiles: await store.collection("tlsProfiles") };
   return JSON.parse(await readFile(STATE_FILE, "utf8"));
 }
 

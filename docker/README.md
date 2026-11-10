@@ -406,6 +406,8 @@ Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 
 
 “宿主机监控”在容器中明确标记 `scope=container`：CPU、内存等来自容器可见内核/虚拟机，网络/TCP 来自当前命名空间，磁盘容量来自挂载文件系统；每个容器的真实资源用量来自 Docker Engine stats。macOS Colima 显示的是 Linux VM，不是 macOS 物理宿主；未提供宿主 exporter 时不能声称采到了云主机全部硬件指标。系统不支持的值应显示缺失，不等于 0 用量。
 
+TLS Sidecar 的健康检查和指纹查询只读取 `tls_profiles`，不加载请求日志、账号凭据或其他业务表，避免历史数据增长导致轻量容器内存耗尽。部署验收按 `COMPOSE_PROJECT_NAME` 检查本项目容器，监控页面仍保留完整宿主容器清单；指标遇到启动或重启瞬间的空采样时，最多采集三次，每次间隔 1.25 秒，超过监控缓存有效期。持续缺失或本项目常驻服务处于退出、重启状态时仍然失败，并显示具体服务与故障类别。
+
 ## 9. TLS 与 Claude 上游能力边界
 
 镜像内置 **claude-code 2.1.280** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
@@ -474,6 +476,7 @@ dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deplo
 | Elasticsearch 提示 `vm.max_map_count` 过低 | 按 ES 启动日志要求调整服务器内核设置；常见最低值为 262144，修改前检查现有值，Colima 需在 VM 内调整 |
 | 日志页面空 | 发起实际 HTTP 请求后检查 indexer health、checkpoint、ES 文档及 Kibana 时间范围；无数据时不应生成伪造日志 |
 | Docker 指标不可用 | 宿主 `/var/run/docker.sock` 是否存在且代理可访问；rootless/custom socket 需修改对应挂载；macOS需检查 VM socket |
+| `Running container metrics could not be collected` | 查看错误中的服务名、`dc ps -a`、`docker inspect` 的 `RestartCount`/`State.OOMKilled` 及 Docker `oom` 事件；TLS Sidecar 应使用只读 TLS 配置表的新版源码，不能靠跳过验收掩盖持续重启 |
 | 改密后安装验收失败 | 默认凭据测试按设计失败；使用现有账号补验收或显式 `--skip-verify`，不要重置数据库 |
 | 控制台 HTTP 不可达 | 检查安装输出的实际端口、`PUBLIC_BASE_URL`/`HTTP_PORT`、Docker 已发布端口、云安全组/服务器防火墙及 nginx 日志；内部readyz不能代替公网验证 |
 
