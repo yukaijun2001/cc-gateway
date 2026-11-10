@@ -13,6 +13,7 @@ import { DEFAULT_ACCOUNT_OPTIONS, normalizeAccountOptions } from "./account-poli
 import { createSseRestorer, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
+import { FABLE_5_2_MODEL, type BillingModeEvidence } from './model-pricing-mode.js';
 import { categoryEnabled, readRequestLogCategories } from "./request-log-settings.js";
 import { normalizeInboundModeration, runInboundModeration } from "./inbound-moderation.js";
 import { proxyConnectionUrl } from "./proxy-transport.js";
@@ -142,9 +143,25 @@ async function authClient(req: GatewayRequest, backend: GatewayBackend | null) {
   if (!supplied || !backend?.authenticateClientToken) return null;
   return backend.authenticateClientToken(supplied) as Promise<GatewayRow | null>;
 }
+function usageMode(usage: GatewayRecord): Partial<Pick<GatewayUsage, 'speed' | 'service_tier'>> {
+  return {
+    ...(usage.speed === 'standard' || usage.speed === 'fast' ? { speed: usage.speed } : {}),
+    ...(usage.service_tier === 'standard' || usage.service_tier === 'priority' || usage.service_tier === 'batch' ? { service_tier: usage.service_tier } : {}),
+  };
+}
+function usageLogFields(usage: GatewayUsage, payload: GatewayRecord, billing: Partial<BillingModeEvidence>): GatewayRecord {
+  return {
+    ...(usage.cache_creation_1h_input_tokens ? { cache_creation_1h_input_tokens: usage.cache_creation_1h_input_tokens } : {}),
+    ...(usage.speed ? { upstream_speed: usage.speed } : {}),
+    ...(usage.service_tier ? { upstream_service_tier: usage.service_tier } : {}),
+    ...(payload.speed === 'fast' || payload.speed === 'standard' ? { requested_speed: payload.speed } : {}),
+    ...(billing.billing_mode ? { billing_mode: billing.billing_mode, billing_mode_source: billing.billing_mode_source } : {}),
+  };
+}
 function pickUsage(body: GatewayBody | null | undefined) {
   const usage = body?.usage || {};
   return {
+    ...usageMode(usage),
     input_tokens: asInt(usage.input_tokens),
     output_tokens: asInt(usage.output_tokens),
     cache_creation_input_tokens: asInt(usage.cache_creation_input_tokens),
@@ -160,6 +177,7 @@ function parseSseUsage(text: unknown, current: GatewayUsage = {}): GatewayUsage 
       const data = JSON.parse(line.slice(5).trim());
       const usage = data?.usage || data?.message?.usage;
       if (usage) {
+        Object.assign(out, usageMode(usage));
         // Anthropic sends input usage in message_start and output usage in a
         // later message_delta; merge only fields actually present so a later
         // partial event cannot reset counters to zero.
@@ -575,7 +593,7 @@ export class ClaudeGateway {
     });
   }
 
-  async settleBilling(input: GatewaySettlement): Promise<{official_usd?: number; spend_usd: number; billing_multiplier: number; billing_failure: boolean}> {
+  async settleBilling(input: GatewaySettlement): Promise<{official_usd?: number; spend_usd: number; billing_multiplier: number; billing_failure: boolean} & Partial<BillingModeEvidence>> {
     try {
       return await settleRequestBilling({ store: this.store as BillingRepository, ...input });
     } catch {
@@ -651,6 +669,7 @@ export class ClaudeGateway {
     } else {
       if (!Number.isSafeInteger(payload.max_tokens) || payload.max_tokens! < 1) return sendError(res, 400, "invalid_request_error", "a positive integer max_tokens is required");
       if (payload.stream !== undefined && typeof payload.stream !== "boolean") return sendError(res, 400, "invalid_request_error", "stream must be a boolean");
+      if (payload.service_tier === 'batch' || payload.speed === 'batch') return sendError(res, 400, 'invalid_request_error', 'Batch requires asynchronous Message Batches execution; this synchronous Messages endpoint does not support Batch');
     }
     const started = Date.now();
     const traceId = randomUUID();
@@ -803,13 +822,13 @@ export class ClaudeGateway {
             traceId,
             model: payload.model,
             usage,
-            payload,
+            payload: payload.model === FABLE_5_2_MODEL ? outbound.payload : payload,
             userId: client.owner_user_id || null,
             clientId: client.id,
             groupId: client.group_id || account.group_id || null,
             at: started,
           });
-          await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, streaming: false, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: usage.input_tokens + usage.output_tokens, cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
+          await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, ...usageLogFields(usage, payload, billing), request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, streaming: false, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: usage.input_tokens + usage.output_tokens, cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
         } else {
           const estimatedTokens = asInt(body?.input_tokens ?? body?.usage?.input_tokens);
           await this.logRequestIfEnabled("derived", {
@@ -835,9 +854,13 @@ export class ClaudeGateway {
       const observation = streamObservation = streamObserver(started);
       const restorer = outbound.toolMapping.size ? createSseRestorer(outbound.toolMapping, outbound.restoreKeys) : null;
       for await (const chunk of response.body!) {
-        const text = decoder.decode(chunk, { stream: true }); buffered += text; buffered = buffered.slice(-16000);
+        const text = decoder.decode(chunk, { stream: true }); buffered += text;
         observation.push(text);
-        usage = parseSseUsage(buffered, usage);
+        // Consume complete lines before discarding them. Keeping only the last
+        // 16k of a chunk dropped message_start usage when a large content event
+        // arrived in the same read, losing tokens, cache TTLs and actual speed.
+        const boundary = buffered.lastIndexOf('\n');
+        if (boundary >= 0) { usage = parseSseUsage(buffered.slice(0, boundary + 1), usage); buffered = buffered.slice(boundary + 1); }
         const output = restorer ? restorer.push(text) : text;
         if (output && !res.write(Buffer.from(output))) await new Promise<void>((resolve, reject) => {
           const onClose = () => { cleanup(); reject(new Error("client_disconnected")); };
@@ -851,7 +874,7 @@ export class ClaudeGateway {
       }
       const tail = decoder.decode();
       observation.push(`${tail}\n\n`);
-      usage = parseSseUsage(tail, usage);
+      usage = parseSseUsage(buffered + tail, usage);
       const finalText = restorer ? `${restorer.push(tail)}${restorer.flush()}` : tail;
       if (finalText && !res.writableEnded) res.write(Buffer.from(finalText));
       if (!res.writableEnded) res.end();
@@ -875,13 +898,13 @@ export class ClaudeGateway {
         traceId,
         model: payload.model,
         usage,
-        payload,
+        payload: payload.model === FABLE_5_2_MODEL ? outbound.payload : payload,
         userId: client.owner_user_id || null,
         clientId: client.id,
         groupId: client.group_id || account.group_id || null,
         at: started,
       });
-      await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, first_token_ms: observation.value, streaming: true, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: asInt(usage.input_tokens) + asInt(usage.output_tokens), cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
+      await this.logRequestIfEnabled(countTokens ? "derived" : "message", { ...logBase, ...usageLogFields(usage, payload, billing), request_model: payload.model, status: "success", status_code: response.status, latency_ms: completedLatencyMs, first_token_ms: observation.value, streaming: true, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cache_creation_input_tokens: usage.cache_creation_input_tokens, cache_read_input_tokens: usage.cache_read_input_tokens, total_tokens: asInt(usage.input_tokens) + asInt(usage.output_tokens), cost_official_usd: billing.official_usd, spend_usd: billing.spend_usd, billing_multiplier: billing.billing_multiplier, billing_evaluation_failed: billing.billing_failure, account_id: account.id, oauth_account_id: account.id });
     } catch (caught) {
       const cause = failure(inferenceFailure(caught, controller.signal));
       completedLatencyMs ??= Date.now() - started;

@@ -53,6 +53,10 @@ cd /www/wwwroot/cc-gateway
 - `docker_uninstall.sh`：停止服务并删除本项目构建镜像，默认保留数据。
 - `start.sh`、`stop.sh`：本地启动和停止入口。
 
+## Fable 5.2 计费
+
+`claude-fable-5-2` 内置 Standard、Fast 与 Batch 费率。Fast 按上游实际速度结算，保留分组倍率与缓存 TTL；Batch 提供费率试算，当前同步 Messages 接口不执行异步 Batch。升级保留已有自定义定价。费率、试算、验收与部署方法见 [Fable 5.2 计费说明](docs/fable-5-2-pricing.md)。
+
 ## 构建检查
 
 ```bash

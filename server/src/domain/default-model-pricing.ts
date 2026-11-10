@@ -1,9 +1,11 @@
 import { makeId, nowIso } from "./schema.js";
+import { BILLING_MODE_FACTOR, FABLE_5_2_MODEL, type BillingMode } from './model-pricing-mode.js';
 
 export interface DefaultPricingRow {
   model_pattern: string; input_mtok: number; output_mtok: number;
   cache_read_mtok: number; cache_write_mtok: number; cache_write_1h_mtok: number;
   effective_from: string; enabled: boolean; source: string;
+  billing_expression?: string;
 }
 export interface DefaultPricingStore {
   collection(name: "modelPricing"): Promise<Array<{ deleted_at?: unknown; model_pattern?: unknown } | null>>;
@@ -35,6 +37,12 @@ function price(pattern: string, input: number, output: number, cacheRead: number
  * Haiku 5.5 uses its standard rate for prompts up to 100k tokens.
  */
 export const DEFAULT_MODEL_PRICING = Object.freeze([
+  {
+    ...price(FABLE_5_2_MODEL, 8, 40, 0.2, 10, 16),
+    effective_from: '2026-11-10T00:00:00.000Z',
+    // cc includes cc1h: subtract the 1h subset before pricing 5m writes.
+    billing_expression: 'v1: service_tier == "batch" && speed == "fast" ? -1 : service_tier == "batch" ? tier("batch", (p*8+c*40+cr*0.2+(cc-cc1h)*10+cc1h*16)*0.5) : speed == "fast" ? tier("fast", (p*8+c*40+cr*0.2+(cc-cc1h)*10+cc1h*16)*2) : tier("standard", p*8+c*40+cr*0.2+(cc-cc1h)*10+cc1h*16)',
+  },
   price("claude-fable-5-1", 10, 50, 0.25, 12.5, 20),
   price("claude-mythos-5-1", 10, 50, 0.25, 12.5, 20),
   price("claude-fable-5", 10, 50, 1, 12.5, 20),
@@ -57,7 +65,7 @@ function roundUsd(value: unknown) {
   return Math.round((Number(value) + Number.EPSILON) * 1_000_000) / 1_000_000;
 }
 
-export function priceModelUsage(model: unknown, usage: ModelUsage = {}) {
+export function priceModelUsage(model: unknown, usage: ModelUsage = {}, mode: BillingMode = 'standard') {
   const pricing = DEFAULT_MODEL_PRICING.find((row) => {
     const pattern = row.model_pattern;
     if (pattern.endsWith("*")) return String(model || "").startsWith(pattern.slice(0, -1));
@@ -80,7 +88,8 @@ export function priceModelUsage(model: unknown, usage: ModelUsage = {}) {
     (cacheWrite - cacheWrite1h) * pricing.cache_write_mtok +
     cacheWrite1h * pricing.cache_write_1h_mtok
   ) / 1_000_000;
-  return { official_usd: roundUsd(official), matched: true, model_pattern: pricing.model_pattern };
+  const factor = model === FABLE_5_2_MODEL ? BILLING_MODE_FACTOR[mode] : 1;
+  return { official_usd: roundUsd(official * factor), matched: true, model_pattern: pricing.model_pattern };
 }
 
 export async function ensureDefaultModelPricing(store: DefaultPricingStore | null | undefined) {

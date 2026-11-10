@@ -26,6 +26,7 @@ import {
 } from "../domain/schema.js";
 import { consoleLog, usageIdentity } from "../domain/console-data.js";
 import { normalizeRequestOutcome } from '../domain/request-outcome.js';
+import { billingEvidenceFields } from '../domain/model-pricing-mode.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
 import { kafkaPublishEvent, openSecret, sealSecret } from "../domain/integrations.js";
 import QRCode from 'qrcode';
@@ -1376,6 +1377,7 @@ export class BackendService {
     const userId = input.user_id || actor?.id || null;
     const createdAt = input.created_at || iso(this.clock);
     const usage = defaultUsage({
+      ...billingEvidenceFields(input),
       user_id: userId,
       client_id: input.client_id || null,
       client_name: input.client_name || null,
@@ -1425,6 +1427,7 @@ export class BackendService {
     const cacheRead = asInt(input.cache_read_input_tokens);
     const totalTokens = asInt(input.total_tokens, inputTokens + outputTokens + cacheWrite + cacheRead);
     const usage = defaultUsage({
+      ...billingEvidenceFields(input),
       user_id: userId,
       client_id: input.client_id || null,
       client_name: input.client_name || client?.name || null,

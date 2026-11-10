@@ -40,7 +40,8 @@ export function consoleLog(row: ConsoleRecord, fallbackMultiplier: unknown=null)
  const cacheRead=num(row.cache_read??row.cache_read_input_tokens);
  const cacheWrite=num(row.cache_write??row.cache_creation_input_tokens);
  const totalTokens=num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+cacheRead+cacheWrite));
- const priced=priceModelUsage(row.request_model||row.model||row.billed_model, {...row, cache_read_input_tokens:cacheRead, cache_creation_input_tokens:cacheWrite});
+ const mode=row.billing_mode_source==='upstream'&&row.billing_mode==='batch'?'batch':row.upstream_speed==='fast'?'fast':'standard';
+ const priced=row.billing_evaluation_failed===true?{matched:false,official_usd:0}:priceModelUsage(row.request_model||row.model||row.billed_model, {...row, cache_read_input_tokens:cacheRead, cache_creation_input_tokens:cacheWrite},mode);
  const storedOfficial=num(row.cost_official??row.cost_official_usd);
  const storedSpend=num(row.cost??row.cost_usd??row.spend_usd);
  const savedMultiplier=positiveMultiplier(row.billing_multiplier);

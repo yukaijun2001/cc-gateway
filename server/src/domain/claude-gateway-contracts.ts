@@ -47,7 +47,7 @@ export interface UpstreamResult { response: Response | null; error?: string; sta
 export interface GatewayFailure { name?: string; message?: string; status?: number; code?: string }
 export interface MetricOptions { statusCode?: number; error?: string | null; latencyMs?: number; concurrent?: number | null }
 export interface GatewayBody extends GatewayRecord { model: string; messages?: unknown[]; max_tokens?: number; stream?: boolean; usage?: GatewayUsage }
-export interface GatewayUsage extends GatewayRecord { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; cache_creation_1h_input_tokens?: number; cache_creation?: GatewayRecord }
+export interface GatewayUsage extends GatewayRecord { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; cache_creation_1h_input_tokens?: number; cache_creation?: GatewayRecord; speed?: 'standard' | 'fast'; service_tier?: 'standard' | 'priority' | 'batch' }
 export type GatewayRequest = IncomingMessage;
 export type GatewayResponse = ServerResponse;
 export type GatewaySettlement = Omit<SettlementInput, 'store'>;
