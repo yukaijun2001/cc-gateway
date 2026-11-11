@@ -8,4 +8,4 @@ export interface AccountUsageDialProps {label: ReactNode;percentage: unknown;col
 export interface AccountDetailValueProps {label: ReactNode;value: ReactNode}
 export interface AccountNoticeProps {notice?: {tone: string;message: ReactNode} | null;onClose(): void}
 
-export type AccountPolicyInput = {[K in 'account_type'|'weight'|'max_rpm'|'max_tpm'|'max_concurrent'|'max_sessions'|'session_ttl_seconds'|'cooldown_seconds'|'max_retries'|'max_daily_req'|'max_daily_tok'|'max_daily_cost']?: AccountPolicy[K] | null};
+export type AccountPolicyInput = {[K in 'account_type'|'weight'|'max_rpm'|'max_tpm'|'max_concurrent'|'max_sessions'|'session_ttl_seconds'|'request_timeout_seconds'|'cooldown_seconds'|'max_retries'|'max_daily_req'|'max_daily_tok'|'max_daily_cost']?: AccountPolicy[K] | null};

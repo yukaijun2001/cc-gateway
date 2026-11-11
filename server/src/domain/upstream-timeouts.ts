@@ -9,15 +9,15 @@ export interface UpstreamTimeouts {
 
 const TIMEOUT_CODES = new Set(['upstream_connect_timeout', 'upstream_header_timeout', 'upstream_idle_timeout', 'upstream_total_timeout']);
 export function upstreamTimeouts(env: NodeJS.ProcessEnv = process.env): UpstreamTimeouts {
-  const value = (name: string, fallback: number) => {
+  const value = (name: string, fallback: number, unlimited = false) => {
     const n = Number(env[name]);
-    return Number.isSafeInteger(n) && n > 0 && n <= 900000 ? n : fallback;
+    return env[name]?.trim() && Number.isSafeInteger(n) && n >= (unlimited ? 0 : 1) && n <= (unlimited ? 2_147_483_000 : 900000) ? n : fallback;
   };
   return {
     connectMs: value('CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS', 30000),
     headerMs: value('CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS', 600000),
     idleMs: value('CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS', 600000),
-    totalMs: value('CLAUDE_UPSTREAM_TIMEOUT_MS', 600000),
+    totalMs: value('CLAUDE_UPSTREAM_TIMEOUT_MS', 0, true),
   };
 }
 
@@ -56,7 +56,7 @@ export function transportAbortError(signal?: AbortSignal | null): Error {
 }
 
 /** One total budget across retries, and a separate reason for downstream loss. */
-export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; disconnectEvent(): string | null; cleanup(): void } {
+export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalMs: number): { signal: AbortSignal; abort(reason: Error): void; disconnectEvent(): string | null; cleanup(): void } {
   const controller = new AbortController();
   let disconnect: string | null = null;
   const cancel = (event: string) => {
@@ -66,12 +66,13 @@ export function inferenceAbort(req: IncomingMessage, res: ServerResponse, totalM
   };
   const aborted = () => cancel('request_aborted');
   const close = () => { if (!res.writableEnded) cancel('response_closed'); };
-  const timer = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), totalMs);
+  const timer = totalMs > 0 ? setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), totalMs) : undefined;
   req.once('aborted', aborted);
   res.once('close', close);
   if (req.aborted || res.destroyed) cancel('connection_already_closed');
   return {
     signal: controller.signal,
+    abort: reason => controller.abort(reason),
     disconnectEvent: () => disconnect,
     cleanup() { clearTimeout(timer); req.off('aborted', aborted); res.off('close', close); },
   };
@@ -98,7 +99,7 @@ export async function fetchWithTimeouts(fetcher: Fetcher, url: string, options: 
   const abort = () => controller.abort(transportAbortError(parent));
   parent?.addEventListener('abort', abort, { once: true });
   if (parent?.aborted) abort();
-  const total = setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), policy.totalMs);
+  const total = policy.totalMs > 0 ? setTimeout(() => controller.abort(upstreamError('upstream_total_timeout')), policy.totalMs) : undefined;
   const header = setTimeout(() => controller.abort(upstreamError('upstream_header_timeout')), policy.headerMs);
   let idle: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => { clearTimeout(total); clearTimeout(header); clearTimeout(idle); parent?.removeEventListener('abort', abort); };

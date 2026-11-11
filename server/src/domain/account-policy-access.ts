@@ -22,7 +22,7 @@ interface PolicyStore { collection?(name: string): Promise<BackendRecord[]> }
 
 const policyInputFields = new Set([
   'account_type', 'weight', 'priority', 'max_rpm', 'max_tpm', 'max_concurrent', 'max_concurrency',
-  'max_sessions', 'session_ttl_seconds', 'cooldown_seconds', 'max_retries',
+  'max_sessions', 'session_ttl_seconds', 'request_timeout_seconds', 'cooldown_seconds', 'max_retries',
   'max_daily_req', 'max_daily_tok', 'max_daily_cost', 'policy', 'account_policy', 'options', 'account_options',
 ]);
 

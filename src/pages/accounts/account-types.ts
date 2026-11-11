@@ -40,6 +40,6 @@ export interface AccountFilter {query: string; statusFilter: string; recoveryWin
 export interface AccountVendor {id: string;username: string;email?: string | null;status?: string;vendor_role?: string;parent_vendor_name?: string | null}
 export interface AccountPolicy {
   account_type: string; weight: number; max_rpm: number; max_tpm: number; max_concurrent: number; max_sessions: number;
-  session_ttl_seconds: number; cooldown_seconds: number; max_retries: number; max_daily_req: number; max_daily_tok: number; max_daily_cost: number;
+  session_ttl_seconds: number; request_timeout_seconds: number; cooldown_seconds: number; max_retries: number; max_daily_req: number; max_daily_tok: number; max_daily_cost: number;
   [field: string]: unknown;
 }

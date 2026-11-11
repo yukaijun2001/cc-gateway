@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { CLAUDE_PROVIDER, isClaudeInferenceBackend, isClaudeOAuthAccount, isClaudeProvider, makeId, normalizeClaudeProvider, publicOAuthAccount, withTimestamps } from './schema.js';
 import { requestJson, sealSecret } from './integrations.js';
 import { proxyConnectionUrl } from './proxy-transport.js';
-import { DEFAULT_ACCOUNT_OPTIONS, DEFAULT_POLICY_TEMPLATE_OPTIONS, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
+import { DEFAULT_ACCOUNT_OPTIONS, DEFAULT_POLICY_TEMPLATE_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
 import { transitionAccountRuntime, type RuntimeAccount } from './account-runtime-client.js';
 import { checkLicenseCapacity, assertLicenseCapacityInState } from './license-service.js';
 import { accountPolicyInputError, resolveAccountPolicyUser } from './account-policy-access.js';
@@ -16,7 +16,7 @@ const MUTABLE_ACCOUNT_FIELDS = new Set([
   "name", "label", "email", "provider", "auth_kind", "inference_backend", "group_id", "group_ids",
   "owner_user_id", "status", "account_type", "subscription_info", "cc_template_id", "disguise_template_id",
   "outbound_proxy_mode", "outbound_proxy_id", "policy", "system_rewrite", "max_concurrency", "max_sessions",
-  "options", "max_concurrent", "max_rpm", "max_tpm", "session_ttl_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost", "priority", "weight", "notes", "enabled", "error", "error_code", "error_message",
+  "options", "max_concurrent", "max_rpm", "max_tpm", "session_ttl_seconds", "request_timeout_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost", "priority", "weight", "notes", "enabled", "error", "error_code", "error_message",
 ]);
 
 export class OAuthTokenImportError extends Error {
@@ -58,7 +58,7 @@ function findExistingClaudeAccount(accounts: BackendRecord[], { accessFingerprin
 
 const POLICY_FIELDS = [
   "account_type", "weight", "max_rpm", "max_tpm", "max_concurrent", "max_sessions",
-  "session_ttl_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
+  "session_ttl_seconds", "request_timeout_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
 ];
 
 /**
@@ -77,6 +77,7 @@ function applyAccountPolicyTemplate(state: OAuthImportState, input: BackendRecor
 
   const flattened = Object.fromEntries(POLICY_FIELDS.filter((key) => Object.hasOwn(input, key)).map((key) => [key, input[key]]));
   const explicitPolicy = { ...flattened, ...(isObject(input.policy) ? input.policy : {}) };
+  accountRequestTimeoutSeconds(explicitPolicy.request_timeout_seconds, true);
   const policy = normalizeAccountPolicy({ ...(isObject(template?.policy) ? template.policy : {}), ...explicitPolicy });
   const explicitOptions = isObject(input.options) ? input.options : isObject(input.account_options) ? input.account_options : null;
   const options = normalizeAccountOptions(explicitOptions ?? template?.account_options, template ? DEFAULT_ACCOUNT_OPTIONS : DEFAULT_POLICY_TEMPLATE_OPTIONS);
@@ -121,6 +122,8 @@ export function validateProxyBinding(state: OAuthImportState, account: BackendRe
 }
 
 export async function updateOAuthAccount(store: BackendRepository, id: unknown, patch: BackendRecord) {
+  if (Object.hasOwn(patch, 'request_timeout_seconds')) accountRequestTimeoutSeconds(patch.request_timeout_seconds, true);
+  if (isObject(patch.policy) && Object.hasOwn(patch.policy, 'request_timeout_seconds')) accountRequestTimeoutSeconds(patch.policy.request_timeout_seconds, true);
   const reactivating = patch?.status === "active" || (patch?.deleted_at === null && patch?.status !== "archived");
   const capacity = reactivating ? await checkLicenseCapacity(store, "accounts", 0) : null;
   if (capacity?.enforced && !["active", "license_limit_exceeded"].includes(capacity.reason!)) fail(402, capacity.reason || "license_invalid", "A valid application license is required");
@@ -129,6 +132,11 @@ export async function updateOAuthAccount(store: BackendRepository, id: unknown, 
     const row = state.oauthAccounts.find(v => v.id === id && !v.deleted_at);
     if (!row) fail(404, "not_found", "OAuth account not found");
     const next: BackendRecord = { ...row, ...patch, id: row.id, updated_at: new Date().toISOString() };
+    if (Object.hasOwn(patch, 'request_timeout_seconds') || isObject(patch.policy) && Object.hasOwn(patch.policy, 'request_timeout_seconds')) {
+      const seconds = accountRequestTimeoutSeconds(patch.request_timeout_seconds ?? (patch.policy as BackendRecord | undefined)?.request_timeout_seconds, true);
+      next.request_timeout_seconds = seconds;
+      next.policy = { ...(isObject(row.policy) ? row.policy : {}), ...(isObject(patch.policy) ? patch.policy : {}), request_timeout_seconds: seconds };
+    }
     if (capacity?.enforced && row.status !== "active" && next.status === "active") {
       try { assertLicenseCapacityInState(state, "accounts", capacity.limit, 1); }
       catch (caught) { const cause = caught as OAuthFailure; fail(cause.status || 402, cause.code || "license_limit_exceeded", cause.message); }
@@ -171,6 +179,7 @@ export function rejectCredentialMutation(value: unknown, { allowTokenInputs = fa
 
 export function oauthAccountPatch(input: BackendRecord = {}) {
   rejectCredentialMutation(input);
+  if (Object.hasOwn(input, 'request_timeout_seconds')) accountRequestTimeoutSeconds(input.request_timeout_seconds, true);
   return Object.fromEntries(Object.entries(input).filter(([key]) => MUTABLE_ACCOUNT_FIELDS.has(key)));
 }
 

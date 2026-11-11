@@ -42,7 +42,7 @@ function AccountPolicyEditor({
                         max_sessions: h ? normalizeDockerSessionLimit(g) : g
                     })} min={h ? 1 : 0} max={h ? 100 : void 0} zeroIsUnlimited={!h} />}{<AccountNumberInput label={d ? "账号粘性(秒)" : "会话粘性(秒)"} hint={"session_ttl_seconds"} value={e.session_ttl_seconds} onChange={g => m({
                         session_ttl_seconds: g
-                    })} />}</div>}</div>}{<div>{<button type={"button"} className={"text-[12.5px] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors"} onClick={() => u(!o)}>{o ? "▼" : "▶"}{" 高阶（冷却 / 重试 / 日配额）"}</button>}{o && <div className={"mt-3 pl-3 border-l-2 border-[var(--rule)] flex flex-col gap-3"}>{<div className={`grid ${x} gap-3`}>{<AccountNumberInput label={"冷却(秒)"} hint={"错误冷却时长"} value={e.cooldown_seconds} onChange={g => m({
+                    })} />}{!d && <AccountNumberInput label={"推理请求总时限（秒）"} hint={"0=不限总时长；包含重试，持续输出不重置；连接与无数据等待独立超时"} value={e.request_timeout_seconds ?? 0} onChange={g => m({ request_timeout_seconds: g })} min={0} max={2147483} zeroIsUnlimited={false} />}</div>}</div>}{<div>{<button type={"button"} className={"text-[12.5px] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors"} onClick={() => u(!o)}>{o ? "▼" : "▶"}{" 高阶（冷却 / 重试 / 日配额）"}</button>}{o && <div className={"mt-3 pl-3 border-l-2 border-[var(--rule)] flex flex-col gap-3"}>{<div className={`grid ${x} gap-3`}>{<AccountNumberInput label={"冷却(秒)"} hint={"错误冷却时长"} value={e.cooldown_seconds} onChange={g => m({
                             cooldown_seconds: g
                         })} />}{<AccountNumberInput label={"重试次数"} value={e.max_retries} onChange={g => m({
                             max_retries: g

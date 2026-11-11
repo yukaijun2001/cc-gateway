@@ -47,7 +47,7 @@ const VENDOR_POLICY_FIELDS = ["max_rpm", "max_tpm", "max_concurrent", "max_sessi
 const VENDOR_DENIED_FIELDS = [
   "account_type", "weight", "account_options", "options",
   "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
-  "session_ttl_seconds",
+  "session_ttl_seconds", "request_timeout_seconds",
 ];
 const vendorFieldDenied = (fields: string[]) => ({
   error: `vendors may only update ${VENDOR_ACCOUNT_FIELDS.join(", ")}`,
@@ -312,7 +312,7 @@ function vendorIdentityError(ctx: ExtendedContext, result: {error?: string | nul
 // target API; the pool card therefore renders `Slots` as a bare used-count
 // instead of "used/max". Mirror that shape here instead of leaking the local
 // policy defaults into the response.
-const POLICY_ONLY_FIELDS=["policy","options","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"];
+const POLICY_ONLY_FIELDS=["policy","options","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","request_timeout_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"];
 function hidePolicyFields(view: Row): Row {
  if(!view||typeof view!=="object")return view;
  const next: Row={...view};
@@ -343,7 +343,7 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  // Policy scalars only exist for operators that may read the account policy;
  // the observed vendor-admin detail carries the 41-key contract above.
  if(canSeePolicy){
-  for(const key of ["policy","options","cc_template_id","cc_template_name","cc_template_source","cc_template_updated_at","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"]){
+  for(const key of ["policy","options","cc_template_id","cc_template_name","cc_template_source","cc_template_updated_at","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","request_timeout_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"]){
    if(account[key]!==undefined) account_[key]=account[key];
   }
  }
@@ -1906,6 +1906,7 @@ export async function handleExtendedAdminApi(ctx: ExtendedContext) {
       if (result !== false) return result;
     }
   } catch (caught) { const cause = caught as ExtendedFailure;
+    if (cause.code === 'invalid_request_timeout_seconds') return ctx.error(ctx.res, 400, cause.code, cause.message);
     if (cause instanceof BillingExpressionError) return ctx.error(ctx.res, cause.status, cause.code, cause.message);
     if (cause instanceof TlsProfileInputError) return ctx.error(ctx.res, cause.status, cause.code, cause.message);
     // a0() (source/parts/046-l4.js) puts the WHOLE response in Ia.detail;

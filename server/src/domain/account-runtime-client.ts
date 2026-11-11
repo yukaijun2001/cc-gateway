@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { accountUpstreamHeaders } from "./upstream-headers.js";
+import type { UpstreamTimeouts } from './upstream-timeouts.js';
 
 function digest(value: unknown) {
   const id = String(value || "");
@@ -37,9 +38,9 @@ export function accountRuntimeIdentity(accountId: unknown) {
  */
 export interface InferenceInput {
   accountId: string; endpoint?: string; payload: object; headers?: Record<string, string | undefined>;
-  signal?: AbortSignal; proxyUrl?: string; tlsProfile?: unknown; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch;
+  signal?: AbortSignal; proxyUrl?: string; tlsProfile?: unknown; timeouts?: UpstreamTimeouts; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch;
 }
-export async function proxyAccountInference({ accountId, endpoint, payload, headers = {}, signal, proxyUrl, tlsProfile, env = process.env, fetchImpl = fetch }: InferenceInput) {
+export async function proxyAccountInference({ accountId, endpoint, payload, headers = {}, signal, proxyUrl, tlsProfile, timeouts, env = process.env, fetchImpl = fetch }: InferenceInput) {
   const hash = digest(accountId);
   const { base } = runtimeConfig(env);
   const token = await runtimeToken(env);
@@ -55,6 +56,7 @@ export async function proxyAccountInference({ accountId, endpoint, payload, head
       "content-type": "application/json",
       ...(headers["accept-encoding"] ? { "accept-encoding": headers["accept-encoding"] } : {}),
       "x-account-runtime-control-token": token,
+      ...(timeouts ? { 'x-runtime-timeouts': JSON.stringify(timeouts) } : {}),
       ...(proxyUrl ? { "x-runtime-proxy": proxyUrl } : {}),
       ...(tlsProfile && typeof tlsProfile === "object" ? { "x-runtime-tls-profile": Buffer.from(JSON.stringify(tlsProfile)).toString("base64url") } : {}),
       "x-anthropic-endpoint": endpoint || "https://api.anthropic.com/v1/messages",

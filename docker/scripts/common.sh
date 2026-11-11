@@ -98,7 +98,7 @@ compose() {
     "HTTP_PORT=$(env_value HTTP_PORT 18080)"
     "HTTP_BIND_ADDRESS=$(env_value HTTP_BIND_ADDRESS 0.0.0.0)"
     "COOKIE_SECURE=$(env_value COOKIE_SECURE false)"
-    "CLAUDE_UPSTREAM_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_TIMEOUT_MS 600000)"
+    "CLAUDE_UPSTREAM_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_TIMEOUT_MS 0)"
     "CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_CONNECT_TIMEOUT_MS 30000)"
     "CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS 600000)"
     "CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS=$(env_value CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS 600000)"
@@ -207,11 +207,16 @@ set_new_env_value() {
   mv "$temporary" "$file"
 }
 
-# Upgrade the old shipped two-minute defaults and fill absent settings without
-# replacing deliberate custom budgets or touching unrelated config/secrets.
+# Upgrade shipped timeout defaults without touching custom values or secrets.
 upgrade_inference_timeouts() {
   local timeout_key timeout_value
-  for timeout_key in CLAUDE_UPSTREAM_TIMEOUT_MS CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS; do
+  timeout_value="$(env_value CLAUDE_UPSTREAM_TIMEOUT_MS '')"
+  case "$timeout_value" in
+    ''|120000|600000)
+      set_new_env_value "$ENV_FILE" CLAUDE_UPSTREAM_TIMEOUT_MS 0
+      log "Updated inference total timeout default to 0 (unlimited); account policies may set a limit." ;;
+  esac
+  for timeout_key in CLAUDE_UPSTREAM_HEADER_TIMEOUT_MS CLAUDE_UPSTREAM_IDLE_TIMEOUT_MS; do
     timeout_value="$(env_value "$timeout_key" '')"
     case "$timeout_value" in
       ''|120000)

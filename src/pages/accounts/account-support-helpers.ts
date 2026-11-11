@@ -103,6 +103,7 @@ export function HZ(e: AccountPolicyInput): AccountPolicy {
         max_concurrent: e.max_concurrent ?? Qr.max_concurrent,
         max_sessions: e.max_sessions ?? 10,
         session_ttl_seconds: e.session_ttl_seconds ?? Qr.session_ttl_seconds,
+        request_timeout_seconds: e.request_timeout_seconds ?? 0,
         cooldown_seconds: e.cooldown_seconds ?? Qr.cooldown_seconds,
         max_retries: e.max_retries ?? Qr.max_retries,
         max_daily_req: e.max_daily_req ?? Qr.max_daily_req,

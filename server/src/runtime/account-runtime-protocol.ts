@@ -1,5 +1,19 @@
 import type { ServerResponse } from "node:http";
 import { transportAbortError } from '../domain/upstream-timeouts.js';
+import type { UpstreamTimeouts } from '../domain/upstream-timeouts.js';
+
+export function decodeRuntimeTimeouts(encoded: unknown, fallback: UpstreamTimeouts): UpstreamTimeouts {
+  if (encoded === undefined) return fallback;
+  try {
+    if (typeof encoded !== 'string' || encoded.length > 256) throw Error();
+    const value = JSON.parse(encoded);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error();
+    for (const name of ['connectMs', 'headerMs', 'idleMs', 'totalMs']) {
+      if (!Number.isSafeInteger(value[name]) || value[name] < (name === 'totalMs' ? 0 : 1) || value[name] > (name === 'totalMs' ? 2_147_483_000 : 900000)) throw Error();
+    }
+    return { connectMs: value.connectMs, headerMs: value.headerMs, idleMs: value.idleMs, totalMs: value.totalMs };
+  } catch { throw Object.assign(new Error('runtime_timeouts_invalid'), { status: 400 }); }
+}
 /** Request-scoped transport metadata. Credentials must never enter Docker env. */
 export function waitWritable(response: ServerResponse, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

@@ -77,7 +77,7 @@ export function createGatewayHttpRouter(dependencies: GatewayHttpDependencies): 
     // second time. Keep originalUrl untouched and query bytes/order intact.
     request.url = url.pathname + (url.search || (url.href.endsWith('?') ? '?' : ''));
     if (/^\/(?:api\/)?v1\/messages(?:\/count_tokens)?$/.test(url.pathname)) {
-      response.setTimeout(dependencies.upstreamTimeoutMs + 10_000);
+      response.setTimeout(0);
     }
     const origin = dependencies.requestOrigin(request);
     if (origin === 'invalid' || !dependencies.corsAllowed(request, origin)) return error(response, 403, 'cors_forbidden', 'Origin is not allowed');

@@ -5,7 +5,7 @@ import type { RuntimeTransportModule } from "./runtime-contracts.js";
 import { errorProperty } from "./runtime-contracts.js";
 import { runtimeBackendModule } from "./account-runtime-backend.js";
 const { createCurlFetch, createUtlsFetch } = await import(runtimeBackendModule("curl-fetch.mjs")) as RuntimeTransportModule;
-import { decodeRuntimeTlsProfile } from "./account-runtime-protocol.js";
+import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
 import { waitWritable } from "./account-runtime-protocol.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
@@ -62,7 +62,9 @@ const server = http.createServer(async (req, res) => {
   let parsedEndpoint;
   try { parsedEndpoint = new URL(endpoint); } catch { return sendJson(res, 400, { error: "anthropic_endpoint_invalid" }); }
   if (!/^https:$/.test(parsedEndpoint.protocol) || parsedEndpoint.username || parsedEndpoint.password || parsedEndpoint.search || parsedEndpoint.hash || !/^\/[A-Za-z0-9_./-]+$/.test(parsedEndpoint.pathname)) return sendJson(res, 400, { error: "anthropic_endpoint_invalid" });
-  const policy = upstreamTimeouts();
+  let policy;
+  try { policy = decodeRuntimeTimeouts(req.headers['x-runtime-timeouts'], upstreamTimeouts()); }
+  catch { return sendJson(res, 400, { error: 'runtime_timeouts_invalid' }); }
   const timeoutController = inferenceAbort(req, res, policy.totalMs);
   let streaming = false;
   try {

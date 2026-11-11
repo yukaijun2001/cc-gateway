@@ -250,6 +250,7 @@ function CreateAccountDialog({
             max_concurrent: at.max_concurrent,
             max_sessions: ee,
             session_ttl_seconds: at.session_ttl_seconds,
+            request_timeout_seconds: at.request_timeout_seconds,
             cooldown_seconds: at.cooldown_seconds,
             max_retries: at.max_retries,
             max_daily_req: at.max_daily_req,
