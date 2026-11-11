@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "npm --prefix .. run build",
-    "verify:fresh": "node ../baseline/frontend/migration/verify-build.mjs",
+    "verify:fresh": "node ../scripts/verify-build.mjs",
     "start": "node ../server/compat/bin/server.mjs",
     "start:sidecar": "node ../server/compat/bin/tls-sidecar.mjs",
     "test": "node --test test/**/*.test.mjs"

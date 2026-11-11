@@ -32,5 +32,5 @@ export function useTranslation() { return useContext(LocaleContext)!.t; }
 
 export function LocaleToggle({ className }: { className?: string | null }) {
   const { locale, setLocale } = useLocale()!;
-  return <button onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className={className ?? 'text-[12px] text-[var(--color-gray-3)] hover:text-[var(--color-gray-1)] transition-colors'} title={locale === 'zh' ? 'Switch to English' : '切换到中文'}>{locale === 'zh' ? 'EN' : '中文'}</button>;
+  return <button onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className={className ?? 'text-[13px] text-[var(--color-gray-3)] hover:text-[var(--color-gray-1)] transition-colors'} title={locale === 'zh' ? 'Switch to English' : '切换到中文'}>{locale === 'zh' ? 'EN' : '中文'}</button>;
 }

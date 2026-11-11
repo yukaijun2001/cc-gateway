@@ -43,10 +43,10 @@ export function RequestLogsPage() {
         className: "max-w-[1280px] mx-auto space-y-6",
         children: [n.jsxs("header", {
             children: [n.jsx("h1", {
-                className: "text-[26px] font-serif",
+                className: "text-[26px] font-semibold tracking-tight",
                 children: "请求日志"
             }), n.jsx("p", {
-                className: "text-[13px] text-[var(--mute)] mt-1",
+                className: "text-[14px] text-[var(--mute)] mt-1",
                 children: "点击行展开查看 Token 用量与请求详情"
             })]
         }), n.jsxs(ConsoleToolbar, {
@@ -69,13 +69,13 @@ export function RequestLogsPage() {
                 onChange: (y: ChangeEvent<HTMLInputElement>) => h(y.target.checked)
             })]
         }), e.length === 0 ? n.jsx("div", {
-            className: "p-6 text-center text-[var(--ink-3)] text-[12px]",
+            className: "p-6 text-center text-[var(--ink-3)] text-[13px]",
             children: "没有日志。"
         }) : n.jsxs("table", {
-            className: "w-full border-collapse text-[12px]",
+            className: "w-full border-collapse text-[13px]",
             children: [n.jsx("thead", {
                 children: n.jsxs("tr", {
-                    className: "border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]",
+                    className: "border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]",
                     children: [n.jsx("th", {
                         className: "px-3 py-2 w-6"
                     }), n.jsx("th", {
@@ -188,7 +188,7 @@ export function RequestLogDetail({
             }), n.jsx(RequestLogField, {
                 label: "方法",
                 children: n.jsxs("span", {
-                    className: "font-mono text-[12px]",
+                    className: "font-mono text-[12.5px]",
                     children: [e.method ?? "-", " ", e.path ?? ""]
                 })
             }), n.jsx(RequestLogField, {
@@ -200,7 +200,7 @@ export function RequestLogDetail({
             }), n.jsx(RequestLogField, {
                 label: "trace_id",
                 children: n.jsx("span", {
-                    className: "font-mono text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: e.trace_id
                 })
             })]
@@ -306,13 +306,13 @@ export function RequestLogDetail({
                     tone: "warn",
                     children: e.block_reason
                 }), n.jsxs("span", {
-                    className: "ml-2 text-[12px] text-[var(--ink-3)]",
+                    className: "ml-2 text-[13px] text-[var(--ink-3)]",
                     children: ["来源：", blockSourceText(e.block_source)]
                 })]
             }), e.error_message && n.jsx(RequestLogField, {
                 label: "错误",
                 children: n.jsx("span", {
-                    className: "font-mono text-[12px] text-[var(--err)]",
+                    className: "text-[13px] text-[var(--err)]",
                     children: e.error_message
                 })
             })]
@@ -351,10 +351,10 @@ export function RequestLogSection({
 }: {title?: ReactNode; children?: ReactNode}) {
     return n.jsxs("section", {
         children: [n.jsx("h3", {
-            className: "text-[11px] font-medium text-[var(--ink-2)] uppercase tracking-[0.14em] mb-1.5",
+            className: "text-[12.5px] font-medium text-[var(--ink-2)] mb-1.5",
             children: e
         }), n.jsx("div", {
-            className: "rounded-[4px] border border-[var(--rule)] bg-[var(--surface)] px-3 py-1",
+            className: "rounded-[8px] border border-[var(--rule)] bg-[var(--surface)] px-3 py-1",
             children: t
         })]
     })
@@ -367,10 +367,10 @@ export function RequestLogField({
     return n.jsxs("div", {
         className: "flex items-baseline gap-3 py-1 border-b border-[var(--rule-2)] last:border-b-0",
         children: [n.jsx("span", {
-            className: "w-20 shrink-0 text-[11px] uppercase tracking-wider text-[var(--ink-3)] font-mono",
+            className: "w-20 shrink-0 text-[12.5px] text-[var(--ink-3)]",
             children: e
         }), n.jsx("span", {
-            className: "flex-1 text-[13px] text-[var(--ink)] break-all",
+            className: "flex-1 text-[14px] text-[var(--ink)] break-all",
             children: t
         })]
     })
@@ -383,7 +383,7 @@ export function FirstContentDiagnostics({
     const t = e as Record<string, unknown>,
         r = t.event_counts && typeof t.event_counts == "object" && !Array.isArray(t.event_counts) ? Object.entries(t.event_counts).filter(([, s]) => typeof s == "number").map(([s, i]) => `${s}: ${i}`).join(" · ") : "";
     return n.jsxs("div", {
-        className: "mt-3 text-[11px] text-[var(--ink-2)] space-y-1",
+        className: "mt-3 text-[12.5px] text-[var(--ink-2)] space-y-1",
         children: [n.jsxs("div", {
             className: "font-medium",
             children: ["首 token 等待：", firstContentPhases[String(t.phase)] ?? "阶段未知"]

@@ -13,101 +13,121 @@
 }
 
 @layer base {
+  /* Legacy component aliases mapped onto the redesign tokens in console.css. */
   :root {
     --bg: var(--background);
     --surface: var(--card);
     --surface-2: var(--muted);
     --ink: var(--foreground);
-    --ink-2: var(--muted-foreground);
-    --ink-3: var(--ring);
+    --ink-2: #4f4f58;
+    --ink-3: #8b8b94;
     --rule: var(--border);
     --rule-2: var(--muted);
     --mute-bg: var(--muted);
     --mute: var(--muted-foreground);
     --line: var(--border);
-    --accent: var(--primary);
-    --accent-weak: var(--secondary);
-    --ok: #2d7a5f;
-    --warn: #d97706;
+    --accent-weak: #f1edff;
+    --accent-hover: #5b3de6;
+    --accent-ring: #6a4cf529;
+    --hatch: #17171c0f;
+    --ok: #1b7a43;
+    --warn: #a35f00;
     --err: var(--destructive);
-    --info: #245a8a;
-    --ok-weak: #2d7a5f1a;
-    --err-weak: #571c1c14;
-    --warn-weak: #d977061a;
-    --info-weak: #245a8a1a;
-    --scrim: #0000004d;
-    --shadow-pop: 0 4px 16px #0000001f;
-    --shadow-elev: 0 1px 3px #0000001f;
-    --g-slate-bg: #e3e8ef;
-    --g-slate-fg: #3b4a5a;
-    --g-azure-bg: #e6edf4;
-    --g-azure-fg: #245a8a;
-    --g-teal-bg: #dbecea;
-    --g-teal-fg: #1f6b66;
-    --g-sage-bg: #e7f1ec;
-    --g-sage-fg: #2d7a5f;
-    --g-olive-bg: #ecedd6;
+    --info: #5a3fcc;
+    --ok-weak: #e9f7ef;
+    --err-weak: #fff0f0;
+    --warn-weak: #fff5e2;
+    --info-weak: #f1edff;
+    --ok-dot: #22c55e;
+    --warn-dot: #f59e0b;
+    --err-dot: #ef4444;
+    --scrim: #17171c47;
+    --shadow-pop: var(--shadow-xl);
+    --shadow-elev: var(--shadow-sm);
+    --g-slate-bg: #f0f1f4;
+    --g-slate-fg: #4b5563;
+    --g-azure-bg: #ecf3ff;
+    --g-azure-fg: #2a5ec4;
+    --g-teal-bg: #e6f6f5;
+    --g-teal-fg: #0f766e;
+    --g-sage-bg: #e9f7ef;
+    --g-sage-fg: #1b7a43;
+    --g-olive-bg: #f2f5e1;
     --g-olive-fg: #5d6a1f;
-    --g-amber-bg: #fbefd7;
-    --g-amber-fg: #8a5410;
-    --g-rust-bg: #f5e2d4;
-    --g-rust-fg: #8a3d1a;
-    --g-rose-bg: #fbe4e4;
-    --g-rose-fg: #a02020;
-    --g-plum-bg: #ebe1ee;
-    --g-plum-fg: #6b2e7e;
-    --g-indigo-bg: #e1e3f1;
-    --g-indigo-fg: #3a3e8a;
-    --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-    --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
-    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --g-amber-bg: #fff5e2;
+    --g-amber-fg: #965800;
+    --g-rust-bg: #fdefe6;
+    --g-rust-fg: #a2461b;
+    --g-rose-bg: #fdf0f3;
+    --g-rose-fg: #a3324f;
+    --g-plum-bg: #f5ecfd;
+    --g-plum-fg: #7a3aa8;
+    --g-indigo-bg: #f1edff;
+    --g-indigo-fg: #5a3fcc;
   }
   .dark {
-    --ok: #4ab889;
-    --warn: #f59e0b;
-    --info: #5a9fd4;
-    --ok-weak: #4ab8891f;
-    --err-weak: #ff64501a;
-    --warn-weak: #f59e0b24;
-    --info-weak: #5a9fd424;
-    --scrim: #0000008c;
-    --shadow-pop: 0 4px 16px #00000080;
-    --shadow-elev: 0 1px 3px #00000073;
-    --g-slate-bg: #2a3340;
-    --g-slate-fg: #aab8c8;
-    --g-azure-bg: #1c3344;
-    --g-azure-fg: #8fbfe0;
-    --g-teal-bg: #163b38;
-    --g-teal-fg: #76c9c2;
-    --g-sage-bg: #1c3a30;
-    --g-sage-fg: #7ccfa9;
-    --g-olive-bg: #34381c;
-    --g-olive-fg: #c2cd7a;
-    --g-amber-bg: #3d2f14;
-    --g-amber-fg: #e8b562;
-    --g-rust-bg: #3d2418;
-    --g-rust-fg: #e09a6f;
-    --g-rose-bg: #3d1f1f;
-    --g-rose-fg: #e88a8a;
-    --g-plum-bg: #321c38;
-    --g-plum-fg: #cf95dc;
-    --g-indigo-bg: #21233f;
-    --g-indigo-fg: #9a9ee0;
+    --ink-2: #b6b6be;
+    --ink-3: #7f7f89;
+    --accent-weak: #9d87ff24;
+    --accent-hover: #b09eff;
+    --accent-ring: #9d87ff3d;
+    --hatch: #ffffff0d;
+    --ok: #79dca0;
+    --warn: #f5c26b;
+    --info: #c3b6ff;
+    --ok-weak: #22c55e21;
+    --err-weak: #ef444421;
+    --warn-weak: #f59e0b21;
+    --info-weak: #9d87ff24;
+    --scrim: #00000099;
+    --g-slate-bg: #ffffff0f;
+    --g-slate-fg: #c2c7d0;
+    --g-azure-bg: #6096ff21;
+    --g-azure-fg: #9cc0ff;
+    --g-teal-bg: #2dd4bf1f;
+    --g-teal-fg: #7fe0d3;
+    --g-sage-bg: #22c55e21;
+    --g-sage-fg: #79dca0;
+    --g-olive-bg: #bef26421;
+    --g-olive-fg: #cbd98a;
+    --g-amber-bg: #f59e0b21;
+    --g-amber-fg: #f5c26b;
+    --g-rust-bg: #f9731621;
+    --g-rust-fg: #f4a678;
+    --g-rose-bg: #f4729821;
+    --g-rose-fg: #f6a5bd;
+    --g-plum-bg: #c084fc21;
+    --g-plum-fg: #d8b4fe;
+    --g-indigo-bg: #9d87ff24;
+    --g-indigo-fg: #c3b6ff;
   }
   * {
     border-color: var(--border);
-    outline-color: var(--ring);
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
   }
-  @supports (color:color-mix(in lab,red,red)) {
-    * {
-      outline-color: color-mix(in oklab,var(--ring) 50%,transparent);
-    }
-  }
+  html { background-color: var(--canvas); }
   body {
-    background-color: var(--background);
+    background-color: var(--canvas);
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    font-size: 13px;
+    -moz-osx-font-smoothing: grayscale;
+    font-size: 14px;
+    line-height: 1.5;
+    font-feature-settings: "cv11", "ss01";
   }
+  ::selection { background: color-mix(in oklab, var(--accent) 22%, transparent); }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-ring);
+  }
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); }
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent; }
 }

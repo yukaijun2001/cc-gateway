@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Gateway · 新 UI 组件样板</title>
+<style>
+/* ============ Design tokens ============ */
+:root {
+  --canvas: #ececee;
+  --sidebar: #f6f6f7;
+  --surface: #ffffff;
+  --surface-2: #f7f7f8;
+  --surface-3: #f0f0f2;
+  --border: #ebebee;
+  --border-strong: #dcdce1;
+  --ink: #17171c;
+  --ink-2: #4f4f58;
+  --ink-3: #8b8b94;
+  --ink-inverse: #ffffff;
+
+  --accent: #6a4cf5;
+  --accent-hover: #5b3de6;
+  --accent-soft: #f1edff;
+  --accent-ring: rgba(106, 76, 245, .16);
+
+  --violet-bg: #f1edff; --violet-bd: #e3dbfe; --violet-fg: #5a3fcc;
+  --pink-bg:   #fdf0f3; --pink-bd:   #f6d6de; --pink-fg:   #a3324f;
+  --green-bg:  #e9f7ef; --green-bd:  #cdeedb; --green-fg:  #1b7a43; --green-dot: #22c55e;
+  --amber-bg:  #fff5e2; --amber-bd:  #fbe3b5; --amber-fg:  #965800; --amber-dot: #f59e0b;
+  --red-bg:    #fff0f0; --red-bd:    #fbd5d5; --red-fg:    #c42f2d; --red-dot:   #ef4444;
+  --blue-bg:   #ecf3ff; --blue-bd:   #d4e3fd; --blue-fg:   #2a5ec4;
+  --teal-bg:   #e6f6f5; --teal-bd:   #c8ebe8; --teal-fg:   #0f766e;
+  --gray-bg:   #f2f2f4; --gray-bd:   #e4e4e8; --gray-fg:   #5c5c66;
+
+  --hatch: rgba(23, 23, 28, .06);
+  --scrim: rgba(23, 23, 28, .28);
+
+  --r-frame: 22px;
+  --r-card: 16px;
+  --r-inner: 12px;
+  --r-control: 10px;
+  --r-pill: 999px;
+
+  --shadow-xs: 0 1px 2px rgba(16, 16, 24, .04);
+  --shadow-sm: 0 1px 2px rgba(16, 16, 24, .05), 0 1px 1px rgba(16, 16, 24, .03);
+  --shadow-md: 0 4px 12px -4px rgba(16, 16, 24, .10), 0 1px 2px rgba(16, 16, 24, .04);
+  --shadow-lg: 0 24px 48px -16px rgba(16, 16, 24, .22), 0 2px 6px rgba(16, 16, 24, .06);
+  --shadow-frame: 0 1px 2px rgba(16, 16, 24, .04), 0 12px 40px -12px rgba(16, 16, 24, .10);
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+[data-theme="dark"] {
+  --canvas: #0b0b0d;
+  --sidebar: #131316;
+  --surface: #18181c;
+  --surface-2: #1e1e23;
+  --surface-3: #25252b;
+  --border: #2a2a31;
+  --border-strong: #36363e;
+  --ink: #f3f3f5;
+  --ink-2: #b6b6be;
+  --ink-3: #7d7d87;
+  --ink-inverse: #111114;
+
+  --accent: #9d87ff;
+  --accent-hover: #b09eff;
+  --accent-soft: rgba(157, 135, 255, .14);
+  --accent-ring: rgba(157, 135, 255, .24);
+
+  --violet-bg: rgba(157,135,255,.14); --violet-bd: rgba(157,135,255,.24); --violet-fg: #c3b6ff;
+  --pink-bg:   rgba(244,114,152,.13); --pink-bd:   rgba(244,114,152,.24); --pink-fg:   #f6a5bd;
+  --green-bg:  rgba(34,197,94,.13);   --green-bd:  rgba(34,197,94,.24);   --green-fg:  #79dca0;
+  --amber-bg:  rgba(245,158,11,.13);  --amber-bd:  rgba(245,158,11,.24);  --amber-fg:  #f5c26b;
+  --red-bg:    rgba(239,68,68,.13);   --red-bd:    rgba(239,68,68,.26);   --red-fg:    #ff9a98;
+  --blue-bg:   rgba(96,150,255,.13);  --blue-bd:   rgba(96,150,255,.24);  --blue-fg:   #9cc0ff;
+  --teal-bg:   rgba(45,212,191,.12);  --teal-bd:   rgba(45,212,191,.22);  --teal-fg:   #7fe0d3;
+  --gray-bg:   rgba(255,255,255,.06); --gray-bd:   rgba(255,255,255,.10); --gray-fg:   #b6b6be;
+
+  --hatch: rgba(255, 255, 255, .05);
+  --scrim: rgba(0, 0, 0, .5);
+
+  --shadow-xs: 0 1px 2px rgba(0,0,0,.3);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.35);
+  --shadow-md: 0 6px 16px -6px rgba(0,0,0,.5);
+  --shadow-lg: 0 24px 48px -16px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.04);
+  --shadow-frame: 0 0 0 1px rgba(255,255,255,.02);
+}
+
+/* ============ Base ============ */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  padding: 20px;
+  transition: background .2s;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 15px; height: 15px; }
+svg.i.xs { width: 13px; height: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* ============ App frame ============ */
+.app {
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-frame);
+  box-shadow: var(--shadow-frame);
+  overflow: hidden;
+  min-height: calc(100vh - 40px);
+}
+
+/* ============ Sidebar ============ */
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  padding: 18px 14px 14px;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; align-self: start;
+  height: calc(100vh - 42px);
+}
+.brand { display: flex; align-items: center; gap: 11px; padding: 2px 6px 16px; }
+.brand-logo { width: 38px; height: 38px; border-radius: 11px; background: var(--ink); color: var(--ink-inverse); display: grid; place-items: center; }
+.brand-name { font-weight: 650; font-size: 15.5px; letter-spacing: -.01em; }
+.brand-sub { font-size: 12.5px; color: var(--ink-3); }
+.brand .chev { margin-left: auto; color: var(--ink-3); }
+
+.search {
+  display: flex; align-items: center; gap: 9px;
+  height: 40px; padding: 0 8px 0 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-inner);
+  color: var(--ink-3); box-shadow: var(--shadow-xs);
+}
+.search span { flex: 1; font-size: 14px; }
+kbd { font-family: var(--font); font-size: 11.5px; color: var(--ink-3); background: var(--surface-3); border-radius: 6px; padding: 2px 6px; }
+
+.nav { flex: 1; overflow-y: auto; margin: 6px -4px 0; padding: 0 4px; }
+.nav-title { font-size: 12.5px; color: var(--ink-3); font-weight: 500; padding: 18px 10px 6px; }
+.nav-item {
+  display: flex; align-items: center; gap: 11px;
+  height: 38px; padding: 0 10px; margin: 1px 0;
+  border-radius: var(--r-control); border: 1px solid transparent;
+  color: var(--ink-2); font-size: 14.5px; text-decoration: none; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.nav-item:hover { background: var(--surface-3); color: var(--ink); }
+.nav-item.active { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-sm); color: var(--ink); font-weight: 550; }
+.nav-item.active svg { color: var(--accent); }
+.nav-item .count { margin-left: auto; }
+
+.side-card {
+  margin-top: 10px; background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--r-card); padding: 10px;
+}
+.side-card-head { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); padding: 2px 4px 9px; }
+.side-card-body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-inner); padding: 12px 13px; box-shadow: var(--shadow-xs); }
+.side-card-body .t { font-weight: 600; font-size: 14.5px; }
+.side-card-body .s { color: var(--ink-3); font-size: 12.5px; margin-top: 2px; }
+.stack-bar { display: flex; height: 6px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 12px 0 10px; }
+.stack-bar i { display: block; }
+
+.user-row { display: flex; align-items: center; gap: 11px; padding: 14px 6px 2px; margin-top: 10px; border-top: 1px solid var(--border); }
+.user-row .n { font-weight: 600; font-size: 14px; }
+.user-row .s { font-size: 12.5px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+.user-row .more { margin-left: auto; color: var(--ink-3); }
+
+/* ============ Main ============ */
+.main { padding: 28px 32px 48px; min-width: 0; }
+.page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+.page-title { font-size: 25px; font-weight: 700; letter-spacing: -.02em; margin: 0; line-height: 1.25; }
+.page-sub { color: var(--ink-3); font-size: 14.5px; margin-top: 3px; }
+.page-head .tools { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* ============ Card ============ */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-xs); }
+.card-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px 0; }
+.card-title { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.card-desc { font-size: 13px; color: var(--ink-3); }
+.card-body { padding: 16px 20px 20px; }
+
+/* ============ KPI strip ============ */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 20px; }
+.kpi { padding: 18px 22px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 4px 12px; container-type: inline-size; min-width: 0; }
+.kpi > svg { justify-self: end; }
+@container (max-width: 300px) { .kpi > svg { display: none; } }
+.delta, .pill, .acct .n { white-space: nowrap; }
+.kpi + .kpi { border-left: 1px solid var(--border); }
+.kpi-label { grid-column: 1 / -1; color: var(--ink-2); font-size: 14px; }
+.kpi-value { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.kpi-value small { font-size: 15px; color: var(--ink-3); font-weight: 500; margin-left: -6px; }
+
+/* ============ Pills / badges ============ */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px; border-radius: 8px;
+  font-size: 12.5px; font-weight: 550; white-space: nowrap;
+  background: var(--gray-bg); color: var(--gray-fg); border: 1px solid var(--gray-bd);
+}
+.pill.round { border-radius: var(--r-pill); }
+.pill.sm { height: 21px; padding: 0 7px; font-size: 12px; border-radius: 7px; }
+.pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.violet { background: var(--violet-bg); color: var(--violet-fg); border-color: var(--violet-bd); }
+.pill.pink   { background: var(--pink-bg);   color: var(--pink-fg);   border-color: var(--pink-bd); }
+.pill.green  { background: var(--green-bg);  color: var(--green-fg);  border-color: var(--green-bd); }
+.pill.green .dot { background: var(--green-dot); }
+.pill.amber  { background: var(--amber-bg);  color: var(--amber-fg);  border-color: var(--amber-bd); }
+.pill.amber .dot { background: var(--amber-dot); }
+.pill.red    { background: var(--red-bg);    color: var(--red-fg);    border-color: var(--red-bd); }
+.pill.red .dot { background: var(--red-dot); }
+.pill.blue   { background: var(--blue-bg);   color: var(--blue-fg);   border-color: var(--blue-bd); }
+.pill.teal   { background: var(--teal-bg);   color: var(--teal-fg);   border-color: var(--teal-bd); }
+.pill.ghost  { background: var(--surface); }
+.pill.hatched {
+  background-color: var(--surface-2);
+  background-image: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 7px);
+}
+.pill.mono { font-family: var(--mono); font-weight: 500; font-size: 12px; }
+.count {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px;
+  border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 650;
+}
+.count.neutral { background: var(--surface-3); color: var(--ink-2); }
+.delta { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.delta.up { background: var(--green-bg); color: var(--green-fg); }
+.delta.down { background: var(--red-bg); color: var(--red-fg); }
+.delta.neutral { background: var(--violet-bg); color: var(--violet-fg); }
+
+/* ============ Avatars ============ */
+.av {
+  width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 650; border: 2px solid var(--surface); flex: none;
+}
+.av.lg { width: 36px; height: 36px; font-size: 14px; }
+.av.sm { width: 24px; height: 24px; font-size: 11px; }
+.av.c1 { background: #e3e2ff; color: #4b44c9; }
+.av.c2 { background: #ffdbe5; color: #b02552; }
+.av.c3 { background: #d6f5e0; color: #17733f; }
+.av.c4 { background: #d9f3ee; color: #0d6f66; }
+.av.c5 { background: #e8ddff; color: #6a35c6; }
+.av.c6 { background: #ffe9cc; color: #94570a; }
+[data-theme="dark"] .av.c1 { background: #2e2c5c; color: #c6c3ff; }
+[data-theme="dark"] .av.c2 { background: #4f2433; color: #ffb3c8; }
+[data-theme="dark"] .av.c3 { background: #1f4630; color: #9be5b6; }
+[data-theme="dark"] .av.c4 { background: #1b423e; color: #94e4d9; }
+[data-theme="dark"] .av.c5 { background: #3a2a5e; color: #d2bfff; }
+[data-theme="dark"] .av.c6 { background: #4a3417; color: #ffd08f; }
+.av-stack { display: inline-flex; }
+.av-stack .av + .av { margin-left: -8px; }
+
+/* ============ Buttons ============ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 38px; padding: 0 15px; border-radius: var(--r-control);
+  font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow-xs);
+  transition: background .15s, border-color .15s, box-shadow .15s, transform .05s;
+}
+.btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--accent-ring); border-color: var(--accent); }
+.btn.primary { background: var(--ink); color: var(--ink-inverse); border-color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.08); }
+.btn.primary:hover { opacity: .9; }
+.btn.accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.accent:hover { background: var(--accent-hover); }
+[data-theme="dark"] .btn.accent { color: #120d2b; }
+.btn.soft { background: var(--accent-soft); color: var(--accent); border-color: transparent; box-shadow: none; }
+.btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--ink-2); }
+.btn.ghost:hover { background: var(--surface-3); color: var(--ink); }
+.btn.danger { background: var(--surface); color: var(--red-fg); border-color: var(--red-bd); }
+.btn.danger:hover { background: var(--red-bg); }
+.btn.sm { height: 32px; padding: 0 11px; font-size: 13px; border-radius: 9px; gap: 6px; }
+.btn.icon { width: 38px; padding: 0; }
+.btn.sm.icon { width: 32px; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); box-shadow: var(--shadow-xs); overflow: hidden; }
+.btn-group button { height: 36px; padding: 0 12px; border: 0; background: none; cursor: pointer; color: var(--ink-2); display: grid; place-items: center; }
+.btn-group button + button { border-left: 1px solid var(--border); }
+.btn-group .label { font-weight: 600; color: var(--ink); padding: 0 16px; }
+
+/* ============ Segmented ============ */
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-3); border: 1px solid var(--border); border-radius: 12px; }
+.seg button {
+  height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: none; cursor: pointer;
+  color: var(--ink-3); font-size: 14px; font-weight: 550; display: inline-flex; align-items: center; gap: 6px;
+}
+.seg button:hover { color: var(--ink); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); font-weight: 600; }
+.seg.sm button { height: 26px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
+
+/* ============ Form ============ */
+.field { display: flex; flex-direction: column; gap: 7px; }
+.field label { font-size: 13.5px; font-weight: 550; color: var(--ink); }
+.field .help { font-size: 12.5px; color: var(--ink-3); }
+.field .err { font-size: 12.5px; color: var(--red-fg); }
+.input, .select, .textarea {
+  height: 40px; width: 100%; padding: 0 13px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-control);
+  font-size: 14px; color: var(--ink); outline: none; box-shadow: var(--shadow-xs);
+  transition: border-color .15s, box-shadow .15s;
+}
+.input::placeholder, .textarea::placeholder { color: var(--ink-3); }
+.input:hover, .select:hover { border-color: var(--ink-3); }
+.input:focus, .input.focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-ring); }
+.input.invalid { border-color: var(--red-fg); box-shadow: 0 0 0 4px var(--red-bg); }
+.textarea { height: 84px; padding: 10px 13px; resize: none; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+.select { appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8b94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; }
+.input-icon { position: relative; }
+.input-icon svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-3); }
+.input-icon .input { padding-left: 37px; }
+.input-icon kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); }
+
+.check { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; color: var(--ink); cursor: pointer; user-select: none; }
+.check input { display: none; }
+.check .box { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--border-strong); background: var(--surface); display: grid; place-items: center; transition: all .15s; }
+.check .box svg { width: 12px; height: 12px; stroke: #fff; stroke-width: 3; opacity: 0; }
+.check input:checked + .box { background: var(--accent); border-color: var(--accent); }
+.check input:checked + .box svg { opacity: 1; }
+.check.radio .box { border-radius: 50%; }
+.check.radio input:checked + .box { background: var(--surface); border: 5px solid var(--accent); }
+
+.toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; }
+.toggle input { display: none; }
+.toggle .track { width: 38px; height: 22px; border-radius: 99px; background: var(--border-strong); position: relative; transition: background .2s; }
+.toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+.toggle input:checked + .track { background: var(--accent); }
+.toggle input:checked + .track::after { transform: translateX(16px); }
+
+/* ============ Table ============ */
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.toolbar .grow { flex: 1; }
+.chip-filter {
+  height: 32px; padding: 0 12px; border-radius: var(--r-pill); border: 1px dashed var(--border-strong);
+  background: none; color: var(--ink-2); font-size: 13px; font-weight: 550; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.chip-filter.on { border-style: solid; background: var(--accent-soft); color: var(--accent); border-color: var(--violet-bd); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 920px; }
+th {
+  text-align: left; font-size: 12.5px; font-weight: 550; color: var(--ink-3);
+  padding: 11px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; background: var(--surface-2);
+}
+th:first-child, td:first-child { padding-left: 20px; }
+th:last-child, td:last-child { padding-right: 18px; }
+td { padding: 13px 14px; border-bottom: 1px solid var(--border); font-size: 14px; vertical-align: middle; }
+tbody tr { transition: background .12s; }
+tbody tr:hover { background: var(--surface-2); }
+tbody tr.selected { background: var(--accent-soft); }
+tbody tr:last-child td { border-bottom: 0; }
+.acct { display: flex; align-items: center; gap: 11px; }
+.acct .n { font-weight: 600; font-size: 14px; }
+.acct .s { font-size: 12.5px; color: var(--ink-3); }
+.quota { display: flex; flex-direction: column; gap: 6px; min-width: 150px; }
+.quota .row { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-3); }
+.quota .row b { color: var(--ink); font-weight: 600; }
+.bar { height: 6px; background: var(--surface-3); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.bar.hatched { background-color: var(--surface-3); background-image: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 7px); }
+.bar.hatched i { background: var(--amber-dot); opacity: .7; }
+.muted { color: var(--ink-3); }
+.table-foot { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--border); font-size: 13px; color: var(--ink-3); }
+.table-foot .grow { flex: 1; }
+.pager { display: flex; gap: 4px; }
+.pager button { min-width: 32px; height: 32px; border-radius: 9px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink-2); font-size: 13px; font-weight: 550; display: grid; place-items: center; }
+.pager button:hover { background: var(--surface-3); }
+.pager button.on { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-sm); color: var(--ink); }
+
+/* ============ Specimen ============ */
+.section-title { display: flex; align-items: baseline; gap: 12px; margin: 40px 0 16px; }
+.section-title h2 { font-size: 19px; font-weight: 700; letter-spacing: -.015em; margin: 0; }
+.section-title span { color: var(--ink-3); font-size: 13.5px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.spec-label { font-size: 12.5px; color: var(--ink-3); font-weight: 550; margin: 18px 0 10px; }
+.spec-label:first-child { margin-top: 0; }
+.row-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+
+/* tabs */
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border); }
+.tabs button { background: none; border: 0; padding: 0 0 11px; font-size: 14px; font-weight: 550; color: var(--ink-3); cursor: pointer; position: relative; display: inline-flex; gap: 7px; align-items: center; }
+.tabs button.on { color: var(--ink); }
+.tabs button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--ink); }
+
+/* alerts */
+.alert { display: flex; gap: 12px; padding: 13px 15px; border-radius: var(--r-inner); border: 1px solid; font-size: 13.5px; line-height: 1.55; }
+.alert .t { font-weight: 650; margin-bottom: 2px; }
+.alert svg { margin-top: 1px; }
+.alert.info { background: var(--violet-bg); border-color: var(--violet-bd); color: var(--violet-fg); }
+.alert.warn { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-fg); }
+.alert.err { background: var(--red-bg); border-color: var(--red-bd); color: var(--red-fg); }
+.alert p { margin: 0; color: var(--ink-2); }
+
+/* toast */
+.toast { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 12px; border-radius: 14px; background: var(--ink); color: var(--ink-inverse); box-shadow: var(--shadow-lg); font-size: 14px; max-width: 380px; }
+.toast .ic { width: 28px; height: 28px; border-radius: 9px; background: rgba(255,255,255,.12); display: grid; place-items: center; color: #6ee7a0; }
+[data-theme="dark"] .toast .ic { background: rgba(0,0,0,.08); color: #15803d; }
+.toast .s { opacity: .6; font-size: 12.5px; }
+.toast .x { margin-left: auto; opacity: .55; }
+
+/* tooltip */
+.tip-demo { position: relative; display: inline-block; margin-top: 44px; }
+.tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--ink-inverse); font-size: 12.5px; font-weight: 500; padding: 6px 10px; border-radius: 8px; white-space: nowrap; box-shadow: var(--shadow-md); }
+.tip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--ink); }
+
+/* empty */
+.empty { text-align: center; padding: 26px 16px; border: 1px dashed var(--border-strong); border-radius: var(--r-inner); background-color: var(--surface-2); background-image: repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 9px); }
+.empty .ic { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 13px; background: var(--surface); border: 1px solid var(--border); display: grid; place-items: center; color: var(--ink-2); box-shadow: var(--shadow-sm); }
+.empty .t { font-weight: 650; font-size: 14.5px; }
+.empty .s { color: var(--ink-3); font-size: 13px; margin: 3px 0 14px; }
+
+/* modal */
+.modal-stage { position: relative; border-radius: var(--r-card); background: var(--scrim); padding: 34px 24px; display: grid; place-items: center; overflow: hidden; }
+.modal { width: 100%; max-width: 440px; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow-lg); border: 1px solid var(--border); }
+.modal-head { display: flex; gap: 12px; padding: 20px 20px 0; }
+.modal-head .ic { width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.modal-head h3 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; }
+.modal-head p { margin: 3px 0 0; color: var(--ink-3); font-size: 13.5px; }
+.modal-head .x { margin-left: auto; }
+.modal-body { padding: 18px 20px; display: grid; gap: 14px; }
+.modal-foot { display: flex; gap: 10px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 18px 18px; }
+.option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-inner); cursor: pointer; }
+.option.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-ring); }
+.option .t { font-weight: 600; font-size: 14px; }
+.option .s { font-size: 12.5px; color: var(--ink-3); }
+.option .r { margin-left: auto; }
+
+/* list rows (log stream) */
+.list-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.list-row + .list-row { border-top: 1px solid var(--border); }
+.list-row .ic { width: 34px; height: 34px; border-radius: 10px; background: var(--surface-3); display: grid; place-items: center; color: var(--ink-2); flex: none; }
+.list-row .t { font-weight: 600; font-size: 14px; }
+.list-row .s { font-size: 12.5px; color: var(--ink-3); }
+.list-row .r { margin-left: auto; text-align: right; }
+
+/* palette swatches */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.sw { border: 1px solid var(--border); border-radius: var(--r-inner); overflow: hidden; font-size: 12px; }
+.sw i { display: block; height: 44px; }
+.sw div { padding: 7px 9px; }
+.sw b { display: block; font-weight: 600; font-size: 12.5px; }
+.sw span { color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
+.type-row { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; border-top: 1px solid var(--border); }
+.type-row:first-child { border-top: 0; }
+.type-row .meta { width: 108px; flex: none; color: var(--ink-3); font-family: var(--mono); font-size: 11.5px; }
+
+/* ============ Responsive ============ */
+@media (max-width: 1180px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(3) { border-left: 0; }
+  .kpi:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .grid2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 920px) {
+  body { padding: 0; }
+  .app { grid-template-columns: 72px minmax(0, 1fr); border-radius: 0; border: 0; }
+  .sidebar { padding: 16px 10px; height: 100vh; }
+  .brand > div, .brand .chev, .search span, .search kbd, .nav-title, .nav-item span, .nav-item .count, .side-card, .user-row > div, .user-row .more { display: none; }
+  .brand { padding: 2px 6px 14px; justify-content: center; }
+  .search { justify-content: center; padding: 0; }
+  .nav-item { justify-content: center; padding: 0; }
+  .nav-title { display: block; font-size: 0; height: 1px; padding: 0; margin: 12px 8px; background: var(--border); }
+  .user-row { justify-content: center; }
+  .main { padding: 22px 18px 40px; }
+  .form-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: 1fr; }
+  .kpi + .kpi { border-left: 0; border-top: 1px solid var(--border); }
+  .page-head .tools { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3zM12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
+    <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <!-- ================= Sidebar ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo"><svg class="i" style="width:20px;height:20px;stroke-width:2.2"><use href="#i-zap"/></svg></div>
+      <div>
+        <div class="brand-name">Claude Gateway</div>
+        <div class="brand-sub">平台管理员</div>
+      </div>
+      <svg class="i sm chev"><use href="#i-updown"/></svg>
+    </div>
+
+    <div class="search"><svg class="i sm"><use href="#i-search"/></svg><span>搜索</span><kbd>⌘K</kbd></div>
+
+    <nav class="nav">
+      <div class="nav-title">运营</div>
+      <a class="nav-item"><svg class="i"><use href="#i-grid"/></svg><span>总览</span></a>
+      <a class="nav-item active"><svg class="i"><use href="#i-server"/></svg><span>账号池</span><em class="count">142</em></a>
+      <a class="nav-item"><svg class="i"><use href="#i-archive"/></svg><span>已归档账号</span></a>
+      <a class="nav-item"><svg class="i"><use href="#i-layers"/></svg><span>账号组</span><em class="count neutral">8</em></a>
+      <a class="nav-item"><svg class="i"><use href="#i-users"/></svg><span>用户与客户端</span></a>
+      <div class="nav-title">监控</div>
+      <a class="nav-item"><svg class="i"><use href="#i-list"/></svg><span>请求日志</span></a>
+      <a class="nav-item"><svg class="i"><use href="#i-activity"/></svg><span>指标</span></a>
+      <a class="nav-item"><svg class="i"><use href="#i-bell"/></svg><span>告警中心</span><em class="count" style="background:var(--red-bg);color:var(--red-fg)">3</em></a>
+      <a class="nav-item"><svg class="i"><use href="#i-shield"/></svg><span>审计日志</span></a>
+      <a class="nav-item"><svg class="i"><use href="#i-sliders"/></svg><span>系统</span></a>
+    </nav>
+
+    <div class="side-card">
+      <div class="side-card-head"><span style="width:7px;height:7px;border-radius:50%;background:var(--green-dot)"></span>号池状态 · 实时</div>
+      <div class="side-card-body">
+        <div class="t num">128 <span class="muted" style="font-weight:500">/ 142 可用</span></div>
+        <div class="s">9 冷却中 · 5 异常</div>
+        <div class="stack-bar">
+          <i style="flex:128;background:var(--green-dot)"></i>
+          <i style="flex:9;background:var(--amber-dot)"></i>
+          <i style="flex:5;background:var(--red-dot)"></i>
+        </div>
+        <div class="row-wrap" style="justify-content:space-between">
+          <span class="av-stack"><span class="av sm c1">O</span><span class="av sm c2">A</span><span class="av sm c3">D</span></span>
+          <button class="btn sm">查看</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="user-row">
+      <span class="av lg c1">Y</span>
+      <div>
+        <div class="n">yukaijun</div>
+        <div class="s"><span style="width:7px;height:7px;border-radius:50%;background:var(--green-dot)"></span>超级管理员</div>
+      </div>
+      <svg class="i sm more"><use href="#i-more"/></svg>
+    </div>
+  </aside>
+
+  <!-- ================= Main ================= -->
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">账号池</h1>
+        <div class="page-sub">OAuth 账号调度与健康 · 服务端分页</div>
+      </div>
+      <div class="tools">
+        <div class="seg sm" id="theme-seg">
+          <button data-theme-v="light" class="on"><svg class="i xs"><use href="#i-sun"/></svg>明亮</button>
+          <button data-theme-v="system"><svg class="i xs"><use href="#i-monitor"/></svg>系统</button>
+          <button data-theme-v="dark"><svg class="i xs"><use href="#i-moon"/></svg>暗色</button>
+        </div>
+        <div class="btn-group">
+          <button><svg class="i sm"><use href="#i-left"/></svg></button>
+          <button class="label">今日</button>
+          <button><svg class="i sm"><use href="#i-right"/></svg></button>
+        </div>
+        <div class="seg">
+          <button class="on">列表</button>
+          <button>卡片</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI strip -->
+    <div class="card kpis">
+      <div class="kpi">
+        <div class="kpi-label">24h 请求</div>
+        <div class="kpi-value num">48,213 <span class="delta up">+12%</span></div>
+        <svg width="78" height="34" viewBox="0 0 78 34">
+          <rect x="2" y="18" width="8" height="16" rx="2.5" fill="var(--violet-bd)"/>
+          <rect x="14" y="10" width="8" height="24" rx="2.5" fill="var(--violet-bd)"/>
+          <rect x="26" y="22" width="8" height="12" rx="2.5" fill="var(--violet-bd)"/>
+          <rect x="38" y="14" width="8" height="20" rx="2.5" fill="var(--violet-bd)"/>
+          <rect x="50" y="4" width="8" height="30" rx="2.5" fill="var(--accent)"/>
+          <rect x="62" y="16" width="8" height="18" rx="2.5" fill="var(--violet-bd)"/>
+        </svg>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">24h 成功率</div>
+        <div class="kpi-value num">99.42<small>%</small> <span class="delta up">+0.3</span></div>
+        <svg width="80" height="34" viewBox="0 0 80 34" fill="none">
+          <path d="M2 26 C12 24 16 28 24 22 S38 22 44 16 S58 14 64 10 S72 6 76 5" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="76" cy="5" r="3.2" fill="var(--surface)" stroke="var(--accent)" stroke-width="2"/>
+        </svg>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">24h 限流</div>
+        <div class="kpi-value num">37 <span class="delta down">+9</span></div>
+        <svg width="80" height="34" viewBox="0 0 80 34" fill="none">
+          <path d="M2 24 C10 26 16 20 24 22 S36 12 44 18 S58 8 64 12 S72 16 76 9" stroke="var(--red-fg)" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="76" cy="9" r="3.2" fill="var(--surface)" stroke="var(--red-fg)" stroke-width="2"/>
+        </svg>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">今日额度</div>
+        <div class="kpi-value num">$1,284 <span class="delta neutral">加权 · 今日</span></div>
+        <svg width="70" height="12" viewBox="0 0 70 12">
+          <circle cx="5" cy="6" r="4" fill="var(--violet-bd)"/><circle cx="15" cy="6" r="4" fill="var(--violet-bd)"/>
+          <circle cx="25" cy="6" r="4" fill="var(--violet-bd)"/><circle cx="35" cy="6" r="4" fill="var(--accent)" opacity=".6"/>
+          <circle cx="45" cy="6" r="4" fill="var(--accent)" opacity=".8"/><circle cx="55" cy="6" r="4" fill="var(--accent)"/>
+          <circle cx="65" cy="6" r="4" fill="var(--accent)"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Table card -->
+    <div class="card">
+      <div class="toolbar">
+        <div class="input-icon" style="width:260px">
+          <svg class="i sm"><use href="#i-search"/></svg>
+          <input class="input" placeholder="搜索邮箱、备注或 ID" style="height:36px">
+        </div>
+        <select class="select" style="width:150px;height:36px"><option>全部分组</option></select>
+        <button class="chip-filter on"><svg class="i xs"><use href="#i-check"/></svg>可用</button>
+        <button class="chip-filter"><svg class="i xs"><use href="#i-plus"/></svg>冷却中</button>
+        <button class="chip-filter"><svg class="i xs"><use href="#i-plus"/></svg>Token 异常</button>
+        <div class="grow"></div>
+        <button class="btn sm ghost"><svg class="i sm"><use href="#i-columns"/></svg>列</button>
+        <button class="btn sm"><svg class="i sm"><use href="#i-refresh"/></svg>刷新本页用量</button>
+        <button class="btn sm primary"><svg class="i sm"><use href="#i-plus"/></svg>添加账号</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></th>
+              <th>账号</th><th>分组</th><th>状态</th><th>24h 请求</th><th>成功率</th><th>今日额度</th><th>并发</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></td>
+              <td><div class="acct"><span class="av lg c1">O</span><div><div class="n">ops-team-01@anth…</div><div class="s">OAuth · Native · 平台自有</div></div></div></td>
+              <td><span class="pill violet">Max 主力</span></td>
+              <td><span class="pill green round"><span class="dot"></span>可用</span></td>
+              <td class="num">6,412</td>
+              <td class="num">99.8%</td>
+              <td><div class="quota"><div class="row"><b class="num">$182.40</b><span class="num">61%</span></div><div class="bar"><i style="width:61%"></i></div></div></td>
+              <td class="num">3 <span class="muted">/ 8</span></td>
+              <td><button class="btn sm ghost icon"><svg class="i sm"><use href="#i-more"/></svg></button></td>
+            </tr>
+            <tr class="selected">
+              <td><label class="check"><input type="checkbox" checked><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></td>
+              <td><div class="acct"><span class="av lg c2">A</span><div><div class="n">alpha-max-07@pro…</div><div class="s">OAuth · Docker · 供应商 A</div></div></div></td>
+              <td><span class="pill pink">供应商 A</span></td>
+              <td><span class="pill green round"><span class="dot"></span>可用</span></td>
+              <td class="num">4,980</td>
+              <td class="num">99.1%</td>
+              <td><div class="quota"><div class="row"><b class="num">$96.10</b><span class="num">34%</span></div><div class="bar"><i style="width:34%"></i></div></div></td>
+              <td class="num">5 <span class="muted">/ 8</span></td>
+              <td><button class="btn sm ghost icon"><svg class="i sm"><use href="#i-more"/></svg></button></td>
+            </tr>
+            <tr>
+              <td><label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></td>
+              <td><div class="acct"><span class="av lg c6">D</span><div><div class="n">dev-pool-22@team…</div><div class="s">OAuth · Native · 共享池</div></div></div></td>
+              <td><span class="pill">共享池（无分组）</span></td>
+              <td><span class="pill amber round hatched"><svg class="i xs"><use href="#i-lock"/></svg>冷却中 · 14m</span></td>
+              <td class="num">2,107</td>
+              <td class="num">96.4%</td>
+              <td><div class="quota"><div class="row"><b class="num">$240.00</b><span class="num">100%</span></div><div class="bar hatched"><i style="width:100%"></i></div></div></td>
+              <td class="num">0 <span class="muted">/ 6</span></td>
+              <td><button class="btn sm ghost icon"><svg class="i sm"><use href="#i-more"/></svg></button></td>
+            </tr>
+            <tr>
+              <td><label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></td>
+              <td><div class="acct"><span class="av lg c3">K</span><div><div class="n">key-relay-03</div><div class="s">API Key · 平台自有</div></div></div></td>
+              <td><span class="pill teal">Fable 专线</span></td>
+              <td><span class="pill red round"><span class="dot"></span>Token 异常</span></td>
+              <td class="num">318</td>
+              <td class="num" style="color:var(--red-fg)">71.2%</td>
+              <td><div class="quota"><div class="row"><b class="num">$12.80</b><span class="num">8%</span></div><div class="bar"><i style="width:8%"></i></div></div></td>
+              <td class="num">0 <span class="muted">/ 4</span></td>
+              <td><button class="btn sm ghost icon"><svg class="i sm"><use href="#i-more"/></svg></button></td>
+            </tr>
+            <tr>
+              <td><label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span></label></td>
+              <td><div class="acct"><span class="av lg c4">S</span><div><div class="n">standby-11@corp…</div><div class="s">OAuth · Native · 从未使用</div></div></div></td>
+              <td><span class="pill blue">备用</span></td>
+              <td><span class="pill round"><span class="dot"></span>已停用</span></td>
+              <td class="num muted">—</td>
+              <td class="num muted">—</td>
+              <td><div class="quota"><div class="row"><b class="num">$0.00</b><span class="num">0%</span></div><div class="bar"><i style="width:0"></i></div></div></td>
+              <td class="num">0 <span class="muted">/ 4</span></td>
+              <td><button class="btn sm ghost icon"><svg class="i sm"><use href="#i-more"/></svg></button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-foot">
+        <span class="num">1–20 / 142 条 · 已选 1</span>
+        <div class="grow"></div>
+        <div class="pager">
+          <button><svg class="i sm"><use href="#i-left"/></svg></button>
+          <button class="on">1</button><button>2</button><button>3</button><button>…</button><button>8</button>
+          <button><svg class="i sm"><use href="#i-right"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= Specimen ================= -->
+    <div class="section-title"><h2>组件样板</h2><span>所有页面共用的基础组件，改版后统一使用这一套</span></div>
+
+    <div class="grid2">
+      <!-- Buttons -->
+      <div class="card"><div class="card-head"><div class="card-title">按钮</div></div><div class="card-body">
+        <div class="spec-label">层级</div>
+        <div class="row-wrap">
+          <button class="btn primary"><svg class="i sm"><use href="#i-check"/></svg>保存</button>
+          <button class="btn accent">开始切换</button>
+          <button class="btn">取消</button>
+          <button class="btn soft">刷新用量</button>
+          <button class="btn ghost">更多</button>
+          <button class="btn danger">删除账号</button>
+        </div>
+        <div class="spec-label">尺寸与状态</div>
+        <div class="row-wrap">
+          <button class="btn sm primary">小号</button>
+          <button class="btn sm">小号次级</button>
+          <button class="btn icon"><svg class="i sm"><use href="#i-refresh"/></svg></button>
+          <button class="btn sm icon"><svg class="i sm"><use href="#i-copy"/></svg></button>
+          <button class="btn primary" disabled>禁用</button>
+          <button class="btn"><span class="spinner"></span>保存中…</button>
+        </div>
+        <div class="spec-label">分段 / 按钮组</div>
+        <div class="row-wrap">
+          <div class="seg"><button>Day</button><button class="on">7 天</button><button>30 天</button></div>
+          <div class="seg sm"><button class="on">用户视角</button><button>管理视角</button></div>
+        </div>
+      </div></div>
+
+      <!-- Tags -->
+      <div class="card"><div class="card-head"><div class="card-title">标签与状态</div></div><div class="card-body">
+        <div class="spec-label">状态</div>
+        <div class="row-wrap">
+          <span class="pill green round"><span class="dot"></span>可用</span>
+          <span class="pill amber round hatched"><svg class="i xs"><use href="#i-lock"/></svg>冷却中</span>
+          <span class="pill red round"><span class="dot"></span>Token 异常</span>
+          <span class="pill round"><span class="dot"></span>已停用</span>
+          <span class="pill violet round"><svg class="i xs"><use href="#i-check-circle"/></svg>已学</span>
+        </div>
+        <div class="spec-label">分组 / 类型</div>
+        <div class="row-wrap">
+          <span class="pill violet">Max 主力</span>
+          <span class="pill pink">供应商 A</span>
+          <span class="pill teal">Fable 专线</span>
+          <span class="pill blue">备用</span>
+          <span class="pill">共享池</span>
+          <span class="pill ghost">OAuth</span>
+          <span class="pill ghost">API Key</span>
+        </div>
+        <div class="spec-label">模型 / 计数 / 头像</div>
+        <div class="row-wrap">
+          <span class="pill mono">claude-fable-5-2</span>
+          <span class="pill mono sm">opus-5-5</span>
+          <span class="count">12</span><span class="count neutral">8</span>
+          <span class="delta up">+12%</span><span class="delta down">−3</span>
+          <span class="av-stack"><span class="av c1">L</span><span class="av c2">A</span><span class="av c3">M</span><span class="av c4">J</span><span class="av c5">T</span></span>
+        </div>
+      </div></div>
+
+      <!-- Form -->
+      <div class="card"><div class="card-head"><div class="card-title">表单控件</div></div><div class="card-body">
+        <div class="form-grid">
+          <div class="field"><label>账号备注</label><input class="input" value="ops-team-01"><span class="help">仅管理员可见</span></div>
+          <div class="field"><label>全局 RPM</label><input class="input focus num" value="120"><span class="help">聚焦状态</span></div>
+          <div class="field"><label>账号组</label><select class="select"><option>Max 主力</option></select></div>
+          <div class="field"><label>代理地址</label><input class="input invalid" value="socks5://10.0.0"><span class="err">地址格式不正确</span></div>
+          <div class="field" style="grid-column:1/-1"><label>System 重写规则</label><textarea class="textarea">^You are Claude Code.*$ → (keep)
+# 每行一条，RE2 语法</textarea></div>
+        </div>
+        <div class="row-wrap" style="gap:22px;margin-top:18px">
+          <label class="toggle"><input type="checkbox" checked><span class="track"></span>启用</label>
+          <label class="toggle"><input type="checkbox"><span class="track"></span>只读</label>
+          <label class="check"><input type="checkbox" checked><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span>会话</label>
+          <label class="check"><input type="checkbox"><span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M20 6 9 17l-5-5"/></svg></span>伪装</label>
+          <label class="check radio"><input type="radio" name="rt" checked><span class="box"></span>Native</label>
+          <label class="check radio"><input type="radio" name="rt"><span class="box"></span>Docker</label>
+        </div>
+      </div></div>
+
+      <!-- Modal -->
+      <div class="card"><div class="card-head"><div class="card-title">弹窗</div></div><div class="card-body">
+        <div class="modal-stage">
+          <div class="modal">
+            <div class="modal-head">
+              <div class="ic"><svg class="i"><use href="#i-swap"/></svg></div>
+              <div><h3>切换供应商</h3><p>已选 3 个账号，切换后立即生效</p></div>
+              <button class="btn sm ghost icon x"><svg class="i sm"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="modal-body">
+              <div class="option on"><span class="av c2">A</span><div><div class="t">供应商 A</div><div class="s">12 个账号 · 平均倍率 1.2×</div></div><svg class="i sm r" style="color:var(--accent)"><use href="#i-check-circle"/></svg></div>
+              <div class="option"><span class="av c4">B</span><div><div class="t">供应商 B</div><div class="s">7 个账号 · 平均倍率 1.0×</div></div></div>
+            </div>
+            <div class="modal-foot"><button class="btn">取消</button><button class="btn primary">开始切换</button></div>
+          </div>
+        </div>
+      </div></div>
+
+      <!-- Feedback -->
+      <div class="card"><div class="card-head"><div class="card-title">提示与反馈</div></div><div class="card-body" style="display:grid;gap:12px">
+        <div class="alert info"><svg class="i sm"><use href="#i-info"/></svg><div><div class="t">只读观察</div><p>仅展示前 20 条数据 · 手动刷新 · 敏感信息已脱敏</p></div></div>
+        <div class="alert warn"><svg class="i sm"><use href="#i-alert"/></svg><div><div class="t">不能混合覆盖</div><p>OAuth 账号和 API Key 账号的默认策略不同，请按账号类型分开选择。</p></div></div>
+        <div class="alert err"><svg class="i sm"><use href="#i-alert"/></svg><div><div class="t">保存失败</div><p>已保留上次成功的统计。</p></div></div>
+        <div class="row-wrap" style="align-items:flex-end;gap:24px">
+          <div class="toast"><div class="ic"><svg class="i sm"><use href="#i-check"/></svg></div><div><div>已保存 3 个账号</div><div class="s">策略已同步到调度器</div></div><svg class="i sm x"><use href="#i-x"/></svg></div>
+          <div class="tip-demo"><span class="tip">复制 Key</span><button class="btn icon"><svg class="i sm"><use href="#i-copy"/></svg></button></div>
+        </div>
+      </div></div>
+
+      <!-- Tabs / list / empty -->
+      <div class="card"><div class="card-head"><div class="card-title">选项卡、列表、空状态</div></div><div class="card-body">
+        <div class="tabs"><button class="on">概览</button><button>模型用量</button><button>策略 <span class="count neutral">4</span></button><button>运行日志</button></div>
+        <div style="margin-top:6px">
+          <div class="list-row"><div class="ic"><svg class="i sm"><use href="#i-refresh"/></svg></div><div><div class="t">自动刷新访问凭证</div><div class="s">dev-pool-22 · 2 分钟前</div></div><div class="r"><span class="pill green sm">成功</span></div></div>
+          <div class="list-row"><div class="ic"><svg class="i sm"><use href="#i-shield"/></svg></div><div><div class="t">保护 4 个账号进入冷却</div><div class="s">24h 限流阈值触发 · 14 分钟前</div></div><div class="r"><span class="pill amber sm">冷却</span></div></div>
+        </div>
+        <div class="empty" style="margin-top:12px">
+          <div class="ic"><svg class="i"><use href="#i-inbox"/></svg></div>
+          <div class="t">暂无告警规则</div>
+          <div class="s">创建规则后，异常会在这里汇总</div>
+          <button class="btn sm primary"><svg class="i sm"><use href="#i-plus"/></svg>新建规则</button>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- Tokens -->
+    <div class="section-title"><h2>设计变量</h2><span>颜色、字号、圆角——落到 CSS 变量里，暗色自动切换</span></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><div class="card-title">色板</div></div><div class="card-body">
+        <div class="swatches">
+          <div class="sw"><i style="background:var(--ink)"></i><div><b>Ink</b><span>主文字 / 主按钮</span></div></div>
+          <div class="sw"><i style="background:var(--accent)"></i><div><b>Accent</b><span>强调 / 选中</span></div></div>
+          <div class="sw"><i style="background:var(--surface-3)"></i><div><b>Surface</b><span>次级填充</span></div></div>
+          <div class="sw"><i style="background:var(--canvas)"></i><div><b>Canvas</b><span>页面底色</span></div></div>
+          <div class="sw"><i style="background:var(--violet-bg)"></i><div><b>Violet</b><span>信息 / 分组</span></div></div>
+          <div class="sw"><i style="background:var(--pink-bg)"></i><div><b>Pink</b><span>分组</span></div></div>
+          <div class="sw"><i style="background:var(--green-bg)"></i><div><b>Green</b><span>成功 / 可用</span></div></div>
+          <div class="sw"><i style="background:var(--amber-bg)"></i><div><b>Amber</b><span>警告 / 冷却</span></div></div>
+          <div class="sw"><i style="background:var(--red-bg)"></i><div><b>Red</b><span>错误 / 异常</span></div></div>
+          <div class="sw"><i style="background:var(--teal-bg)"></i><div><b>Teal</b><span>分组</span></div></div>
+        </div>
+      </div></div>
+      <div class="card"><div class="card-head"><div class="card-title">字号与圆角</div></div><div class="card-body">
+        <div class="type-row"><span class="meta">30 / 650</span><span style="font-size:30px;font-weight:650;letter-spacing:-.02em" class="num">48,213</span></div>
+        <div class="type-row"><span class="meta">25 / 700</span><span style="font-size:25px;font-weight:700;letter-spacing:-.02em">页面标题</span></div>
+        <div class="type-row"><span class="meta">15 / 650</span><span style="font-size:15px;font-weight:650">卡片标题</span></div>
+        <div class="type-row"><span class="meta">14 / 400</span><span>正文与表格内容</span></div>
+        <div class="type-row"><span class="meta">12.5 / 500</span><span style="font-size:12.5px;color:var(--ink-3)">辅助说明、表头</span></div>
+        <div class="row-wrap" style="margin-top:14px;gap:14px">
+          <div style="width:64px;height:44px;border:1px solid var(--border-strong);border-radius:22px;display:grid;place-items:center;font-size:11px;color:var(--ink-3)">22 外框</div>
+          <div style="width:64px;height:44px;border:1px solid var(--border-strong);border-radius:16px;display:grid;place-items:center;font-size:11px;color:var(--ink-3)">16 卡片</div>
+          <div style="width:64px;height:44px;border:1px solid var(--border-strong);border-radius:12px;display:grid;place-items:center;font-size:11px;color:var(--ink-3)">12 内块</div>
+          <div style="width:64px;height:44px;border:1px solid var(--border-strong);border-radius:10px;display:grid;place-items:center;font-size:11px;color:var(--ink-3)">10 控件</div>
+          <div style="width:64px;height:44px;border:1px solid var(--border-strong);border-radius:8px;display:grid;place-items:center;font-size:11px;color:var(--ink-3)">8 标签</div>
+        </div>
+      </div></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var mode = 'light';
+  function apply() { root.dataset.theme = mode === 'system' ? (mq.matches ? 'dark' : 'light') : mode; }
+  mq.addEventListener('change', apply);
+  document.querySelectorAll('#theme-seg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      mode = b.dataset.themeV; apply();
+      document.querySelectorAll('#theme-seg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+  });
+  document.querySelectorAll('.seg:not(#theme-seg)').forEach(function (seg) {
+    seg.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () { seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); });
+    });
+  });
+  document.querySelectorAll('.chip-filter').forEach(function (c) { c.addEventListener('click', function () { c.classList.toggle('on'); }); });
+})();
+</script>
+</body>
+</html>

@@ -71,7 +71,7 @@ return function CheckoutPage() {
                 children: m || "预览数据为空"
             }), n.jsx("button", {
                 onClick: () => s("/plans"),
-                className: "inline-flex items-center justify-center rounded-full bg-[var(--color-blue)] px-6 py-2 text-[14px] font-medium text-white hover:opacity-90",
+                className: "inline-flex items-center justify-center h-9 rounded-[10px] bg-[var(--primary)] px-5 text-[14px] font-semibold text-[var(--primary-foreground)] shadow-[var(--shadow-sm)] hover:opacity-90",
                 children: "返回套餐"
             })]
         })
@@ -88,7 +88,7 @@ return function CheckoutPage() {
             className: "mb-6 flex items-center gap-3",
             children: [n.jsxs("button", {
                 onClick: () => s("/plans"),
-                className: "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground",
+                className: "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[14px] text-muted-foreground hover:bg-muted hover:text-foreground",
                 children: [n.jsx("span", {
                     "aria-hidden": !0,
                     children: "←"
@@ -96,7 +96,7 @@ return function CheckoutPage() {
                     children: "返回套餐"
                 })]
             }), n.jsx("span", {
-                className: "text-[13px] text-muted-foreground",
+                className: "text-[14px] text-muted-foreground",
                 children: "/"
             }), n.jsx("h1", {
                 className: "text-[15px] font-medium text-foreground",
@@ -111,17 +111,17 @@ return function CheckoutPage() {
                     children: [n.jsxs("div", {
                         className: "mb-2 flex items-center gap-2",
                         children: [n.jsx("span", {
-                            className: `inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${y.tone}`,
+                            className: `inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] font-medium ${y.tone}`,
                             children: y.text
                         }), n.jsx("span", {
-                            className: "inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-[12px] text-muted-foreground",
+                            className: "inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-[13px] text-muted-foreground",
                             children: checkoutPlanTypes[i.plan.type]
                         })]
                     }), n.jsx("div", {
                         className: "truncate text-[20px] font-semibold text-foreground",
                         children: k
                     }), (o == null ? void 0 : o.description) && n.jsx("div", {
-                        className: "mt-1 text-[13px] text-muted-foreground",
+                        className: "mt-1 text-[14px] text-muted-foreground",
                         children: o!.description
                     })]
                 }), n.jsxs("div", {
@@ -130,7 +130,7 @@ return function CheckoutPage() {
                         className: "text-[32px] font-bold leading-none text-foreground",
                         children: checkoutAmount(j, D)
                     }), n.jsxs("div", {
-                        className: "mt-2 text-[12px] text-muted-foreground",
+                        className: "mt-2 text-[13px] text-muted-foreground",
                         children: ["应付 ¥", checkoutNumber(i.charge_cny), _ !== null && n.jsxs(n.Fragment, {
                             children: [" · ", "≈ $", checkoutNumber(_), "（汇率 1 USD = ¥", checkoutNumber(i.rate), "）"]
                         })]
@@ -140,7 +140,7 @@ return function CheckoutPage() {
         }), n.jsxs("section", {
             className: `${checkoutCardClass} mb-4 p-6`,
             children: [n.jsx("div", {
-                className: "mb-4 text-[13px] font-medium uppercase tracking-wide text-muted-foreground",
+                className: "mb-4 text-[14px] font-medium text-muted-foreground",
                 children: "本次操作"
             }), n.jsx("p", {
                 className: "mb-5 text-[16px] leading-relaxed text-foreground",
@@ -148,7 +148,7 @@ return function CheckoutPage() {
             }), i.details && i.details.length > 0 && n.jsx("dl", {
                 className: "overflow-hidden rounded-[10px] border border-border",
                 children: i.details.map((S, E) => n.jsxs("div", {
-                    className: `flex items-start justify-between gap-4 px-4 py-2.5 text-[14px] ${E%2===1?"bg-muted":"bg-card"}`,
+                    className: `flex items-start justify-between gap-4 px-4 py-2.5 text-[14px] ${E%2===1?"bg-[var(--surface-2)]":"bg-[var(--surface)]"}`,
                     children: [n.jsx("dt", {
                         className: "text-muted-foreground",
                         children: S.label
@@ -165,7 +165,7 @@ return function CheckoutPage() {
                 }), n.jsx(CheckoutMetric, {
                     label: "到账余额",
                     value: `+$${checkoutNumber(i.add_usd)}`,
-                    tone: "var(--color-green)"
+                    tone: "var(--ok)"
                 }), n.jsx(CheckoutMetric, {
                     label: "有效期至",
                     value: checkoutDate(i.new_expires_at)
@@ -174,45 +174,45 @@ return function CheckoutPage() {
         }), O && n.jsxs("section", {
             className: `${checkoutCardClass} mb-4 p-6`,
             children: [n.jsx("div", {
-                className: "mb-4 text-[13px] font-medium uppercase tracking-wide text-muted-foreground",
+                className: "mb-4 text-[14px] font-medium text-muted-foreground",
                 children: "方案对比"
             }), n.jsxs("div", {
                 className: "grid grid-cols-1 gap-3 md:grid-cols-2",
                 children: [n.jsxs("div", {
-                    className: "rounded-[12px] border border-border bg-muted p-5",
+                    className: "border border-border bg-muted p-5 rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsx("div", {
-                        className: "mb-1 text-[12px] font-medium text-muted-foreground",
+                        className: "mb-1 text-[13px] font-medium text-muted-foreground",
                         children: "如果只续期"
                     }), n.jsx("div", {
                         className: "mb-2 text-[15px] font-semibold text-foreground",
                         children: "沿用原套餐"
                     }), n.jsx("div", {
-                        className: "text-[13px] leading-relaxed text-muted-foreground",
+                        className: "text-[14px] leading-relaxed text-muted-foreground",
                         children: "价格与原套餐一致 · 余额按原价率累计，不触发折算。"
                     })]
                 }), n.jsxs("div", {
-                    className: N ? "rounded-[12px] border border-[color-mix(in_oklch,var(--color-orange)_40%,transparent)] bg-[color-mix(in_oklch,var(--color-orange)_5%,transparent)] p-5" : "rounded-[12px] border border-[color-mix(in_oklch,var(--color-purple)_40%,transparent)] bg-[color-mix(in_oklch,var(--color-purple)_5%,transparent)] p-5",
+                    className: N ? "rounded-[12px] border border-[color-mix(in_oklch,var(--warn)_40%,transparent)] bg-[color-mix(in_oklch,var(--warn)_5%,transparent)] p-5" : "rounded-[12px] border border-[color-mix(in_oklch,var(--accent)_40%,transparent)] bg-[var(--accent-weak)] p-5",
                     children: [n.jsx("div", {
-                        className: `mb-1 text-[12px] font-medium ${N?"text-[var(--color-orange)]":"text-[var(--color-purple)]"}`,
+                        className: `mb-1 text-[13px] font-medium ${N?"text-[var(--warn)]":"text-[var(--accent)]"}`,
                         children: N ? "降级到" : "升级 / 切换到"
                     }), n.jsx("div", {
                         className: "mb-2 truncate text-[15px] font-semibold text-foreground",
                         children: k
                     }), N ? n.jsxs("div", {
-                        className: "space-y-1 text-[13px] leading-relaxed text-foreground",
+                        className: "space-y-1 text-[14px] leading-relaxed text-foreground",
                         children: [typeof i.bonus_days == "number" && i.bonus_days > 0 && n.jsxs("div", {
                             children: ["折赠天数：", n.jsxs("span", {
-                                className: "font-semibold text-[var(--color-orange)]",
+                                className: "font-semibold text-[var(--warn)]",
                                 children: ["+", i.bonus_days, " 天"]
                             })]
                         }), typeof i.refund_usd == "number" && i.refund_usd > 0 && n.jsxs("div", {
                             children: ["余额折算：", n.jsxs("span", {
-                                className: "font-semibold text-[var(--color-orange)]",
+                                className: "font-semibold text-[var(--warn)]",
                                 children: ["$", checkoutNumber(i.refund_usd)]
                             })]
                         }), typeof i.refund_cny == "number" && i.refund_cny > 0 && n.jsxs("div", {
                             children: ["等值返还：", n.jsxs("span", {
-                                className: "font-semibold text-[var(--color-orange)]",
+                                className: "font-semibold text-[var(--warn)]",
                                 children: ["¥", checkoutNumber(i.refund_cny)]
                             })]
                         }), n.jsx("div", {
@@ -220,15 +220,15 @@ return function CheckoutPage() {
                             children: "降级不退现金，按新价折算为额外使用天数。"
                         })]
                     }) : n.jsxs("div", {
-                        className: "space-y-1 text-[13px] leading-relaxed text-foreground",
+                        className: "space-y-1 text-[14px] leading-relaxed text-foreground",
                         children: [n.jsxs("div", {
                             children: ["本次补差：", n.jsxs("span", {
-                                className: "font-semibold text-[var(--color-purple)]",
+                                className: "font-semibold text-[var(--accent)]",
                                 children: ["¥", checkoutNumber(i.charge_cny)]
                             })]
                         }), n.jsxs("div", {
                             children: ["到账余额：", n.jsxs("span", {
-                                className: "font-semibold text-[var(--color-purple)]",
+                                className: "font-semibold text-[var(--accent)]",
                                 children: ["+$", checkoutNumber(i.add_usd)]
                             })]
                         }), n.jsx("div", {
@@ -241,7 +241,7 @@ return function CheckoutPage() {
         }), n.jsxs("section", {
             className: `${checkoutCardClass} p-6`,
             children: [n.jsx("div", {
-                className: "mb-4 text-[13px] font-medium uppercase tracking-wide text-muted-foreground",
+                className: "mb-4 text-[14px] font-medium text-muted-foreground",
                 children: "选择支付方式"
             }), n.jsxs("div", {
                 className: "grid grid-cols-1 gap-3 md:grid-cols-2",
@@ -257,7 +257,7 @@ return function CheckoutPage() {
                     onClick: () => b("wxpay")
                 })]
             }), n.jsx("div", {
-                className: "mt-4 text-[12px] leading-relaxed text-muted-foreground",
+                className: "mt-4 text-[13px] leading-relaxed text-muted-foreground",
                 children: "提交订单即表示同意按所选套餐计费。支付完成后将自动返回网关，余额通常在数秒内到账。"
             })]
         })]
@@ -355,7 +355,7 @@ export function SubscriptionResultPage() {
         }
     };
     if (a === "not_found") return n.jsx("div", {
-        className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border`,
+        className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border rounded-2xl shadow-[var(--shadow-xs)]`,
         children: n.jsxs("div", {
             className: "flex flex-col items-center text-center",
             children: [n.jsx(ResultWarning, {}), n.jsx("h1", {
@@ -366,7 +366,7 @@ export function SubscriptionResultPage() {
                 children: h || (s ? `订单号 ${s} 无效或不属于你` : "缺少订单号，无法查询支付结果")
             }), n.jsx("button", {
                 onClick: () => t("/plans"),
-                className: "mt-8 px-6 py-2.5 bg-[var(--color-blue)] text-white text-[14px] font-medium rounded-full hover:opacity-90 transition-colors",
+                className: "mt-8 inline-flex items-center justify-center h-10 px-6 bg-[var(--primary)] text-[var(--primary-foreground)] text-[14px] font-semibold rounded-[10px] shadow-[var(--shadow-sm)] hover:opacity-90 transition-opacity",
                 children: "返回套餐"
             })]
         })
@@ -383,7 +383,7 @@ export function SubscriptionResultPage() {
                     className: "mt-6 text-[20px] font-semibold text-foreground",
                     children: E
                 }), n.jsx("p", {
-                    className: "mt-2 text-[13px] text-muted-foreground",
+                    className: "mt-2 text-[14px] text-muted-foreground",
                     children: M
                 }), S && u && n.jsxs("dl", {
                     className: "mt-6 w-full divide-y divide-border border-y border-border text-left",
@@ -408,7 +408,7 @@ export function SubscriptionResultPage() {
                     }), n.jsx(ResultDetail, {
                         label: "订单号",
                         children: n.jsx("span", {
-                            className: "font-mono text-[12px] text-muted-foreground",
+                            className: "text-[13px] text-muted-foreground",
                             children: u.out_trade_no
                         })
                     })]
@@ -416,11 +416,11 @@ export function SubscriptionResultPage() {
                     className: "mt-6 flex gap-3",
                     children: [n.jsx("button", {
                         onClick: k,
-                        className: "px-5 py-2 bg-[var(--color-blue)] text-white text-[13px] font-medium rounded-full hover:opacity-90 transition-colors",
+                        className: "inline-flex items-center justify-center h-9 px-5 bg-[var(--primary)] text-[var(--primary-foreground)] text-[14px] font-semibold rounded-[10px] shadow-[var(--shadow-sm)] hover:opacity-90 transition-opacity",
                         children: "手动刷新"
                     }), n.jsx("button", {
                         onClick: () => t("/billing"),
-                        className: "px-5 py-2 text-[var(--color-blue)] text-[13px] font-medium rounded-full border border-[var(--color-blue)]/30 hover:bg-[var(--color-blue)]/5 transition-colors",
+                        className: "px-5 py-2 text-[var(--accent)] text-[14px] font-medium rounded-full border border-[color-mix(in_oklab,var(--accent)_30%,transparent)] hover:bg-[var(--accent)]/5 transition-colors",
                         children: "稍后再来"
                     })]
                 })]
@@ -430,14 +430,14 @@ export function SubscriptionResultPage() {
     if (a === "success" && u) {
         const E = u.plan_type === "pool" ? "本周期可用" : "账户额度";
         return n.jsxs("div", {
-            className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border`,
+            className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border rounded-2xl shadow-[var(--shadow-xs)]`,
             children: [n.jsxs("div", {
                 className: "flex flex-col items-center text-center",
                 children: [n.jsx(ResultSuccess, {}), n.jsx("h1", {
                     className: "mt-5 text-[22px] font-semibold text-foreground",
                     children: "支付成功"
                 }), n.jsx("p", {
-                    className: "mt-2 text-[13px] text-muted-foreground",
+                    className: "mt-2 text-[14px] text-muted-foreground",
                     children: "订阅已激活，现在可以开始使用"
                 })]
             }), n.jsxs("dl", {
@@ -463,7 +463,7 @@ export function SubscriptionResultPage() {
                 }), u.balance != null && n.jsx(ResultDetail, {
                     label: E,
                     children: n.jsxs("span", {
-                        className: "tabular-nums text-[var(--color-blue)] font-semibold",
+                        className: "tabular-nums text-[var(--accent)] font-semibold",
                         children: ["$", Number(u.balance).toFixed(2)]
                     })
                 }), n.jsx(ResultDetail, {
@@ -474,7 +474,7 @@ export function SubscriptionResultPage() {
                 }), n.jsx(ResultDetail, {
                     label: "订单号",
                     children: n.jsx("span", {
-                        className: "font-mono text-[12px] text-muted-foreground",
+                        className: "text-[13px] text-muted-foreground",
                         children: u.out_trade_no
                     })
                 }), n.jsx(ResultDetail, {
@@ -488,11 +488,11 @@ export function SubscriptionResultPage() {
                 className: "mt-7 flex gap-3 justify-center",
                 children: [n.jsx("button", {
                     onClick: () => t("/plans"),
-                    className: "px-6 py-2.5 bg-[var(--color-blue)] text-white text-[14px] font-medium rounded-full hover:opacity-90 transition-colors",
+                    className: "inline-flex items-center justify-center h-10 px-6 bg-[var(--primary)] text-[var(--primary-foreground)] text-[14px] font-semibold rounded-[10px] shadow-[var(--shadow-sm)] hover:opacity-90 transition-opacity",
                     children: "查看余额"
                 }), n.jsx("button", {
                     onClick: () => t("/billing"),
-                    className: "px-6 py-2.5 text-[var(--color-blue)] text-[14px] font-medium rounded-full border border-[var(--color-blue)]/30 hover:bg-[var(--color-blue)]/5 transition-colors",
+                    className: "px-6 py-2.5 text-[var(--accent)] text-[14px] font-medium rounded-full border border-[color-mix(in_oklab,var(--accent)_30%,transparent)] hover:bg-[var(--accent)]/5 transition-colors",
                     children: "去账单"
                 })]
             })]
@@ -502,14 +502,14 @@ export function SubscriptionResultPage() {
         O = (u == null ? void 0 : u.plan_id) ?? null,
         N = (u == null ? void 0 : u.out_trade_no) ?? s;
     return n.jsxs("div", {
-        className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border`,
+        className: `${resultCardClass} max-w-[560px] mx-auto p-8 border border-border rounded-2xl shadow-[var(--shadow-xs)]`,
         children: [n.jsxs("div", {
             className: "flex flex-col items-center text-center",
             children: [n.jsx(ResultFailure, {}), n.jsx("h1", {
                 className: "mt-5 text-[22px] font-semibold text-foreground",
                 children: "支付未完成"
             }), n.jsx("p", {
-                className: "mt-2 text-[13px] text-muted-foreground leading-relaxed",
+                className: "mt-2 text-[14px] text-muted-foreground leading-relaxed",
                 children: D
             })]
         }), u && n.jsxs("dl", {
@@ -535,7 +535,7 @@ export function SubscriptionResultPage() {
             }), n.jsx(ResultDetail, {
                 label: "订单号",
                 children: n.jsx("span", {
-                    className: "font-mono text-[12px] text-muted-foreground",
+                    className: "text-[13px] text-muted-foreground",
                     children: u.out_trade_no
                 })
             })]
@@ -545,42 +545,42 @@ export function SubscriptionResultPage() {
                 onClick: () => {
                     t(O ? `/checkout/${O}?resume=${encodeURIComponent(N)}` : "/plans")
                 },
-                className: "px-6 py-2.5 bg-[var(--color-blue)] text-white text-[14px] font-medium rounded-full hover:opacity-90 transition-colors",
+                className: "inline-flex items-center justify-center h-10 px-6 bg-[var(--primary)] text-[var(--primary-foreground)] text-[14px] font-semibold rounded-[10px] shadow-[var(--shadow-sm)] hover:opacity-90 transition-opacity",
                 children: "重新支付"
             }), n.jsx("button", {
                 onClick: () => t("/plans"),
-                className: "px-6 py-2.5 text-[var(--color-blue)] text-[14px] font-medium rounded-full border border-[var(--color-blue)]/30 hover:bg-[var(--color-blue)]/5 transition-colors",
+                className: "px-6 py-2.5 text-[var(--accent)] text-[14px] font-medium rounded-full border border-[color-mix(in_oklab,var(--accent)_30%,transparent)] hover:bg-[var(--accent)]/5 transition-colors",
                 children: "返回套餐"
             })]
         })]
     })
 }
 
-export const checkoutCardClass = "rounded-[14px] bg-card shadow-[var(--shadow-elev)]",
+export const checkoutCardClass = "bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)]",
     checkoutKinds: Record<string, {text: string; tone: string}> = {
         new_pool: {
             text: "新开订阅",
-            tone: "bg-[color-mix(in_oklch,var(--color-blue)_10%,transparent)] text-[var(--color-blue)]"
+            tone: "bg-[var(--accent-weak)] text-[var(--accent)]"
         },
         renew_pool: {
             text: "续期",
-            tone: "bg-[color-mix(in_oklch,var(--color-green)_10%,transparent)] text-[var(--color-green)]"
+            tone: "bg-[var(--ok-weak)] text-[var(--ok)]"
         },
         upgrade_pool: {
             text: "升级 / 切换",
-            tone: "bg-[color-mix(in_oklch,var(--color-purple)_10%,transparent)] text-[var(--color-purple)]"
+            tone: "bg-[var(--g-plum-bg)] text-[var(--g-plum-fg)]"
         },
         downgrade_pool: {
             text: "降级",
-            tone: "bg-[color-mix(in_oklch,var(--color-orange)_10%,transparent)] text-[var(--color-orange)]"
+            tone: "bg-[var(--warn-weak)] text-[var(--warn)]"
         },
         new_quota: {
             text: "新开额度",
-            tone: "bg-[color-mix(in_oklch,var(--color-blue)_10%,transparent)] text-[var(--color-blue)]"
+            tone: "bg-[var(--accent-weak)] text-[var(--accent)]"
         },
         merge_quota: {
             text: "追加额度",
-            tone: "bg-[color-mix(in_oklch,var(--color-green)_10%,transparent)] text-[var(--color-green)]"
+            tone: "bg-[var(--ok-weak)] text-[var(--ok)]"
         }
     },
     checkoutPlanTypes: Record<string, string> = {
@@ -610,7 +610,7 @@ export function CheckoutMetric({
     return n.jsxs("div", {
         className: "rounded-[10px] bg-muted px-4 py-3",
         children: [n.jsx("div", {
-            className: "text-[12px] text-muted-foreground",
+            className: "text-[13px] text-muted-foreground",
             children: e
         }), n.jsx("div", {
             className: "mt-1 text-[15px] font-semibold",
@@ -633,12 +633,12 @@ export function CheckoutMethod({
         o = i ? "A" : "W",
         u = i ? "支付宝" : "微信支付",
         d = i ? "推荐使用支付宝 App 或网页支付" : "使用微信扫码或 H5 支付",
-        h = i ? "hover:border-[var(--color-blue)]" : "hover:border-[var(--color-green)]";
+        h = i ? "hover:border-[var(--accent)]" : "hover:border-[var(--ok)]";
     return n.jsxs("button", {
         type: "button",
         onClick: s,
         disabled: t,
-        className: `group flex items-center gap-4 rounded-[12px] border border-border bg-card px-5 py-4 text-left transition ${h} hover:shadow-[var(--shadow-pop)] disabled:cursor-not-allowed disabled:opacity-60`,
+        className: `group flex items-center gap-4 border border-[var(--rule)] bg-[var(--surface)] px-5 py-4 text-left transition rounded-2xl shadow-[var(--shadow-xs)] ${h} hover:shadow-[var(--shadow-pop)] disabled:cursor-not-allowed disabled:opacity-60`,
         children: [n.jsx("div", {
             className: "flex h-11 w-11 flex-none items-center justify-center rounded-[10px] text-[20px] font-bold text-white",
             style: {
@@ -651,18 +651,18 @@ export function CheckoutMethod({
                 className: "text-[15px] font-semibold text-foreground",
                 children: r ? "正在跳转支付…" : u
             }), n.jsx("div", {
-                className: "mt-0.5 truncate text-[12px] text-muted-foreground",
+                className: "mt-0.5 truncate text-[13px] text-muted-foreground",
                 children: r ? "请稍候，不要关闭页面" : d
             })]
         }), n.jsx("div", {
-            className: "flex-none text-[18px] text-[var(--color-gray-4)] transition group-hover:text-foreground",
+            className: "flex-none text-[18px] text-[var(--ink-3)] transition group-hover:text-foreground",
             "aria-hidden": !0,
             children: "→"
         })]
     })
 }
 
-export const resultCardClass = "bg-card rounded-[14px] shadow-[var(--shadow-elev)]",
+export const resultCardClass = "bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)]",
     RESULT_MAX_ATTEMPTS = 3,
     RESULT_RETRY_SECONDS = 4,
     resultSubtypeLabels: Record<string, string> = {
@@ -690,13 +690,13 @@ export function resultTradeStatus(e: string | null | undefined) {
 
 export function ResultSpinner() {
     return n.jsx("div", {
-        className: "w-12 h-12 border-4 border-muted border-t-[var(--color-blue)] rounded-full animate-spin"
+        className: "w-12 h-12 border-4 border-muted border-t-[var(--accent)] rounded-full animate-spin"
     })
 }
 
 export function ResultSuccess() {
     return n.jsx("div", {
-        className: "w-16 h-16 rounded-full bg-[var(--color-green)] flex items-center justify-center",
+        className: "w-16 h-16 rounded-full bg-[var(--ok-dot)] flex items-center justify-center",
         children: n.jsx("svg", {
             width: "32",
             height: "32",
@@ -716,7 +716,7 @@ export function ResultSuccess() {
 
 export function ResultFailure() {
     return n.jsx("div", {
-        className: "w-16 h-16 rounded-full bg-[var(--color-red)] flex items-center justify-center",
+        className: "w-16 h-16 rounded-full bg-[var(--err-dot)] flex items-center justify-center",
         children: n.jsx("svg", {
             width: "32",
             height: "32",
@@ -735,7 +735,7 @@ export function ResultFailure() {
 
 export function ResultWarning() {
     return n.jsx("div", {
-        className: "w-16 h-16 rounded-full bg-[var(--color-orange)] flex items-center justify-center",
+        className: "w-16 h-16 rounded-full bg-[var(--warn-dot)] flex items-center justify-center",
         children: n.jsxs("svg", {
             width: "32",
             height: "32",
@@ -764,10 +764,10 @@ export function ResultDetail({
     return n.jsxs("div", {
         className: "flex items-start justify-between gap-3 py-2.5",
         children: [n.jsx("dt", {
-            className: "text-[13px] text-muted-foreground flex-shrink-0",
+            className: "text-[14px] text-muted-foreground flex-shrink-0",
             children: e
         }), n.jsx("dd", {
-            className: "text-[13px] text-foreground text-right break-all",
+            className: "text-[14px] text-foreground text-right break-all",
             children: t
         })]
     })
@@ -779,12 +779,12 @@ export function ResultPlanBadge({
 }: {planType?: string | null; subtype?: string | null}) {
     if (!e) return null;
     if (e === "quota") return n.jsx("span", {
-        className: "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--color-blue)]/10 text-[var(--color-blue)]",
+        className: "inline-flex items-center px-2 py-0.5 rounded-full text-[12.5px] font-semibold bg-[var(--accent-weak)] text-[var(--accent)]",
         children: "按量"
     });
     const r = t && resultSubtypeLabels[t] || "订阅";
     return n.jsx("span", {
-        className: "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--color-purple)]/10 text-[var(--color-purple)]",
+        className: "inline-flex items-center px-2 py-0.5 rounded-full text-[12.5px] font-semibold bg-[var(--accent-weak)] text-[var(--accent)]",
         children: r
     })
 }

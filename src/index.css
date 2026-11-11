@@ -1,10 +1,18 @@
-/* CSS-first Tailwind v4: generate theme/preflight from pinned framework source.
- * Keep the existing cascade order and all original console visual rules. */
-@layer properties, theme, base, components, utilities;
+/* CSS-first Tailwind v4. utilities.css keeps the original console utilities;
+ * the explicit @source entries generate utilities used by the redesign
+ * without scanning node_modules, fixtures or vendored code. */
+@layer properties, theme, base, components, legacy-utilities, utilities;
 @import "tailwindcss" source(none);
+@source "./shell";
+@source "./components";
+@source "./pages";
+@source "./locale";
+@source "./App.tsx";
+@source "./console-application.tsx";
 @import "./styles/properties.css";
 @import "./styles/theme.css";
 @import "./styles/base.css";
 @import "./styles/utilities.css";
 @import "./styles/console.css";
+@import "./styles/auth-scene.css";
 @import "./styles/contrast.css";

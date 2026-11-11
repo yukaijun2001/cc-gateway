@@ -202,22 +202,35 @@ function historyTimestamp(value: string | number | Date | null | undefined): str
 export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usage', query: HistoryQuery = {}): Promise<DomainRow[]> {
   const entity = entityFor(name);
   const since = historyTimestamp(query.since), until = historyTimestamp(query.until);
-  const clauses = ["($1::timestamptz IS NULL OR created_at >= $1 OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz >= $1))",
-    "($2::timestamptz IS NULL OR created_at <= $2 OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz <= $2))"];
-  const parameters: unknown[] = [since, until];
+  const clauses: string[] = [];
+  const parameters: unknown[] = [];
+  const next = (value: unknown) => { parameters.push(value); return `$${parameters.length}`; };
+  // Every OR branch below must be index-backed or PostgreSQL falls back to a
+  // full scan of the history table: the typed column compares natively
+  // (uuid / timestamptz, never `::text`) and each legacy extras fallback is
+  // guarded by `extras ? key`, matching the partial indexes of migration 009.
+  // A uuid column renders as lowercase canonical text, so a value of any other
+  // shape could only ever have matched through extras; that is preserved.
+  if (since !== null) {
+    const marker = next(since);
+    clauses.push(`(created_at >= ${marker} OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz >= ${marker}))`);
+  }
+  if (until !== null) {
+    const marker = next(until);
+    clauses.push(`(created_at <= ${marker} OR (extras ? 'created_at' AND (extras->>'created_at')::timestamptz <= ${marker}))`);
+  }
   const add = (column: string, value: string | null | undefined) => {
     if (!value) return;
-    parameters.push(value);
-    const marker = `$${parameters.length}`;
-    clauses.push(`(${quote(column)}::text = ${marker} OR extras->>'${column}' = ${marker})`);
+    const fallback = `(extras ? '${column}' AND extras->>'${column}' = ${next(value)}::text)`;
+    clauses.push(canonicalUuid(value) ? `(${quote(column)} = ${next(value)}::uuid OR ${fallback})` : fallback);
   };
   add('user_id', query.userId);
   add('client_id', query.clientId);
   if (query.accountIds) {
-    parameters.push(query.accountIds);
-    const marker = `$${parameters.length}`;
-    clauses.push(`(account_id::text = ANY(${marker}::text[]) OR oauth_account_id::text = ANY(${marker}::text[]) OR extras->>'account_id' = ANY(${marker}::text[]) OR extras->>'oauth_account_id' = ANY(${marker}::text[]))`);
+    const texts = next(query.accountIds), uuids = next(query.accountIds.filter(canonicalUuid));
+    clauses.push(`(account_id = ANY(${uuids}::uuid[]) OR oauth_account_id = ANY(${uuids}::uuid[]) OR (extras ? 'account_id' AND extras->>'account_id' = ANY(${texts}::text[])) OR (extras ? 'oauth_account_id' AND extras->>'oauth_account_id' = ANY(${texts}::text[])))`);
   }
+  if (!clauses.length) clauses.push('true');
   if (name === 'logs' && query.filters) requestLogFilterSql(query.filters, clauses, parameters);
   if (query.cursorAt || query.cursorId) {
     parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);

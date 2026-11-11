@@ -130,7 +130,7 @@ function AdminPlansPage() {
     }, {
         key: "price",
         header: "价格",
-        render: S => <span className={"font-mono tabular-nums"}>{Number(S.price).toFixed(2)}{" "}{S.currency}</span>
+        render: S => <span className={"tabular-nums"}>{Number(S.price).toFixed(2)}{" "}{S.currency}</span>
     }, {
         key: "quota",
         header: "额度/周期",
@@ -138,7 +138,7 @@ function AdminPlansPage() {
     }, {
         key: "caps",
         header: "额度上限",
-        render: S => S.type === "pool" ? <span className={"font-mono text-[11px] text-[var(--ink-2)] tabular-nums"}>{"5h: "}{Kv(S.limit_5h_usd)}{" · 1d: "}{Kv(S.limit_1d_usd)}{" · 7d: "}{Kv(S.limit_7d_usd)}{" · 30d: "}{Kv(S.limit_30d_usd)}</span> : <span className={"text-[var(--ink-3)]"}>{"—"}</span>
+        render: S => S.type === "pool" ? <span className={"text-[12.5px] text-[var(--ink-2)] tabular-nums"}>{"5h: "}{Kv(S.limit_5h_usd)}{" · 1d: "}{Kv(S.limit_1d_usd)}{" · 7d: "}{Kv(S.limit_7d_usd)}{" · 30d: "}{Kv(S.limit_30d_usd)}</span> : <span className={"text-[var(--ink-3)]"}>{"—"}</span>
     }, {
         key: "features",
         header: "特性",
@@ -155,7 +155,7 @@ function AdminPlansPage() {
         header: "",
         render: S => <div className={"flex gap-1"}>{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => y(S)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => O(S)}>{S.enabled ? "停用" : "启用"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => D(S)}>{"删除"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个套餐"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={b}>{"新建套餐"}</ConsoleButton>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[12px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded overflow-hidden"}>{r ? <div className={"p-6 text-center text-[12px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={N} emptyLabel={"暂无套餐。"} />}</div>}{<ConsoleModal open={o !== null || d} onClose={j} title={o ? `编辑 ${o.name}` : "新建套餐"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={j}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.name} onClick={k}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput value={m.name} onChange={S => x({
+    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个套餐"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={b}>{"新建套餐"}</ConsoleButton>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{r ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={N} emptyLabel={"暂无套餐。"} />}</div>}{<ConsoleModal open={o !== null || d} onClose={j} title={o ? `编辑 ${o.name}` : "新建套餐"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={j}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.name} onClick={k}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput value={m.name} onChange={S => x({
                             ...m,
                             name: S.target.value
                         })} />}</FieldLabel>}{<FieldLabel label={"类型"}>{<ConsoleSelect value={m.type} onChange={S => x({
@@ -182,7 +182,7 @@ function AdminPlansPage() {
                         })} />}</FieldLabel>}{<FieldLabel label={"排序"}>{<ConsoleInput type={"number"} value={m.sort_order} onChange={S => x({
                             ...m,
                             sort_order: Number(S.target.value)
-                        })} />}</FieldLabel>}</div>}{m.type === "pool" && <div className={"mt-4 border-t border-[var(--rule)] pt-3 space-y-2"}>{<div className={"text-[11px] text-[var(--ink-3)] font-mono uppercase tracking-[0.14em]"}>{"额度上限 (USD)"}</div>}{<div className={"text-[10px] text-[var(--ink-3)]"}>{"窗口内累计 USD 达到上限即阻断；留空或填 0 表示不限。"}</div>}{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"5 小时额度 (USD)"}>{<ConsoleInput type={"number"} step={"0.000001"} min={"0"} placeholder={"不限"} value={m.limit_5h_usd} onChange={S => x({
+                        })} />}</FieldLabel>}</div>}{m.type === "pool" && <div className={"mt-4 border-t border-[var(--rule)] pt-3 space-y-2"}>{<div className={"text-[12.5px] text-[var(--ink-3)]"}>{"额度上限 (USD)"}</div>}{<div className={"text-[12px] text-[var(--ink-3)]"}>{"窗口内累计 USD 达到上限即阻断；留空或填 0 表示不限。"}</div>}{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"5 小时额度 (USD)"}>{<ConsoleInput type={"number"} step={"0.000001"} min={"0"} placeholder={"不限"} value={m.limit_5h_usd} onChange={S => x({
                                 ...m,
                                 limit_5h_usd: S.target.value
                             })} />}</FieldLabel>}{<FieldLabel label={"1 天额度 (USD)"}>{<ConsoleInput type={"number"} step={"0.000001"} min={"0"} placeholder={"不限"} value={m.limit_1d_usd} onChange={S => x({
@@ -280,7 +280,7 @@ function AdminSubscriptionsPage() {
     const S: ConsoleColumn<AdminSubscription>[] = [{
         key: "user",
         header: "用户",
-        render: E => <div className={"flex flex-col"}>{<span className={"text-[var(--ink)] font-medium"}>{E.username ?? "-"}</span>}{<span className={"text-[10px] text-[var(--ink-3)] font-mono"}>{E.email ?? ""}</span>}</div>
+        render: E => <div className={"flex flex-col"}>{<span className={"text-[var(--ink)] font-medium"}>{E.username ?? "-"}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{E.email ?? ""}</span>}</div>
     }, {
         key: "plan",
         header: "套餐",
@@ -288,11 +288,11 @@ function AdminSubscriptionsPage() {
     }, {
         key: "balance",
         header: "余额",
-        render: E => <span className={"font-mono tabular-nums"}>{"$"}{Number(E.balance ?? 0).toFixed(2)}</span>
+        render: E => <span className={"tabular-nums"}>{"$"}{Number(E.balance ?? 0).toFixed(2)}</span>
     }, {
         key: "expires",
         header: "到期",
-        render: E => <span className={"font-mono text-[11px]"}>{E.expires_at ? new Date(E.expires_at).toLocaleDateString() : "永久"}</span>
+        render: E => <span className={"font-mono text-[12px]"}>{E.expires_at ? new Date(E.expires_at).toLocaleDateString() : "永久"}</span>
     }, {
         key: "status",
         header: "状态",
@@ -307,7 +307,7 @@ function AdminSubscriptionsPage() {
                     note: ""
                 })}>{"调余额"}</ConsoleButton>}{E.status === "active" && <ConsoleButton size={"sm"} variant={"ghost"} onClick={() => O(E)}>{"撤销"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个活跃订阅"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => x(!0)}>{"手动授予"}</ConsoleButton>}</div>}{d && <div className={"border border-[var(--err)] text-[var(--err)] text-[12px] px-3 py-2 rounded"}>{d}</div>}{<div className={"border border-[var(--rule)] rounded overflow-hidden"}>{o ? <div className={"p-6 text-center text-[12px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={S} emptyLabel={"暂无订阅。"} />}</div>}{<ConsoleModal open={m} onClose={() => x(!1)} title={"手动授予订阅"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => x(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={y || !g.user_id || !g.plan_id} onClick={D}>{y ? "处理中…" : "授予"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<FieldLabel label={"用户"}>{<ConsoleSelect value={g.user_id} onChange={E => B({
+    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个活跃订阅"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => x(!0)}>{"手动授予"}</ConsoleButton>}</div>}{d && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{d}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{o ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={S} emptyLabel={"暂无订阅。"} />}</div>}{<ConsoleModal open={m} onClose={() => x(!1)} title={"手动授予订阅"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => x(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={y || !g.user_id || !g.plan_id} onClick={D}>{y ? "处理中…" : "授予"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<FieldLabel label={"用户"}>{<ConsoleSelect value={g.user_id} onChange={E => B({
                             ...g,
                             user_id: E.target.value
                         })}>{<option value={""}>{"选择…"}</option>}{i.map(E => <option value={E.id} key={E.id}>{E.username}{" ("}{E.email}{")"}</option>)}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"套餐"}>{<ConsoleSelect value={g.plan_id} onChange={E => B({
@@ -329,7 +329,7 @@ function AdminSubscriptionsPage() {
 }
 function PlansPricingPage() {
     const [e, t] = p.useState("plans");
-    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header>{<h1 className={"text-[26px] font-serif text-[var(--ink)]"}>{"套餐与价格"}</h1>}{<p className={"text-[12px] font-mono text-[var(--ink-3)] mt-1"}>{"Plans · Model Pricing · Subscriptions"}</p>}</header>}{<SegmentedControl<string> value={e} options={Xte} onChange={t} />}{e === "plans" && <AdminPlansPage />}{e === "pricing" && <Components.Jte />}{e === "subs" && <AdminSubscriptionsPage />}</div>
+    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header>{<h1 className={"text-[26px] font-semibold tracking-tight text-[var(--ink)]"}>{"套餐与价格"}</h1>}{<p className={"text-[13px] text-[var(--ink-3)] mt-1"}>{"Plans · Model Pricing · Subscriptions"}</p>}</header>}{<SegmentedControl<string> value={e} options={Xte} onChange={t} />}{e === "plans" && <AdminPlansPage />}{e === "pricing" && <Components.Jte />}{e === "subs" && <AdminSubscriptionsPage />}</div>
 }
 return {AdminPlansPage,AdminSubscriptionsPage,PlansPricingPage};
 }

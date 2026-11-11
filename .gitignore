@@ -16,10 +16,6 @@ docker/license-issuer/secrets/
 src/.data/
 src/node_modules/
 docker/license-issuer/node_modules/
-!baseline/frontend/source/local-overrides/
-baseline/frontend/source/local-overrides/*
-!baseline/frontend/source/local-overrides/*.js
-!baseline/frontend/source/local-overrides/manifest.json
 
 # Tests stay on the local machine. Publish only core source.
 **/*.test.js
@@ -35,4 +31,3 @@ baseline/frontend/source/local-overrides/*
 **/*_test.go
 **/__tests__/
 coverage/
-baseline/frontend/quality/

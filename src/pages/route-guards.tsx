@@ -4,11 +4,11 @@ import { canAccessAdminConsole, canManageVendors, canViewAccountPool, isPlatform
 
 export function RequireSession() {
   const { user, loading } = useAuth();
-  return loading ? <div className="flex items-center justify-center h-screen text-[13px] text-[var(--mute)]">Loading…</div> : user ? <Outlet /> : <Navigate to="/auth" replace />;
+  return loading ? <div className="flex items-center justify-center h-screen text-[14px] text-[var(--mute)]">Loading…</div> : user ? <Outlet /> : <Navigate to="/auth" replace />;
 }
 export function RequireGuest() {
   const { user, loading } = useAuth();
-  return loading ? <div className="flex items-center justify-center h-screen text-[13px] text-[var(--mute)]">Loading…</div> : user ? <Navigate to="/" replace /> : <Outlet />;
+  return loading ? <div className="flex items-center justify-center h-screen text-[14px] text-[var(--mute)]">Loading…</div> : user ? <Navigate to="/" replace /> : <Outlet />;
 }
 export function RequirePlatformAdministrator() {
   const { user } = useAuth();

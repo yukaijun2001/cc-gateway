@@ -360,6 +360,6 @@ function vp({
     tone: s = ""
 }: {label:string;value?:p.ReactNode;sub?:p.ReactNode;tone?:string}) {
     const i = s === "ok" ? "text-[var(--ok)]" : s === "warn" ? "text-[var(--warn)]" : s === "err" ? "text-[var(--err)]" : "";
-    return <div className={"min-w-0 bg-[var(--surface)] border border-[var(--rule)] p-3.5"}>{<div className={"font-mono text-[10px] uppercase text-[var(--ink-3)]"}>{e}</div>}{<div className={`font-serif leading-tight mt-1 tabular-nums break-words ${i}`}>{t}</div>}{r && <div className={"text-[11px] text-[var(--ink-3)] mt-0.5 break-words"}>{r}</div>}</div>
+    return <div className={"min-w-0 bg-[var(--surface)] border border-[var(--rule)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{e}</div>}{<div className={`font-semibold leading-tight mt-1 tabular-nums break-words ${i}`}>{t}</div>}{r && <div className={"text-[12.5px] text-[var(--ink-3)] mt-0.5 break-words"}>{r}</div>}</div>
 }
 export {AB,SP,kP,oS,Nne,cS,hp,uS,s1,fp,M6,L6,mp,i1,pp,a1,l1,xp,o1,NP,sf,TB,gp,dS,Zv,eB,ou,Ene,EP,Dne,One,Ane,Tne,Pne,Mne,Lne,Rne,DP,OP,cu,AP,Ine,Fne,TP,PP,fs,$ne,MP,c1,vx,hS,LP,RP,fS,mS,R6,Hne,IP,Une,zne,Gne,vp};

@@ -27,10 +27,10 @@ function OutboundProxiesPage() {
             onClose: () => t(null)
         }), n.jsxs("header", {
             children: [n.jsx("h1", {
-                className: "font-serif text-[26px] text-[var(--ink)]",
+                className: "font-semibold tracking-tight text-[26px] text-[var(--ink)]",
                 children: "出站代理"
             }), n.jsx("p", {
-                className: "text-[12px] text-[var(--ink-3)] mt-1",
+                className: "text-[13px] text-[var(--ink-3)] mt-1",
                 children: "共享代理池；账号通过 outbound_proxy_id 绑定。"
             })]
         }), n.jsx(ProxyPoolPanel, {
@@ -435,10 +435,10 @@ function ProxyPoolPanel({
             key: "endpoint",
             header: "出口",
             render: (ne: ProxyRecord) => ne.address_hidden ? n.jsx("span", {
-                className: "text-[11px] text-[var(--ink-3)]",
+                className: "text-[12.5px] text-[var(--ink-3)]",
                 children: "已隐藏"
             }) : n.jsxs("span", {
-                className: "font-mono text-[11px] text-[var(--ink-2)]",
+                className: "text-[12.5px] text-[var(--ink-2)]",
                 children: [ne.host, ":", ne.port]
             })
         }, {
@@ -472,10 +472,10 @@ function ProxyPoolPanel({
                     tone: proxyHealthTone(ne.health_status),
                     children: proxyHealthLabel(ne.health_status)
                 }), ne.last_health_latency_ms !== null && n.jsxs("span", {
-                    className: "font-mono text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: [ne.last_health_latency_ms, "ms"]
                 }), ne.last_quality_checked_at && n.jsxs("span", {
-                    className: `font-mono text-[11px] ${ne.last_quality_error?"text-[var(--warn)]":"text-[var(--ink-3)]"}`,
+                    className: `font-mono text-[12px] ${ne.last_quality_error?"text-[var(--warn)]":"text-[var(--ink-3)]"}`,
                     title: `测速 ${formatProxyTime(ne.last_quality_checked_at)}${ne.last_quality_error?`：${ne.last_quality_error}`:""}`,
                     children: [ne.last_quality_upload_kbps != null ? `↑${Math.round(ne.last_quality_upload_kbps)}KB/s` : "测速", ne.last_quality_error ? " ⚠" : ""]
                 })]
@@ -484,7 +484,7 @@ function ProxyPoolPanel({
             key: "counts",
             header: "成功 / 失败",
             render: (ne: ProxyRecord) => n.jsxs("span", {
-                className: "font-mono text-[11px] tabular-nums text-[var(--ink-2)]",
+                className: "text-[12.5px] tabular-nums text-[var(--ink-2)]",
                 children: [ne.success_count, " / ", ne.fail_count]
             })
         }, {
@@ -493,7 +493,7 @@ function ProxyPoolPanel({
             render: (ne: ProxyRecord) => n.jsxs("div", {
                 className: "flex items-center gap-2",
                 children: [n.jsx("span", {
-                    className: "font-mono text-[11px] tabular-nums text-[var(--ink-2)]",
+                    className: "text-[12.5px] tabular-nums text-[var(--ink-2)]",
                     children: proxyBindingLabel(ne)
                 }), ne.at_bound_account_limit && n.jsx(ConsoleBadge, {
                     tone: "warn",
@@ -504,7 +504,7 @@ function ProxyPoolPanel({
             key: "last_used",
             header: "最近使用",
             render: (ne: ProxyRecord) => n.jsx("span", {
-                className: "text-[11px] text-[var(--ink-3)]",
+                className: "text-[12.5px] text-[var(--ink-3)]",
                 children: formatProxyTime(ne.last_used_at)
             })
         }, {
@@ -552,7 +552,7 @@ function ProxyPoolPanel({
                         children: "分配供应商"
                     })]
                 }) : n.jsx("span", {
-                    className: "text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: "仅可绑定、测试、删除"
                 }), n.jsx(ConsoleButton, {
                     size: "sm",
@@ -570,7 +570,7 @@ function ProxyPoolPanel({
         children: [n.jsxs("div", {
             className: "flex items-center justify-between",
             children: [n.jsxs("div", {
-                className: "flex items-center gap-3 text-[11px] text-[var(--ink-3)]",
+                className: "flex items-center gap-3 text-[12.5px] text-[var(--ink-3)]",
                 children: [n.jsx("span", {
                     children: g ? "加载中…" : `共 ${m} 个出站代理（本页 ${o.length}）`
                 }), le.size > 0 && n.jsxs("span", {
@@ -712,7 +712,7 @@ function ProxyPoolPanel({
                 })
             })]
         }), r.canToggleGlobalProxySwitch && n.jsx("div", {
-            className: "border border-[var(--rule)] bg-[var(--surface)] p-3",
+            className: "border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
             children: n.jsxs("div", {
                 className: "flex flex-wrap items-end gap-3",
                 children: [n.jsx(FieldLabel, {
@@ -725,7 +725,7 @@ function ProxyPoolPanel({
                         step: 1,
                         value: Qe,
                         onChange: (ne: ChangeEvent<HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement>) => Ct(ne.target.value),
-                        className: "w-40 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]"
+                        className: "w-40 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]"
                     })
                 }), n.jsx(ConsoleButton, {
                     variant: "default",
@@ -760,7 +760,7 @@ function ProxyPoolPanel({
                 onClick: () => h(ne => Math.max(1, ne - 1)),
                 children: "上一页"
             }), n.jsxs("span", {
-                className: "text-[12px] text-[var(--ink-3)] tabular-nums",
+                className: "text-[13px] text-[var(--ink-3)] tabular-nums",
                 children: [d, " / ", Et]
             }), n.jsx(ConsoleButton, {
                 size: "sm",
@@ -794,13 +794,13 @@ function ProxyPoolPanel({
                         rows: 10,
                         value: z,
                         onChange: (ne: ChangeEvent<HTMLInputElement & HTMLSelectElement & HTMLTextAreaElement>) => G(ne.target.value),
-                        className: "w-full border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]",
+                        className: "w-full border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]",
                         placeholder: `66.17.66.129:443:user:pass
 socks5h://user:pass@1.2.3.4:1080
 http://user:pass@4.5.6.7:8080`
                     })
                 }), P.length > 0 && n.jsxs("div", {
-                    className: "border border-[var(--warn)] bg-[var(--warn-weak)] p-3 text-[11px] text-[var(--warn)] space-y-1",
+                    className: "border border-[var(--warn)] bg-[var(--warn-weak)] p-3 text-[12.5px] text-[var(--warn)] space-y-1",
                     children: [n.jsx("div", {
                         className: "font-medium",
                         children: "导入错误："
@@ -835,10 +835,10 @@ http://user:pass@4.5.6.7:8080`
                 label: `供应商 · 已选 ${it.length}`,
                 hint: "同一代理可分配给多个供应商。取消勾选只移除共享使用授权，不会删除代理或影响代理原所有者。",
                 children: xt ? n.jsx("div", {
-                    className: "py-4 text-[12px] text-[var(--ink-3)]",
+                    className: "py-4 text-[13px] text-[var(--ink-3)]",
                     children: "加载中…"
                 }) : wt.length === 0 ? n.jsx("div", {
-                    className: "py-4 text-[12px] text-[var(--ink-3)]",
+                    className: "py-4 text-[13px] text-[var(--ink-3)]",
                     children: "暂无可分配供应商。"
                 }) : n.jsx("div", {
                     className: "max-h-[50vh] space-y-2 overflow-y-auto pr-1",
@@ -850,7 +850,7 @@ http://user:pass@4.5.6.7:8080`
                     }, ne.id))
                 })
             }), rt ? n.jsx("p", {
-                className: "mt-3 text-[12px] text-[var(--ink-3)]",
+                className: "mt-3 text-[13px] text-[var(--ink-3)]",
                 children: "该代理已完成一次性分配，只能调整现有授权，不能新增供应商。"
             }) : n.jsx(ConsoleCheckbox, {
                 label: "本次分配后，不再出现在管理员可分配列表",
@@ -943,7 +943,7 @@ http://user:pass@4.5.6.7:8080`
                         markSlow: ne.target.checked
                     })
                 }), V.mode === "quality" && V.markSlow && n.jsx("p", {
-                    className: "text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: "若测速未通过比例超过 30%（疑似本机上行或测速站点受限），会自动停止标记，只记录结果。"
                 })]
             })
@@ -970,7 +970,7 @@ http://user:pass@4.5.6.7:8080`
             children: n.jsxs("div", {
                 className: "space-y-3",
                 children: [n.jsxs("div", {
-                    className: "flex items-center justify-between gap-3 text-[12px] text-[var(--ink-3)]",
+                    className: "flex items-center justify-between gap-3 text-[13px] text-[var(--ink-3)]",
                     children: [n.jsxs("span", {
                         children: ["本次测试有问题的代理 ", re.length, " 个（Cloudflare 连通失败 ", re.filter(ne => ne.state === "failed").length, "，测速未通过 ", re.filter(ne => ne.state === "slow").length, "）", ye > 0 ? `，已禁用 ${ye} 个` : "", "；可删除 ", mr.length, " 个。"]
                     }), mr.length > 0 && n.jsx("button", {
@@ -981,7 +981,7 @@ http://user:pass@4.5.6.7:8080`
                 }), n.jsx("div", {
                     className: "max-h-[60vh] overflow-y-auto space-y-2 pr-1",
                     children: re.map(ne => n.jsxs("div", {
-                        className: "flex items-start gap-3 border border-[var(--rule)] bg-[var(--surface)] p-3",
+                        className: "flex items-start gap-3 border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                         children: [n.jsx(ConsoleCheckbox, {
                             checked: Re.has(ne.proxy_id),
                             disabled: _e,
@@ -994,16 +994,16 @@ http://user:pass@4.5.6.7:8080`
                                 children: [n.jsxs("div", {
                                     className: "min-w-0",
                                     children: [n.jsx("div", {
-                                        className: "text-[12px] font-medium text-[var(--ink)]",
+                                        className: "text-[13px] font-medium text-[var(--ink)]",
                                         children: ne.name ?? ne.proxy_id
                                     }), ne.display_url && n.jsx("div", {
-                                        className: "mt-1 break-all font-mono text-[11px] text-[var(--ink-3)]",
+                                        className: "mt-1 break-all font-mono text-[12px] text-[var(--ink-3)]",
                                         children: ne.display_url
                                     })]
                                 }), n.jsxs("div", {
                                     className: "flex shrink-0 items-center gap-2",
                                     children: [ne.upload_kbps != null && n.jsxs("span", {
-                                        className: "font-mono text-[11px] text-[var(--ink-3)]",
+                                        className: "text-[12.5px] text-[var(--ink-3)]",
                                         children: ["↑", ne.upload_kbps, "KB/s"]
                                     }), n.jsx(ConsoleBadge, {
                                         tone: ne.state === "slow" ? "warn" : "err",
@@ -1011,7 +1011,7 @@ http://user:pass@4.5.6.7:8080`
                                     })]
                                 })]
                             }), n.jsx("div", {
-                                className: `mt-2 break-words text-[11px] ${ne.state==="slow"?"text-[var(--warn)]":"text-[var(--err)]"}`,
+                                className: `mt-2 break-words text-[12.5px] ${ne.state==="slow"?"text-[var(--warn)]":"text-[var(--err)]"}`,
                                 children: ne.error ?? "未知错误"
                             })]
                         })]
@@ -1102,7 +1102,7 @@ function ProxyErrorsPanel({
             render: (G: ProxyErrorSummaryRow) => n.jsxs("div", {
                 className: "min-w-[180px]",
                 children: [n.jsx("div", {
-                    className: "font-mono text-[12px] text-[var(--ink)] break-all",
+                    className: "font-mono text-[12.5px] text-[var(--ink)] break-all",
                     children: proxySummaryLabel(G)
                 }), !G.proxy_exists && n.jsx("div", {
                     className: "mt-0.5",
@@ -1116,14 +1116,14 @@ function ProxyErrorsPanel({
             key: "total",
             header: "错误数",
             render: (G: ProxyErrorSummaryRow) => n.jsx("span", {
-                className: "font-mono tabular-nums text-[var(--err)] font-semibold",
+                className: "tabular-nums text-[var(--err)] font-semibold",
                 children: G.total
             })
         }, {
             key: "accounts",
             header: "涉及账号",
             render: (G: ProxyErrorSummaryRow) => n.jsx("span", {
-                className: "font-mono tabular-nums",
+                className: "tabular-nums",
                 children: G.account_count
             })
         }, {
@@ -1140,7 +1140,7 @@ function ProxyErrorsPanel({
             key: "sources",
             header: "来源",
             render: (G: ProxyErrorSummaryRow) => n.jsx("div", {
-                className: "text-[11px] text-[var(--ink-2)] space-y-0.5",
+                className: "text-[12.5px] text-[var(--ink-2)] space-y-0.5",
                 children: sortProxyErrorCounts(G.sources).map(([R, K]) => n.jsxs("div", {
                     children: [proxyErrorSources[R] ?? R, " · ", K]
                 }, R))
@@ -1151,10 +1151,10 @@ function ProxyErrorsPanel({
             render: (G: ProxyErrorSummaryRow) => n.jsxs("div", {
                 className: "max-w-[320px]",
                 children: [n.jsx("div", {
-                    className: "font-mono text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: formatProxyErrorTime(G.last_at)
                 }), G.last_reason && n.jsx("div", {
-                    className: "text-[11px] text-[var(--ink-2)] break-all line-clamp-2",
+                    className: "text-[12.5px] text-[var(--ink-2)] break-all line-clamp-2",
                     children: G.last_reason
                 })]
             })
@@ -1163,14 +1163,14 @@ function ProxyErrorsPanel({
         className: "space-y-3",
         children: [n.jsxs("header", {
             children: [n.jsx("h2", {
-                className: "font-serif text-[20px] text-[var(--ink)]",
+                className: "font-semibold tracking-tight text-[20px] text-[var(--ink)]",
                 children: "代理错误日志"
             }), n.jsx("p", {
-                className: "text-[12px] text-[var(--ink-3)] mt-1",
+                className: "text-[13px] text-[var(--ink-3)] mt-1",
                 children: "普通记录只累计每个代理的失败次数和最后一条错误；详细记录会额外保存每次代理失败的明细，用于按代理聚合排查。"
             })]
         }), n.jsxs("div", {
-            className: "border border-[var(--rule)] bg-[var(--surface)] p-3",
+            className: "border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
             children: [n.jsxs("div", {
                 className: "flex flex-wrap items-end gap-4",
                 children: [n.jsx(FieldLabel, {
@@ -1190,7 +1190,7 @@ function ProxyErrorsPanel({
                         step: 1,
                         value: a,
                         onChange: (G: ChangeEvent<HTMLInputElement & HTMLSelectElement>) => o(G.target.value),
-                        className: "w-28 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]"
+                        className: "w-28 border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)]"
                     })
                 }), n.jsx(ConsoleButton, {
                     variant: "primary",
@@ -1198,11 +1198,11 @@ function ProxyErrorsPanel({
                     onClick: A,
                     children: u ? "保存中…" : "保存"
                 }), (t == null ? void 0 : t.updated_at) && n.jsxs("span", {
-                    className: "text-[11px] text-[var(--ink-3)] self-center",
+                    className: "text-[12.5px] text-[var(--ink-3)] self-center",
                     children: ["更新于 ", formatProxyErrorTime(t!.updated_at)]
                 })]
             }), (t == null ? void 0 : t.level) === "basic" && n.jsx("p", {
-                className: "mt-2 text-[11px] text-[var(--ink-3)]",
+                className: "mt-2 text-[12.5px] text-[var(--ink-3)]",
                 children: "当前为普通记录，不会产生新明细；下方仅展示切换前保留的历史明细。"
             })]
         }), n.jsxs(ConsoleToolbar, {
@@ -1246,10 +1246,10 @@ function ProxyErrorsPanel({
                 })
             })]
         }), b && b.total > 0 && n.jsxs("div", {
-            className: "flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-2)]",
+            className: "flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--ink-2)]",
             children: [n.jsxs("span", {
                 children: ["窗口内共 ", n.jsx("span", {
-                    className: "font-mono font-semibold text-[var(--ink)]",
+                    className: "font-semibold text-[var(--ink)]",
                     children: b.total
                 }), " 次："]
             }), sortProxyErrorCounts(b.categories).map(([G, R]) => n.jsxs(ConsoleBadge, {
@@ -1289,7 +1289,7 @@ function ProxyToast({
     return n.jsx("div", {
         className: "fixed top-6 right-6 z-[60]",
         children: n.jsxs("div", {
-            className: "flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[12px]",
+            className: "flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[13px]",
             style: {
                 borderColor: r,
                 color: r
@@ -1352,7 +1352,7 @@ function DeleteProxiesDialog({
                 className: "mb-3 text-sm",
                 children: "这些代理绑定的账号如何处理？"
             }), n.jsxs("label", {
-                className: "flex items-start gap-2 rounded border border-border p-3",
+                className: "flex items-start gap-2 border border-border p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                 children: [n.jsx("input", {
                     type: "radio",
                     name: h,
@@ -1368,7 +1368,7 @@ function DeleteProxiesDialog({
                     })]
                 })]
             }), n.jsxs("label", {
-                className: "flex items-start gap-2 rounded border border-border p-3",
+                className: "flex items-start gap-2 border border-border p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                 children: [n.jsx("input", {
                     type: "radio",
                     name: h,
@@ -1637,7 +1637,7 @@ function ProxyRunProgress({
         children: [n.jsxs("div", {
             className: "flex flex-wrap items-center justify-between gap-2",
             children: [n.jsxs("div", {
-                className: "flex items-center gap-2 text-[12px] text-[var(--ink)]",
+                className: "flex items-center gap-2 text-[13px] text-[var(--ink)]",
                 children: [n.jsx(ConsoleBadge, {
                     tone: d.tone,
                     children: d.label
@@ -1645,7 +1645,7 @@ function ProxyRunProgress({
                     className: "font-medium",
                     children: m
                 }), n.jsxs("span", {
-                    className: "font-mono text-[11px] tabular-nums text-[var(--ink-3)]",
+                    className: "text-[12.5px] tabular-nums text-[var(--ink-3)]",
                     children: [e.done, " / ", e.total, "（", u, "%）· 并发 ", e.concurrency === 1 ? "串行" : e.concurrency]
                 })]
             }), n.jsxs("div", {
@@ -1677,7 +1677,7 @@ function ProxyRunProgress({
                 }
             })
         }), n.jsxs("div", {
-            className: "flex flex-wrap gap-x-4 gap-y-1 text-[11px] tabular-nums text-[var(--ink-3)]",
+            className: "flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] tabular-nums text-[var(--ink-3)]",
             children: [n.jsxs("span", {
                 children: ["可用 ", n.jsx("b", {
                     className: "text-[var(--ok)]",
@@ -1704,7 +1704,7 @@ function ProxyRunProgress({
                 children: ["等待进行中的 ", e.running, " 个测试结束（每个最长约 25 秒）"]
             })]
         }), e.notice && n.jsx("div", {
-            className: "text-[11px] text-[var(--warn)]",
+            className: "text-[12.5px] text-[var(--warn)]",
             children: e.notice
         })]
     })

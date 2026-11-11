@@ -27,9 +27,9 @@
 - `server/compat/backend/`：63 个 MJS 中 **61 个仅重导出、2 个仅 CLI 委托**，没有独立业务实现；不是“剩余 63 个待迁移模块”。部分运行时路径解析仍依赖这些兼容路径，不应直接删除。
 - 前端 `src/`：**178 个 TS/TSX、27,253 行**，不计 source/public/node_modules/声明。实际生产依赖图包含 **134 个应用 TypeScript 模块、0 个旧业务模块**，来自构建 manifest，不以目录文件数代替生产入口审计。
 - `src/api/`：32 个 TS 文件，包括 client、transport 与资源单例，不将其全部称为 32 个独立业务资源。
-- `baseline/frontend/source/`、冻结 fixtures、各 seam 和 `baseline/frontend/migration/preserved-console.mjs` 仅用于来源/差分回归。Vite 不再引用 preserved-console 虚拟模块。
-- `baseline/frontend/public/assets/vendor/js-yaml-4.3.2.mjs` 是既有第三方 YAML parser，通过明确 TS 消费契约参与打包；不属于待迁移的自有业务 JS。RE2 引擎改用精确同版本 `re2js@2.8.6`，保留原正则语义。
-- `baseline/frontend/migration/console-assets.mjs` 仅输出 favicon、原字体和构建摘要；不会复制旧 app-local/index bundle。freshness 覆盖实际 TS/CSS/依赖输入，包括 shell，冻结旧业务基线不再算生产构建输入。
+- 旧前端基线 `baseline/frontend/`（捕获 bundle、源码片段、seam/catalog、preserved-console 与差分用例）已于 2026-11-11 随 UI 重构删除；`src/` 是唯一前端源码。
+- `src/vendor/js-yaml-4.3.2.mjs` 是既有第三方 YAML parser，通过明确 TS 消费契约参与打包；不属于待迁移的自有业务 JS。RE2 引擎改用精确同版本 `re2js@2.8.6`，保留原正则语义。
+- `scripts/console-assets.mjs` 仅输出 `public/` 下的 favicon、原字体和构建摘要。freshness（`scripts/build-inputs.mjs`）覆盖实际 TS/CSS/依赖输入，包括 shell 与 `src/vendor/`。
 
 ## 已取得的验证证据
 

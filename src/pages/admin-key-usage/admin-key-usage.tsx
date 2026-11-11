@@ -36,16 +36,16 @@ export function AdminKeyUsagePage() {
 
     function A(R: string, K: string) {
         const P = m === R;
-        return <button type={"button"} onClick={() => M(R)} className={`inline-flex items-center gap-1 bg-transparent border-0 p-0 font-mono text-[10px] uppercase tracking-wider ${P?"text-[var(--ink)]":"text-[var(--ink-3)] hover:text-[var(--ink)]"}`}>{K}{<span className={"text-[9px]"}>{P ? g === "desc" ? "↓" : "↑" : "↕"}</span>}</button>
+        return <button type={"button"} onClick={() => M(R)} className={`inline-flex items-center gap-1 bg-transparent border-0 p-0 text-[12px] ${P?"text-[var(--ink)]":"text-[var(--ink-3)] hover:text-[var(--ink)]"}`}>{K}{<span className={"text-[12px]"}>{P ? g === "desc" ? "↓" : "↑" : "↕"}</span>}</button>
     }
     const z: ConsoleColumn<AdminKeyUsageRow>[] = [{
             key: "name",
             header: A("name", "Key"),
-            render: R => <div className={"flex flex-col min-w-0"}>{<span className={"font-medium text-[13px] text-[var(--ink)] truncate"}>{R.name}</span>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{R.token_mask}</span>}</div>
+            render: R => <div className={"flex flex-col min-w-0"}>{<span className={"font-medium text-[14px] text-[var(--ink)] truncate"}>{R.name}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{R.token_mask}</span>}</div>
         }, {
             key: "owner",
             header: A("owner", "用户"),
-            render: R => <div className={"flex flex-col min-w-0"}>{<span className={"text-[12px] text-[var(--ink)] truncate"}>{R.email}</span>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{R.username}</span>}</div>
+            render: R => <div className={"flex flex-col min-w-0"}>{<span className={"text-[13px] text-[var(--ink)] truncate"}>{R.email}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{R.username}</span>}</div>
         }, {
             key: "status",
             header: A("status", "状态"),
@@ -54,28 +54,28 @@ export function AdminKeyUsagePage() {
             key: "requests",
             header: A("requests", "请求"),
             className: "text-right",
-            render: R => <span className={"font-mono tabular-nums"}>{R.request_count.toLocaleString()}</span>
+            render: R => <span className={"tabular-nums"}>{R.request_count.toLocaleString()}</span>
         }, {
             key: "tokens",
             header: A("tokens", "Tokens"),
             className: "text-right",
-            render: R => <span className={"font-mono tabular-nums"} title={R.total_tokens.toLocaleString()}>{oP(R.total_tokens)}</span>
+            render: R => <span className={"tabular-nums"} title={R.total_tokens.toLocaleString()}>{oP(R.total_tokens)}</span>
         }, {
             key: "cost",
             header: A("cost", "费用"),
             className: "text-right",
-            render: R => <span className={"font-mono tabular-nums"}>{cP(R.total_cost)}</span>
+            render: R => <span className={"tabular-nums"}>{cP(R.total_cost)}</span>
         }, {
             key: "last_used",
             header: A("last_used", "最近使用"),
-            render: R => <span className={"font-mono text-[11px] text-[var(--ink-3)]"}>{uP(R.last_used_at)}</span>
+            render: R => <span className={"text-[12.5px] text-[var(--ink-3)]"}>{uP(R.last_used_at)}</span>
         }, {
             key: "created_at",
             header: A("created_at", "创建时间"),
-            render: R => <span className={"font-mono text-[11px] text-[var(--ink-3)]"}>{uP(R.created_at)}</span>
+            render: R => <span className={"text-[12.5px] text-[var(--ink-3)]"}>{uP(R.created_at)}</span>
         }],
         G = y == null ? void 0 : y.summary;
-    return <div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"flex items-end justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"font-serif text-[26px] text-[var(--ink)]"}>{"Key 用量"}</h1>}{<p className={"text-[13px] text-[var(--ink-3)] mt-1"}>{"按接入 Key 查询请求量、Token 和费用。"}</p>}</div>}</header>}{<MetricGrid cols={4} items={[{
+    return <div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"flex items-end justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"Key 用量"}</h1>}{<p className={"text-[14px] text-[var(--ink-3)] mt-1"}>{"按接入 Key 查询请求量、Token 和费用。"}</p>}</div>}</header>}{<MetricGrid cols={4} items={[{
                 label: "Key 数量",
                 value: ((G == null ? void 0 : G.total_keys) ?? 0).toLocaleString(),
                 sub: "当前筛选"
@@ -101,5 +101,5 @@ export function AdminKeyUsagePage() {
                         h(R.target.value), b(1)
                     }}>{<option value={"all"}>{"全部"}</option>}{<option value={"active"}>{"启用"}</option>}{<option value={"approved"}>{"已批准"}</option>}{<option value={"pending"}>{"待审核"}</option>}{<option value={"disabled"}>{"已停用"}</option>}{<option value={"suspended"}>{"已暂停"}</option>}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"搜索"}>{<ConsoleInput value={o} onChange={R => {
                         u(R.target.value), b(1)
-                    }} placeholder={"Key 名称 / 用户 / 邮箱 / token 前缀"} />}</FieldLabel>}{<div className={"ml-auto flex items-center gap-2"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"共 "}{(y == null ? void 0 : y.total) ?? 0}</span>}{<ConsoleButton variant={"default"} size={"sm"} onClick={() => void E()} disabled={k}>{"刷新"}</ConsoleButton>}</div>}</ConsoleToolbar>}{O && <div className={"border border-[var(--err)] text-[var(--err)] p-2 text-[12px] rounded"}>{O}</div>}{<div className={"border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]"}>{<ConsoleTable rows={(y == null ? void 0 : y.items) ?? []} columns={z} emptyLabel={k ? "加载中..." : "没有匹配的 Key。"} />}</div>}{<div className={"flex justify-end items-center gap-2"}>{<ConsoleButton size={"sm"} variant={"ghost"} disabled={_ <= 1 || k} onClick={() => b(R => Math.max(1, R - 1))}>{"上一页"}</ConsoleButton>}{<span className={"font-mono text-[11px] text-[var(--ink-3)]"}>{_}{" / "}{(y == null ? void 0 : y.pages) ?? 1}</span>}{<ConsoleButton size={"sm"} variant={"ghost"} disabled={_ >= ((y == null ? void 0 : y.pages) ?? 1) || k} onClick={() => b(R => R + 1)}>{"下一页"}</ConsoleButton>}</div>}</div>
+                    }} placeholder={"Key 名称 / 用户 / 邮箱 / token 前缀"} />}</FieldLabel>}{<div className={"ml-auto flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"共 "}{(y == null ? void 0 : y.total) ?? 0}</span>}{<ConsoleButton variant={"default"} size={"sm"} onClick={() => void E()} disabled={k}>{"刷新"}</ConsoleButton>}</div>}</ConsoleToolbar>}{O && <div className={"border border-[var(--err)] text-[var(--err)] p-2 text-[13px] rounded"}>{O}</div>}{<div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={(y == null ? void 0 : y.items) ?? []} columns={z} emptyLabel={k ? "加载中..." : "没有匹配的 Key。"} />}</div>}{<div className={"flex justify-end items-center gap-2"}>{<ConsoleButton size={"sm"} variant={"ghost"} disabled={_ <= 1 || k} onClick={() => b(R => Math.max(1, R - 1))}>{"上一页"}</ConsoleButton>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{_}{" / "}{(y == null ? void 0 : y.pages) ?? 1}</span>}{<ConsoleButton size={"sm"} variant={"ghost"} disabled={_ >= ((y == null ? void 0 : y.pages) ?? 1) || k} onClick={() => b(R => R + 1)}>{"下一页"}</ConsoleButton>}</div>}</div>
 }

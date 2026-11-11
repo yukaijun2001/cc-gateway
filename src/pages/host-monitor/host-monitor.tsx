@@ -39,7 +39,7 @@ function Uye(e:TraceHop) {
 const zye: ConsoleColumn<PingResult>[] = [{
     key: "target",
     header: "目标",
-    render: e => <div className={"flex flex-col"}>{<span className={"text-[12px]"}>{e.label}</span>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{e.address}</span>}</div>
+    render: e => <div className={"flex flex-col"}>{<span className={"text-[13px]"}>{e.label}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{e.address}</span>}</div>
 }, {
     key: "quality",
     header: "状态",
@@ -47,30 +47,30 @@ const zye: ConsoleColumn<PingResult>[] = [{
 }, {
     key: "loss",
     header: "丢包",
-    render: e => <span className={`font-mono text-[11px] tabular-nums ${e.lossPercent>0?"text-[var(--err)]":""}`}>{ok(e.lossPercent)}{<span className={"text-[var(--ink-3)]"}>{" ("}{e.packetsReceived}{"/"}{e.packetsSent}{")"}</span>}</span>,
+    render: e => <span className={`text-[12.5px] tabular-nums ${e.lossPercent>0?"text-[var(--err)]":""}`}>{ok(e.lossPercent)}{<span className={"text-[var(--ink-3)]"}>{" ("}{e.packetsReceived}{"/"}{e.packetsSent}{")"}</span>}</span>,
     className: "text-right"
 }, {
     key: "avg",
     header: "平均 RTT",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{yu(e.rttAvgMs)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{yu(e.rttAvgMs)}</span>,
     className: "text-right"
 }, {
     key: "minmax",
     header: "最小 / 最大",
-    render: e => <span className={"font-mono text-[11px] tabular-nums text-[var(--ink-3)]"}>{yu(e.rttMinMs)}{" / "}{yu(e.rttMaxMs)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums text-[var(--ink-3)]"}>{yu(e.rttMinMs)}{" / "}{yu(e.rttMaxMs)}</span>,
     className: "text-right"
 }, {
     key: "jitter",
     header: "抖动",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{yu(e.rttMdevMs)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{yu(e.rttMdevMs)}</span>,
     className: "text-right"
 }];
 function Gye({
     result: e
 }: {result:TraceRoute}) {
-    return <div className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<div className={"flex items-baseline justify-between gap-3 mb-2"}>{<div className={"flex items-baseline gap-2"}>{<span className={"text-[13px]"}>{e.label}</span>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{e.address}</span>}</div>}{<div className={"flex items-center gap-2 shrink-0"}>{e.ok ? <ConsoleBadge tone={e.reached ? "ok" : "warn"}>{e.reached ? "可达" : "未抵达"}</ConsoleBadge> : <ConsoleBadge tone={"err"}>{"失败"}</ConsoleBadge>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{Hye(e.ranAtMs)}</span>}</div>}</div>}{e.error && <div className={"text-[11px] text-[var(--err)] mb-2"}>{e.error}</div>}{e.hops.length > 0 && <ol className={"space-y-[1px]"}>{e.hops.map(t => {
+    return <div className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-baseline justify-between gap-3 mb-2"}>{<div className={"flex items-baseline gap-2"}>{<span className={"text-[14px]"}>{e.label}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{e.address}</span>}</div>}{<div className={"flex items-center gap-2 shrink-0"}>{e.ok ? <ConsoleBadge tone={e.reached ? "ok" : "warn"}>{e.reached ? "可达" : "未抵达"}</ConsoleBadge> : <ConsoleBadge tone={"err"}>{"失败"}</ConsoleBadge>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{Hye(e.ranAtMs)}</span>}</div>}</div>}{e.error && <div className={"text-[12.5px] text-[var(--err)] mb-2"}>{e.error}</div>}{e.hops.length > 0 && <ol className={"space-y-[1px]"}>{e.hops.map(t => {
                 const r = Uye(t);
-                return <li className={"flex items-baseline gap-2 font-mono text-[11px] leading-5"} key={t.hop}>{<span className={"w-6 shrink-0 text-right tabular-nums text-[var(--ink-3)]"}>{t.hop}</span>}{<span className={`flex-1 break-all ${t.timedOut?"text-[var(--ink-3)]":""}`}>{t.timedOut ? "* * *（无响应）" : t.hosts.join(", ") || "—"}{t.annotations.length > 0 && <span className={"text-[var(--err)]"}>{" "}{t.annotations.join(" ")}</span>}</span>}{<span className={"shrink-0 tabular-nums text-[var(--ink-3)]"}>{r == null ? "" : yu(r)}</span>}</li>
+                return <li className={"flex items-baseline gap-2 text-[12.5px] leading-5"} key={t.hop}>{<span className={"w-6 shrink-0 text-right tabular-nums text-[var(--ink-3)]"}>{t.hop}</span>}{<span className={`flex-1 break-all ${t.timedOut?"text-[var(--ink-3)]":""}`}>{t.timedOut ? "* * *（无响应）" : t.hosts.join(", ") || "—"}{t.annotations.length > 0 && <span className={"text-[var(--err)]"}>{" "}{t.annotations.join(" ")}</span>}</span>}{<span className={"shrink-0 tabular-nums text-[var(--ink-3)]"}>{r == null ? "" : yu(r)}</span>}</li>
             })}</ol>}</div>
 }
 function qye() {
@@ -144,7 +144,7 @@ function qye() {
                 worstRtt: b.length > 0 ? Math.max(...b) : null
             }
         }, [i]);
-    return <section className={"space-y-4"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-serif text-[18px] text-[var(--ink)]"}>{"网络质量"}</h2>}{(e == null ? void 0 : e.available) && <span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{"ping "}{CI(e!.pingIntervalMs)}{" · traceroute "}{CI(e!.tracerouteIntervalMs)}</span>}</div>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]"}>{r}</div>}{e && !e.available && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--ink-3)]"}>{"网络质量监控未启用。它与上方宿主机指标共用同一个开关：部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 即可开始探测。"}</div>}{(e == null ? void 0 : e.available) && !i && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--ink-3)]"}>{"尚无探测数据，等待首轮采样完成。"}</div>}{x && <MetricGrid cols={4} items={[{
+    return <section className={"space-y-4"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"网络质量"}</h2>}{(e == null ? void 0 : e.available) && <span className={"text-[12px] text-[var(--ink-3)]"}>{"ping "}{CI(e!.pingIntervalMs)}{" · traceroute "}{CI(e!.tracerouteIntervalMs)}</span>}</div>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{r}</div>}{e && !e.available && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"网络质量监控未启用。它与上方宿主机指标共用同一个开关：部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 即可开始探测。"}</div>}{(e == null ? void 0 : e.available) && !i && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"尚无探测数据，等待首轮采样完成。"}</div>}{x && <MetricGrid cols={4} items={[{
                 label: "目标可达",
                 value: `${x.healthy}/${x.total}`,
                 sub: "状态为「正常」的目标数",
@@ -163,7 +163,7 @@ function qye() {
                 value: yu(x.worstRtt),
                 sub: "平均延迟最高的目标",
                 tone: (x.worstRtt ?? 0) >= 200 ? "warn" : ""
-            }]} />}{m.length > 0 && <ConsoleTable rows={m} columns={zye} emptyLabel={"没有探测目标"} />}{d.length > 0 && <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{<section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2"}>{"RTT 趋势"}</h3>}{<Chart data={d} seriesDefs={u} formatY={g => `${g.toFixed(0)}ms`} formatValue={g => yu(g)} />}</section>}{<section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2"}>{"丢包率趋势"}</h3>}{<Chart data={h} seriesDefs={u} formatY={g => `${g.toFixed(0)}%`} formatValue={g => ok(g)} />}</section>}</div>}{((e == null ? void 0 : e.traceroutes.length) ?? 0) > 0 && <div className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"路由路径"}</h3>}{<div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{e!.traceroutes.map(g => <TraceRouteView result={g} key={g.address} />)}</div>}</div>}</section>
+            }]} />}{m.length > 0 && <ConsoleTable rows={m} columns={zye} emptyLabel={"没有探测目标"} />}{d.length > 0 && <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{<section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] mb-2"}>{"RTT 趋势"}</h3>}{<Chart data={d} seriesDefs={u} formatY={g => `${g.toFixed(0)}ms`} formatValue={g => yu(g)} />}</section>}{<section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] mb-2"}>{"丢包率趋势"}</h3>}{<Chart data={h} seriesDefs={u} formatY={g => `${g.toFixed(0)}%`} formatValue={g => ok(g)} />}</section>}</div>}{((e == null ? void 0 : e.traceroutes.length) ?? 0) > 0 && <div className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"路由路径"}</h3>}{<div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{e!.traceroutes.map(g => <TraceRouteView result={g} key={g.address} />)}</div>}</div>}</section>
 }
 function Ns(e: HostNumber, t = 1) {
     return e == null || !Number.isFinite(e) ? "—" : `${e.toFixed(t)}%`
@@ -201,7 +201,7 @@ function Ds({
     hint: t,
     children: r
 }: {title:ReactNode;hint?:ReactNode;children?:ReactNode}) {
-    return <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<div className={"flex items-baseline justify-between gap-3 mb-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{e}</h3>}{t && <span className={"text-[10px] text-[var(--ink-3)]"}>{t}</span>}</div>}{r}</section>
+    return <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-baseline justify-between gap-3 mb-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{e}</h3>}{t && <span className={"text-[12px] text-[var(--ink-3)]"}>{t}</span>}</div>}{r}</section>
 }
 function dg({
     children: e
@@ -211,7 +211,7 @@ function dg({
 function cb({
     children: e
 }: {children?:ReactNode}) {
-    return <p className={"text-[11px] text-[var(--ink-3)] leading-relaxed"}>{e}</p>
+    return <p className={"text-[12.5px] text-[var(--ink-3)] leading-relaxed"}>{e}</p>
 }
 const ny = (e:number) => `${e.toFixed(0)}%`,
     sy = (e:number) => Ns(e),
@@ -226,7 +226,7 @@ const ny = (e:number) => `${e.toFixed(0)}%`,
 function Vye({
     alerts: e
 }: {alerts:HostAlert[]}) {
-    return e.length === 0 ? null : <div className={"space-y-1.5"}>{e.map(t => <div className={`border px-3 py-2 text-[12px] ${t.tone==="err"?"border-[var(--err)] text-[var(--err)]":"border-[var(--warn)] text-[var(--warn)]"} bg-[var(--surface)]`} key={t.key}>{t.text}</div>)}</div>
+    return e.length === 0 ? null : <div className={"space-y-1.5"}>{e.map(t => <div className={`border px-3 py-2 text-[13px] ${t.tone==="err"?"border-[var(--err)] text-[var(--err)]":"border-[var(--warn)] text-[var(--warn)]"} bg-[var(--surface)]`} key={t.key}>{t.text}</div>)}</div>
 }
 function Uw(e:HostPressure|null|undefined) {
     var t;
@@ -351,7 +351,7 @@ function Xye({
 }: {perCore:number[]}) {
     return e.length === 0 ? null : <div className={"grid gap-1.5 grid-cols-4 sm:grid-cols-6 lg:grid-cols-8"}>{e.map((t, r) => {
             const s = t >= 90 ? "var(--err)" : t >= 70 ? "var(--warn)" : "var(--ok)";
-            return <div className={"border border-[var(--rule)] bg-[var(--surface)] px-2 py-1.5"} key={r}>{<div className={"flex items-baseline justify-between"}>{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{"cpu"}{r}</span>}{<span className={"font-mono text-[11px] tabular-nums"} style={{
+            return <div className={"border border-[var(--rule)] bg-[var(--surface)] px-2 py-1.5"} key={r}>{<div className={"flex items-baseline justify-between"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"cpu"}{r}</span>}{<span className={"text-[12.5px] tabular-nums"} style={{
                             color: s
                         }}>{t.toFixed(0)}{"%"}</span>}</div>}{<div className={"mt-1 h-[3px] bg-[var(--rule)] overflow-hidden"}>{<div style={{
                             width: `${Math.min(100,Math.max(0,t))}%`,
@@ -405,7 +405,7 @@ function Qye({
                 label: "上下文切换",
                 value: Gs(s == null ? void 0 : s.contextSwitchesPerSec),
                 sub: "突增通常意味着锁竞争或过度并发"
-            }]} />}{r && r.perCorePercent.length > 0 && <section className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"每核心使用率"}</h3>}{<CpuCores perCore={r.perCorePercent} />}{<HostNote>{"cluster worker 分配不均时，单核打满会被「"}{r.coreCount}{" 核平均」抹平，只有这里看得出来。"}</HostNote>}</section>}{<HostGrid>{<HostSection title={"CPU 状态分解"}>{<Chart data={Os(t)} seriesDefs={[{
+            }]} />}{r && r.perCorePercent.length > 0 && <section className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"每核心使用率"}</h3>}{<CpuCores perCore={r.perCorePercent} />}{<HostNote>{"cluster worker 分配不均时，单核打满会被「"}{r.coreCount}{" 核平均」抹平，只有这里看得出来。"}</HostNote>}</section>}{<HostGrid>{<HostSection title={"CPU 状态分解"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "cpuUser",
                         label: "用户态",
                         color: "var(--chart-green)"
@@ -533,33 +533,33 @@ function Zye({
 const ebe: ConsoleColumn<HostDisk>[] = [{
     key: "name",
     header: "设备",
-    render: e => <span className={"font-mono text-[11px]"}>{e.name}</span>
+    render: e => <span className={"font-mono text-[12px]"}>{e.name}</span>
 }, {
     key: "util",
     header: "饱和度",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"} style={{
+    render: e => <span className={"text-[12.5px] tabular-nums"} style={{
             color: e.utilPercent >= 90 ? "var(--err)" : e.utilPercent >= 70 ? "var(--warn)" : void 0
         }}>{Ns(e.utilPercent)}</span>,
     className: "text-right"
 }, {
     key: "throughput",
     header: "读 / 写",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{$l(e.readBytesPerSec)}{" / "}{$l(e.writeBytesPerSec)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{$l(e.readBytesPerSec)}{" / "}{$l(e.writeBytesPerSec)}</span>,
     className: "text-right"
 }, {
     key: "iops",
     header: "IOPS 读 / 写",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{ga(e.readIops)}{" / "}{ga(e.writeIops)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{ga(e.readIops)}{" / "}{ga(e.writeIops)}</span>,
     className: "text-right"
 }, {
     key: "latency",
     header: "延迟 读 / 写",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{Hd(e.readLatencyMs)}{" / "}{Hd(e.writeLatencyMs)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{Hd(e.readLatencyMs)}{" / "}{Hd(e.writeLatencyMs)}</span>,
     className: "text-right"
 }, {
     key: "queue",
     header: "队列深度",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{ga(e.queueDepth)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{ga(e.queueDepth)}</span>,
     className: "text-right"
 }];
 function tbe({
@@ -591,7 +591,7 @@ function tbe({
                 value: Hd(r == null ? void 0 : r.readLatencyMs),
                 sub: `写 ${Hd(r==null?void 0:r.writeLatencyMs)}`,
                 tone: Un(Math.max((r == null ? void 0 : r.readLatencyMs) ?? 0, (r == null ? void 0 : r.writeLatencyMs) ?? 0), 20, 100)
-            }]} />}{<HostNote>{"只看 MB/s 判断不了磁盘是否吃紧：小随机 IO 打满盘时吞吐可能很低，而饱和度已经接近 100%。"}</HostNote>}{s.length > 0 && <section className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"分设备明细"}</h3>}{<ConsoleTable rows={s} columns={ebe} emptyLabel={"没有发现整盘设备"} />}</section>}{<HostGrid>{<HostSection title={"吞吐"}>{<Chart data={Os(t)} seriesDefs={[{
+            }]} />}{<HostNote>{"只看 MB/s 判断不了磁盘是否吃紧：小随机 IO 打满盘时吞吐可能很低，而饱和度已经接近 100%。"}</HostNote>}{s.length > 0 && <section className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"分设备明细"}</h3>}{<ConsoleTable rows={s} columns={ebe} emptyLabel={"没有发现整盘设备"} />}</section>}{<HostGrid>{<HostSection title={"吞吐"}>{<Chart data={Os(t)} seriesDefs={[{
                         key: "diskRead",
                         label: "读",
                         color: "var(--chart-green)"
@@ -734,25 +734,25 @@ function rbe({
 const nbe: ConsoleColumn<HostContainer>[] = [{
     key: "name",
     header: "容器",
-    render: e => <span className={"font-mono text-[11px]"}>{e.name}</span>
+    render: e => <span className={"font-mono text-[12px]"}>{e.name}</span>
 }, {
     key: "image",
     header: "镜像",
-    render: e => <span className={"font-mono text-[11px] break-all"} title={e.image || void 0}>{e.image || "—"}</span>
+    render: e => <span className={"font-mono text-[12px] break-all"} title={e.image || void 0}>{e.image || "—"}</span>
 }, {
     key: "cpu",
     header: "CPU",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{Ns(e.cpuPercent)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{Ns(e.cpuPercent)}</span>,
     className: "text-right"
 }, {
     key: "memory",
     header: "内存",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{ms(e.memoryUsedBytes)}{e.memoryLimitBytes > 0 && ` / ${ms(e.memoryLimitBytes)} (${Ns(e.memoryPercent)})`}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{ms(e.memoryUsedBytes)}{e.memoryLimitBytes > 0 && ` / ${ms(e.memoryLimitBytes)} (${Ns(e.memoryPercent)})`}</span>,
     className: "text-right"
 }, {
     key: "net",
     header: "网络 rx/tx",
-    render: e => <span className={"font-mono text-[11px] tabular-nums"}>{$l(e.rxBytesPerSec)}{" / "}{$l(e.txBytesPerSec)}</span>,
+    render: e => <span className={"text-[12.5px] tabular-nums"}>{$l(e.rxBytesPerSec)}{" / "}{$l(e.txBytesPerSec)}</span>,
     className: "text-right"
 }];
 function sbe({
@@ -911,7 +911,7 @@ function cbe() {
         }, [e, m]),
         _ = (g == null ? void 0 : g.host) ?? null,
         b = p.useMemo(() => ibe(_, B), [_, B]);
-    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header className={"flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-serif"}>{"宿主机监控"}</h1>}{<p className={"text-[13px] text-[var(--mute)] mt-1"}>{_?.scope_note || "CPU · 内存 · 磁盘 IO · 网络 · TCP · 资源压力 · Docker 容器占用 · 网络质量"}</p>}</div>}{<div className={"flex items-center gap-4 shrink-0"}>{<div className={"flex items-center gap-2"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={m} onChange={x} options={NI} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"刷新"}</span>}{<SegmentedControl<string> value={o} onChange={u} options={wI} />}</div>}</div>}</header>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]"}>{r}</div>}{i && !e && <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div>}{e && !(_ != null && _.available) && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--ink-3)]"}>{"宿主机监控未启用。需要在部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 才能采集数据。"}</div>}{(_ == null ? void 0 : _.available) && <Fragment>{<HostAlerts alerts={b} />}{<SegmentedControl<string> value={d} onChange={h} options={jI} />}{d === "overview" && <HostOverview host={_!} series={B} />}{d === "cpu" && <HostCpuPanel host={_!} series={B} />}{d === "memory" && <HostMemoryPanel host={_!} series={B} />}{d === "disk" && <HostDiskPanel host={_!} series={B} />}{d === "network" && <HostNetworkPanel host={_!} series={B} />}{d === "containers" && (g!.containers.available ? <HostContainers containers={g!.containers.containers} /> : <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--ink-3)]"}>{"容器指标不可用（docker.sock 未挂载或连接失败）。"}</div>)}</Fragment>}{<NetworkQuality />}</div>
+    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header className={"flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"宿主机监控"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{_?.scope_note || "CPU · 内存 · 磁盘 IO · 网络 · TCP · 资源压力 · Docker 容器占用 · 网络质量"}</p>}</div>}{<div className={"flex items-center gap-4 shrink-0"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={m} onChange={x} options={NI} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"刷新"}</span>}{<SegmentedControl<string> value={o} onChange={u} options={wI} />}</div>}</div>}</header>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{r}</div>}{i && !e && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{e && !(_ != null && _.available) && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"宿主机监控未启用。需要在部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 才能采集数据。"}</div>}{(_ == null ? void 0 : _.available) && <Fragment>{<HostAlerts alerts={b} />}{<SegmentedControl<string> value={d} onChange={h} options={jI} />}{d === "overview" && <HostOverview host={_!} series={B} />}{d === "cpu" && <HostCpuPanel host={_!} series={B} />}{d === "memory" && <HostMemoryPanel host={_!} series={B} />}{d === "disk" && <HostDiskPanel host={_!} series={B} />}{d === "network" && <HostNetworkPanel host={_!} series={B} />}{d === "containers" && (g!.containers.available ? <HostContainers containers={g!.containers.containers} /> : <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"容器指标不可用（docker.sock 未挂载或连接失败）。"}</div>)}</Fragment>}{<NetworkQuality />}</div>
 }
 const ube = 3e3 * 1e3;
 function dbe() {
@@ -936,7 +936,7 @@ function dbe() {
         i.current !== null && (clearInterval(i.current), i.current = null)
     }), [u]), <div className={"flex flex-col -mx-4 -mb-4 sm:-mx-7 sm:-mb-7 -mt-16 md:-mt-7"} style={{
             height: "100vh"
-        }}>{e === "loading" && <div className={"flex flex-col items-center justify-center flex-1 gap-3"}>{<div className={"w-5 h-5 border-2 border-[var(--ink-3)] border-t-[var(--ink)] rounded-full animate-spin"} />}{<p className={"text-[13px] text-[var(--ink-3)]"}>{"正在建立 Kibana 会话…"}</p>}</div>}{e === "error" && <div className={"flex flex-col items-center justify-center flex-1 gap-4"}>{<div className={"max-w-sm w-full border border-[var(--err)] rounded p-5 space-y-3"}>{<p className={"text-[13px] font-medium text-[var(--err)]"}>{"Kibana 会话建立失败"}</p>}{r && <p className={"text-[12px] text-[var(--ink-3)] break-words"}>{r}</p>}{<ConsoleButton variant={"primary"} onClick={() => void u()}>{"重试"}</ConsoleButton>}</div>}</div>}{e === "ready" && <iframe src={"/admin/kibana/"} title={"Kibana"} className={"flex-1 w-full border-0"} allow={"fullscreen"} />}</div>
+        }}>{e === "loading" && <div className={"flex flex-col items-center justify-center flex-1 gap-3"}>{<div className={"w-5 h-5 border-2 border-[var(--ink-3)] border-t-[var(--ink)] rounded-full animate-spin"} />}{<p className={"text-[14px] text-[var(--ink-3)]"}>{"正在建立 Kibana 会话…"}</p>}</div>}{e === "error" && <div className={"flex flex-col items-center justify-center flex-1 gap-4"}>{<div className={"max-w-sm w-full border border-[var(--err)] rounded p-5 space-y-3"}>{<p className={"text-[14px] font-medium text-[var(--err)]"}>{"Kibana 会话建立失败"}</p>}{r && <p className={"text-[13px] text-[var(--ink-3)] break-words"}>{r}</p>}{<ConsoleButton variant={"primary"} onClick={() => void u()}>{"重试"}</ConsoleButton>}</div>}</div>}{e === "ready" && <iframe src={"/admin/kibana/"} title={"Kibana"} className={"flex-1 w-full border-0"} allow={"fullscreen"} />}</div>
 }
 const TraceRouteView=Gye,HostSection=Ds,HostGrid=dg,HostNote=cb,HostAlerts=Vye,HostOverview=Yye,CpuCores=Xye,HostCpuPanel=Qye,HostMemoryPanel=Zye,HostDiskPanel=tbe,HostNetworkPanel=rbe,HostContainers=sbe,NetworkQuality=qye;
 return {HostMonitorPage:cbe,KibanaPage:dbe,NetworkQualityPanel:qye,TraceRouteView:Gye,HostSection:Ds,HostGrid:dg,HostNote:cb,HostAlerts:Vye,HostOverview:Yye,HostCpuCores:Xye,HostCpuPanel:Qye,HostMemoryPanel:Zye,HostDiskPanel:tbe,HostNetworkPanel:rbe,HostContainers:sbe,hostHelper_Rye:Rye,hostHelper_Hye:Hye,hostHelper_yu:yu,hostHelper_ok:ok,hostHelper_CI:CI,hostHelper_Uye:Uye,hostHelper_zye:zye,hostHelper_Ns:Ns,hostHelper_ms:ms,hostHelper_Dollarl:$l,hostHelper_ga:ga,hostHelper_Gs:Gs,hostHelper_Hd:Hd,hostHelper_js:js,hostHelper_Kye:Kye,hostHelper_Un:Un,hostHelper_ny:ny,hostHelper_Uw:Uw,hostHelper_ebe:ebe,hostHelper_nbe:nbe,hostHelper_gB:gB,hostHelper_Dp:Dp,hostHelper_ibe:ibe,hostHelper_wI:wI,hostHelper_zw:zw,hostHelper_ube:ube,hostHelper_Iye:Iye,hostHelper_bI:bI,hostHelper_Fye:Fye,hostHelper_Dollarye:$ye,hostHelper_sy:sy,hostHelper_Lx:Lx,hostHelper_iy:iy,hostHelper_go:go,hostHelper_Rx:Rx,hostHelper_Ix:Ix,hostHelper_Wye:Wye,hostHelper_Jye:Jye,hostHelper_Os:Os,hostHelper_jI:jI,hostHelper_abe:abe,hostHelper_SI:SI,hostHelper_kI:kI,hostHelper_NI:NI,hostHelper_lbe:lbe,hostHelper_obe:obe,hostHelper_EI:EI};

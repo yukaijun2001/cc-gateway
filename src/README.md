@@ -1,6 +1,6 @@
 # 应用源码
 
-本目录包含严格 TypeScript 控制台、原路径兼容入口、回归基线与运行配置。后端业务实现位于 `../server/src/`，经 TypeScript 编译后运行；服务端是本项目实现，不是其他网站的私有服务端源码。
+本目录包含严格 TypeScript 控制台、原路径兼容入口与运行配置。后端业务实现位于 `../server/src/`，经 TypeScript 编译后运行；服务端是本项目实现，不是其他网站的私有服务端源码。
 
 ## 目录职责
 
@@ -12,17 +12,15 @@
 | `index.css`、`styles/` | Tailwind v4 CSS-first、原主题和业务样式 |
 | `server.mjs` | 启动 `../server/dist/index.js` 的原 CLI 入口 |
 | `backend/` | 原 `.mjs` 导入路径的轻量重导出；业务实现位于 `../server/src/` |
-| `source/parts/`、`source/local-overrides/` | 冻结的迁移前页面与已有修正，用于行为差分和来源校验 |
-| `public/` | 原 HTML/CSS/字体/基线 bundle 与 YAML 第三方依赖；生产静态产物来自根 `dist/` |
+| `vendor/` | 第三方代码：js-yaml 4.3.2（TLS 模板页）；`ascii-sharks/` 登录页鲨鱼海洋背景（MIT，许可声明保留在文件内） |
 | `fixtures/` | Claude Code 2.1.290 请求模板和 TLS YAML 默认配置 |
 | `sidecar/` | TLS sidecar 原入口兼容；容器运行编译后的 TS 服务 |
-| `build.mjs` | 历史基线拼装工具；不是当前生产构建命令 |
 
 `fixtures/cc-2.1.290-template-23tools.json` 与 `fixtures/claude-code-2.1.290-tls-fingerprint.yaml` 都是生产运行依赖，不应删除或随意替换；请求模板加载时会核对内容摘要。
 
 ## 构建与启动
 
-固定运行版本 Node.js 22.22.3。前端与后端生产业务源码使用 strict TypeScript；构建脚本、测试、兼容启动入口、冻结基线和第三方包不计作业务 TS 源码。完整验证范围见总验收记录。
+固定运行版本 Node.js 22.22.3。前端与后端生产业务源码使用 strict TypeScript；构建脚本、测试、兼容启动入口和第三方包不计作业务 TS 源码。完整验证范围见总验收记录。
 
 从仓库根目录执行：
 
@@ -72,11 +70,7 @@ Docker 版默认只运行一个 Gateway 副本；不要直接把 Gateway 横向�
 
 ## 前端修改规则
 
-业务改动应落在 `pages/`、`components/`、`api/`、`store/`、`shell/` 等 TypeScript 模块。现有 HTML 元素、className、文案、交互与权限守卫作为迁移契约保留；不要再通过修改捕获 bundle 或 `source/local-overrides/` 添加功能。
-
-`source/parts/` 的 618 份原片段及已有 override 是冻结回归输入；`slices.json` 保存来源 SHA-256。`baseline/frontend/migration/preserved-console.mjs` 和各 seam/fixture 用于检查原实现与新模块的行为等价，不能删除这些基线来让测试通过。
-
-`public/` 的历史 bundle 不是当前浏览器入口。资产构建仅复制 favicon 和原字体文件；TLS YAML 的既有第三方 parser 作为显式模块依赖参与应用打包，不独立加载旧业务 bundle。修改样式须通过 CSS-first 声明等价与构建检查。
+业务改动应落在 `pages/`、`components/`、`api/`、`store/`、`shell/` 等 TypeScript 模块。旧的捕获 bundle 与冻结源码基线已移除，`src/` 是唯一前端源码。样式使用 `styles/` 中的设计 token，规则见 `../docs/refactor/UI-REDESIGN.md` 与 `../docs/refactor/CSS-FIRST.md`。静态资源（favicon、字体）在根目录 `public/`，由 `../scripts/console-assets.mjs` 复制进 `dist/`。
 
 ## 后端模块与接口约定
 

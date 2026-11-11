@@ -360,6 +360,16 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  };
 }
 
+// Every number in the detail drawer is derived from this account's own rows
+// (totals, cost windows, recent errors), so only those rows are read instead of
+// the complete request history of every account.
+async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null) {
+ const [rows, templates, groups] = await Promise.all([
+  consoleUsageRows(store, { accountIds: [String(account.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
+ ]);
+ return oauthDetail(account, rows, templates, user, groups);
+}
+
 async function oauthApi(ctx: ExtendedContext, p: string) {
   const { req, res, url, store, json, error, readJson, u } = ctx;
   if (p !== "/admin/oauth-accounts" && !p.startsWith("/admin/oauth-accounts/")) return false;
@@ -552,7 +562,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       if (cause?.code?.startsWith?.("license_")) throw new OAuthTokenImportError(cause.status || 402, cause.code, cause.message);
       throw cause;
     }
-    return json(res, 201, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 201, await oauthDetailFor(store,account,u));
   }
   if (tail[0]! === "model-usage" && req.method === "GET") {
     const captured = await replicaSummary(store, "models", u);
@@ -982,7 +992,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       return json(res, 403, { error: "Not available for vendor accounts" });
     }
   }
-  if (tail.length === 1 && req.method === "GET") return json(res, 200, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+  if (tail.length === 1 && req.method === "GET") return json(res, 200, await oauthDetailFor(store,account,u));
   if (tail.length === 1 && req.method === "PATCH") {
     const b = await readOAuthJson();
     // 2026-10-25 目标站 PATCH /admin/oauth-accounts/{id}（供应商管理员）实测顺序：
@@ -1026,7 +1036,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       try {
         const next = await updateOAuthAccount(store, account.id, oauthAccountPatch(b));
         const [rows, templates, groups] = await Promise.all([
-          consoleUsageRows(store), store.collection("disguiseTemplates"), store.collection("groups"),
+          consoleUsageRows(store, { accountIds: [String(next.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
         ]);
         const view = accountConsoleView(publicOAuthAccount(next), rows, templates);
         return json(res, 200, accountPatchDto(view, next, { groups, templates, rows }));
@@ -1040,7 +1050,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       b.provider = normalizeClaudeProvider(b.provider);
     }
     const next = await updateOAuthAccount(store, account.id, { ...oauthAccountPatch(vendorSafePatch(b, u)), provider: normalizeClaudeProvider(b.provider ?? account.provider) });
-    return json(res, 200, oauthDetail(next,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 200, await oauthDetailFor(store,next,u));
   }
   // 目标站 DELETE 只归档：200 {"ok":true,"id":…,"status":"archived"}。
   if (tail.length === 1 && req.method === "DELETE") { const next = await updateOAuthAccount(store, account.id, { status: "archived", deleted_at: now() }); return json(res, 200, { ok: true, id: next.id, status: next.status }); }

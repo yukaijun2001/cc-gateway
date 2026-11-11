@@ -1,4 +1,4 @@
-import {load,dump,JSON_SCHEMA} from '../../../baseline/frontend/public/assets/vendor/js-yaml-4.3.2.mjs';
+import {load,dump,JSON_SCHEMA} from '../../vendor/js-yaml-4.3.2.mjs';
 type ClientRecord = Record<string,unknown>;
 interface ParsedTlsYaml {fields:ClientRecord;metadata:ClientRecord;document:ClientRecord}
 export const TLS_YAML_ARRAY_FIELDS = Object.freeze([

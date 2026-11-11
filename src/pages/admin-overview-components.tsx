@@ -33,13 +33,13 @@ export function AdminOverviewChart({ series, granularity, height = 260 }: { seri
     const multiSeries = [...values.entries()].map(([label, points]) => ({ label, color: adminSeriesColor(label), points: xAxis.map(time => points.get(time) ?? 0) }));
     return { xAxis, multiSeries };
   }, [series]);
-  return xAxis.length === 0 || multiSeries.length === 0 ? <div className="border border-[var(--rule)] p-8 text-center text-[12px] text-[var(--ink-3)]">暂无数据</div> : <StackedUsageChart series={multiSeries} xLabels={xAxis} height={height} formatX={value => formatAdminBucket(value, granularity)} />;
+  return xAxis.length === 0 || multiSeries.length === 0 ? <div className="border border-[var(--rule)] p-8 text-center text-[13px] text-[var(--ink-3)] rounded-2xl shadow-[var(--shadow-xs)]">暂无数据</div> : <StackedUsageChart series={multiSeries} xLabels={xAxis} height={height} formatX={value => formatAdminBucket(value, granularity)} />;
 }
 export function AdminOverviewRankTable({ title, rows, emptyLabel }: { title: ReactNode; rows: AdminRankRow[]; emptyLabel?: string }) {
   const maximum = rows.reduce((value, row) => Math.max(value, Number(row.v) || 0), 0) || 1;
   const keyedRows = rows.map((row, index) => ({ ...row, id: `${row.label}-${index}` }));
-  return <section className="border border-[var(--rule)] bg-[var(--surface)] p-4">
-    <h3 className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-3">{title}</h3>
+  return <section className="border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]">
+    <h3 className="text-[12px] text-[var(--ink-3)] mb-3">{title}</h3>
     <ConsoleTable rows={keyedRows} emptyLabel={emptyLabel} columns={[
       { key: 'label', header: '名称', render: row => <div className="flex items-center gap-2"><span className="truncate max-w-[240px]" title={row.label}>{row.label || '(空)'}</span><span className="inline-block h-[6px] bg-[var(--ink-2)] opacity-40" style={{ width: `${Math.max(4, Number(row.v) / maximum * 80)}px` }} /></div> },
       { key: 'v', header: '次数', className: 'text-right tabular-nums text-[var(--ink-2)]', render: row => Number(row.v).toLocaleString() },

@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import consoleAssets from "./baseline/frontend/migration/console-assets.mjs";
-import compressAssets from "./baseline/frontend/migration/compress-assets.mjs";
+import consoleAssets from "./scripts/console-assets.mjs";
+import compressAssets from "./scripts/compress-assets.mjs";
 
 const apiTarget = process.env.VITE_API_PROXY ?? "http://127.0.0.1:3001";
 

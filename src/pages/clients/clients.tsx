@@ -184,10 +184,10 @@ export function ClientsPage() {
             header: "名称",
             render: le => n.jsxs("div", {
                 children: [n.jsx("div", {
-                    className: "text-[13px] text-[var(--ink)]",
+                    className: "text-[14px] text-[var(--ink)]",
                     children: le.name
                 }), t && le.owner_username && n.jsxs("div", {
-                    className: "text-[11px] text-[var(--ink-3)] mt-0.5",
+                    className: "text-[12.5px] text-[var(--ink-3)] mt-0.5",
                     children: [le.owner_username, le.owner_email && n.jsxs("span", {
                         className: "ml-1",
                         children: ["(", le.owner_email, ")"]
@@ -255,10 +255,10 @@ export function ClientsPage() {
             header: "名称",
             render: le => n.jsxs("div", {
                 children: [n.jsx("div", {
-                    className: "text-[13px] text-[var(--ink)]",
+                    className: "text-[14px] text-[var(--ink)]",
                     children: le.name
                 }), le.owner_username && n.jsxs("div", {
-                    className: "text-[11px] text-[var(--ink-3)] mt-0.5",
+                    className: "text-[12.5px] text-[var(--ink-3)] mt-0.5",
                     children: [le.owner_username, le.owner_email && n.jsxs("span", {
                         className: "ml-1",
                         children: ["(", le.owner_email, ")"]
@@ -313,10 +313,10 @@ export function ClientsPage() {
             className: "flex items-start justify-between gap-4",
             children: [n.jsxs("div", {
                 children: [n.jsx("h1", {
-                    className: "text-[26px] font-serif",
+                    className: "text-[26px] font-semibold tracking-tight",
                     children: "令牌管理"
                 }), n.jsx("p", {
-                    className: "text-[13px] text-[var(--mute)] mt-1",
+                    className: "text-[14px] text-[var(--mute)] mt-1",
                     children: "管理接入网关的 API 令牌"
                 })]
             }), n.jsx(ConsoleButton, {
@@ -338,23 +338,23 @@ export function ClientsPage() {
                 }]
             })
         }), o ? n.jsx("div", {
-            className: "text-[13px] text-[var(--mute)]",
+            className: "text-[14px] text-[var(--mute)]",
             children: "Loading…"
         }) : d === "pending" && t ? n.jsx("div", {
-            className: "border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]",
+            className: "border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]",
             children: n.jsx(ConsoleTable, {
                 rows: i,
                 columns: Z,
                 emptyLabel: "没有待审核的客户端。"
             })
         }) : n.jsx("div", {
-            className: "border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]",
+            className: "border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]",
             children: n.jsx(ConsoleTable, {
                 rows: r,
                 columns: De,
                 emptyLabel: "还没有客户端，点击右上角创建。"
             })
-        }), d !== "pending" && total > 100 && <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ink-3)]"><span>第 {page} / {Math.max(1, Math.ceil(total / 100))} 页 · 共 {total} 条</span><div className="flex items-center gap-2"><ConsoleButton size="sm" variant="ghost" disabled={o || page <= 1} onClick={() => setPage(value => value - 1)}>上一页</ConsoleButton><ConsoleButton size="sm" variant="ghost" disabled={o || page * 100 >= total} onClick={() => setPage(value => value + 1)}>下一页</ConsoleButton></div></div>, n.jsx(ConsoleModal, {
+        }), d !== "pending" && total > 100 && <div className="flex items-center justify-between gap-2 text-[13px] text-[var(--ink-3)]"><span>第 {page} / {Math.max(1, Math.ceil(total / 100))} 页 · 共 {total} 条</span><div className="flex items-center gap-2"><ConsoleButton size="sm" variant="ghost" disabled={o || page <= 1} onClick={() => setPage(value => value - 1)}>上一页</ConsoleButton><ConsoleButton size="sm" variant="ghost" disabled={o || page * 100 >= total} onClick={() => setPage(value => value + 1)}>下一页</ConsoleButton></div></div>, n.jsx(ConsoleModal, {
             open: g,
             title: "新建令牌",
             onClose: () => B(!1),
@@ -373,7 +373,7 @@ export function ClientsPage() {
             children: n.jsxs("div", {
                 className: "space-y-3",
                 children: [n.jsx("p", {
-                    className: "text-[12px] text-[var(--ink-2)] leading-relaxed",
+                    className: "text-[13px] text-[var(--ink-2)] leading-relaxed",
                     children: "每个 client 代表一台设备的凭证。创建后初始为 pending 状态，需管理员审核通过后方可使用。"
                 }), n.jsx(FieldLabel, {
                     label: "名称",
@@ -390,7 +390,7 @@ export function ClientsPage() {
                         placeholder: "my-macbook"
                     })
                 }), y && n.jsx("div", {
-                    className: "text-[11px]",
+                    className: "text-[12.5px]",
                     style: {
                         color: "var(--err)"
                     },
@@ -427,7 +427,7 @@ export function ClientsPage() {
                 })]
             }),
             children: n.jsxs("p", {
-                className: "text-[12px] text-[var(--ink-2)] leading-relaxed",
+                className: "text-[13px] text-[var(--ink-2)] leading-relaxed",
                 children: ["确定删除客户端「", n.jsx("span", {
                     className: "text-[var(--ink)]",
                     children: S == null ? void 0 : S.name
@@ -450,7 +450,7 @@ export function ClientsPage() {
                 })]
             }),
             children: n.jsxs("p", {
-                className: "text-[12px] text-[var(--ink-2)] leading-relaxed",
+                className: "text-[13px] text-[var(--ink-2)] leading-relaxed",
                 children: ["将为客户端「", n.jsx("span", {
                     className: "text-[var(--ink)]",
                     children: z == null ? void 0 : z.name
@@ -473,7 +473,7 @@ export function ClientToast({
     return n.jsx("div", {
         className: "fixed top-6 right-6 z-[60]",
         children: n.jsxs("div", {
-            className: "flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[12px]",
+            className: "flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[13px]",
             style: {
                 borderColor: r,
                 color: r
@@ -493,7 +493,7 @@ export function ClientTokenPreview({
     preview: e
 }: {preview?: string | null}) {
     return n.jsx("code", {
-        className: "font-mono text-[12px] text-[var(--ink-2)]",
+        className: "text-[13px] text-[var(--ink-2)]",
         title: "完整令牌只在创建或轮换时显示一次；丢失请轮换",
         children: e || "未保存预览"
     })
@@ -534,7 +534,7 @@ export function ClientQuotaDisplay({
             })]
         });
     if (a === null || !Number.isFinite(a)) return n.jsxs("div", {
-        className: "text-[12px]",
+        className: "text-[13px]",
         children: [n.jsxs("div", {
             className: "flex items-center gap-2 mb-1",
             children: [n.jsx("span", {
@@ -562,7 +562,7 @@ export function ClientQuotaDisplay({
         d = Math.max(0, a - i),
         h = u >= 100 ? "var(--err)" : u >= 80 ? "var(--warn)" : "var(--ok)";
     return n.jsxs("div", {
-        className: "text-[12px]",
+        className: "text-[13px]",
         children: [n.jsxs("div", {
             className: "flex items-center justify-between mb-1 tabular-nums",
             children: [n.jsxs("span", {
@@ -582,7 +582,7 @@ export function ClientQuotaDisplay({
                 }
             })
         }), n.jsxs("div", {
-            className: "mt-0.5 text-[10px] text-[var(--ink-3)] tabular-nums",
+            className: "mt-0.5 text-[12px] text-[var(--ink-3)] tabular-nums",
             children: ["已用 ", clientMoney(i), " · ", u.toFixed(1), "%"]
         }), o]
     })
@@ -681,20 +681,20 @@ export function ClientTokenReveal({
             children: "我已保存"
         }),
         children: [n.jsx("p", {
-            className: "text-[12px] text-[var(--ink-2)] leading-relaxed",
+            className: "text-[13px] text-[var(--ink-2)] leading-relaxed",
             children: e.description
         }), n.jsxs("div", {
-            className: "mt-4 relative bg-[var(--surface-2)] border border-[var(--rule)] rounded p-3",
+            className: "mt-4 relative bg-[var(--surface-2)] border border-[var(--rule)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
             children: [n.jsx("pre", {
-                className: "font-mono text-[11px] text-[var(--ink)] break-all whitespace-pre-wrap leading-relaxed pr-14 select-all m-0",
+                className: "font-mono text-[12px] text-[var(--ink)] break-all whitespace-pre-wrap leading-relaxed pr-14 select-all m-0",
                 children: e.token
             }), n.jsx("button", {
                 onClick: i,
-                className: "absolute top-2 right-2 px-2 py-1 text-[10px] font-mono uppercase tracking-wider border border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-2)] hover:bg-[var(--rule-2)] rounded",
+                className: "absolute top-2 right-2 px-2 py-1 text-[12px] border border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-2)] hover:bg-[var(--rule-2)] rounded",
                 children: r ? "已复制" : "复制"
             })]
         }), n.jsx("p", {
-            className: "mt-3 text-[11px] text-[var(--ink-3)]",
+            className: "mt-3 text-[12.5px] text-[var(--ink-3)]",
             children: "关闭后将无法再次查看此 Token，请立即保存。"
         })]
     })
@@ -818,7 +818,7 @@ export function ClientEditor({
                 children: n.jsxs("select", {
                     value: o,
                     onChange: (K: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => u(K.target.value),
-                    className: "w-full px-3 py-1.5 text-[13px] bg-[var(--surface)] border border-[var(--rule)] rounded text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]",
+                    className: "w-full px-3 py-1.5 text-[14px] bg-[var(--surface)] border border-[var(--rule)] rounded text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]",
                     children: [n.jsx("option", {
                         value: "auto",
                         children: "自动 (调度器选最低倍率组)"
@@ -853,7 +853,7 @@ export function ClientEditor({
                         onChange: (K: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => h(K.target.value),
                         placeholder: m === "override" ? "无限" : "0"
                     }), n.jsx("div", {
-                        className: "text-[11px] text-[var(--ink-3)]",
+                        className: "text-[12.5px] text-[var(--ink-3)]",
                         children: G.error ? G.error : `当前 ${M===null?"无限":clientMoney(M)} → 变更后 ${G.value===null?"无限":clientMoney(G.value)}`
                     })]
                 })
@@ -893,7 +893,7 @@ export function ClientEditor({
                     D(K), E("")
                 }
             }), S && n.jsx("div", {
-                className: "text-[11px]",
+                className: "text-[12.5px]",
                 style: {
                     color: "var(--err)"
                 },
@@ -971,12 +971,12 @@ export function ClientIpEditor({
                 placeholder: `每行一个 IP 或网段，例如
 47.85.5.52
 47.79.0.0/16`,
-                className: "w-full px-3 py-1.5 font-mono text-[12px] bg-[var(--surface)] border border-[var(--rule)] rounded text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                className: "w-full px-3 py-1.5 text-[13px] bg-[var(--surface)] border border-[var(--rule)] rounded text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
             }), n.jsxs("div", {
-                className: "text-[11px] text-[var(--ink-3)]",
+                className: "text-[12.5px] text-[var(--ink-3)]",
                 children: ["共 ", m.length, " 项；支持 IPv4 / IPv6 和 CIDR 网段，最多 256 项。"]
             }), t === "enforce" && B.length > 0 && n.jsxs("div", {
-                className: "text-[11px] leading-relaxed",
+                className: "text-[12.5px] leading-relaxed",
                 style: {
                     color: "var(--warn)"
                 },
@@ -986,33 +986,33 @@ export function ClientIpEditor({
                 children: [n.jsxs("div", {
                     className: "flex items-center justify-between px-3 py-2 border-b border-[var(--rule)]",
                     children: [n.jsx("span", {
-                        className: "text-[12px] text-[var(--ink-2)]",
+                        className: "text-[13px] text-[var(--ink-2)]",
                         children: "最近 30 天的调用 IP"
                     }), B.length > 0 && n.jsxs("button", {
                         type: "button",
                         onClick: b,
-                        className: "text-[11px] text-[var(--accent)] hover:underline",
+                        className: "text-[12.5px] text-[var(--accent)] hover:underline",
                         children: ["全部加入（", B.length, "）"]
                     })]
                 }), n.jsx("div", {
                     className: "max-h-[220px] overflow-auto",
                     children: u ? n.jsx("div", {
-                        className: "px-3 py-2 text-[12px] text-[var(--mute)]",
+                        className: "px-3 py-2 text-[13px] text-[var(--mute)]",
                         children: "加载中…"
                     }) : h ? n.jsx("div", {
-                        className: "px-3 py-2 text-[12px]",
+                        className: "px-3 py-2 text-[13px]",
                         style: {
                             color: "var(--err)"
                         },
                         children: h
                     }) : d.length === 0 ? n.jsx("div", {
-                        className: "px-3 py-2 text-[12px] text-[var(--mute)]",
+                        className: "px-3 py-2 text-[13px] text-[var(--mute)]",
                         children: "暂无记录。网关约每 30 秒写入一次，升级后才开始统计。"
                     }) : n.jsxs("table", {
-                        className: "w-full text-[12px]",
+                        className: "w-full text-[13px]",
                         children: [n.jsx("thead", {
                             children: n.jsxs("tr", {
-                                className: "text-left text-[11px] text-[var(--ink-3)]",
+                                className: "text-left text-[12.5px] text-[var(--ink-3)]",
                                 children: [n.jsx("th", {
                                     className: "px-3 py-1.5 font-normal",
                                     children: "IP"
@@ -1033,7 +1033,7 @@ export function ClientIpEditor({
                             children: d.map(y => n.jsxs("tr", {
                                 className: "border-t border-[var(--rule)]",
                                 children: [n.jsx("td", {
-                                    className: "px-3 py-1.5 font-mono",
+                                    className: "px-3 py-1.5",
                                     children: y.ip
                                 }), n.jsx("td", {
                                     className: "px-3 py-1.5 tabular-nums text-[var(--ink-2)]",
@@ -1053,7 +1053,7 @@ export function ClientIpEditor({
                                     }) : n.jsx("button", {
                                         type: "button",
                                         onClick: () => _(y.ip),
-                                        className: "text-[11px] text-[var(--accent)] hover:underline",
+                                        className: "text-[12.5px] text-[var(--accent)] hover:underline",
                                         children: "加入"
                                     })
                                 })]
@@ -1072,7 +1072,7 @@ export function ClientRollingQuota({
 }: {label?: ReactNode; value?: unknown}) {
     const r = Number(t ?? 0);
     return n.jsxs("div", {
-        className: "flex items-center justify-between gap-3 text-[10px] text-[var(--ink-3)] tabular-nums",
+        className: "flex items-center justify-between gap-3 text-[12px] text-[var(--ink-3)] tabular-nums",
         children: [n.jsx("span", {
             children: e
         }), n.jsx("span", {

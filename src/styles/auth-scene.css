@@ -1,0 +1,175 @@
+/* Login pages: ASCII ocean backdrop, glass card and the particle Claude mark. */
+@layer components {
+  :root {
+    --auth-glass: color-mix(in oklab, var(--surface) 93%, transparent);
+    --auth-haze: color-mix(in oklab, var(--canvas) 70%, transparent);
+  }
+  .dark {
+    --auth-glass: color-mix(in oklab, var(--surface) 90%, transparent);
+    --auth-haze: color-mix(in oklab, #000 60%, transparent);
+  }
+
+  /* The login pages highlight in the Claude mark's colour (inverted in dark mode, like the mark). */
+  .auth-motion {
+    --claude-ink: #323544;
+    --accent: var(--claude-ink);
+    --accent-hover: #24263a;
+    --accent-foreground: #ffffff;
+    --accent-weak: color-mix(in oklab, var(--claude-ink) 9%, transparent);
+    --accent-ring: color-mix(in oklab, var(--claude-ink) 18%, transparent);
+    --ring: var(--claude-ink);
+  }
+  .dark .auth-motion {
+    --claude-ink: #cdcabb;
+    --accent-hover: #e2e0d4;
+    --accent-foreground: #1b1c24;
+    --accent-weak: color-mix(in oklab, var(--claude-ink) 14%, transparent);
+    --accent-ring: color-mix(in oklab, var(--claude-ink) 24%, transparent);
+  }
+
+  .auth-ocean [data-motion-surface] { height: 100%; }
+
+  .auth-haze {
+    background: radial-gradient(closest-side, var(--auth-haze) 40%, transparent);
+  }
+
+  .auth-card {
+    background: var(--auth-glass);
+    backdrop-filter: blur(18px) saturate(1.2);
+    transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), box-shadow .35s ease;
+  }
+  .auth-card:focus-within {
+    transform: translateY(-3px);
+    box-shadow: 0 30px 70px -24px rgb(20 18 50 / .32), 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
+  }
+
+  .auth-step { animation: auth-step-in .5s cubic-bezier(.34, 1.56, .64, 1) both; }
+  .auth-arrow { transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); }
+  .group:hover .auth-arrow { transform: translateX(4px); }
+
+  .auth-bubbles i {
+    width: 6px; height: 6px; border-radius: 999px; background: currentColor;
+    animation: auth-bubble 1s ease-in-out infinite;
+  }
+  .auth-bubbles i:nth-child(2) { animation-delay: .15s; }
+  .auth-bubbles i:nth-child(3) { animation-delay: .3s; }
+
+  .auth-spark { transform: translate(-50%, -100%); }
+  .auth-spark-breathe { animation: auth-spark-breathe 2.6s ease-in-out infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-motion *, .auth-motion *::before, .auth-motion *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@keyframes auth-step-in { from { opacity: 0; transform: translateX(18px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes auth-bubble { 0%, 100% { transform: translateY(0); opacity: .45; } 50% { transform: translateY(-5px); opacity: 1; } }
+@keyframes auth-spark-breathe { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.14) rotate(20deg); } }
+
+/* OTP capsule (pages/auth/otp-capsule.tsx). Sizes, colours and timings follow the design handoff. */
+@layer components {
+  .otp {
+    --otp-shell: #fff;
+    --otp-border: #e3e1dc;
+    --otp-fill: #ecebe4;
+    --otp-ink: #22221d;
+    --otp-err-bg: #fae3e4;
+    --otp-err-ink: #d32e4d;
+    --otp-ok: #26bc4e;
+    --otp-back: cubic-bezier(.2, .9, .3, 1.16);
+    --otp-out: cubic-bezier(.215, .61, .355, 1);
+    --otp-scale: 1;
+    position: relative; display: block; width: 100%; height: 74px;
+    container-type: inline-size; color: var(--otp-ink);
+  }
+  .dark .otp {
+    --otp-shell: var(--surface);
+    --otp-border: var(--rule);
+    --otp-fill: color-mix(in oklab, var(--ink) 10%, var(--surface));
+    --otp-ink: var(--ink);
+    --otp-err-bg: color-mix(in oklab, var(--err) 22%, var(--surface));
+    --otp-err-ink: var(--err);
+  }
+  .otp * { box-sizing: border-box; }
+  /* Absolutely centred so the 374px capsule never pushes past a narrower card. */
+  .otp-scale { position: absolute; left: 50%; top: 0; width: 374px; height: 74px; display: grid; place-items: center; transform: translateX(-50%) scale(var(--otp-scale)); }
+  .otp-shell {
+    position: relative; width: 202px; height: 74px; padding: 7px; border: 1px solid var(--otp-border); border-radius: 999px;
+    background: var(--otp-shell); box-shadow: 0 1px 1px #26221b12, 0 12px 18px -10px #26221b20; isolation: isolate;
+    transition: width .42s var(--otp-back);
+  }
+  .otp-fill { position: absolute; inset: 7px; border-radius: 999px; background: var(--otp-fill); transition: opacity .15s ease, background-color .25s ease; }
+
+  .otp-label {
+    position: absolute; inset: 7px; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 0; border: 0;
+    border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 19px; font-weight: 600; line-height: 1; letter-spacing: -.3px;
+    white-space: nowrap; cursor: default; opacity: 0; visibility: hidden; transform: scale(.84); filter: blur(5px);
+    transition: opacity .16s ease, transform .16s ease, filter .16s ease, visibility 0s linear .16s;
+  }
+  .otp-label svg { width: 20px; height: 20px; flex: none; stroke-width: 2.3; }
+  .otp-idle { cursor: pointer; }
+  .otp-idle:focus-visible { outline: 2px solid var(--otp-ink); outline-offset: 4px; }
+  .otp-verifying svg { width: 19px; height: 19px; stroke-width: 1.8; }
+  .otp-success { color: #fff; }
+
+  .otp-cells {
+    position: absolute; inset: 7px; width: 359px; height: 58px; display: grid; grid-template-columns: repeat(6, 54px); gap: 7px;
+    border-radius: 999px; opacity: 0; visibility: hidden; transform: scaleX(.76); filter: blur(5px);
+    transition: opacity .26s ease, transform .26s ease, filter .26s ease, visibility 0s linear .26s;
+  }
+  .otp-cell {
+    position: relative; display: grid; place-items: center; height: 58px; border-radius: 17px; overflow: hidden;
+    background: var(--otp-fill); color: var(--otp-ink); font-size: 26px; font-weight: 600; line-height: 1; letter-spacing: -.7px; font-variant-numeric: tabular-nums;
+  }
+  .otp-cell:first-child { border-radius: 29px 17px 17px 29px; }
+  .otp-cell:nth-child(6) { border-radius: 17px 29px 29px 17px; }
+  .otp-number { display: block; animation: otp-digit-in .18s var(--otp-out) both; }
+  .otp-focus {
+    position: absolute; left: 0; top: 0; width: 54px; height: 58px; display: grid; place-items: center; pointer-events: none;
+    border: 2px solid var(--otp-ink); opacity: 0; transition: transform .2s var(--otp-out), border-radius .2s var(--otp-out), opacity .12s ease;
+  }
+  .otp-caret { width: 1.5px; height: 21px; border-radius: 1px; background: var(--otp-ink); animation: otp-caret 1s steps(1) infinite; }
+  .otp-native {
+    position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; border-radius: 999px;
+    font-size: 16px; color: transparent; caret-color: transparent; background: transparent; opacity: .02; cursor: text;
+  }
+  .otp-native::selection { color: transparent; background: transparent; }
+  .otp-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .otp[data-state="idle"] .otp-idle,
+  .otp[data-state="verifying"] .otp-verifying,
+  .otp[data-state="success"] .otp-success { opacity: 1; visibility: visible; transform: none; filter: none; transition: opacity .22s ease .1s, transform .22s ease .1s, filter .22s ease .1s, visibility 0s; }
+  .otp[data-state="verifying"] .otp-verifying { transition-delay: .32s; }
+  .otp[data-state="verifying"] .otp-spinner { animation: otp-spin .75s linear infinite; }
+
+  .otp[data-state="input"] .otp-shell { width: 374px; transition-duration: .58s; }
+  .otp[data-state="input"] .otp-fill, .otp[data-state="error"] .otp-fill { opacity: 0; }
+  .otp[data-state="input"] .otp-cells, .otp[data-state="error"] .otp-cells {
+    opacity: 1; visibility: visible; transform: none; filter: none;
+    transition: opacity .32s var(--otp-out) .1s, transform .32s var(--otp-out) .1s, filter .32s var(--otp-out) .1s, visibility 0s;
+  }
+  .otp[data-state="input"] .otp-focus { opacity: 1; transition: transform .2s var(--otp-out), border-radius .2s var(--otp-out), opacity .12s ease .18s; }
+
+  .otp[data-state="verifying"] .otp-shell { width: 202px; animation: otp-collapse .64s var(--otp-back); }
+  .otp[data-state="verifying"] .otp-cells { transform: scaleX(.45); filter: blur(7px); transition-delay: .04s; }
+  .otp[data-state="verifying"] .otp-fill { transition-delay: .22s; }
+
+  .otp[data-state="error"] .otp-shell { width: 374px; transition-duration: .38s; animation: otp-shake .3s ease-in-out .15s; }
+  .otp[data-state="error"] .otp-cell { background: var(--otp-err-bg); color: var(--otp-err-ink); }
+  .otp[data-state="error"] .otp-number { animation: otp-digit-out .18s ease calc(.38s + (5 - var(--i)) * .03s) both; }
+
+  .otp[data-state="success"] .otp-shell { width: 174px; }
+  .otp[data-state="success"] .otp-fill { background: var(--otp-ok); }
+
+  /* The capsule is 374px wide; shrink it as a whole in narrow cards, as the design specifies. */
+  @container (max-width: 420px) { .otp-scale { --otp-scale: .82; } }
+  @container (max-width: 340px) { .otp-scale { --otp-scale: .74; } }
+  @container (max-width: 290px) { .otp-scale { --otp-scale: .64; } }
+}
+
+@keyframes otp-digit-in { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes otp-digit-out { to { opacity: 0; transform: translateY(6px); filter: blur(3px); } }
+@keyframes otp-collapse { 0% { width: 374px; } 34% { width: 116px; } 100% { width: 202px; } }
+@keyframes otp-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+@keyframes otp-spin { to { transform: rotate(360deg); } }
+@keyframes otp-caret { 50% { opacity: 0; } }

@@ -33,12 +33,12 @@ export function CompactStackedChart({ series, labels, width = 600, height = 160 
         </g>;
       })}
     </svg>
-    {hover && <div className="absolute bg-[var(--ink)] text-[var(--bg)] font-mono text-[10px] px-2 py-1.5 rounded pointer-events-none z-50 shadow-[var(--shadow-pop)]" style={{ left: hover.x, top: hover.y - 8, transform: 'translate(-50%,-100%)' }}>
+    {hover && <div className="absolute bg-[var(--ink)] text-[var(--bg)] text-[12px] px-2 py-1.5 rounded pointer-events-none z-50 shadow-[var(--shadow-pop)]" style={{ left: hover.x, top: hover.y - 8, transform: 'translate(-50%,-100%)' }}>
       <div className="font-bold mb-1">{labels[hover.i]}</div>
       {series.map(row => <div key={row.label}><span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: row.color }} />{row.label}{': '}<b>{row.values[hover.i]}</b></div>)}
       <div className="text-[var(--bg)]/60 mt-1">{'total: '}<b className="text-[var(--bg)]">{totals[hover.i]}</b></div>
     </div>}
-    <div className="mt-1 font-mono text-[10px] text-muted-foreground">{series.map(row => <span key={row.label} className="mr-3 inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5" style={{ background: row.color }} />{row.label}</span>)}</div>
+    <div className="mt-1 text-[12px] text-muted-foreground">{series.map(row => <span key={row.label} className="mr-3 inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5" style={{ background: row.color }} />{row.label}</span>)}</div>
   </div>;
 }
 
@@ -107,9 +107,9 @@ export function StackedUsageChart({ series, xLabels, width = 800, height = 180, 
         const position: CSSProperties = isFirst ? { left: 0, transform: 'none', textAlign: 'left' } : isLast ? { right: 0, transform: 'none', textAlign: 'right' } : { left: `${tick.x / width * 100}%`, transform: 'translateX(-50%)', textAlign: 'center' };
         return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
       })}
-      {column && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[4px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[11px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
-        {label && <div className="mb-1 text-[var(--ink-3)] font-mono">{label}</div>}
-        <div className="space-y-0.5 font-mono tabular-nums">
+      {column && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[8px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[12.5px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
+        {label && <div className="mb-1 text-[var(--ink-3)]">{label}</div>}
+        <div className="space-y-0.5 tabular-nums">
           {column.segs.filter(segment => segment.v > 0).map(segment => <div key={segment.label} className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1 text-[var(--ink-2)]"><span className="inline-block w-2.5 h-2.5" style={{ background: segment.color }} />{segment.label}</span>
             <span>{formatValue ? formatValue(segment.v, segment.label) : segment.v}</span>
@@ -118,7 +118,7 @@ export function StackedUsageChart({ series, xLabels, width = 800, height = 180, 
         </div>
       </div>}
     </div>
-    {series.length > 1 && <div className="mt-2 font-mono text-[10px] text-[var(--ink-3)] flex flex-wrap gap-x-3 gap-y-1">{series.map(row => <span key={row.label} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5" style={{ background: row.color }} />{row.label}</span>)}</div>}
+    {series.length > 1 && <div className="mt-2 text-[12px] text-[var(--ink-3)] flex flex-wrap gap-x-3 gap-y-1">{series.map(row => <span key={row.label} className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5" style={{ background: row.color }} />{row.label}</span>)}</div>}
   </div>;
 }
 
@@ -180,14 +180,14 @@ export function MultiLineChart({ series, xLabels, width = 800, height = 180, for
         const position: CSSProperties = isFirst ? { left: 0, transform: 'none', textAlign: 'left' } : isLast ? { right: 0, transform: 'none', textAlign: 'right' } : { left: percent(tick.x, width), transform: 'translateX(-50%)', textAlign: 'center' };
         return <div key={`xl-${tick.idx}`} className="pointer-events-none absolute tabular-nums" style={{ ...position, bottom: 4, fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--chart-label)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{tick.label}</div>;
       })}
-      {hover !== null && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[4px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[11px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
-        {label && <div className="mb-1 text-[var(--ink-3)] font-mono">{label}</div>}
-        <div className="space-y-0.5 font-mono tabular-nums">{paths.map(path => {
+      {hover !== null && <div className="pointer-events-none absolute top-2 z-10 min-w-[140px] rounded-[8px] border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 text-[12.5px] shadow-[var(--shadow-pop)]" style={alignRight ? { right: `${100 - hoverPercent}%`, marginRight: 8 } : { left: `${hoverPercent}%`, marginLeft: 8 }}>
+        {label && <div className="mb-1 text-[var(--ink-3)]">{label}</div>}
+        <div className="space-y-0.5 tabular-nums">{paths.map(path => {
           const value = path.dots[hover]!.v;
           return <div key={path.label} className="flex items-center justify-between gap-3"><span className="inline-flex items-center gap-1 text-[var(--ink-2)]"><span className="inline-block w-3 h-[2px]" style={{ background: path.color }} />{path.label}</span><span>{formatValue ? formatValue(value, path.label) : value}</span></div>;
         })}</div>
       </div>}
     </div>
-    <div className="mt-2 font-mono text-[10px] text-[var(--ink-3)] flex flex-wrap gap-x-3 gap-y-1">{series.map(row => <span key={row.label} className="inline-flex items-center gap-1"><span className="inline-block w-3 h-[2px]" style={{ background: row.color }} />{row.label}</span>)}</div>
+    <div className="mt-2 text-[12px] text-[var(--ink-3)] flex flex-wrap gap-x-3 gap-y-1">{series.map(row => <span key={row.label} className="inline-flex items-center gap-1"><span className="inline-block w-3 h-[2px]" style={{ background: row.color }} />{row.label}</span>)}</div>
   </div>;
 }

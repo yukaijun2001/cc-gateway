@@ -95,7 +95,7 @@ cc-gateway-project/             # Git 仓库根目录
     ├── .env.example
     ├── .env                  # 首次部署生成，不提交
     ├── secrets/              # 首次部署生成，不进入镜像
-    ├── baseline/frontend/migration/              # 安装、卸载、环境引导及共享逻辑
+    ├── scripts/              # 安装、卸载、环境引导及共享逻辑
     ├── services/             # Docker 指标代理、日志索引器
     ├── entrypoint.mjs
     ├── verify-deployment.mjs

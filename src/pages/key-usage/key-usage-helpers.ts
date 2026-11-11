@@ -171,4 +171,4 @@ export function VK(e: UsageLog) {
         tone: "mute"
     }
 }
-export const YK = "w-full px-3.5 py-2.5 border-2 border-[var(--color-gray-5)] rounded-xl text-[14px] outline-none transition-all bg-background focus:border-[var(--primary)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--primary)_25%,transparent)] placeholder:text-[var(--color-gray-4)]";
+export const YK = "w-full h-10 px-3.5 border border-[var(--input)] rounded-[10px] text-[14px] text-[var(--ink)] outline-none bg-[var(--surface)] shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] hover:border-[var(--ink-3)] focus:border-[var(--accent)] focus:shadow-[0_0_0_4px_var(--accent-ring)] placeholder:text-[var(--ink-3)]";

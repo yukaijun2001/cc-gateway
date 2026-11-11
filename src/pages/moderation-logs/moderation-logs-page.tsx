@@ -108,19 +108,19 @@ function Hre() {
             key: "client",
             header: "客户端",
             className: "min-w-[150px]",
-            render: A => <div>{<div className={"text-[var(--ink)]"}>{A.client_name ?? "—"}</div>}{A.client_id && <div className={"font-mono text-[10px] text-[var(--ink-3)]"} title={A.client_id}>{lP(A.client_id)}</div>}</div>
+            render: A => <div>{<div className={"text-[var(--ink)]"}>{A.client_name ?? "—"}</div>}{A.client_id && <div className={"text-[12px] text-[var(--ink-3)]"} title={A.client_id}>{lP(A.client_id)}</div>}</div>
         }, {
             key: "model",
             header: "模型",
             className: "max-w-[180px]",
-            render: A => <span className={"block truncate font-mono text-[11px]"} title={A.model}>{A.model}</span>
+            render: A => <span className={"block truncate text-[12.5px]"} title={A.model}>{A.model}</span>
         }, {
             key: "categories",
             header: "策略命中",
             className: "max-w-[220px]",
             render: A => {
                 const z = Fre(A.matched_categories.length > 0 ? A.matched_categories : A.categories);
-                return <div>{<span className={"block truncate"} title={z}>{z}</span>}{A.policy_reason && <span className={"block truncate font-mono text-[10px] text-[var(--ink-3)]"} title={A.policy_reason}>{A.policy_reason}</span>}</div>
+                return <div>{<span className={"block truncate"} title={z}>{z}</span>}{A.policy_reason && <span className={"block truncate text-[12px] text-[var(--ink-3)]"} title={A.policy_reason}>{A.policy_reason}</span>}</div>
             }
         }, {
             key: "latency_ms",
@@ -141,14 +141,14 @@ function Hre() {
             key: "error_code",
             header: "错误码",
             className: "max-w-[190px]",
-            render: A => A.error_code ? <span className={"block truncate font-mono text-[11px] text-[var(--err)]"} title={A.error_code}>{A.error_code}</span> : <span className={"text-[var(--ink-3)]"}>{"—"}</span>
+            render: A => A.error_code ? <span className={"block truncate text-[12.5px] text-[var(--err)]"} title={A.error_code}>{A.error_code}</span> : <span className={"text-[var(--ink-3)]"}>{"—"}</span>
         }, {
             key: "trace_id",
             header: "Trace",
-            className: "whitespace-nowrap font-mono text-[11px]",
+            className: "whitespace-nowrap text-[12.5px]",
             render: A => <span title={A.trace_id}>{lP(A.trace_id, 10, 8)}</span>
         }];
-    return <div className={"max-w-[1600px] mx-auto p-6 space-y-5"}>{<header>{<h1 className={"text-[24px] font-semibold text-[var(--ink)]"}>{"审核日志"}</h1>}{<p className={"mt-1 text-[13px] text-[var(--ink-3)]"}>{"进入请求审核的安全元数据；仅显示决定、命中分类和运行状态，不保存也不展示请求原文、headers 或 API Key。"}</p>}</header>}{<div className={"flex gap-5 items-start"}>{<aside className={"w-[260px] shrink-0 sticky top-4 border border-[var(--rule)] bg-[var(--surface)] rounded p-4 space-y-4 text-[12px] max-h-[calc(100vh-2rem)] overflow-y-auto"}>{<h2 className={"text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]"}>{"过滤条件"}</h2>}{<FieldLabel label={"Trace ID（精确）"}>{<ConsoleInput value={e.traceId} onChange={A => t({
+    return <div className={"max-w-[1600px] mx-auto p-6 space-y-5"}>{<header>{<h1 className={"text-[24px] font-semibold text-[var(--ink)]"}>{"审核日志"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"进入请求审核的安全元数据；仅显示决定、命中分类和运行状态，不保存也不展示请求原文、headers 或 API Key。"}</p>}</header>}{<div className={"flex gap-5 items-start"}>{<aside className={"w-[260px] shrink-0 sticky top-4 border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-4 text-[13px] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl shadow-[var(--shadow-xs)]"}>{<h2 className={"text-[12px] text-[var(--ink-3)]"}>{"过滤条件"}</h2>}{<FieldLabel label={"Trace ID（精确）"}>{<ConsoleInput value={e.traceId} onChange={A => t({
                             ...e,
                             traceId: A.target.value
                         })} placeholder={"ccg-…"} />}</FieldLabel>}{<FieldLabel label={"客户端 ID（精确）"}>{<ConsoleInput value={e.clientId} onChange={A => t({
@@ -175,7 +175,7 @@ function Hre() {
                         })} />}</FieldLabel>}{<FieldLabel label={"结束时间"}>{<ConsoleInput type={"datetime-local"} value={e.dateTo} onChange={A => t({
                             ...e,
                             dateTo: A.target.value
-                        })} />}</FieldLabel>}{<div className={"flex flex-col gap-2 pt-1"}>{<ConsoleButton variant={"primary"} onClick={O} disabled={m}>{"搜索"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={N} disabled={m}>{"重置"}</ConsoleButton>}</div>}</aside>}{<main className={"flex-1 min-w-0 space-y-4"}>{_ && <div className={"flex items-center justify-between gap-3 border border-[var(--err)] bg-[var(--err-weak)] text-[var(--err)] px-3 py-2 rounded text-[12px]"}>{<span>{"加载审核日志失败："}{_}</span>}{<ConsoleButton variant={"ghost"} onClick={() => j(A => A + 1)} disabled={m}>{"重试"}</ConsoleButton>}</div>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] rounded"}>{<ConsoleTable rows={d.items} columns={M} emptyLabel={m ? "加载中…" : g && !_ ? "暂无审核日志" : "加载审核日志失败"} />}</div>}{<div className={"flex items-center justify-between text-[12px] text-[var(--ink-3)]"}>{<span>{"本页 "}{d.items.length}{" 条 · 每页最多 "}{d.limit || lS}{" 条"}</span>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} onClick={E} disabled={m || o.length === 0}>{"上一页"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={S} disabled={m || !d.has_more || !d.next_cursor}>{"下一页"}</ConsoleButton>}</div>}</div>}</main>}</div>}</div>
+                        })} />}</FieldLabel>}{<div className={"flex flex-col gap-2 pt-1"}>{<ConsoleButton variant={"primary"} onClick={O} disabled={m}>{"搜索"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={N} disabled={m}>{"重置"}</ConsoleButton>}</div>}</aside>}{<main className={"flex-1 min-w-0 space-y-4"}>{_ && <div className={"flex items-center justify-between gap-3 border border-[var(--err)] bg-[var(--err-weak)] text-[var(--err)] px-3 py-2 rounded text-[13px]"}>{<span>{"加载审核日志失败："}{_}</span>}{<ConsoleButton variant={"ghost"} onClick={() => j(A => A + 1)} disabled={m}>{"重试"}</ConsoleButton>}</div>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] rounded"}>{<ConsoleTable rows={d.items} columns={M} emptyLabel={m ? "加载中…" : g && !_ ? "暂无审核日志" : "加载审核日志失败"} />}</div>}{<div className={"flex items-center justify-between text-[13px] text-[var(--ink-3)]"}>{<span>{"本页 "}{d.items.length}{" 条 · 每页最多 "}{d.limit || lS}{" 条"}</span>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} onClick={E} disabled={m || o.length === 0}>{"上一页"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={S} disabled={m || !d.has_more || !d.next_cursor}>{"下一页"}</ConsoleButton>}</div>}</div>}</main>}</div>}</div>
 }
 return {ModerationLogsPage:Hre,defaultModerationFilter:Vv,moderationErrorCodes:Mre,moderationPageSize:lS,moderationPad:cp,moderationTimestamp:Lre,moderationDate:aP,moderationId:lP,moderationTone:Rre,moderationDecision:Ire,moderationCategories:Fre,moderationQuery:$re};
 }

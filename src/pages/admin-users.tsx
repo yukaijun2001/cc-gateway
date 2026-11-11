@@ -68,7 +68,7 @@ export function UsersToast({ toast, onClose }: { toast: UserToast | null; onClos
   if (!toast) return null;
   const color = toast.tone === 'err' ? 'var(--err)' : 'var(--ok)';
   return <div className="fixed top-6 right-6 z-[60]">
-    <div className="flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[12px]" style={{ borderColor: color, color }}>
+    <div className="flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[13px]" style={{ borderColor: color, color }}>
       <span>{toast.message}</span>
       <button onClick={onClose} className="text-[var(--ink-3)] hover:text-[var(--ink)]">×</button>
     </div>
@@ -159,12 +159,12 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
     const clients = user.clients ?? [];
     return <Fragment>
       <tr className="border-b border-[var(--rule)]">
-        <td className="px-3 py-2 text-[var(--ink)]">{user.email}</td>
-        <td className="px-3 py-2 text-[var(--ink-2)]">{user.username}</td>
-        <td className="px-3 py-2">{userRoleBadge(user.role, user.vendor_role)}{userPermissionBadges(user.permissions)}</td>
-        <td className="px-3 py-2">{userStatusBadge(user.status)}</td>
-        <td className="px-3 py-2 tabular-nums text-[var(--ink-2)]">{clients.length}</td>
-        <td className="px-3 py-2">
+        <td className="px-4 py-3 text-[var(--ink)]">{user.email}</td>
+        <td className="px-4 py-3 text-[var(--ink-2)]">{user.username}</td>
+        <td className="px-4 py-3">{userRoleBadge(user.role, user.vendor_role)}{userPermissionBadges(user.permissions)}</td>
+        <td className="px-4 py-3">{userStatusBadge(user.status)}</td>
+        <td className="px-4 py-3 tabular-nums text-[var(--ink-2)]">{clients.length}</td>
+        <td className="pl-4 pr-5 py-3">
           <div className="flex flex-wrap gap-1.5 justify-end">
             <ConsoleButton size="sm" variant="ghost" onClick={() => setExpanded(value => !value)}>{expanded ? '收起' : '展开'}</ConsoleButton>
             <ConsoleButton size="sm" variant="default" disabled={busy} onClick={() => setEditing(true)}>编辑</ConsoleButton>
@@ -175,9 +175,9 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
       </tr>
       {expanded && <tr>
         <td colSpan={6} className="bg-[var(--rule-2)] px-4 py-3">
-          {clients.length === 0 ? <div className="text-[12px] text-[var(--ink-3)]">该用户没有 client。</div> : <table className="w-full text-[12px] border-collapse">
+          {clients.length === 0 ? <div className="text-[13px] text-[var(--ink-3)]">该用户没有 client。</div> : <table className="w-full text-[13px] border-collapse">
             <thead>
-              <tr className="text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+              <tr className="text-left text-[12px] text-[var(--ink-3)]">
                 <th className="px-2 py-1.5">名称</th><th className="px-2 py-1.5">状态</th><th className="px-2 py-1.5">账号组</th><th className="px-2 py-1.5">创建时间</th><th className="px-2 py-1.5 text-right">操作</th>
               </tr>
             </thead>
@@ -232,14 +232,14 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
     const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
     return <div className="max-w-[1200px] mx-auto space-y-6">
       <header>
-        <h1 className="text-[26px] font-serif">用户与客户端</h1>
-        <p className="text-[13px] text-[var(--mute)] mt-1">{'管理账号状态、角色与 client 分组 · 共 '}{total}{' 个用户'}</p>
+        <h1 className="text-[26px] font-semibold tracking-tight">用户与客户端</h1>
+        <p className="text-[14px] text-[var(--mute)] mt-1">{'管理账号状态、角色与 client 分组 · 共 '}{total}{' 个用户'}</p>
       </header>
       <ConsoleToolbar><FieldLabel label="搜索"><ConsoleInput value={search} onChange={event => setSearch(event.target.value)} placeholder="邮箱或用户名…" className="w-[240px]" /></FieldLabel></ConsoleToolbar>
-      <div className="border border-[var(--rule)] rounded bg-[var(--surface)] overflow-x-auto">
-        <table className="w-full border-collapse text-[12px] min-w-[720px]">
-          <thead><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-            <th className="px-3 py-2">邮箱</th><th className="px-3 py-2">用户名</th><th className="px-3 py-2">角色</th><th className="px-3 py-2">状态</th><th className="px-3 py-2">Clients</th><th className="px-3 py-2 text-right">操作</th>
+      <div className="border border-[var(--rule)] rounded-2xl bg-[var(--surface)] shadow-[var(--shadow-xs)] overflow-x-auto">
+        <table className="w-full border-collapse text-[13.5px] min-w-[760px]">
+          <thead><tr className="border-b border-[var(--rule)] bg-[var(--surface-2)] text-left text-[12.5px] font-medium text-[var(--ink-3)]">
+            <th className="px-4 py-2.5">邮箱</th><th className="px-4 py-2.5">用户名</th><th className="px-4 py-2.5">角色</th><th className="px-4 py-2.5">状态</th><th className="px-4 py-2.5">Clients</th><th className="pl-4 pr-5 py-2.5 text-right">操作</th>
           </tr></thead>
           <tbody>
             {users.map(user => <UserClientRow key={user.id} user={user} groups={groups} onChange={reload} onError={message => setToast({ message, tone: 'err' })} />)}
@@ -250,7 +250,7 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
       </div>
       {pages > 1 && <div className="flex items-center justify-center gap-3">
         <ConsoleButton size="sm" variant="default" disabled={page <= 1 || loading} onClick={() => setPage(value => Math.max(1, value - 1))}>上一页</ConsoleButton>
-        <span className="text-[12px] text-[var(--ink-3)] tabular-nums">{page}{' / '}{pages}</span>
+        <span className="text-[13px] text-[var(--ink-3)] tabular-nums">{page}{' / '}{pages}</span>
         <ConsoleButton size="sm" variant="default" disabled={page >= pages || loading} onClick={() => setPage(value => Math.min(pages, value + 1))}>下一页</ConsoleButton>
       </div>}
       <UsersToast toast={toast} onClose={() => setToast(null)} />

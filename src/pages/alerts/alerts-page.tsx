@@ -173,7 +173,7 @@ function dne({
             return () => window.clearTimeout(s)
         }, [e, t]), !e) return null;
     const r = e.tone === "err" ? "var(--err)" : "var(--ok)";
-    return <div className={"fixed top-6 right-6 z-[70] max-w-[calc(100vw-3rem)]"}>{<div className={"flex items-center gap-3 rounded border bg-[var(--surface)] px-4 py-2.5 text-[12px]"} style={{
+    return <div className={"fixed top-6 right-6 z-[70] max-w-[calc(100vw-3rem)]"}>{<div className={"flex items-center gap-3 rounded border bg-[var(--surface)] px-4 py-2.5 text-[13px]"} style={{
                 borderColor: r,
                 color: r
             }}>{<span>{e.message}</span>}{<button type={"button"} onClick={t} className={"text-[var(--ink-3)] hover:text-[var(--ink)]"}>{"×"}</button>}</div>}</div>
@@ -436,11 +436,11 @@ function hne() {
         }, dt: ConsoleColumn<AlertRule>[] = [{
             key: "name",
             header: "规则",
-            render: q => <div>{<div className={"font-medium text-[var(--ink)]"}>{q.name}</div>}{<div className={"mt-0.5 font-mono text-[10px] text-[var(--ink-3)]"}>{q.scope_type === "group" ? q.scope_name ?? "指定分组" : "全部账号池"}</div>}</div>
+            render: q => <div>{<div className={"font-medium text-[var(--ink)]"}>{q.name}</div>}{<div className={"mt-0.5 text-[12px] text-[var(--ink-3)]"}>{q.scope_type === "group" ? q.scope_name ?? "指定分组" : "全部账号池"}</div>}</div>
         }, {
             key: "condition",
             header: "触发条件",
-            render: q => <span className={"font-mono tabular-nums"}>{ane(q.metric)}{" "}{lne(q.operator)}{" "}{q.threshold}{"，持续 "}{ine(q.duration_seconds)}</span>
+            render: q => <span className={"tabular-nums"}>{ane(q.metric)}{" "}{lne(q.operator)}{" "}{q.threshold}{"，持续 "}{ine(q.duration_seconds)}</span>
         }, {
             key: "severity",
             header: "级别",
@@ -464,15 +464,15 @@ function hne() {
         }], Ut: ConsoleColumn<AlertChannel>[] = [{
             key: "name",
             header: "渠道",
-            render: q => <div>{<div className={"font-medium text-[var(--ink)]"}>{q.name}</div>}{<div className={"mt-0.5 font-mono text-[10px] text-[var(--ink-3)]"}>{e1[q.preset] ?? "Webhook"}</div>}</div>
+            render: q => <div>{<div className={"font-medium text-[var(--ink)]"}>{q.name}</div>}{<div className={"mt-0.5 text-[12px] text-[var(--ink-3)]"}>{e1[q.preset] ?? "Webhook"}</div>}</div>
         }, {
             key: "endpoint",
             header: "地址",
-            render: q => <span className={"font-mono text-[11px] text-[var(--ink-2)]"}>{q.type === "email" ? `${q.recipient_count || 0} 个收件人` : q.url_masked || "已安全配置"}</span>
+            render: q => <span className={"text-[12.5px] text-[var(--ink-2)]"}>{q.type === "email" ? `${q.recipient_count || 0} 个收件人` : q.url_masked || "已安全配置"}</span>
         }, {
             key: "tested",
             header: "最近测试",
-            render: q => <div>{<div className={"text-[var(--ink-2)]"}>{t1(q.last_tested_at)}</div>}{q.last_error && <div className={"mt-0.5 max-w-[260px] truncate text-[10px] text-[var(--err)]"} title={q.last_error}>{q.last_error}</div>}</div>
+            render: q => <div>{<div className={"text-[var(--ink-2)]"}>{t1(q.last_tested_at)}</div>}{q.last_error && <div className={"mt-0.5 max-w-[260px] truncate text-[12px] text-[var(--err)]"} title={q.last_error}>{q.last_error}</div>}</div>
         }, {
             key: "status",
             header: "状态",
@@ -485,11 +485,11 @@ function hne() {
         }], ct: ConsoleColumn<AlertRule>[] = [{
             key: "alert",
             header: "告警",
-            render: q => <div>{<div className={"flex items-center gap-2"}>{xP(q.severity)}{<span className={"font-medium"}>{q.name}</span>}</div>}{<div className={"mt-1 text-[10px] text-[var(--ink-3)]"}>{q.scope_name ?? "全部账号池"}</div>}</div>
+            render: q => <div>{<div className={"flex items-center gap-2"}>{xP(q.severity)}{<span className={"font-medium"}>{q.name}</span>}</div>}{<div className={"mt-1 text-[12px] text-[var(--ink-3)]"}>{q.scope_name ?? "全部账号池"}</div>}</div>
         }, {
             key: "value",
             header: "当前值 / 阈值",
-            render: q => <div className={"font-mono tabular-nums"}>{<div>{q.data_status === "ok" ? q.last_value ?? "—" : "—"}{" / "}{q.threshold}</div>}{q.data_status !== "ok" && q.last_value !== null && q.last_value !== void 0 && <div className={"mt-0.5 text-[10px] text-[var(--ink-3)]"}>{"上次："}{q.last_value}</div>}</div>
+            render: q => <div className={"tabular-nums"}>{<div>{q.data_status === "ok" ? q.last_value ?? "—" : "—"}{" / "}{q.threshold}</div>}{q.data_status !== "ok" && q.last_value !== null && q.last_value !== void 0 && <div className={"mt-0.5 text-[12px] text-[var(--ink-3)]"}>{"上次："}{q.last_value}</div>}</div>
         }, {
             key: "firing_since",
             header: "触发时间",
@@ -526,7 +526,7 @@ function hne() {
         }, {
             key: "attempts",
             header: "尝试",
-            render: q => <span className={"font-mono tabular-nums"}>{q.attempts ?? 0}</span>
+            render: q => <span className={"tabular-nums"}>{q.attempts ?? 0}</span>
         }, {
             key: "detail",
             header: "说明",
@@ -538,14 +538,14 @@ function hne() {
             className: "text-right",
             render: q => q.status === "failed" && q.retryable ? <ConsoleButton size={"sm"} disabled={X === q.id} onClick={() => void ve(q)}>{"重试"}</ConsoleButton> : <span className={"text-[var(--ink-3)]"}>{q.status === "failed" ? "已过期" : "—"}</span>
         }];
-    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<AlertsToastView toast={k} onClose={() => D(null)} />}{<header className={"flex flex-wrap items-end justify-between gap-4"}>{<div>{<h1 className={"font-serif text-[26px] text-[var(--ink)]"}>{"告警中心"}</h1>}{<p className={"mt-1 text-[13px] text-[var(--ink-3)]"}>{"账号池规则、Webhook 渠道与投递结果，仅管理员可见。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={() => void Me()} disabled={_}>{"刷新"}</ConsoleButton>}{s === "rules" && <ConsoleButton variant={"primary"} onClick={We}>{"新建规则"}</ConsoleButton>}{s === "channels" && <ConsoleButton variant={"primary"} onClick={Z}>{"新建渠道"}</ConsoleButton>}</div>}</header>}{<div className={"overflow-x-auto pb-1"}>{<SegmentedControl<string> value={s} onChange={Re} options={tne} />}</div>}{y && <div className={"rounded border border-[var(--err)] bg-[var(--err-weak)] px-3 py-2 text-[12px] text-[var(--err)]"}>{"加载告警数据失败："}{y}</div>}{<div className={"overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]"}>{_ ? <div className={"p-8 text-center text-[12px] text-[var(--ink-3)]"}>{"Loading…"}</div> : s === "active" ? <div>{<div className={"grid grid-cols-2 border-b border-[var(--rule)] sm:grid-cols-3 lg:grid-cols-6"}>{[
+    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<AlertsToastView toast={k} onClose={() => D(null)} />}{<header className={"flex flex-wrap items-end justify-between gap-4"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"告警中心"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"账号池规则、Webhook 渠道与投递结果，仅管理员可见。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={() => void Me()} disabled={_}>{"刷新"}</ConsoleButton>}{s === "rules" && <ConsoleButton variant={"primary"} onClick={We}>{"新建规则"}</ConsoleButton>}{s === "channels" && <ConsoleButton variant={"primary"} onClick={Z}>{"新建渠道"}</ConsoleButton>}</div>}</header>}{<div className={"overflow-x-auto pb-1"}>{<SegmentedControl<string> value={s} onChange={Re} options={tne} />}</div>}{y && <div className={"rounded border border-[var(--err)] bg-[var(--err-weak)] px-3 py-2 text-[13px] text-[var(--err)]"}>{"加载告警数据失败："}{y}</div>}{<div className={"overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]"}>{_ ? <div className={"p-8 text-center text-[13px] text-[var(--ink-3)]"}>{"Loading…"}</div> : s === "active" ? <div>{<div className={"grid grid-cols-2 border-b border-[var(--rule)] sm:grid-cols-3 lg:grid-cols-6"}>{[
                         ["告警中", d.firing],
                         ["未确认", d.unacknowledged],
                         ["等待触发", d.pending],
                         ["正常规则", d.normal],
                         ["指标未就绪", d.data_unavailable],
                         ["24h 投递失败", d.failed_deliveries]
-                    ].map(([q, pe]) => <div className={"border-r border-[var(--rule)] px-3 py-3 last:border-r-0"} key={String(q)}>{<div className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{q}</div>}{<div className={"mt-1 font-mono text-[18px] tabular-nums text-[var(--ink)]"}>{pe}</div>}</div>)}</div>}{<ConsoleTable rows={i.filter(q => q.current_state === "firing")} columns={ct} emptyLabel={"当前没有触发中的告警。"} density={"comfortable"} />}</div> : s === "rules" ? <ConsoleTable rows={i} columns={dt} emptyLabel={"暂无告警规则。点击“新建规则”开始配置。"} density={"comfortable"} /> : s === "channels" ? <ConsoleTable rows={o} columns={Ut} emptyLabel={"暂无通知渠道。点击“新建渠道”配置 Webhook。"} density={"comfortable"} /> : <ConsoleTable rows={m} columns={mt} emptyLabel={"暂无投递记录。"} density={"comfortable"} />}</div>}{<ConsoleModal open={O} title={S ? "编辑告警规则" : "新建告警规则"} onClose={() => N(!1)} footer={<Fragment>{<ConsoleButton onClick={() => N(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={V} onClick={() => void Te()}>{V ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid gap-4 sm:grid-cols-2"}>{<FieldLabel label={"规则名称"} className={"sm:col-span-2"}>{<ConsoleInput value={M.name} onChange={q => A({
+                    ].map(([q, pe]) => <div className={"border-r border-[var(--rule)] px-3 py-3 last:border-r-0"} key={String(q)}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{q}</div>}{<div className={"mt-1 text-[18px] tabular-nums text-[var(--ink)]"}>{pe}</div>}</div>)}</div>}{<ConsoleTable rows={i.filter(q => q.current_state === "firing")} columns={ct} emptyLabel={"当前没有触发中的告警。"} density={"comfortable"} />}</div> : s === "rules" ? <ConsoleTable rows={i} columns={dt} emptyLabel={"暂无告警规则。点击“新建规则”开始配置。"} density={"comfortable"} /> : s === "channels" ? <ConsoleTable rows={o} columns={Ut} emptyLabel={"暂无通知渠道。点击“新建渠道”配置 Webhook。"} density={"comfortable"} /> : <ConsoleTable rows={m} columns={mt} emptyLabel={"暂无投递记录。"} density={"comfortable"} />}</div>}{<ConsoleModal open={O} title={S ? "编辑告警规则" : "新建告警规则"} onClose={() => N(!1)} footer={<Fragment>{<ConsoleButton onClick={() => N(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={V} onClick={() => void Te()}>{V ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid gap-4 sm:grid-cols-2"}>{<FieldLabel label={"规则名称"} className={"sm:col-span-2"}>{<ConsoleInput value={M.name} onChange={q => A({
                             ...M,
                             name: q.target.value
                         })} placeholder={"例如：主账号组可用账号不足"} />}</FieldLabel>}{<FieldLabel label={"指标"}>{<ConsoleSelect value={M.metric} onChange={q => A({
@@ -570,13 +570,13 @@ function hne() {
                         })} />}</FieldLabel>}{<FieldLabel label={"级别"}>{<ConsoleSelect value={M.severity} onChange={q => A({
                             ...M,
                             severity: q.target.value
-                        })}>{<option value={"warning"}>{"警告"}</option>}{<option value={"critical"}>{"严重"}</option>}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"通知渠道"} className={"sm:col-span-2"} hint={"每条规则至少选择一个通知渠道。"}>{<div className={"flex min-h-9 flex-wrap gap-x-4 gap-y-2 rounded border border-[var(--rule)] px-3 py-2"}>{o.length === 0 ? <span className={"text-[11px] text-[var(--ink-3)]"}>{"暂无渠道，请先到“通知渠道”页签创建。"}</span> : o.map(q => <ConsoleCheckbox label={`${q.name}${q.enabled?"":"（已停用）"}`} checked={M.channel_ids.includes(q.id)} disabled={!q.enabled && !M.channel_ids.includes(q.id)} onChange={pe => A(ke => ({
+                        })}>{<option value={"warning"}>{"警告"}</option>}{<option value={"critical"}>{"严重"}</option>}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"通知渠道"} className={"sm:col-span-2"} hint={"每条规则至少选择一个通知渠道。"}>{<div className={"flex min-h-9 flex-wrap gap-x-4 gap-y-2 rounded border border-[var(--rule)] px-3 py-2"}>{o.length === 0 ? <span className={"text-[12.5px] text-[var(--ink-3)]"}>{"暂无渠道，请先到“通知渠道”页签创建。"}</span> : o.map(q => <ConsoleCheckbox label={`${q.name}${q.enabled?"":"（已停用）"}`} checked={M.channel_ids.includes(q.id)} disabled={!q.enabled && !M.channel_ids.includes(q.id)} onChange={pe => A(ke => ({
                                 ...ke,
                                 channel_ids: pe.target.checked ? [...ke.channel_ids, q.id] : ke.channel_ids.filter(wt => wt !== q.id)
                             }))} key={q.id} />)}</div>}</FieldLabel>}{<div className={"sm:col-span-2"}>{<ConsoleToggle label={"启用规则"} checked={M.enabled} onChange={q => A({
                             ...M,
                             enabled: q.target.checked
-                        })} />}</div>}</div>}{$ && <div className={"mt-4 rounded border border-[var(--err)] px-3 py-2 text-[12px] text-[var(--err)]"}>{$}</div>}</ConsoleModal>}{<ConsoleModal open={z} title={R ? "编辑通知渠道" : "新建通知渠道"} onClose={() => G(!1)} size={"lg"} footer={<Fragment>{<ConsoleButton onClick={() => G(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={V} onClick={() => void Ze()}>{V ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid gap-4 sm:grid-cols-2"}>{<FieldLabel label={"渠道名称"}>{<ConsoleInput value={P.name} onChange={q => I({
+                        })} />}</div>}</div>}{$ && <div className={"mt-4 rounded border border-[var(--err)] px-3 py-2 text-[13px] text-[var(--err)]"}>{$}</div>}</ConsoleModal>}{<ConsoleModal open={z} title={R ? "编辑通知渠道" : "新建通知渠道"} onClose={() => G(!1)} size={"lg"} footer={<Fragment>{<ConsoleButton onClick={() => G(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={V} onClick={() => void Ze()}>{V ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid gap-4 sm:grid-cols-2"}>{<FieldLabel label={"渠道名称"}>{<ConsoleInput value={P.name} onChange={q => I({
                             ...P,
                             name: q.target.value
                         })} placeholder={"例如：运维手机"} />}</FieldLabel>}{<FieldLabel label={"渠道类型 / Webhook 模板"}>{<ConsoleSelect value={P.preset} onChange={q => Ue(q.target.value)}>{Object.keys(e1).map(q => <option value={q} key={q}>{e1[q]}</option>)}</ConsoleSelect>}</FieldLabel>}{P.type === "email" && <FieldLabel label={"收件人邮箱"} className={"sm:col-span-2"} hint={R ? "留空保留现有收件人；重新填写可替换。" : "多个地址用逗号、分号或换行分隔。"}>{<ConsoleInput type={"text"} value={P.recipients} onChange={q => I({ ...P, recipients: q.target.value })} placeholder={R ? "留空保留现有收件人" : "ops@example.com"} />}</FieldLabel>}{P.type === "email" && <FieldLabel label={"邮件主题模板"} className={"sm:col-span-2"}>{<ConsoleInput value={P.subject} onChange={q => I({ ...P, subject: q.target.value })} />}</FieldLabel>}{P.type !== "email" && <FieldLabel label={"Webhook 地址"} className={"sm:col-span-2"} hint={R ? "地址已加密保存且不会回显；留空表示保持原值。" : "Bark Key、机器人 Token 等可放在地址中，保存后不再回显。"}>{<ConsoleInput type={"password"} autoComplete={"new-password"} value={P.url} onChange={q => I({
@@ -585,13 +585,13 @@ function hne() {
                         })} placeholder={R ? "留空保持现有地址" : "https://…"} />}</FieldLabel>}{P.type !== "email" && <FieldLabel label={"请求头 JSON"} className={"sm:col-span-2"} hint={R ? "可能包含 Token，因此不会回显；留空表示保持原值。" : "如需鉴权，请在此添加 Authorization 等请求头。"}>{<textarea rows={4} spellCheck={!1} value={P.headers} onChange={q => I({
                             ...P,
                             headers: q.target.value
-                        })} placeholder={R ? "留空保持现有请求头" : '{ "Content-Type": "application/json" }'} className={"w-full resize-y rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 font-mono text-[11px] text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"} />}</FieldLabel>}{<FieldLabel label={"请求体模板"} className={"sm:col-span-2"} hint={"模板会加密保存且不回显；仅支持白名单变量。编辑时留空表示保持原值。"}>{<textarea rows={10} spellCheck={!1} value={P.body_template} onChange={q => I({
+                        })} placeholder={R ? "留空保持现有请求头" : '{ "Content-Type": "application/json" }'} className={"w-full resize-y rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 font-mono text-[12px] text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"} />}</FieldLabel>}{<FieldLabel label={"请求体模板"} className={"sm:col-span-2"} hint={"模板会加密保存且不回显；仅支持白名单变量。编辑时留空表示保持原值。"}>{<textarea rows={10} spellCheck={!1} value={P.body_template} onChange={q => I({
                             ...P,
                             body_template: q.target.value
-                        })} placeholder={R ? "留空保持现有请求体模板" : o_.standard!.body} className={"w-full resize-y rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 font-mono text-[11px] leading-5 text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"} />}</FieldLabel>}{<div className={"sm:col-span-2 rounded bg-[var(--rule-2)] px-3 py-2 font-mono text-[10px] leading-5 text-[var(--ink-3)]"}>{"可用变量："}{"{{event_id}}"}{" · "}{"{{event_type}}"}{" · "}{"{{alert_title}}"}{" · "}{"{{alert_content}}"}{" · "}{"{{severity}}"}{" · "}{"{{rule_name}}"}{" · "}{"{{metric}}"}{" · "}{"{{scope_name}}"}{" · "}{"{{current_value}}"}{" · "}{"{{threshold}}"}{" · "}{"{{opened_at}}"}{" · "}{"{{alert_url}}"}</div>}{<div className={"sm:col-span-2"}>{<ConsoleToggle label={"启用渠道"} checked={P.enabled} onChange={q => I({
+                        })} placeholder={R ? "留空保持现有请求体模板" : o_.standard!.body} className={"w-full resize-y rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-2 font-mono text-[12px] leading-5 text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"} />}</FieldLabel>}{<div className={"sm:col-span-2 rounded bg-[var(--rule-2)] px-3 py-2 text-[12px] leading-5 text-[var(--ink-3)]"}>{"可用变量："}{"{{event_id}}"}{" · "}{"{{event_type}}"}{" · "}{"{{alert_title}}"}{" · "}{"{{alert_content}}"}{" · "}{"{{severity}}"}{" · "}{"{{rule_name}}"}{" · "}{"{{metric}}"}{" · "}{"{{scope_name}}"}{" · "}{"{{current_value}}"}{" · "}{"{{threshold}}"}{" · "}{"{{opened_at}}"}{" · "}{"{{alert_url}}"}</div>}{<div className={"sm:col-span-2"}>{<ConsoleToggle label={"启用渠道"} checked={P.enabled} onChange={q => I({
                             ...P,
                             enabled: q.target.checked
-                        })} />}</div>}</div>}{$ && <div className={"mt-4 rounded border border-[var(--err)] px-3 py-2 text-[12px] text-[var(--err)]"}>{$}</div>}</ConsoleModal>}</div>
+                        })} />}</div>}</div>}{$ && <div className={"mt-4 rounded border border-[var(--err)] px-3 py-2 text-[13px] text-[var(--err)]"}>{$}</div>}</ConsoleModal>}</div>
 }
 return {AlertsPage:hne,AlertsToast:dne,alertsTabs:tne,alertMetricLabels:rne,alertChannelLabels:e1,alertChannelPresets:o_,defaultAlertRule:mP,defaultAlertChannel:pP,defaultAlertSummary:nne,alertObject:OB,alertRows:Fh,isAlertTab:sne,alertTimestamp:t1,alertDuration:ine,alertMetric:ane,alertOperator:lne,alertSeverity:xP,alertDeliveryTone:one,alertEvent:cne,alertRuleBadge:une};
 }
