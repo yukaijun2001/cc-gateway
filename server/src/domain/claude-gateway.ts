@@ -13,6 +13,7 @@ import { DEFAULT_ACCOUNT_OPTIONS, accountRequestTimeoutSeconds, normalizeAccount
 import { createSseRestorer, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withoutUnavailableBetaFields } from "./cc-request-rewrite.js";
 import { normalizeRequestProtocol, requestProtocolIssue } from './request-protocol.js';
 import { createRequestDetailCapture } from './request-detail.js';
+import { MESSAGES_BODY_LIMIT_BYTES } from './request-body-limit.js';
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
 import { FABLE_5_2_MODEL, type BillingModeEvidence } from './model-pricing-mode.js';
@@ -33,7 +34,6 @@ import { ClaudeModelDiscovery, accountMatchesModelClient, classifyModelResult, m
  * plaintext.
  */
 const DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
-const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
 const active = new Map<string, number>();
 let roundRobin = 0;
@@ -128,11 +128,14 @@ function withSessionIdentity(payload: GatewayRecord, sessionId: string): Gateway
 function getActive(account: GatewayRow | null | undefined) { return active.get(accountKey(account)) || 0; }
 function setActive(account: GatewayRow | null | undefined, value: number) { const key = accountKey(account); if (key) active.set(key, Math.max(0, value)); }
 function bodyBytes(value: unknown) { return Buffer.byteLength(String(value || ""), "utf8"); }
-async function readBody(req: GatewayRequest, maxBytes = numberEnv("CLAUDE_MAX_BODY_BYTES", MAX_BODY_BYTES, { max: 32 * 1024 * 1024 })) {
+function bodyTooLarge(receivedBytes: number, limitBytes: number) {
+  return Object.assign(new Error("request body too large"), { status: 413, code: "request_too_large", receivedBytes, limitBytes }) as GatewayError & { receivedBytes: number; limitBytes: number };
+}
+async function readBody(req: GatewayRequest, maxBytes = numberEnv("CLAUDE_MAX_BODY_BYTES", MESSAGES_BODY_LIMIT_BYTES, { max: MESSAGES_BODY_LIMIT_BYTES })) {
   const declared = Number(req.headers["content-length"]);
-  if (Number.isFinite(declared) && declared > maxBytes) { const e = new Error("request body too large") as GatewayError; e.status = 413; e.code = "request_too_large"; throw e; }
+  if (Number.isFinite(declared) && declared > maxBytes) throw bodyTooLarge(declared, maxBytes);
   const chunks: Buffer[] = []; let size = 0;
-  for await (const chunk of req) { size += chunk.length; if (size > maxBytes) { const e = new Error("request body too large") as GatewayError; e.status = 413; e.code = "request_too_large"; throw e; } chunks.push(chunk); }
+  for await (const chunk of req) { size += chunk.length; if (size > maxBytes) throw bodyTooLarge(size, maxBytes); chunks.push(chunk); }
   return Buffer.concat(chunks).toString("utf8");
 }
 function sendJson(res: GatewayResponse, status: number, value: unknown, headers: Record<string, string> = {}) {
@@ -696,6 +699,20 @@ export class ClaudeGateway {
     return rewriteClaudeRequest({ payload, account, template, inboundHeaders, options, countTokens });
   }
 
+  /** The body was never parsed, so only its size is recorded. Logging it as a
+   * gateway block keeps it visible in the request log without reaching an account. */
+  async rejectOversizedBody(req: GatewayRequest, res: GatewayResponse, client: GatewayRow, clientIp: string, countTokens: boolean, { receivedBytes = 0, limitBytes = MESSAGES_BODY_LIMIT_BYTES }: { receivedBytes?: number; limitBytes?: number }) {
+    const traceId = randomUUID();
+    const message = `Request body exceeds the gateway limit of ${limitBytes} bytes (received at least ${receivedBytes} bytes). Remove older images or attachments, or compact the conversation.`;
+    const responseBody = { type: "error", error: { type: "request_too_large", message }, block_source: "gw", block_reason: "request_too_large", request_id: traceId };
+    const category = countTokens ? "derived" : "message";
+    const detailCapture = await createRequestDetailCapture(this.store, req, { omitted: "request body exceeded the gateway limit", received_bytes: receivedBytes, limit_bytes: limitBytes }, traceId, category);
+    detailCapture.gatewayResponse(responseBody, { "x-request-id": traceId });
+    const input = { trace_id: traceId, user_id: client.owner_user_id || null, client_id: client.id, client_ip: normalizeIp(clientIp) || null, request_model: null, status: "blocked", status_code: 413, latency_ms: 0, streaming: false, blocked: true, block_source: "gw", block_reason: "request_too_large", error_message: message };
+    await this.logRequestIfEnabled(category, { ...detailCapture.snapshot(input), ...input });
+    return sendJson(res, 413, responseBody, { "x-request-id": traceId });
+  }
+
   async handle(req: GatewayRequest, res: GatewayResponse, { countTokens = false, clientIp = "" } = {}) {
     if (req.method === "OPTIONS") { res.writeHead(204, { "access-control-allow-methods": "POST,OPTIONS", "access-control-allow-headers": "authorization,content-type,x-api-key,anthropic-version,anthropic-beta,x-request-id", "access-control-max-age": "600" }); return res.end(); }
     if (req.method !== "POST") return sendError(res, 405, "method_not_allowed", "Only POST /v1/messages is supported", { allow: "POST" });
@@ -717,7 +734,8 @@ export class ClaudeGateway {
       payload = raw ? JSON.parse(raw) : null;
     } catch (caught) {
       const cause = failure(caught);
-      return sendError(res, cause.status || 400, cause.code || "invalid_request_error", cause.status === 413 ? "Request body is too large" : "Request body must be valid JSON");
+      if (cause.status === 413) return this.rejectOversizedBody(req, res, client, clientIp, countTokens, caught as { receivedBytes?: number; limitBytes?: number });
+      return sendError(res, cause.status || 400, cause.code || "invalid_request_error", "Request body must be valid JSON");
     }
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return sendError(res, 400, "invalid_request_error", "Request body must be an object");
     const started = Date.now();

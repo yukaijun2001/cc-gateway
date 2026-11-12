@@ -7,6 +7,7 @@ import { runtimeBackendModule } from "./account-runtime-backend.js";
 const { createCurlFetch, createUtlsFetch } = await import(runtimeBackendModule("curl-fetch.mjs")) as RuntimeTransportModule;
 import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
+import { RUNTIME_BODY_LIMIT_BYTES } from "../domain/request-body-limit.js";
 import { waitWritable } from "./account-runtime-protocol.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import type { GatewayFetch } from '../domain/claude-gateway-contracts.js';
@@ -45,7 +46,7 @@ const server = http.createServer(async (req, res) => {
   try {
     for await (const chunk of req) {
       length += chunk.length;
-      if (length > 10 * 1024 * 1024) return sendJson(res, 413, { error: "request_body_too_large" });
+      if (length > RUNTIME_BODY_LIMIT_BYTES) return sendJson(res, 413, { error: "request_body_too_large" });
       chunks.push(chunk);
     }
   } catch { return sendJson(res, 400, { error: "request_body_invalid" }); }
