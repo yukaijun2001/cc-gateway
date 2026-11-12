@@ -28,9 +28,16 @@ function visitContent(content: unknown, path: string, fn: (block: RecordValue, p
   });
 }
 
+// A mid-conversation system message must contain at least one block. An
+// empty one carries no instruction, so it is dropped rather than rejected.
+function emptySystemMessage(message: unknown) {
+  return object(message) && message.role === 'system' && (message.content === '' || Array.isArray(message.content) && message.content.length === 0);
+}
+
 export function normalizeRequestProtocol(payload: RecordValue) {
   if (!object(payload) || !Array.isArray(payload.messages)) return;
-  for (const [index, message] of payload.messages.entries()) {
+  const messages = payload.messages = payload.messages.filter(message => !emptySystemMessage(message));
+  for (const [index, message] of messages.entries()) {
     if (!object(message)) continue;
     visitContent(message.content, `messages.${index}.content`, block => {
       if (block.type !== 'image' || !object(block.source) || block.source.type !== 'base64') return;
@@ -61,7 +68,7 @@ export function requestProtocolIssue(payload: RecordValue): RequestProtocolIssue
   // modifying message metadata or moving results across assistant turns.
   const turns: Array<{ role: unknown; index: number; blocks: RecordValue[] }> = [];
   for (const [index, message] of messages.entries()) {
-    if (!object(message)) continue;
+    if (!object(message) || emptySystemMessage(message)) continue;
     const blocks = Array.isArray(message.content) ? message.content.filter(object) : [];
     const previous = turns.at(-1);
     if (previous && previous.role === message.role) previous.blocks.push(...blocks);

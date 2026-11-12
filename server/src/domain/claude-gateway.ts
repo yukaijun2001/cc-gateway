@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
 import { DEFAULT_ACCOUNT_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions } from "./account-policy-templates.js";
-import { createSseRestorer, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
+import { createSseRestorer, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withoutUnavailableBetaFields } from "./cc-request-rewrite.js";
 import { normalizeRequestProtocol, requestProtocolIssue } from './request-protocol.js';
 import { createRequestDetailCapture } from './request-detail.js';
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
@@ -272,6 +272,11 @@ function streamObserver(started: number) {
 function parseUpstreamBody(bodyText: string) {
   try { return JSON.parse(bodyText); } catch { return { raw: String(bodyText).slice(0, 2000) }; }
 }
+const INVALID_THINKING_SIGNATURE = /Invalid `signature` in `thinking` block/i;
+function hasThinkingHistory(payload: GatewayRecord) {
+  return Array.isArray(payload.messages) && payload.messages.some(message => message?.role === "assistant" && Array.isArray(message.content)
+    && message.content.some((block: GatewayRecord | null) => ["thinking", "redacted_thinking"].includes(String(block?.type))));
+}
 function retryDelay(attempt: number) { return Math.min(2500, 150 * (2 ** attempt)) + Math.floor(Math.random() * 50); }
 async function cancelResponse(response: Response | null) {
   try { await response?.body?.cancel?.(); } catch { /* an already-consumed body is harmless */ }
@@ -504,7 +509,7 @@ export class ClaudeGateway {
     };
   }
 
-  async upstream(account: GatewayRow, payload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {}, onDispatch, method = 'POST', timeouts = this.timeouts }: UpstreamOptions = {}): Promise<UpstreamResult> {
+  async upstream(account: GatewayRow, requestPayload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {}, onDispatch, method = 'POST', timeouts = this.timeouts }: UpstreamOptions = {}): Promise<UpstreamResult> {
     const selectedProxy = await this.accountProxy(account);
     if (!selectedProxy.ok) return { response: null, error: selectedProxy.error, status: 502 };
     const proxyUrl = selectedProxy.proxyUrl;
@@ -520,12 +525,14 @@ export class ClaudeGateway {
       "content-type": "application/json",
       ...accountUpstreamHeaders(requestHeaders),
       authorization: `Bearer ${token}`,
-      ...(payload?.stream ? { "accept-encoding": "identity" } : {}),
+      ...(requestPayload?.stream ? { "accept-encoding": "identity" } : {}),
     };
     if (!headers["anthropic-version"]) headers["anthropic-version"] = this.anthropicVersion;
     if (this.oauthBeta) {
       headers["anthropic-beta"] = headers["anthropic-beta"] ? `${headers["anthropic-beta"]}, ${this.oauthBeta}` : this.oauthBeta;
     }
+    // Checked against the final header, after template, overrides and OAuth beta.
+    const payload = method === "POST" ? withoutUnavailableBetaFields(requestPayload, headers["anthropic-beta"]) : requestPayload;
     onDispatch?.(headers, payload, endpoint);
     const controller = new AbortController();
     const onAbort = () => controller.abort(signal?.reason);
@@ -683,6 +690,7 @@ export class ClaudeGateway {
       normalizeThinkingToolChoice(body);
       reconcileToolReferences(body);
       normalizeRequestProtocol(body);
+      normalizeModelParameters(body);
       return { payload: body, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough", rewritten: false };
     }
     return rewriteClaudeRequest({ payload, account, template, inboundHeaders, options, countTokens });
@@ -841,10 +849,11 @@ export class ClaudeGateway {
     let completedLatencyMs: number | null = null;
     let attempt = 0;
     let outbound: Omit<RewriteResult, "rewritten"> = { payload, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough" };
+    let withoutThinking = false;
     try {
       for (;;) {
         const sessionId = selected.sessionId || requestSession;
-        outbound = await this.prepareRequest(account, withSessionIdentity(payload, sessionId), { ...req.headers, "x-claude-code-session-id": sessionId }, countTokens);
+        outbound = await this.prepareRequest(account, withSessionIdentity(withoutThinking ? stripThinkingHistory(payload) : payload, sessionId), { ...req.headers, "x-claude-code-session-id": sessionId }, countTokens);
         // A captured template must not replace the scheduler's real identity
         // with a fixed placeholder or a fresh ID on every request.
         outbound.headers['x-claude-code-session-id'] = sessionId;
@@ -865,6 +874,19 @@ export class ClaudeGateway {
               continue;
             }
           }
+        }
+        // thinkingHistoryPolicy=retry_without_thinking: the first attempt keeps
+        // the history; only an explicit invalid-signature 400 is retried once
+        // on the same account without thinking blocks, and is not an account error.
+        if (code === 400 && result.response && !withoutThinking && !controller.signal.aborted
+          && normalizeAccountOptions(account.options).clean.thinkingHistoryPolicy === "retry_without_thinking" && hasThinkingHistory(payload)) {
+          const response = result.response;
+          const text = await response.text(); detailCapture.body(text);
+          if (INVALID_THINKING_SIGNATURE.test(String(parseUpstreamBody(text)?.error?.message || ""))) {
+            result.cleanup?.(); withoutThinking = true;
+            continue;
+          }
+          result.response = new Response(text, { status: response.status, headers: response.headers });
         }
         if ((code === 401 || code === 429) && attempt < this.maxRetries) {
           const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
