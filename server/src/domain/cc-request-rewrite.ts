@@ -228,6 +228,13 @@ function truncateToolTrailing(payload: RewritePayloadView) {
   }
 }
 
+// Client toolsets are declared as {"type": "computer_toolset_20260801"}; the
+// member calls they produce carry toolset_name "computer".
+const TOOLSET_TYPE = /^([a-z][a-z0-9_]*)_toolset_\d{8}$/;
+function toolsetName(tool: unknown) {
+  return isObject(tool) && typeof tool.type === "string" ? TOOLSET_TYPE.exec(tool.type)?.[1] ?? "" : "";
+}
+
 function unavailableToolText(name: string, detail = "") {
   const suffix = detail ? `\n${detail}` : "";
   return `[unavailable local tool: ${name}]${suffix}`;
@@ -253,7 +260,9 @@ export function reconcileToolReferences(payload: RewritePayloadView, mapping: To
       const name = resolve(block.tool_name);
       return name ? { ...block, tool_name: name } : { type: "text", text: unavailableToolText(block.tool_name) };
     }
-    if (block.type === "tool_use" && typeof block.name === "string") {
+    // Toolset members are named by the provider (toolset_name + member), not
+    // by a caller tool entry, so they are never aliased.
+    if (block.type === "tool_use" && typeof block.name === "string" && block.toolset_name == null) {
       const name = resolve(block.name);
       return name ? { ...block, name } : block;
     }
@@ -295,13 +304,18 @@ export function reconcileToolReferences(payload: RewritePayloadView, mapping: To
  * The gateway template stays unchanged and is not expanded with those tools. */
 function detachUnavailableToolReferences(payload: RewritePayloadView) {
   if (!Array.isArray(payload?.messages)) return;
-  const available = new Set((Array.isArray(payload.tools) ? payload.tools : []).map((tool) => isObject(tool) && typeof tool.name === "string" ? tool.name : "").filter(Boolean));
+  const tools = Array.isArray(payload.tools) ? payload.tools : [];
+  const available = new Set(tools.map((tool) => isObject(tool) && typeof tool.name === "string" ? tool.name : "").filter(Boolean));
+  const toolsets = new Set(tools.map(toolsetName).filter(Boolean));
   const unavailable = new Map<string, string>();
   for (const message of payload.messages) {
     if (!Array.isArray(message?.content)) continue;
     message.content = message.content.flatMap((block) => {
       if (!isObject(block)) return [block];
-      if (block.type === "tool_use" && typeof block.name === "string" && !available.has(block.name)) {
+      // A declared toolset entry has no name; its member calls carry
+      // toolset_name (computer, browser) and remain live protocol blocks.
+      const member = typeof block.toolset_name === "string" && toolsets.has(block.toolset_name);
+      if (block.type === "tool_use" && typeof block.name === "string" && !member && !available.has(block.name)) {
         if (typeof block.id === "string") unavailable.set(block.id, block.name);
         const input = block.input === undefined ? "" : `\ninput: ${JSON.stringify(block.input)}`;
         return [{ type: "text", text: unavailableToolText(block.name, input.trim()) }];
@@ -478,6 +492,81 @@ export function normalizeThinkingToolChoice(payload: RewritePayloadView) {
   if (forcedToolChoice(payload) && !thinkingActive(payload)) removeThinkingEdit(payload);
 }
 
+// Published synchronous Messages output limits (models overview, checked
+// 2026-11-12). Unknown or future IDs are not clamped.
+const OUTPUT_LIMITS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/^claude-(?:(?:fable|mythos)-5(?:-[12])?|opus-(?:4-[678]|5(?:-5)?)|sonnet-(?:4-6|5(?:-5)?)|haiku-5-5)(?:-\d{8})?$/, 128000],
+  [/^claude-(?:opus-4-5|sonnet-4(?:-5)?|haiku-4-5)(?:-\d{8})?$/, 64000],
+  [/^claude-opus-4(?:-1)?(?:-\d{8})?$/, 32000],
+];
+// These models reject any non-default temperature/top_p/top_k, and both
+// temperature and top_p together even at their defaults, on every request.
+const DEFAULT_SAMPLING_ONLY = /^claude-(?:(?:fable|mythos)-5(?:-[12])?|mythos-preview|opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5)(?:-\d{8})?$/;
+
+/** Apply after any thinking injection, for every policy and transport. Only
+ * removes or caps values the upstream rejects for this model; omitting a
+ * sampling field is the provider default. */
+export function normalizeModelParameters(payload: RewritePayloadView) {
+  if (!isObject(payload)) return;
+  const model = String(payload.model || "");
+  if (DEFAULT_SAMPLING_ONLY.test(model)) {
+    delete payload.temperature; delete payload.top_p; delete payload.top_k;
+  } else if (thinkingActive(payload)) {
+    // Thinking (including the template's injected thinking) requires top_k
+    // unset, temperature 1 and top_p within [0.95, 1].
+    delete payload.top_k;
+    if (payload.temperature !== undefined && payload.temperature !== 1) delete payload.temperature;
+    if (typeof payload.top_p === "number" && payload.top_p < 0.95) delete payload.top_p;
+  }
+  const limit = OUTPUT_LIMITS.find(([pattern]) => pattern.test(model))?.[1];
+  if (limit && Number.isSafeInteger(payload.max_tokens) && payload.max_tokens! > limit) payload.max_tokens = limit;
+  if (Array.isArray(payload.tools)) {
+    // A toolset entry rejects `name`: member names are fixed by its type.
+    payload.tools = payload.tools.map((tool) => {
+      if (!toolsetName(tool) || !Object.hasOwn(tool as RewriteRecord, "name")) return tool;
+      const { name: _name, ...entry } = tool as RewriteRecord;
+      return entry;
+    }) as RewritePayloadView["tools"];
+  }
+}
+
+// Body fields that the upstream only parses when their beta is present. The
+// CC template's anthropic-beta replaces the caller's, so an advisory field
+// whose beta is absent is dropped instead of failing the whole request.
+const BETA_GATED_OUTPUT_FIELDS = [["task_budget", "task-budgets-"]] as const;
+
+export function withoutUnavailableBetaFields<T>(payload: T, betaHeader: unknown): T {
+  if (!isObject(payload) || !isObject(payload.output_config)) return payload;
+  const betas = String(betaHeader ?? "").split(",").map((item) => item.trim());
+  const outputConfig = { ...payload.output_config };
+  let changed = false;
+  for (const [field, prefix] of BETA_GATED_OUTPUT_FIELDS) {
+    if (!Object.hasOwn(outputConfig, field) || betas.some((beta) => beta.startsWith(prefix))) continue;
+    delete outputConfig[field];
+    changed = true;
+  }
+  if (!changed) return payload;
+  const next: RewriteRecord = { ...payload };
+  if (Object.keys(outputConfig).length) next.output_config = outputConfig;
+  else delete next.output_config;
+  return next as T;
+}
+
+/** Copy of the request without thinking/redacted_thinking history, for the
+ * retry_without_thinking policy after an invalid-signature rejection. The
+ * API accepts removing every thinking block; an assistant message left with
+ * no content is dropped. */
+export function stripThinkingHistory<T>(payload: T): T {
+  if (!isObject(payload) || !Array.isArray(payload.messages)) return payload;
+  const messages = payload.messages.flatMap((message) => {
+    if (!isObject(message) || message.role !== "assistant" || !Array.isArray(message.content)) return [message];
+    const content = message.content.filter((block) => !isObject(block) || !["thinking", "redacted_thinking"].includes(String(block.type)));
+    if (content.length === message.content.length) return [message];
+    return content.length ? [{ ...message, content }] : [];
+  });
+  return { ...payload, messages } as T;
+}
+
 function applyThinkingContextManagement(payload: RewritePayloadView) {
   // Do not inject manual thinking (or raise max_tokens for its budget) into
   // a compatible forced-tool request that did not ask for thinking.
@@ -626,6 +715,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   // Recover request fields before filling defaults. Otherwise a missing
   // top-level max_tokens becomes the model cap and hides the caller's value.
   if (canonical && !countTokens) normalizeMaxTokens(body, options);
+  normalizeModelParameters(body);
 
   const headers: Record<string, string> = {
     accept: "application/json",
@@ -649,7 +739,7 @@ function restoreObject(value: unknown, mapping: ToolMapping, restoreKeys: boolea
   if (Array.isArray(value)) return value.map((item) => restoreObject(item, mapping, restoreKeys));
   if (!isObject(value)) return value;
   const next = { ...value };
-  if (next.type === "tool_use" && typeof next.name === "string") {
+  if (next.type === "tool_use" && typeof next.name === "string" && next.toolset_name == null) {
     const original = mapping.get(next.name);
     if (original) next.name = original;
   }
