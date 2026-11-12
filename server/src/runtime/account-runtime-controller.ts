@@ -16,6 +16,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts, waitWritable } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
+import { RUNTIME_BODY_LIMIT_BYTES } from "../domain/request-body-limit.js";
 
 const host = process.env.ACCOUNT_RUNTIME_CONTROLLER_HOST || "0.0.0.0";
 const port = Number(process.env.ACCOUNT_RUNTIME_CONTROLLER_PORT || 2376);
@@ -197,7 +198,7 @@ async function proxyInference(hash: string, req: IncomingMessage, res: ServerRes
   const found = await ensureContainer(hash);
   const ip = await waitWorker(hash, found.container);
   const chunks: Buffer[] = []; let size = 0;
-  for await (const chunk of req) { size += chunk.length; if (size > 10 * 1024 * 1024) throw Object.assign(new Error("request_body_too_large"), { status: 413 }); chunks.push(chunk); }
+  for await (const chunk of req) { size += chunk.length; if (size > RUNTIME_BODY_LIMIT_BYTES) throw Object.assign(new Error("request_body_too_large"), { status: 413 }); chunks.push(chunk); }
   const headers = accountUpstreamHeaders(req.headers);
   if (!/^Bearer\s+[^\s]{10,}$/.test(String(headers.authorization || ""))) throw Object.assign(new Error("upstream_authorization_required"), { status: 400 });
   const proxyUrl = String(req.headers["x-runtime-proxy"] || "");
