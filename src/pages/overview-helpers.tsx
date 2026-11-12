@@ -30,13 +30,13 @@ export function buildModelTrend(rows: ModelTrendPoint[], kind: string) {
 export interface RankedUsageItem { label: string; value: number }
 export interface RankedUsageListProps { items: RankedUsageItem[]; emptyLabel?: ReactNode; formatValue?(value: number): ReactNode }
 export function RankedUsageList({ items, emptyLabel = '近期没有数据。', formatValue }: RankedUsageListProps) {
-  if (items.length === 0) return <div className="text-[12px] text-[var(--ink-3)] py-4">{emptyLabel}</div>;
+  if (items.length === 0) return <div className="text-[13px] text-[var(--ink-3)] py-4">{emptyLabel}</div>;
   const maximum = Math.max(...items.map(item => item.value), 1);
-  return <ul className="space-y-2 text-[12px]">{items.map(item => {
+  return <ul className="space-y-2 text-[13px]">{items.map(item => {
     const percent = Math.round(item.value / maximum * 100);
-    return <li key={item.label} className="flex items-center gap-3"><span className="w-[40%] truncate text-[var(--ink-2)]">{item.label}</span><div className="flex-1 h-[6px] bg-[var(--rule-2)] rounded-[2px] overflow-hidden"><div className="h-full bg-[var(--ink)]" style={{ width: `${Math.max(percent, 2)}%` }} /></div><span className="w-14 tabular-nums text-right text-[var(--ink-3)] font-mono">{formatValue ? formatValue(item.value) : item.value.toLocaleString()}</span></li>;
+    return <li key={item.label} className="flex items-center gap-3"><span className="w-[40%] truncate text-[var(--ink-2)]">{item.label}</span><div className="flex-1 h-[6px] bg-[var(--rule-2)] rounded-[6px] overflow-hidden"><div className="h-full bg-[var(--ink)]" style={{ width: `${Math.max(percent, 2)}%` }} /></div><span className="w-14 tabular-nums text-right text-[var(--ink-3)]">{formatValue ? formatValue(item.value) : item.value.toLocaleString()}</span></li>;
   })}</ul>;
 }
 export function ReportFreshness({ report }: { report?: DashboardFreshness | null }) {
-  return report?.report_generated_at ? <p role="status" className="text-xs text-[var(--ink-3)]">{'统计更新于 '}{new Date(report.report_generated_at).toLocaleString()}{report.report_stale ? ' · 正在显示上次统计，可稍后刷新' : ''}</p> : null;
+  return report?.report_generated_at ? <p role="status" className="text-[12.5px] text-[var(--ink-3)]">{'统计更新于 '}{new Date(report.report_generated_at).toLocaleString()}{report.report_stale ? ' · 正在显示上次统计，可稍后刷新' : ''}</p> : null;
 }

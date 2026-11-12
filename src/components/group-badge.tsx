@@ -78,7 +78,7 @@ export function GroupBadge({
     color: r
 }: {id?: string | null; name?: string | null; color?: unknown}) {
     if (!e) return n.jsx("span", {
-        className: "inline-block px-2 py-[2px] rounded text-[11px] font-mono whitespace-nowrap bg-[var(--mute-bg)] text-[var(--ink-2)]",
+        className: "inline-flex items-center h-6 px-2.5 rounded-[8px] border border-[var(--rule)] text-[12.5px] font-medium whitespace-nowrap bg-[var(--mute-bg)] text-[var(--ink-2)]",
         children: "共享池"
     });
     const s = t ?? e.slice(0, 6),
@@ -87,10 +87,11 @@ export function GroupBadge({
             name: s
         });
     return n.jsx("span", {
-        className: "inline-block px-2 py-[2px] rounded text-[11px] font-mono whitespace-nowrap",
+        className: "inline-flex items-center h-6 px-2.5 rounded-[8px] border text-[12.5px] font-semibold whitespace-nowrap",
         style: {
             background: i.bg,
-            color: i.fg
+            color: i.fg,
+            borderColor: `color-mix(in oklab, ${i.fg} 16%, transparent)`
         },
         title: s,
         children: s

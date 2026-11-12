@@ -14,6 +14,7 @@ import { hostMetricsView, networkQualityView } from "./host-metrics.js";
 import { readCacheMonitor, networkMonitorView } from "./system-monitor.js";
 import { accountLifecycleView } from "./account-lifecycle.js";
 import { isScalarSetting, isScalarSettingValue } from "./settings-defaults.js";
+import { isRequestDetailMode, readRequestDetailConfiguration } from './request-log-settings.js';
 import { consoleUsageRows } from "./console-data.js";
 import { withoutRequestDetail, extractRequestDetail, safeRequestDetail, requestDetailState } from './request-detail.js';
 import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
@@ -1747,6 +1748,7 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
       }
       const write = scalarSettingWrite(key, body);
       if (write.error) return fail(error, res, 400, "invalid_setting_value", `${key}: ${write.error}`), true;
+      if (key === 'request_log_detail_mode' && !isRequestDetailMode(write.value)) return fail(error, res, 400, 'invalid_request_log_detail_mode', '请选择有效的请求日志详情模式'), true;
       const record = await putSetting(store, key, write.value);
       return send(json, res, 200, record);
     }
@@ -1800,6 +1802,10 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
   }
   if (pathname.startsWith("/admin/settings/") && method === "GET") {
     const key = decodeURIComponent(pathname.slice("/admin/settings/".length));
+    if (key === 'request_log_detail_mode') {
+      const configuration = await readRequestDetailConfiguration(store);
+      return send(json, res, 200, { key, value: configuration.mode, source: configuration.source });
+    }
     if ([SMTP_SETTING_KEY, "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"].includes(key)) return fail(error, res, 404, "not_found", "SMTP configuration uses /admin/settings/smtp"), true;
     const value = await settingsObject(store, key, "");
     return send(json, res, 200, { value, updated_at: nowIso() });
@@ -1836,7 +1842,7 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
     else {
       const detail = { ...item, detail_capture: requestDetailState(item), stream_saw_message_stop: item.stream_saw_message_stop ?? null, ...(await moderationDetail(store, item.trace_id)) };
       const captured = safeRequestDetail(extractRequestDetail(detail), 4 * 1024 * 1024).value as MonitoringRow;
-      send(json, res, 200, { ...withoutRequestDetail(detail), ...captured });
+      send(json, res, 200, { ...withoutRequestDetail(detail), ...captured, detail_logging_config: await readRequestDetailConfiguration(store) });
     }
     return true;
   }

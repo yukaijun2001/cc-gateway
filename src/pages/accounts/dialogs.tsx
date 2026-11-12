@@ -133,7 +133,7 @@ function RefreshTokenDialog({
             })]
         }),
         children: n.jsxs("div", {
-            className: "space-y-4 text-[12px] text-[var(--ink-2)]",
+            className: "space-y-4 text-[13px] text-[var(--ink-2)]",
             children: [n.jsx("p", {
                 children: t === "single" ? n.jsxs(n.Fragment, {
                     children: ["将刷新账号「", r ?? "-", "」的 OAuth 凭证。"]
@@ -141,18 +141,18 @@ function RefreshTokenDialog({
                     children: ["将为选中的 ", s, " 个 OAuth 账号创建刷新任务，服务端并发度为 3。"]
                 })
             }), n.jsxs("div", {
-                className: "rounded border border-[var(--rule)] bg-[var(--surface)] p-3",
+                className: "border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                 children: [n.jsx(ConsoleToggle, {
                     checked: d,
                     onChange: (_: ChangeEvent<HTMLInputElement>) => h(_.target.checked),
                     disabled: a,
                     label: "强制刷新"
                 }), n.jsx("div", {
-                    className: "mt-2 text-[11px] leading-5 text-[var(--ink-3)]",
+                    className: "mt-2 text-[12.5px] leading-5 text-[var(--ink-3)]",
                     children: d ? "不复用数据库中尚未过期的 access token；等待刷新锁并始终向上游换取新 token。" : "发生并发刷新或 token 轮换冲突时，允许复用数据库中仍有效的 access token。"
                 })]
             }), d && n.jsx("div", {
-                className: "rounded border border-[var(--warn)] bg-[var(--warn)]/10 px-3 py-2 text-[11px] leading-5 text-[var(--warn)]",
+                className: "rounded border border-[var(--warn)] bg-[var(--warn)]/10 px-3 py-2 text-[12.5px] leading-5 text-[var(--warn)]",
                 children: "如果 refresh token 已失效或账号被上游限制，强制刷新会直接暴露该错误，账号也可能被停用。"
             }), t === "bulk" && i > 0 && n.jsxs("div", {
                 className: "rounded border border-[var(--rule)] bg-[var(--mute-bg)] px-3 py-2",
@@ -162,7 +162,7 @@ function RefreshTokenDialog({
                     disabled: a,
                     label: `包含 ${i} 个已停用账号`
                 }), n.jsx("div", {
-                    className: "mt-1.5 text-[11px] text-[var(--ink-3)]",
+                    className: "mt-1.5 text-[12.5px] text-[var(--ink-3)]",
                     children: "为避免误操作，需要勾选后才能开始本次批量刷新。"
                 })]
             })]
@@ -254,7 +254,7 @@ function ArchiveAccountsDialog({
                     className: "mb-3",
                     children: "是否释放账号绑定的 IP？"
                 }), n.jsxs("label", {
-                    className: "flex items-start gap-2 rounded border border-border p-3",
+                    className: "flex items-start gap-2 border border-border p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsx("input", {
                         type: "radio",
                         name: _,
@@ -270,7 +270,7 @@ function ArchiveAccountsDialog({
                         })]
                     })]
                 }), n.jsxs("label", {
-                    className: "flex items-start gap-2 rounded border border-border p-3",
+                    className: "flex items-start gap-2 border border-border p-3 rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsx("input", {
                         type: "radio",
                         name: _,
@@ -311,7 +311,7 @@ function BackendSwitchProgressDialog({
             children: r ? "后台继续" : "关闭"
         }),
         children: e && n.jsxs("div", {
-            className: "space-y-3 text-[12px]",
+            className: "space-y-3 text-[13px]",
             children: [n.jsxs("div", {
                 className: "font-mono text-[var(--ink-2)]",
                 children: ["目标 ", e.target_backend === "docker" ? "Docker" : "Native", " ·", " ", s, "/", e.total_count, " · 成功 ", e.success_count, " · 失败 ", e.failed_count, " · 跳过 ", e.skipped_count, r ? ` · 运行中 ${e.running_count}` : ""]
@@ -365,7 +365,7 @@ function BulkRefreshProgressDialog({
             children: r ? "后台继续" : "关闭"
         }),
         children: e && n.jsxs("div", {
-            className: "space-y-3 text-[12px]",
+            className: "space-y-3 text-[13px]",
             children: [e.force_refresh && n.jsx(ConsoleBadge, {
                 tone: "warn",
                 children: "强制刷新"
@@ -451,14 +451,14 @@ function PolicyOverrideDialog({
                 children: [n.jsxs("div", {
                     className: "flex items-baseline justify-between gap-3",
                     children: [n.jsx("h3", {
-                        className: "font-serif text-[18px] text-[var(--ink)]",
+                        className: "font-semibold tracking-tight text-[18px] text-[var(--ink)]",
                         children: "策略"
                     }), n.jsx("span", {
-                        className: "font-mono text-[11px] text-[var(--ink-3)]",
+                        className: "text-[12.5px] text-[var(--ink-3)]",
                         children: "仅可调整 RPM、TPM、并发与最大会话"
                     })]
                 }), n.jsxs("div", {
-                    className: "font-mono text-[11px] text-[var(--ink-3)]",
+                    className: "text-[12.5px] text-[var(--ink-3)]",
                     children: ["已选 ", t.length, " 个 · 类型 ", Array.from(O).join(" / ") || "-"]
                 }), n.jsx(PolicyEditor, {
                     value: a,
@@ -469,19 +469,19 @@ function PolicyOverrideDialog({
                 })]
             }) : n.jsxs(n.Fragment, {
                 children: [n.jsxs("div", {
-                    className: "border border-[var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] p-3 rounded text-[12px] text-[var(--ink)] leading-relaxed",
+                    className: "border border-[var(--warn)] bg-[color-mix(in_srgb,var(--warn)_8%,transparent)] p-3 rounded text-[13px] text-[var(--ink)] leading-relaxed",
                     children: ["将以当前表单的账号池参数和完整请求兼容参数覆盖全部选中账号。初始值来自第一条选中账号；OAuth / API Key 及 Native / Docker 均需按类型分开操作。", n.jsxs("div", {
-                        className: "font-mono text-[11px] text-[var(--ink-3)] mt-1",
+                        className: "text-[12.5px] text-[var(--ink-3)] mt-1",
                         children: ["已选 ", t.length, " 个 · 类型 ", Array.from(O).join(" / ") || "-"]
                     })]
                 }), n.jsxs("section", {
                     className: "space-y-3",
                     children: [n.jsxs("div", {
                         children: [n.jsx("h3", {
-                            className: "text-[12px] font-medium text-[var(--ink)]",
+                            className: "text-[13px] font-medium text-[var(--ink)]",
                             children: "账号池参数"
                         }), n.jsx("p", {
-                            className: "mt-0.5 text-[10px] text-[var(--ink-3)]",
+                            className: "mt-0.5 text-[12px] text-[var(--ink-3)]",
                             children: "与策略模板一致：账号类型、权重、RPM、TPM、并发、会话、冷却、重试和日配额"
                         })]
                     }), n.jsx(PolicyEditor, {
@@ -499,7 +499,7 @@ function PolicyOverrideDialog({
                         checked: B,
                         onChange: (N: ChangeEvent<HTMLInputElement>) => k(N.target.checked)
                     }), n.jsxs("span", {
-                        className: "text-[12px] text-[var(--ink)]",
+                        className: "text-[13px] text-[var(--ink)]",
                         children: ["同时覆盖分组到选中账号", b ? " *" : ""]
                     })]
                 }), B && n.jsxs("div", {
@@ -507,7 +507,7 @@ function PolicyOverrideDialog({
                     children: [n.jsx("div", {
                         className: "border border-[var(--rule)] rounded p-2 max-h-[180px] overflow-y-auto space-y-1 bg-[var(--bg)]",
                         children: g.length === 0 ? n.jsx("div", {
-                            className: "text-[11px] text-[var(--ink-3)] px-1 py-1",
+                            className: "text-[12.5px] text-[var(--ink-3)] px-1 py-1",
                             children: "暂无可选分组。"
                         }) : g.map(N => n.jsxs("label", {
                             className: "flex items-center gap-2 px-1 py-0.5 cursor-pointer hover:bg-[var(--rule-2)] rounded",
@@ -515,12 +515,12 @@ function PolicyOverrideDialog({
                                 checked: _.includes(N.id),
                                 onChange: () => D(N.id)
                             }), n.jsx("span", {
-                                className: "text-[12px] text-[var(--ink)]",
+                                className: "text-[13px] text-[var(--ink)]",
                                 children: N.name
                             })]
                         }, N.id))
                     }), n.jsx("div", {
-                        className: `mt-1 text-[11px] ${y?"text-[var(--err)]":"text-[var(--ink-3)]"}`,
+                        className: `mt-1 text-[12.5px] ${y?"text-[var(--err)]":"text-[var(--ink-3)]"}`,
                         children: y || (b ? "供应商账号至少需要绑定一个分组" : "未勾选任何分组 = 移入共享池（清空分组）")
                     })]
                 })]
@@ -528,10 +528,10 @@ function PolicyOverrideDialog({
                 className: "space-y-3 border-t border-[var(--rule)] pt-3",
                 children: [n.jsxs("div", {
                     children: [n.jsx("h3", {
-                        className: "text-[12px] font-medium text-[var(--ink)]",
+                        className: "text-[13px] font-medium text-[var(--ink)]",
                         children: "请求兼容参数"
                     }), n.jsx("p", {
-                        className: "mt-0.5 text-[10px] text-[var(--ink-3)]",
+                        className: "mt-0.5 text-[12px] text-[var(--ink-3)]",
                         children: "入站校验、请求清洗、身份覆盖、提示词环境、事件和计费补偿"
                     })]
                 }), n.jsx(RequestOptionsEditor, {

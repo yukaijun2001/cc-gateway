@@ -447,10 +447,14 @@ func run() error {
 		cfg.Method = http.MethodPost
 	}
 	timeout := time.Duration(cfg.TimeoutMS) * time.Millisecond
-	if timeout <= 0 {
-		timeout = 10 * time.Minute
+	if timeout < 0 {
+		return errors.New("timeout_invalid")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithCancel(context.Background())
+	if timeout > 0 {
+		cancel()
+		ctx, cancel = context.WithTimeout(context.Background(), timeout)
+	}
 	defer cancel()
 	for _, alpn := range cfg.TLS.ALPN {
 		if alpn != "http/1.1" {
@@ -471,7 +475,7 @@ func run() error {
 			return errors.New("tls_ca_file_invalid")
 		}
 	}
-	connectTimeout := timeout
+	connectTimeout := 30 * time.Second
 	if cfg.ConnectTimeoutMS > 0 {
 		connectTimeout = time.Duration(cfg.ConnectTimeoutMS) * time.Millisecond
 	}
@@ -501,7 +505,7 @@ func run() error {
 	connectCancel()
 	headerDeadline := absoluteDeadline
 	if cfg.HeaderTimeoutMS > 0 {
-		if deadline := time.Now().Add(time.Duration(cfg.HeaderTimeoutMS) * time.Millisecond); deadline.Before(headerDeadline) {
+		if deadline := time.Now().Add(time.Duration(cfg.HeaderTimeoutMS) * time.Millisecond); headerDeadline.IsZero() || deadline.Before(headerDeadline) {
 			headerDeadline = deadline
 		}
 	}
@@ -535,6 +539,7 @@ func run() error {
 	}
 	defer response.Body.Close()
 	conn.idle = time.Duration(cfg.IdleTimeoutMS) * time.Millisecond
+	rawConn.SetReadDeadline(absoluteDeadline)
 	rawConn.SetWriteDeadline(absoluteDeadline)
 	if cfg.DecodeResponse {
 		if err := decodeResponseBody(response); err != nil {

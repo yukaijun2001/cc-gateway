@@ -1,114 +1,176 @@
-/* Preserved console styles: maintain source rules here, not generated public assets. */
+/* Console design tokens (2026-11 redesign): warm neutral canvas, white
+ * rounded surfaces, one violet accent and soft tinted status colors.
+ * Legacy aliases (--ink, --rule, --g-*, shadcn names) resolve onto these. */
 :root {
-  --background: oklch(100% 0 0);
-  --foreground: oklch(14.5% 0 0);
-  --card: oklch(100% 0 0);
-  --card-foreground: oklch(14.5% 0 0);
-  --popover: oklch(100% 0 0);
-  --popover-foreground: oklch(14.5% 0 0);
-  --primary: oklch(20.5% 0 0);
-  --primary-foreground: oklch(98.5% 0 0);
-  --secondary: oklch(97% 0 0);
-  --secondary-foreground: oklch(20.5% 0 0);
-  --muted: oklch(97% 0 0);
-  --muted-foreground: oklch(55.6% 0 0);
-  --accent: oklch(97% 0 0);
-  --accent-foreground: oklch(20.5% 0 0);
-  --destructive: oklch(57.7% .245 27.325);
-  --destructive-foreground: oklch(100% 0 0);
-  --border: oklch(92.2% 0 0);
-  --input: oklch(92.2% 0 0);
-  --ring: oklch(70.8% 0 0);
-  --chart-1: oklch(81% .1 252);
-  --chart-2: oklch(62% .19 260);
-  --chart-3: oklch(55% .22 263);
-  --chart-4: oklch(49% .22 264);
-  --chart-5: oklch(42% .18 266);
-  --sidebar: oklch(98.5% 0 0);
-  --sidebar-foreground: oklch(14.5% 0 0);
-  --sidebar-primary: oklch(20.5% 0 0);
-  --sidebar-primary-foreground: oklch(98.5% 0 0);
-  --sidebar-accent: oklch(97% 0 0);
-  --sidebar-accent-foreground: oklch(20.5% 0 0);
-  --sidebar-border: oklch(92.2% 0 0);
-  --sidebar-ring: oklch(70.8% 0 0);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --canvas: #ececef;
+  --background: #ffffff;
+  --foreground: #17171c;
+  --card: #ffffff;
+  --card-foreground: #17171c;
+  --popover: #ffffff;
+  --popover-foreground: #17171c;
+  --primary: #17171c;
+  --primary-foreground: #ffffff;
+  --secondary: #f1edff;
+  --secondary-foreground: #5a3fcc;
+  --muted: #f3f3f5;
+  --muted-foreground: #62626c;
+  --accent: #6a4cf5;
+  --accent-foreground: #ffffff;
+  --destructive: #d93a37;
+  --destructive-foreground: #ffffff;
+  --border: #e8e8ec;
+  --input: #dcdce2;
+  --ring: #6a4cf5;
+  --chart-1: #c9bcff;
+  --chart-2: #9d87ff;
+  --chart-3: #7a5cf7;
+  --chart-4: #5b3de6;
+  --chart-5: #4429b8;
+  --sidebar: #ececef;
+  --sidebar-foreground: #17171c;
+  --sidebar-primary: #17171c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #17171c;
+  --sidebar-border: #e8e8ec;
+  --sidebar-ring: #6a4cf5;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Noto Sans SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-serif: var(--font-sans);
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   --radius: .625rem;
   --shadow-x: 0;
   --shadow-y: 1px;
-  --shadow-blur: 3px;
+  --shadow-blur: 2px;
   --shadow-spread: 0px;
-  --shadow-opacity: .1;
-  --shadow-color: oklch(0% 0 0);
-  --shadow-2xs: 0 1px 3px 0px #0000000d;
-  --shadow-xs: 0 1px 3px 0px #0000000d;
-  --shadow-sm: 0 1px 3px 0px #0000001a, 0 1px 2px -1px #0000001a;
-  --shadow: 0 1px 3px 0px #0000001a, 0 1px 2px -1px #0000001a;
-  --shadow-md: 0 1px 3px 0px #0000001a, 0 2px 4px -1px #0000001a;
-  --shadow-lg: 0 1px 3px 0px #0000001a, 0 4px 6px -1px #0000001a;
-  --shadow-xl: 0 1px 3px 0px #0000001a, 0 8px 10px -1px #0000001a;
-  --shadow-2xl: 0 1px 3px 0px #00000040;
+  --shadow-opacity: .05;
+  --shadow-color: #101018;
+  --shadow-2xs: 0 1px 2px #1010180a;
+  --shadow-xs: 0 1px 2px #1010180a;
+  --shadow-sm: 0 1px 2px #1010180d, 0 1px 1px #10101808;
+  --shadow: 0 1px 2px #1010180d, 0 1px 1px #10101808;
+  --shadow-md: 0 4px 12px -4px #1010181a, 0 1px 2px #1010180a;
+  --shadow-lg: 0 12px 28px -12px #10101826, 0 2px 4px #1010180a;
+  --shadow-xl: 0 24px 48px -16px #10101838, 0 2px 6px #1010180f;
+  --shadow-2xl: 0 32px 64px -20px #10101847;
   --tracking-normal: 0em;
   --spacing: .25rem;
-  --color-blue: #007aff;
-  --color-green: #34c759;
-  --color-orange: #ff9500;
-  --color-purple: #af52de;
-  --color-red: #ff3b30;
-  --color-gray-1: #1d1d1f;
-  --color-gray-2: #6e6e73;
-  --color-gray-3: #86868b;
-  --color-gray-4: #c7c7cc;
-  --color-gray-5: #d2d2d7;
-  --color-gray-6: #e8e8ed;
+  --color-blue: #6a4cf5;
+  --color-green: #16a34a;
+  --color-orange: #e8890c;
+  --color-purple: #7c5cf6;
+  --color-red: #e5484d;
+  --color-gray-1: #17171c;
+  --color-gray-2: #4f4f58;
+  --color-gray-3: #8b8b94;
+  --color-gray-4: #b4b4bc;
+  --color-gray-5: #d6d6dc;
+  --color-gray-6: #e8e8ec;
 }
+/* Native form controls follow the active theme: dark date pickers, scrollbars
+ * and a softened calendar icon that matches the console's ink-3 tone. */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+input[type=date]::-webkit-calendar-picker-indicator,
+input[type=datetime-local]::-webkit-calendar-picker-indicator,
+input[type=time]::-webkit-calendar-picker-indicator {
+  opacity: .5;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px;
+  transition: opacity .15s, background-color .15s;
+}
+input[type=date]::-webkit-calendar-picker-indicator:hover,
+input[type=datetime-local]::-webkit-calendar-picker-indicator:hover,
+input[type=time]::-webkit-calendar-picker-indicator:hover {
+  opacity: .9;
+  background-color: var(--muted);
+}
+input[type=date]::-webkit-datetime-edit,
+input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabular-nums; }
 .dark {
-  --background: oklch(14.5% 0 0);
-  --foreground: oklch(98.5% 0 0);
-  --card: oklch(20.5% 0 0);
-  --card-foreground: oklch(98.5% 0 0);
-  --popover: oklch(26.9% 0 0);
-  --popover-foreground: oklch(98.5% 0 0);
-  --primary: oklch(92.2% 0 0);
-  --primary-foreground: oklch(20.5% 0 0);
-  --secondary: oklch(26.9% 0 0);
-  --secondary-foreground: oklch(98.5% 0 0);
-  --muted: oklch(26.9% 0 0);
-  --muted-foreground: oklch(70.8% 0 0);
-  --accent: oklch(37.1% 0 0);
-  --accent-foreground: oklch(98.5% 0 0);
-  --destructive: oklch(70.4% .191 22.216);
-  --destructive-foreground: oklch(98.5% 0 0);
-  --border: oklch(27.5% 0 0);
-  --input: oklch(32.5% 0 0);
-  --ring: oklch(55.6% 0 0);
-  --chart-1: oklch(81% .1 252);
-  --chart-2: oklch(62% .19 260);
-  --chart-3: oklch(55% .22 263);
-  --chart-4: oklch(49% .22 264);
-  --chart-5: oklch(42% .18 266);
-  --sidebar: oklch(20.5% 0 0);
-  --sidebar-foreground: oklch(98.5% 0 0);
-  --sidebar-primary: oklch(48.8% .243 264.376);
-  --sidebar-primary-foreground: oklch(98.5% 0 0);
-  --sidebar-accent: oklch(26.9% 0 0);
-  --sidebar-accent-foreground: oklch(98.5% 0 0);
-  --sidebar-border: oklch(27.5% 0 0);
-  --sidebar-ring: oklch(43.9% 0 0);
-  --color-blue: #0a84ff;
-  --color-green: #30d158;
-  --color-orange: #ff9f0a;
-  --color-purple: #bf5af2;
-  --color-red: #ff453a;
-  --color-gray-1: #f5f5f7;
-  --color-gray-2: #aeaeb2;
-  --color-gray-3: #8e8e93;
-  --color-gray-4: #636366;
-  --color-gray-5: #48484a;
-  --color-gray-6: #2c2c2e;
+  --canvas: #0b0b0d;
+  --background: #151518;
+  --foreground: #f3f3f5;
+  --card: #1b1b1f;
+  --card-foreground: #f3f3f5;
+  --popover: #222227;
+  --popover-foreground: #f3f3f5;
+  --primary: #f3f3f5;
+  --primary-foreground: #111114;
+  --secondary: #9d87ff24;
+  --secondary-foreground: #c3b6ff;
+  --muted: #232328;
+  --muted-foreground: #a6a6b0;
+  --accent: #9d87ff;
+  --accent-foreground: #120d2b;
+  --destructive: #ff6b68;
+  --destructive-foreground: #111114;
+  --border: #2a2a31;
+  --input: #3a3a43;
+  --ring: #9d87ff;
+  --chart-1: #4a3c8f;
+  --chart-2: #6b55d6;
+  --chart-3: #8b73ff;
+  --chart-4: #ab98ff;
+  --chart-5: #cbbfff;
+  --sidebar: #0b0b0d;
+  --sidebar-foreground: #f3f3f5;
+  --sidebar-primary: #9d87ff;
+  --sidebar-primary-foreground: #120d2b;
+  --sidebar-accent: #1b1b1f;
+  --sidebar-accent-foreground: #f3f3f5;
+  --sidebar-border: #2a2a31;
+  --sidebar-ring: #9d87ff;
+  --shadow-2xs: 0 1px 2px #0000004d;
+  --shadow-xs: 0 1px 2px #0000004d;
+  --shadow-sm: 0 1px 2px #00000059;
+  --shadow: 0 1px 2px #00000059;
+  --shadow-md: 0 6px 16px -6px #00000080;
+  --shadow-lg: 0 16px 32px -12px #000000a6, 0 0 0 1px #ffffff0a;
+  --shadow-xl: 0 24px 48px -16px #000000b3, 0 0 0 1px #ffffff0a;
+  --shadow-2xl: 0 32px 64px -20px #000000bf;
+  --color-blue: #9d87ff;
+  --color-green: #4ade80;
+  --color-orange: #f5b14c;
+  --color-purple: #b4a2ff;
+  --color-red: #ff7b78;
+  --color-gray-1: #f3f3f5;
+  --color-gray-2: #b6b6be;
+  --color-gray-3: #8a8a94;
+  --color-gray-4: #5e5e68;
+  --color-gray-5: #3a3a43;
+  --color-gray-6: #2a2a31;
 }
+/* Account wheel (shell/account-wheel.tsx): soft white faces with a fine conic rim,
+ * highlights painted in the first/last bands of the fill, after 用户帐户菜单.md. */
+.cg-wheel-face {
+  --wheel-fill: linear-gradient(180deg, #fff 0%, #f3f3f3 2%, #f9f9f9 60%, #f9f9f9 98%, #fff 100%);
+  --wheel-hover: linear-gradient(160deg, #dedede, #ededed);
+  --wheel-press: linear-gradient(160deg, #d9d9d9, #e9e9e9);
+  --wheel-rim: conic-gradient(from 0deg, #c9c9c9, #7c7c7c 25%, #b5b5b5 50%, #7c7c7c 75%, #c9c9c9);
+  border: 1px solid transparent;
+  background: var(--wheel-fill) padding-box, var(--wheel-rim) border-box;
+  box-shadow: 0 7px 14px rgba(0, 0, 0, .055);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.cg-wheel-face:hover {
+  background: var(--wheel-hover) padding-box, var(--wheel-rim) border-box;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, .035), inset 0 -1px 1px #fff, 0 4px 9px rgba(0, 0, 0, .04);
+}
+.cg-wheel-face:active { background: var(--wheel-press) padding-box, var(--wheel-rim) border-box; }
+.cg-wheel-face:focus-visible { outline: 3px solid #626aa6; outline-offset: 4px; }
+.dark .cg-wheel-face {
+  --wheel-fill: linear-gradient(180deg, #3a3a42 0%, #26262c 2%, #222227 60%, #222227 98%, #34343b 100%);
+  --wheel-hover: linear-gradient(160deg, #2e2e35, #29292f);
+  --wheel-press: linear-gradient(160deg, #1c1c21, #24242a);
+  --wheel-rim: conic-gradient(from 0deg, #55555f, #2c2c33 25%, #4a4a53 50%, #2c2c33 75%, #55555f);
+  box-shadow: 0 7px 16px rgba(0, 0, 0, .35);
+}
+.dark .cg-wheel-face:hover { box-shadow: inset 0 1px 6px rgba(0, 0, 0, .25), inset 0 -1px 1px #ffffff14, 0 4px 9px rgba(0, 0, 0, .3); }
+.dark .cg-wheel-face:focus-visible { outline-color: #8c9cff; }
 .recharts-wrapper :focus,.recharts-wrapper :focus-visible {
   outline: none !important;
 }

@@ -36,11 +36,11 @@ function dP({
         i: ConsoleColumn<MetricVolume>[] = [{
             key: "label",
             header: t,
-            render: o => <span className={"font-mono text-[11px] truncate inline-block max-w-[240px] align-middle"}>{o.label}</span>
+            render: o => <span className={"text-[12.5px] truncate inline-block max-w-[240px] align-middle"}>{o.label}</span>
         }, {
             key: "bar",
             header: "",
-            render: o => <div className={"w-full bg-[var(--rule-2)] h-2 rounded-[2px] overflow-hidden"}>{<div className={"h-full bg-[var(--ink)]"} style={{
+            render: o => <div className={"w-full bg-[var(--rule-2)] h-2 rounded-[6px] overflow-hidden"}>{<div className={"h-full bg-[var(--ink)]"} style={{
                         width: `${Math.max(2,o.n/s*100)}%`
                     }} />}</div>,
             style: {
@@ -49,7 +49,7 @@ function dP({
         }, {
             key: "n",
             header: "次数",
-            render: o => <span className={"font-mono text-[11px] tabular-nums"}>{ha(o.n)}</span>,
+            render: o => <span className={"text-[12.5px] tabular-nums"}>{ha(o.n)}</span>,
             style: {
                 width: "80px"
             },
@@ -139,24 +139,24 @@ function Wre() {
         b: ConsoleColumn<MetricDistributionRow>[] = [{
             key: "model",
             header: "模型",
-            render: y => <span className={"font-mono text-[11px]"}>{y.model}</span>
+            render: y => <span className={"font-mono text-[12px]"}>{y.model}</span>
         }, {
             key: "p50",
             header: "P50",
-            render: y => <span className={"font-mono text-[11px] tabular-nums"}>{Lh(y.p50)}</span>,
+            render: y => <span className={"text-[12.5px] tabular-nums"}>{Lh(y.p50)}</span>,
             className: "text-right"
         }, {
             key: "p95",
             header: "P95",
-            render: y => <span className={"font-mono text-[11px] tabular-nums"}>{Lh(y.p95)}</span>,
+            render: y => <span className={"text-[12.5px] tabular-nums"}>{Lh(y.p95)}</span>,
             className: "text-right"
         }, {
             key: "n",
             header: "样本",
-            render: y => <span className={"font-mono text-[11px] tabular-nums"}>{ha(y.n)}</span>,
+            render: y => <span className={"text-[12.5px] tabular-nums"}>{ha(y.n)}</span>,
             className: "text-right"
         }];
-    return <div className={"max-w-[1200px] mx-auto space-y-7"}>{<header>{<h1 className={"text-[26px] font-serif"}>{"指标"}</h1>}{<p className={"text-[13px] text-[var(--mute)] mt-1"}>{"延迟 · 首 token · 错误分布"}</p>}</header>}{<ReportFreshness report={u} />}{<button type={"button"} disabled={d} onClick={() => a(y => y + 1)} className={"border border-[var(--rule)] px-3 py-1.5 text-[12px] disabled:opacity-50"}>{d ? "正在获取统计…" : m ? "重试统计" : "刷新统计"}</button>}{<div className={"flex items-center gap-3"}>{<SegmentedControl<string> value={e} onChange={t} options={qre} />}{u && <span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{new Date(u.since).toLocaleString()}{" → "}{new Date(u.until).toLocaleString()}</span>}</div>}{m && <div role={"alert"} className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]"}>{m}</div>}{d && !u && <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div>}{u && <Fragment>{<MetricGrid cols={5} items={[{
+    return <div className={"max-w-[1200px] mx-auto space-y-7"}>{<header>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"指标"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"延迟 · 首 token · 错误分布"}</p>}</header>}{<div className={"flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3"}>{<ReportFreshness report={u} />}{<button type={"button"} disabled={d} onClick={() => a(y => y + 1)} className={"inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] shadow-[var(--shadow-xs)] hover:bg-[var(--muted)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"}>{d ? "正在获取统计…" : m ? "重试统计" : "刷新统计"}</button>}</div>}{<div className={"flex items-center gap-3"}>{<SegmentedControl<string> value={e} onChange={t} options={qre} />}{u && <span className={"text-[12px] text-[var(--ink-3)]"}>{new Date(u.since).toLocaleString()}{" → "}{new Date(u.until).toLocaleString()}</span>}</div>}{m && <div role={"alert"} className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{m}</div>}{d && !u && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{u && <Fragment>{<MetricGrid cols={5} items={[{
                     label: "总请求",
                     value: ha(u.errorRate.total),
                     sub: `成功 ${ha(u.errorRate.ok)}`
@@ -193,13 +193,13 @@ function Wre() {
                     value: u.errorRate.total === 0 ? "—" : Z0(u.errorRate.ok / u.errorRate.total),
                     sub: `窗口 ${u.window}`,
                     tone: "ok"
-                }]} />}{<section className={"space-y-3"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"请求结果构成"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-4"}>{g ? <CompactStackedChart labels={g.labels} series={g.series} width={600} height={140} /> : <div className={"text-[12px] text-[var(--ink-3)] py-8 text-center"}>{"窗口内无请求"}</div>}{<div className={"mt-3 flex flex-wrap gap-2"}>{<ConsoleBadge tone={"ok"}>{"成功 "}{ha(u.errorRate.ok)}</ConsoleBadge>}{<ConsoleBadge tone={"warn"}>{"网关拦截 "}{ha(u.errorRate.gw)}</ConsoleBadge>}{<ConsoleBadge tone={"err"}>{"上游错误 "}{ha(u.errorRate.up)}</ConsoleBadge>}</div>}</div>}</section>}{<section className={"grid md:grid-cols-2 gap-6"}>{<div className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"按模型 · 延迟 (2xx)"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={B} columns={b} emptyLabel={"窗口内无成功样本"} />}</div>}</div>}{<div className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"按模型 · 首 token (流式)"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={_} columns={b} emptyLabel={"窗口内无流式样本"} />}</div>}</div>}</section>}{<section className={"grid md:grid-cols-2 gap-6"}>{<div className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"请求量 · 按模型"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-2"}>{<VolumeTable rows={u.volume.byModel} labelHeader={"模型"} emptyLabel={"窗口内无请求"} />}</div>}</div>}{<div className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"请求量 · 按 OAuth 账号"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-2"}>{<VolumeTable rows={u.volume.byAccount} labelHeader={"账号"} emptyLabel={"窗口内无请求"} />}</div>}</div>}</section>}{<section className={"space-y-2"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"拦截原因 Top 12"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={u.errorRate.byReason.map((y, j) => ({
+                }]} />}{<section className={"space-y-3"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"请求结果构成"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{g ? <CompactStackedChart labels={g.labels} series={g.series} width={600} height={140} /> : <div className={"text-[13px] text-[var(--ink-3)] py-8 text-center"}>{"窗口内无请求"}</div>}{<div className={"mt-3 flex flex-wrap gap-2"}>{<ConsoleBadge tone={"ok"}>{"成功 "}{ha(u.errorRate.ok)}</ConsoleBadge>}{<ConsoleBadge tone={"warn"}>{"网关拦截 "}{ha(u.errorRate.gw)}</ConsoleBadge>}{<ConsoleBadge tone={"err"}>{"上游错误 "}{ha(u.errorRate.up)}</ConsoleBadge>}</div>}</div>}</section>}{<section className={"grid md:grid-cols-2 gap-6"}>{<div className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"按模型 · 延迟 (2xx)"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={B} columns={b} emptyLabel={"窗口内无成功样本"} />}</div>}</div>}{<div className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"按模型 · 首 token (流式)"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={_} columns={b} emptyLabel={"窗口内无流式样本"} />}</div>}</div>}</section>}{<section className={"grid md:grid-cols-2 gap-6"}>{<div className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"请求量 · 按模型"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-2"}>{<VolumeTable rows={u.volume.byModel} labelHeader={"模型"} emptyLabel={"窗口内无请求"} />}</div>}</div>}{<div className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"请求量 · 按 OAuth 账号"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)] p-2"}>{<VolumeTable rows={u.volume.byAccount} labelHeader={"账号"} emptyLabel={"窗口内无请求"} />}</div>}</div>}</section>}{<section className={"space-y-2"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"拦截原因 Top 12"}</h3>}{<div className={"bg-[var(--surface)] border border-[var(--rule)]"}>{<ConsoleTable rows={u.errorRate.byReason.map((y, j) => ({
                             ...y,
                             id: `${y.reason}-${y.source??"na"}-${j}`
                         }))} columns={[{
                             key: "reason",
                             header: "原因",
-                            render: y => <span className={"font-mono text-[11px]"}>{y.reason}</span>
+                            render: y => <span className={"font-mono text-[12px]"}>{y.reason}</span>
                         }, {
                             key: "source",
                             header: "来源",
@@ -214,7 +214,7 @@ function Wre() {
                         }, {
                             key: "n",
                             header: "次数",
-                            render: y => <span className={"font-mono text-[11px] tabular-nums"}>{ha(y.n)}</span>,
+                            render: y => <span className={"text-[12.5px] tabular-nums"}>{ha(y.n)}</span>,
                             className: "text-right",
                             style: {
                                 width: "120px"

@@ -1,7 +1,8 @@
-/* Explicit utility rules used by the preserved console. source(none) prevents
- * scanning recovered/minified identifiers into unrelated classes. New utility
- * choices must be added deliberately here or via an explicit @source. */
-@layer utilities {
+/* Legacy utility rules from the original console. They sit in a layer below
+ * Tailwind's generated utilities so scanned classes (including responsive
+ * variants) keep Tailwind's ordering; these remain the fallback for classes
+ * whose original values depend on tokens outside the reset theme. */
+@layer legacy-utilities {
   .pointer-events-auto {
     pointer-events: auto;
   }
@@ -1320,7 +1321,7 @@
     overscroll-behavior-x: contain;
   }
   .rounded {
-    border-radius: .25rem;
+    border-radius: .5rem;
   }
   .rounded-2xl {
     border-radius: var(--radius-2xl);

@@ -3,45 +3,22 @@ import {Fragment} from 'react';
 import type {ComponentType} from 'react';
 import {useNavigate as ai,NavLink as NavLink,Outlet as Outlet,Routes as _q,Route as Lt,Navigate as Ma} from 'react-router-dom';
 import {ExistingRouteTreeProvider as RouteTreeProvider, PageRequestBoundary} from '../router.tsx';
-import {useAuth as Or,useFeatures as u4,useSidebar as m9,useTheme as F9} from '../store/preserved-console.ts';
+import {useAuth as Or,useFeatures as u4,useSidebar as m9} from '../store/preserved-console.ts';
 import {isPlatformAdministrator as yl,isVendor as si} from '../permissions/console-access.ts';
 import {RequireSession as RequireSession,RequireGuest as Nbe,RequirePlatformAdministrator as Ebe,RequireVendorManager as Dbe,RequireAccountPoolAccess as Obe,RequireAdminConsole as Abe,RequireAccountOperator as Tbe,RequireUserConsole as Pbe} from '../pages/route-guards.tsx';
-import {LocaleProvider as LocaleProvider,LocaleToggle as LocaleToggle} from '../locale/locale.tsx';
+import {LocaleProvider as LocaleProvider} from '../locale/locale.tsx';
 import {SegmentedControl as _r} from '../components/console-controls.tsx';
-import {consoleNavigation as tK,consoleRoleLabel as rK} from './navigation.ts';
+import {consoleNavigation as tK,consoleRoleLabel as rK,navigationIcon} from './navigation.ts';
+import {ArrowLeftRight,Menu,PanelLeftClose,PanelLeftOpen} from 'lucide-react';
+import claudeLogo from '../assets/claude-logo.png';
+import {AccountWheel} from './account-wheel.tsx';
+import {useRailTip,useSidebarCollapse} from './side-rail.tsx';
 import {ConsoleDialogHost as D9} from './dialogs.tsx';
 import {defaultAuthSupportEmail as DEFAULT_DOCUMENT_TITLE,loadAuthSupportEmail as fetchPublicConsoleTitle} from '../pages/auth/authentication.tsx';
 import {settingsResources} from '../api/extended-resources.ts';
 import {consoleApi} from '../api/client.ts';
 function Bk(){return u4(state=>state.enabled)}
 export interface ConsoleRouteComponents {dK:ComponentType;hK:ComponentType;fK:ComponentType;XK:ComponentType;IK:ComponentType;uW:ComponentType;xW:ComponentType;EW:ComponentType;$W:ComponentType;JW:ComponentType;ZW:ComponentType;oJ:ComponentType;hJ:ComponentType;QK:ComponentType;Dee:ComponentType;Kee:ComponentType;Lee:ComponentType;Sbe:ComponentType;Bbe:ComponentType;bbe:ComponentType;Wee:ComponentType;_J:ComponentType;ute:ComponentType;Ste:ComponentType;Ote:ComponentType;Mte:ComponentType;Rte:ComponentType;$te:ComponentType;Kte:ComponentType;Qte:ComponentType;tre:ComponentType;bre:ComponentType;Pre:ComponentType;Hre:ComponentType;Gre:ComponentType;Kre:ComponentType;ene:ComponentType;hne:ComponentType;vne:ComponentType;Kne:ComponentType;cbe:ComponentType;SysMonPage:ComponentType;dbe:ComponentType}
-const    LightThemeIcon = () => <svg width={"13"} height={"13"} viewBox={"0 0 16 16"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.5"} strokeLinecap={"round"}>{<circle cx={"8"} cy={"8"} r={"3"} />}{<line x1={"8"} y1={"1"} x2={"8"} y2={"2.5"} />}{<line x1={"8"} y1={"13.5"} x2={"8"} y2={"15"} />}{<line x1={"1"} y1={"8"} x2={"2.5"} y2={"8"} />}{<line x1={"13.5"} y1={"8"} x2={"15"} y2={"8"} />}{<line x1={"3.05"} y1={"3.05"} x2={"4.11"} y2={"4.11"} />}{<line x1={"11.89"} y1={"11.89"} x2={"12.95"} y2={"12.95"} />}{<line x1={"12.95"} y1={"3.05"} x2={"11.89"} y2={"4.11"} />}{<line x1={"4.11"} y1={"11.89"} x2={"3.05"} y2={"12.95"} />}</svg>,
-    DarkThemeIcon = () => <svg width={"13"} height={"13"} viewBox={"0 0 16 16"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.5"} strokeLinecap={"round"} strokeLinejoin={"round"}>{<path d={"M13.5 10.5A6 6 0 015.5 2.5a6 6 0 108 8z"} />}</svg>,
-    SystemThemeIcon = () => <svg width={"13"} height={"13"} viewBox={"0 0 16 16"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.5"} strokeLinecap={"round"} strokeLinejoin={"round"}>{<rect x={"1"} y={"2"} width={"14"} height={"10"} rx={"1.5"} />}{<line x1={"5.5"} y1={"14"} x2={"10.5"} y2={"14"} />}{<line x1={"8"} y1={"12"} x2={"8"} y2={"14"} />}</svg>,
-    themeChoices = [{
-        value: "light",
-        icon: LightThemeIcon,
-        label: "明亮"
-    }, {
-        value: "system",
-        icon: SystemThemeIcon,
-        label: "跟随系统"
-    }, {
-        value: "dark",
-        icon: DarkThemeIcon,
-        label: "暗色"
-    }];
-export function ThemeToggle() {
-    const {
-        theme: e,
-        setTheme: t
-    } = F9();
-    return <div className={"flex items-center gap-0.5 rounded p-0.5 bg-muted"}>{themeChoices.map(({
-            value: r,
-            icon: ThemeIcon,
-            label: i
-        }) => <button title={i} onClick={() => t(r)} className={`flex items-center justify-center w-5 h-5 rounded transition-colors ${e===r?"bg-card text-foreground shadow-[var(--shadow-elev)]":"text-muted-foreground hover:text-foreground"}`} key={r}>{<ThemeIcon />}</button>)}</div>
-}
 export function ConsoleLayout() {
     const {
         user: e,
@@ -70,17 +47,25 @@ export function ConsoleLayout() {
         }
     }, [x, e == null ? void 0 : e.id]);
     const _ = () => u(!1);
-    return <div className={"flex h-screen overflow-hidden bg-background text-foreground"}>{<div className={"md:hidden fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-4 py-3 bg-card border-b border-border"}>{<button onClick={o} className={"w-6 h-6 text-[18px]"}>{"☰"}</button>}{<span className={"text-[14px] font-semibold"}>{"Claude Gateway"}</span>}{<div className={"w-6"} />}</div>}{a && <div className={"fixed inset-0 bg-[var(--scrim)] z-30 md:hidden"} onClick={_} />}{<aside className={`${a?"translate-x-0":"-translate-x-full"} md:translate-x-0 md:relative fixed inset-y-0 left-0 z-40 w-[220px] transition-transform duration-200 bg-card border-r border-border flex flex-col shrink-0`}>{<div className={"px-5 pt-5 pb-3"}>{<div className={"text-[15px] font-semibold tracking-tight"}>{"Claude Gateway"}</div>}{x && g && <div className={"text-[13px] font-medium mt-1 break-all"}>{g}</div>}{<div className={"text-[11px] text-muted-foreground mt-1"}>{rK(e, s)}</div>}</div>}{d && !si(e) && <div className={"px-5 pb-3"}>{<_r value={s} options={[{
+    const {collapsed: k, toggle: toggleRail} = useSidebarCollapse(), railTip = useRailTip(k);
+    const switchView = (b: string) => { i(b); r(b === "admin" ? "/admin" : "/", { replace: true }); };
+    const accountWheel = <AccountWheel username={e == null ? void 0 : e.username} email={e == null ? void 0 : e.email} onLogout={async () => {
+        await t(), r("/auth")
+    }} />;
+    return <div className={"flex h-screen overflow-hidden bg-[var(--canvas)] text-foreground"}>{<div className={"md:hidden fixed top-0 left-0 right-0 z-50 flex items-center gap-3 px-4 h-14 bg-[var(--card)] border-b border-[var(--rule)]"}>{<button onClick={o} aria-label={"打开导航"} className={"grid place-items-center w-9 h-9 -ml-1 rounded-[10px] text-[var(--ink-2)] hover:bg-[var(--muted)]"}>{<Menu size={18} />}</button>}{<span className={"flex items-center gap-2 text-[15px] font-semibold tracking-tight"}>{<img src={claudeLogo} alt={""} width={28} height={28} className={"w-7 h-7 shrink-0 object-contain"} />}{"Claude Gateway"}</span>}<div className={"ml-auto"}>{accountWheel}</div></div>}{a &&<div className={"fixed inset-x-0 top-14 bottom-0 bg-[var(--scrim)] z-30 md:hidden"} onClick={_} />}{<aside className={`${a?"translate-x-0":"-translate-x-full"} md:translate-x-0 md:relative fixed top-14 bottom-0 md:top-0 left-0 z-40 ${k?"w-[72px]":"w-[248px]"} overflow-x-hidden transition-[transform,width] duration-200 ease-out motion-reduce:transition-none bg-[var(--canvas)] max-md:bg-[var(--card)] max-md:shadow-[var(--shadow-xl)] flex flex-col shrink-0`}>{<div className={"px-4 pt-5 pb-3"}>{<div className={`flex items-center gap-3 ${k ? "px-0.5" : "px-1"}`}>{k ? <button type="button" onClick={toggleRail} aria-label={"展开侧栏"} aria-expanded={false} {...railTip.bind(["Claude Gateway", rK(e, s), x ? g : ""].filter(Boolean).join("\n") + "\n展开侧栏 (Ctrl/⌘ \\)")} className={"group/logo relative grid place-items-center w-9 h-9 shrink-0 rounded-[10px] focus-visible:outline-2 focus-visible:outline-[var(--ring)] focus-visible:outline-offset-2"}>{<img src={claudeLogo} alt={""} width={36} height={36} className={"w-9 h-9 object-contain shadow-[var(--shadow-sm)] transition-opacity group-hover/logo:opacity-0 group-focus-visible/logo:opacity-0"} />}{<span className={"absolute inset-0 grid place-items-center rounded-[10px] bg-[var(--card)] border border-[var(--rule)] text-[var(--ink-2)] opacity-0 transition-opacity group-hover/logo:opacity-100 group-focus-visible/logo:opacity-100"}>{<PanelLeftOpen size={18} strokeWidth={1.8} />}</span>}</button> : <Fragment>{<img src={claudeLogo} alt={""} width={36} height={36} className={"w-9 h-9 shrink-0 object-contain shadow-[var(--shadow-sm)]"} />}{<div className={"min-w-0 flex-1"}>{<div className={"text-[15px] font-semibold tracking-tight leading-tight whitespace-nowrap"}>{"Claude Gateway"}</div>}{<div className={"text-[12.5px] text-[var(--ink-3)] mt-0.5 truncate"}>{rK(e, s)}</div>}</div>}{<button type="button" onClick={toggleRail} aria-label={"收起侧栏"} aria-expanded={true} title={"收起侧栏 (Ctrl/⌘ \\)"} className={"max-md:hidden grid place-items-center w-8 h-8 -mr-1 shrink-0 rounded-[9px] text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[color-mix(in_oklab,var(--card)_70%,transparent)] transition-colors"}>{<PanelLeftClose size={18} strokeWidth={1.8} />}</button>}</Fragment>}</div>}{!k && x && g && <div className={"mt-3 px-3 py-2 rounded-[10px] bg-[var(--card)] border border-[var(--rule)] text-[12.5px] font-medium break-all shadow-[var(--shadow-xs)]"}>{g}</div>}</div>}{d && !si(e) && <div className={"px-4 pb-2"}>{k ? <button type="button" onClick={() => switchView(s === "admin" ? "user" : "admin")} aria-label={s === "admin" ? "切换到用户视角" : "切换到管理视角"} {...railTip.bind(s === "admin" ? "当前：管理视角\n点击切换到用户视角" : "当前：用户视角\n点击切换到管理视角")} className={"grid place-items-center w-10 h-9 rounded-[10px] border border-[var(--rule)] bg-[var(--muted)] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors"}>{<ArrowLeftRight size={16} strokeWidth={1.8} />}</button> : <_r className={"w-full [&>button]:flex-1 [&>button]:whitespace-nowrap"} value={s} options={[{
                         value: "user",
                         label: "用户视角"
                     }, {
                         value: "admin",
                         label: "管理视角"
-                    }]} onChange={b => { i(b); r(b === "admin" ? "/admin" : "/", { replace: true }); }} />}</div>}{<nav className={"flex-1 overflow-y-auto pb-4"}>{m.map(b => <div className={"mb-1"} key={b.title}>{<div className={"px-5 pt-3 pb-1 text-[10px] text-muted-foreground uppercase tracking-[0.14em] font-medium"}>{b.title}</div>}{b.items.map(y => <NavLink to={y.path} end={y.path === "/" || y.path === "/admin"} onClick={_} className={({
+                    }]} onChange={switchView} />}</div>}{<nav className={`cg-nav flex-1 overflow-y-auto overflow-x-hidden ${k ? "px-4" : "px-3"} pb-4`} onScroll={railTip.hide}>{m.map((b, bi) => <div className={"mb-1"} key={b.title}>{k ? <div className={`mx-auto ${bi ? "my-3" : "mt-2 mb-3"} h-px w-6 bg-[var(--rule)]`} aria-hidden={true} /> : <div className={"px-3 pt-4 pb-1.5 text-[12px] text-[var(--ink-3)] font-medium whitespace-nowrap"}>{b.title}</div>}{b.items.map(y => {
+                        const NavIcon = navigationIcon(y.path);
+                        return <NavLink to={y.path} end={y.path === "/" || y.path === "/admin"} onClick={_} {...railTip.bind(y.label)} className={({
                             isActive: j
-                        }) => `block px-5 py-1.5 text-[13px] border-l-[2.5px] transition-colors ${j?"border-primary bg-secondary text-primary font-medium":"border-transparent text-muted-foreground hover:text-foreground"}`} key={y.path}>{y.label}</NavLink>)}</div>)}</nav>}{<div className={"px-5 py-4 border-t border-border"}>{<div className={"text-[13px] font-medium truncate"}>{e == null ? void 0 : e.username}</div>}{<div className={"text-[11px] text-muted-foreground truncate"}>{e == null ? void 0 : e.email}</div>}{<div className={"flex items-center gap-3 mt-2"}>{<button onClick={async () => {
-                            await t(), r("/auth")
-                        }} className={"text-[12px] text-muted-foreground hover:text-destructive"}>{"退出"}</button>}{<LocaleToggle />}{<ThemeToggle />}</div>}</div>}</aside>}{<main className={"min-w-0 flex-1 overflow-auto p-4 pt-16 sm:p-7 md:pt-7"}>{<PageRequestBoundary><Outlet /></PageRequestBoundary>}</main>}</div>
+                        }) => `group flex items-center gap-2.5 h-9 ${k ? "w-10" : ""} px-2.5 my-px rounded-[10px] border text-[14px] overflow-hidden transition-colors ${j?"bg-[var(--card)] border-[var(--rule)] shadow-[var(--shadow-sm)] text-[var(--ink)] font-medium":"border-transparent text-[var(--ink-2)] hover:bg-[color-mix(in_oklab,var(--card)_60%,transparent)] hover:text-[var(--ink)]"}`} key={y.path}>{({
+                            isActive: j
+                        }) => <Fragment>{<NavIcon size={17} strokeWidth={1.8} className={`shrink-0 ${j ? "text-[var(--accent)]" : "text-[var(--ink-3)] group-hover:text-[var(--ink-2)]"}`} />}{<span className={`truncate whitespace-nowrap transition-opacity duration-150 ${k ? "opacity-0" : "opacity-100"}`}>{y.label}</span>}</Fragment>}</NavLink>
+                    })}</div>)}</nav>}</aside>}{railTip.node}{<main className={"min-w-0 flex-1 overflow-auto bg-[var(--background)] pt-14 md:pt-0 md:my-2 md:mr-2 md:rounded-[20px] md:border md:border-[var(--rule)] md:shadow-[var(--shadow-sm)]"}>{<div className={"hidden md:flex sticky top-0 z-30 h-14 items-center justify-end px-4 bg-[color-mix(in_oklab,var(--background)_82%,transparent)] backdrop-blur-md"}>{accountWheel}</div>}{<div className={"p-4 sm:p-8 md:pt-2"}>{<PageRequestBoundary><Outlet /></PageRequestBoundary>}</div>}</main>}</div>
 }
 export function normalizeConsoleTitle(e:unknown) {
     return (typeof e == "string" ? e.trim() : "") || DEFAULT_DOCUMENT_TITLE

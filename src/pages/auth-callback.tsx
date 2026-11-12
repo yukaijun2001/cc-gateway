@@ -22,12 +22,12 @@ export function AuthCallbackPage() {
     else if (verifiedToken && email) navigate(`/auth?step=username&verified_token=${encodeURIComponent(verifiedToken)}&email=${encodeURIComponent(email)}`);
     else setError(translate('auth.invalidCallback'));
   }, [params, navigate, setUserFromToken]);
-  return error ? <div className="flex min-h-screen items-center justify-center bg-background">
+  return error ? <div className="flex min-h-screen items-center justify-center bg-[var(--canvas)] p-4">
     <div className="text-center">
-      <p className="text-[var(--color-red)] text-[15px] mb-4">{error}</p>
-      <a href="/auth" className="text-[var(--primary)] text-[14px] hover:underline">{translate('auth.backToSignIn')}</a>
+      <p className="text-[var(--err)] text-[15px] mb-4">{error}</p>
+      <a href="/auth" className="text-[var(--accent)] text-[14px] font-medium hover:underline underline-offset-2">{translate('auth.backToSignIn')}</a>
     </div>
-  </div> : <div className="flex min-h-screen items-center justify-center bg-background">
-    <p className="text-[var(--color-gray-3)] text-[14px]">{translate('auth.signingIn')}</p>
+  </div> : <div className="flex min-h-screen items-center justify-center bg-[var(--canvas)] p-4">
+    <p className="text-[var(--ink-3)] text-[14px]">{translate('auth.signingIn')}</p>
   </div>;
 }

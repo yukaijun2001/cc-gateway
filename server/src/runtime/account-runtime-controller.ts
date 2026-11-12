@@ -14,7 +14,7 @@ import { errorProperty } from "./runtime-contracts.js";
 import { inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { decodeRuntimeTlsProfile, waitWritable } from "./account-runtime-protocol.js";
+import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts, waitWritable } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
 
 const host = process.env.ACCOUNT_RUNTIME_CONTROLLER_HOST || "0.0.0.0";
@@ -190,6 +190,7 @@ async function runtimeLogs(hash: string, tail: unknown = 500) {
 }
 
 async function proxyInference(hash: string, req: IncomingMessage, res: ServerResponse) {
+  const policy = decodeRuntimeTimeouts(req.headers['x-runtime-timeouts'], upstreamTimeouts());
   const tlsProfileHeader = req.headers["x-runtime-tls-profile"];
   try { decodeRuntimeTlsProfile(tlsProfileHeader); }
   catch { throw Object.assign(new Error("runtime_tls_profile_invalid"), { status: 400 }); }
@@ -214,10 +215,11 @@ async function proxyInference(hash: string, req: IncomingMessage, res: ServerRes
     ...headers,
     "x-account-runtime-token": workerToken(hash),
     "x-anthropic-endpoint": configuredEndpoint,
+    'x-runtime-timeouts': JSON.stringify(policy),
     ...(proxyUrl ? { "x-runtime-proxy": proxyUrl } : {}),
     ...(tlsProfileHeader ? { "x-runtime-tls-profile": tlsProfileHeader } : {}),
   };
-  const abort = inferenceAbort(req, res, upstreamTimeouts().totalMs + 5000);
+  const abort = inferenceAbort(req, res, policy.totalMs > 0 ? Math.min(2_147_483_647, policy.totalMs + 5000) : 0);
   try {
     const upstream = await fetch(`http://${ip}:39092/v1/messages`, { method: "POST", headers: workerHeaders as Record<string, string>, body: Buffer.concat(chunks), signal: abort.signal, redirect: "manual" });
     res.writeHead(upstream.status, Object.fromEntries(["content-type", "cache-control", "retry-after", "request-id", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset"].filter(name => upstream.headers.has(name)).map(name => [name, upstream.headers.get(name)!])));

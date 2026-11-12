@@ -71,11 +71,11 @@ export function SettingsPage() {
   };
   return <div className="max-w-[720px] mx-auto space-y-8">
     <div>
-      <h1 className="text-[26px] font-serif text-[var(--ink)]">设置</h1>
-      <p className="mt-1 text-[13px] text-[var(--mute)]">账户与偏好</p>
+      <h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">设置</h1>
+      <p className="mt-1 text-[14px] text-[var(--mute)]">账户与偏好</p>
     </div>
-    <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-5 space-y-4">
-      <div><h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--ink-2)]">账户信息</h2></div>
+    <section className="border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]">
+      <div><h2 className="text-[14px] text-[var(--ink-2)]">账户信息</h2></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <FieldLabel label="邮箱"><ConsoleInput type="email" value={user?.email ?? ''} disabled /></FieldLabel>
         <FieldLabel label="角色"><ConsoleInput type="text" value={settingsRoleLabel(user?.role)} disabled /></FieldLabel>
@@ -84,30 +84,30 @@ export function SettingsPage() {
       </div>
       <div className="flex items-center gap-3 pt-1">
         <ConsoleButton variant="primary" onClick={save} disabled={!canSave}>{saving ? '保存中…' : '保存更改'}</ConsoleButton>
-        {success && <span className="text-[12px] font-mono text-[var(--ok)]">{success}</span>}
-        {error && <span className="text-[12px] font-mono text-[var(--err)]">{error}</span>}
+        {success && <span className="text-[13px] text-[var(--ok)]">{success}</span>}
+        {error && <span className="text-[13px] text-[var(--err)]">{error}</span>}
       </div>
     </section>
-    {user?.totp_enabled === true && <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-5 space-y-4">
-      <div><h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--ink-2)]">Authenticator 绑定</h2><p className="mt-1 text-[12px] text-[var(--mute)]">最高管理员账号可在另一部手机上扫描同一个二维码；原手机上的动态码不会失效。</p></div>
-      {!enrollment ? <ConsoleButton variant="default" onClick={() => void showEnrollment()} disabled={enrollmentBusy}>{enrollmentBusy ? '读取中…' : '显示绑定二维码'}</ConsoleButton> : <div className="space-y-3"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><p className="text-[11px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[11px] text-[var(--err)]">请只在受控环境展示二维码或密钥，绑定完成后关闭本页面。</p></div>}
+    {user?.totp_enabled === true && <section className="border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]">
+      <div><h2 className="text-[14px] text-[var(--ink-2)]">Authenticator 绑定</h2><p className="mt-1 text-[13px] text-[var(--mute)]">最高管理员账号可在另一部手机上扫描同一个二维码；原手机上的动态码不会失效。</p></div>
+      {!enrollment ? <ConsoleButton variant="default" onClick={() => void showEnrollment()} disabled={enrollmentBusy}>{enrollmentBusy ? '读取中…' : '显示绑定二维码'}</ConsoleButton> : <div className="space-y-3"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><p className="text-[12px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[12.5px] text-[var(--err)]">请只在受控环境展示二维码或密钥，绑定完成后关闭本页面。</p></div>}
     </section>}
-    <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-5 space-y-4">
-      <h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--ink-2)]">偏好</h2>
+    <section className="border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]">
+      <h2 className="text-[14px] text-[var(--ink-2)]">偏好</h2>
       <FieldLabel label="语言"><div className="flex items-center gap-2">
-        <LocaleToggle className="border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded hover:bg-[var(--rule-2)] transition-colors" />
-        <span className="text-[11px] text-[var(--ink-3)]">点击切换中英文</span>
+        <LocaleToggle className="border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded hover:bg-[var(--rule-2)] transition-colors" />
+        <span className="text-[12.5px] text-[var(--ink-3)]">点击切换中英文</span>
       </div></FieldLabel>
     </section>
-    <section className="border border-[var(--err)] bg-[var(--surface)] rounded p-5 space-y-4">
+    <section className="border border-[color-mix(in_oklab,var(--err)_30%,transparent)] bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)] p-5 space-y-4">
       <div>
-        <h2 className="text-[14px] font-mono uppercase tracking-wider text-[var(--err)]">危险区域</h2>
-        <p className="mt-1 text-[12px] text-[var(--mute)]">以下操作不可逆。如需处理请联系管理员。</p>
+        <h2 className="text-[14px] font-semibold text-[var(--err)]">危险区域</h2>
+        <p className="mt-1 text-[13px] text-[var(--mute)]">以下操作不可逆。如需处理请联系管理员。</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <ConsoleButton variant="ghost" disabled>清空请求日志</ConsoleButton>
-        <ConsoleButton variant="ghost" disabled>撤销所有 client</ConsoleButton>
-        <ConsoleButton variant="ghost" disabled>注销账户</ConsoleButton>
+        <ConsoleButton variant="danger" disabled>清空请求日志</ConsoleButton>
+        <ConsoleButton variant="danger" disabled>撤销所有 client</ConsoleButton>
+        <ConsoleButton variant="danger" disabled>注销账户</ConsoleButton>
       </div>
     </section>
     <div className="pt-2"><ConsoleButton variant="ghost" onClick={signOut}>退出登录</ConsoleButton></div>

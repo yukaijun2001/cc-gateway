@@ -119,7 +119,7 @@ export async function curlFetch(url: string | URL, options: CurlFetchOptions = {
     ...(String(httpVersion || "2").toLowerCase() === "1.1" ? ["--http1.1"] : ["--http2"]),
     ...(compressed ? ["--compressed"] : []),
     "-X", method,
-    "--max-time", String(Math.max(1, Math.ceil(timeoutMs / 1000))),
+    "--max-time", String(timeoutMs === 0 ? 0 : Math.max(1, Math.ceil(timeoutMs / 1000))),
     ...(timeouts ? ['--connect-timeout', String(timeouts.connectMs / 1000)] : []),
     "--config", proxyConfig.filename,
   ];

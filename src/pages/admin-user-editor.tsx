@@ -218,17 +218,17 @@ return function UserEditor({
             children: "关闭"
         }),
         children: [d ? n.jsx("div", {
-            className: "text-[12px] text-[var(--ink-3)]",
+            className: "text-[13px] text-[var(--ink-3)]",
             children: "加载中…"
         }) : n.jsxs("div", {
             className: "space-y-5",
             children: [n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: "基本信息"
                 }), n.jsxs("div", {
-                    className: "grid grid-cols-2 gap-2 text-[12px]",
+                    className: "grid grid-cols-2 gap-2 text-[13px]",
                     children: [n.jsxs("div", {
                         className: "bg-[var(--rule-2)] px-3 py-2 rounded",
                         children: [n.jsx("div", {
@@ -288,22 +288,22 @@ return function UserEditor({
                             children: "供应商"
                         })]
                     }), n.jsxs("div", {
-                        className: "mt-1 text-[11px] leading-5 text-[var(--ink-3)]",
+                        className: "mt-1 text-[12.5px] leading-5 text-[var(--ink-3)]",
                         children: ["账号观察员：", accountViewerDescription]
                     })]
                 })]
             }), n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: "权限"
                 }), n.jsxs("div", {
-                    className: "border border-[var(--rule)] rounded p-3 space-y-3",
+                    className: "border border-[var(--rule)] p-3 space-y-3 rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [userPermissionOptions.map(I => {
                         var Y;
                         const $ = !!((Y = e.permissions) != null && Y.includes(I.value));
                         return n.jsxs("label", {
-                            className: "flex items-start gap-2 text-[12px]",
+                            className: "flex items-start gap-2 text-[13px]",
                             children: [n.jsx("input", {
                                 type: "checkbox",
                                 className: "mt-0.5",
@@ -321,17 +321,17 @@ return function UserEditor({
                             })]
                         }, I.value)
                     }), e.role === "admin" && n.jsx("div", {
-                        className: "text-[10px] text-[var(--ink-3)]",
+                        className: "text-[12px] text-[var(--ink-3)]",
                         children: "管理员默认拥有全部权限，不需要单独勾选。"
                     })]
                 })]
             }), E && n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: "当前额度"
                 }), n.jsxs("div", {
-                    className: "border border-[var(--rule)] rounded p-3 space-y-2 text-[12px]",
+                    className: "border border-[var(--rule)] p-3 space-y-2 text-[13px] rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsxs("div", {
                         className: "flex items-baseline gap-2",
                         children: [n.jsx("span", {
@@ -347,7 +347,7 @@ return function UserEditor({
                     }), n.jsxs("div", {
                         className: "text-[var(--ink-2)]",
                         children: ["剩余额度：", n.jsx("span", {
-                            className: "text-[var(--ink)] font-mono tabular-nums",
+                            className: "text-[var(--ink)] tabular-nums",
                             children: E.balance ?? "—"
                         })]
                     }), n.jsxs("div", {
@@ -375,17 +375,17 @@ return function UserEditor({
                             children: "清空额度"
                         })]
                     }), n.jsx("div", {
-                        className: "text-[10px] text-[var(--ink-3)]",
+                        className: "text-[12px] text-[var(--ink-3)]",
                         children: "额度型套餐：再次发放会自动合并到当前余额；也可在此直接增减。"
                     })]
                 })]
             }), M && n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: "当前订阅"
                 }), n.jsxs("div", {
-                    className: "border border-[var(--rule)] rounded p-3 space-y-2 text-[12px]",
+                    className: "border border-[var(--rule)] p-3 space-y-2 text-[13px] rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsxs("div", {
                         className: "flex items-baseline gap-2",
                         children: [n.jsx("span", {
@@ -410,19 +410,19 @@ return function UserEditor({
                             })]
                         }), M.remaining_uses != null && n.jsxs("div", {
                             children: ["剩余次数：", n.jsx("span", {
-                                className: "text-[var(--ink)] font-mono tabular-nums",
+                                className: "text-[var(--ink)] tabular-nums",
                                 children: M.remaining_uses
                             })]
                         })]
                     }), M.caps && (() => {
                         const I = Object.entries(M.caps).filter(([, $]) => $ !== null);
                         return I.length === 0 ? n.jsx("div", {
-                            className: "text-[11px] text-[var(--ink-3)]",
+                            className: "text-[12.5px] text-[var(--ink-3)]",
                             children: "此套餐未设置用量上限"
                         }) : n.jsxs("div", {
                             className: "pt-1 space-y-1",
                             children: [n.jsx("div", {
-                                className: "text-[10px] uppercase tracking-[0.12em] font-mono text-[var(--ink-3)]",
+                                className: "text-[12px] text-[var(--ink-3)]",
                                 children: "用量窗口"
                             }), I.map(([$, Y]) => {
                                 const V = Math.min(100, Math.max(0, Y!.used / Y!.limit * 100)),
@@ -431,12 +431,12 @@ return function UserEditor({
                                     L = W ? "var(--err)" : X ? "var(--warn)" : "var(--ok)";
                                 return n.jsxs("div", {
                                     children: [n.jsxs("div", {
-                                        className: "flex items-baseline justify-between text-[11px]",
+                                        className: "flex items-baseline justify-between text-[12.5px]",
                                         children: [n.jsx("span", {
                                             className: "text-[var(--ink-3)]",
                                             children: subscriptionCapLabels[$]
                                         }), n.jsxs("span", {
-                                            className: `font-mono tabular-nums ${W?"text-[var(--err)]":"text-[var(--ink)]"}`,
+                                            className: `tabular-nums ${W?"text-[var(--err)]":"text-[var(--ink)]"}`,
                                             children: ["$", Y!.used.toFixed(4), " / $", Y!.limit.toFixed(2)]
                                         })]
                                     }), n.jsx("div", {
@@ -467,13 +467,13 @@ return function UserEditor({
             }), n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: (() => {
                         const I = i.find($ => $.id === g);
                         return I ? I.type === "quota" ? "发放额度" : "分配订阅" : "发放套餐"
                     })()
                 }), n.jsxs("div", {
-                    className: "border border-[var(--rule)] rounded p-3 space-y-2",
+                    className: "border border-[var(--rule)] p-3 space-y-2 rounded-2xl shadow-[var(--shadow-xs)]",
                     children: [n.jsx(FieldLabel, {
                         label: "套餐",
                         children: n.jsxs(ConsoleSelect, {
@@ -534,22 +534,22 @@ return function UserEditor({
                             children: "预览变更…"
                         })
                     }), n.jsx("div", {
-                        className: "text-[10px] text-[var(--ink-3)]",
+                        className: "text-[12px] text-[var(--ink-3)]",
                         children: "发放前会先计算变更方案（续期 / 升级 / 降级 / 合并 / 新开），确认后才执行。"
                     })]
                 })]
             }), o.length > 1 && n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
-                    className: "text-[10px] uppercase tracking-[0.14em] font-mono text-[var(--ink-3)]",
+                    className: "text-[12px] text-[var(--ink-3)]",
                     children: "历史记录"
                 }), n.jsx("div", {
-                    className: "border border-[var(--rule)] rounded overflow-hidden",
+                    className: "border border-[var(--rule)] rounded-[12px] overflow-hidden",
                     children: n.jsxs("table", {
-                        className: "w-full text-[11px] border-collapse",
+                        className: "w-full text-[12.5px] border-collapse",
                         children: [n.jsx("thead", {
                             children: n.jsxs("tr", {
-                                className: "text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] bg-[var(--rule-2)]",
+                                className: "text-left text-[12px] text-[var(--ink-3)] bg-[var(--rule-2)]",
                                 children: [n.jsx("th", {
                                     className: "px-2 py-1.5",
                                     children: "套餐"
@@ -589,13 +589,13 @@ return function UserEditor({
                                         children: I.status === "merged" ? "已合并" : I.status
                                     })
                                 }), n.jsx("td", {
-                                    className: "px-2 py-1.5 font-mono tabular-nums",
+                                    className: "px-2 py-1.5 tabular-nums",
                                     children: I.balance ?? "—"
                                 }), n.jsx("td", {
-                                    className: "px-2 py-1.5 font-mono text-[var(--ink-3)]",
+                                    className: "px-2 py-1.5 text-[var(--ink-3)]",
                                     children: formatUserDateInput(I.expires_at) || "—"
                                 }), n.jsx("td", {
-                                    className: "px-2 py-1.5 font-mono text-[var(--ink-3)]",
+                                    className: "px-2 py-1.5 text-[var(--ink-3)]",
                                     children: formatUserDateInput(I.created_at) || "—"
                                 })]
                             }, I.id))
@@ -615,38 +615,38 @@ return function UserEditor({
                     children: [n.jsxs("div", {
                         className: "flex items-center gap-2",
                         children: [n.jsx("h3", {
-                            className: "text-[13px] font-medium text-[var(--ink)]",
+                            className: "text-[14px] font-medium text-[var(--ink)]",
                             children: "发放变更预览"
                         }), O.decision && n.jsx(ConsoleBadge, {
                             tone: subscriptionDecisionLabels[O.decision.kind]!.tone,
                             children: subscriptionDecisionLabels[O.decision.kind]!.text
                         })]
                     }), n.jsxs("div", {
-                        className: "text-[11px] text-[var(--ink-3)] mt-1",
+                        className: "text-[12.5px] text-[var(--ink-3)] mt-1",
                         children: ["用户：", e.email]
                     })]
                 }), n.jsxs("div", {
                     className: "px-5 py-4 max-h-[380px] overflow-y-auto",
                     children: [O.loading && n.jsx("div", {
-                        className: "py-4 text-center text-[12px] text-[var(--ink-3)]",
+                        className: "py-4 text-center text-[13px] text-[var(--ink-3)]",
                         children: "正在计算方案…"
                     }), O.error && n.jsxs("div", {
-                        className: "py-2 px-3 rounded bg-[var(--err)]/5 text-[12px] text-[var(--err)]",
+                        className: "py-2 px-3 rounded bg-[var(--err)]/5 text-[13px] text-[var(--err)]",
                         children: ["预览失败：", O.error]
                     }), O.decision && n.jsxs("div", {
                         className: "space-y-3",
                         children: [n.jsx("p", {
-                            className: "text-[12px] text-[var(--ink)] leading-relaxed",
+                            className: "text-[13px] text-[var(--ink)] leading-relaxed",
                             children: O.decision.summary
                         }), n.jsx("dl", {
                             className: "divide-y divide-[var(--rule)] border-y border-[var(--rule)]",
                             children: O.decision.details.map((I, $) => n.jsxs("div", {
                                 className: "flex items-center justify-between py-2 gap-3",
                                 children: [n.jsx("dt", {
-                                    className: "text-[11px] text-[var(--ink-3)] flex-shrink-0",
+                                    className: "text-[12.5px] text-[var(--ink-3)] flex-shrink-0",
                                     children: I.label
                                 }), n.jsx("dd", {
-                                    className: "text-[12px] text-[var(--ink)] text-right tabular-nums font-mono",
+                                    className: "text-[13px] text-[var(--ink)] text-right tabular-nums",
                                     children: I.value
                                 })]
                             }, $))

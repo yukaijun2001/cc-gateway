@@ -26,6 +26,7 @@ export const DEFAULT_ACCOUNT_POLICY = Object.freeze({
   max_concurrent: 5,
   max_sessions: 100,
   session_ttl_seconds: 3600,
+  request_timeout_seconds: 0,
   cooldown_seconds: 60,
   max_retries: 2,
   max_daily_req: 0,
@@ -132,7 +133,17 @@ export function normalizeAccountOptions(value: unknown, defaults = DEFAULT_ACCOU
 
 export function normalizeAccountPolicy(value: unknown): OptionsRecord {
   const input = objectOrEmpty(value);
-  return { ...clone(DEFAULT_ACCOUNT_POLICY), ...input };
+  return { ...clone(DEFAULT_ACCOUNT_POLICY), ...input, request_timeout_seconds: accountRequestTimeoutSeconds(input.request_timeout_seconds) };
+}
+
+export const MAX_REQUEST_TIMEOUT_SECONDS = 2_147_483;
+
+export function accountRequestTimeoutSeconds(value: unknown, strict = false): number {
+  if (value === undefined || value === null || value === '') return 0;
+  const seconds = typeof value === 'number' || typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+  if (Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_REQUEST_TIMEOUT_SECONDS) return seconds;
+  if (strict) throw Object.assign(new Error(`推理请求总时限必须是 0–${MAX_REQUEST_TIMEOUT_SECONDS} 的整数秒，0 表示不限总时长`), { status: 400, statusCode: 400, code: 'invalid_request_timeout_seconds', expose: true });
+  return 0;
 }
 
 export function policyTemplateView(template: OptionsRecord, { summary = false }: { summary?: boolean } = {}) {
@@ -154,6 +165,7 @@ export function templateInput(body: OptionsRecord = {}, existing: OptionsRecord 
   const fields = ["name", "description", "group_ids", "policy", "account_options"];
   const next: OptionsRecord = { ...existing, ...Object.fromEntries(fields.filter((key) => Object.hasOwn(body, key)).map((key) => [key, body[key]])) };
   delete next.rules;
+  accountRequestTimeoutSeconds(objectOrEmpty(next.policy).request_timeout_seconds, true);
   return {
     ...next,
     name: String(next.name ?? "未命名策略"),

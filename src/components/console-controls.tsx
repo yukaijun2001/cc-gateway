@@ -9,59 +9,59 @@ export interface SegmentedControlProps<T extends Key> {
   className?: string;
 }
 export function SegmentedControl<T extends Key>({ options, value, onChange, className = '' }: SegmentedControlProps<T>) {
-  return <div className={`inline-flex border border-[var(--rule)] rounded-[3px] overflow-hidden font-mono text-[11px] ${className}`}>
-    {options.map((option, index) => <button
+  return <div className={`flex flex-wrap gap-0.5 p-[3px] bg-[var(--muted)] border border-[var(--rule)] rounded-[11px] text-[13px] ${className}`}>
+    {options.map(option => <button
       key={option.value}
       type="button"
       aria-pressed={value === option.value}
       onClick={() => onChange(option.value)}
-      className={`px-3 py-1 transition-colors ${value === option.value ? 'bg-[var(--ink)] text-[var(--bg)]' : 'bg-[var(--surface)] text-[var(--ink-2)] hover:bg-[var(--rule-2)]'} ${index < options.length - 1 ? 'border-r border-[var(--rule)]' : ''}`}
+      className={`h-7 px-3 rounded-[8px] whitespace-nowrap transition-colors ${value === option.value ? 'bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-[var(--shadow-sm)]' : 'text-[var(--ink-3)] font-medium hover:text-[var(--ink)]'}`}
     >{option.label}</button>)}
   </div>;
 }
 
 export interface FieldLabelProps { label?: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string }
 export function FieldLabel({ label, hint, children, className = '' }: FieldLabelProps) {
-  return <div className={`flex flex-col gap-1 ${className}`}>
-    <span className="text-[10px] uppercase tracking-wider font-mono text-muted-foreground">{label}</span>
+  return <div className={`flex flex-col gap-1.5 ${className}`}>
+    <span className="text-[13px] font-medium text-[var(--ink)]">{label}</span>
     {children}
-    {hint && <span className="text-[10px] text-muted-foreground">{hint}</span>}
+    {hint && <span className="text-[12px] text-[var(--ink-3)]">{hint}</span>}
   </div>;
 }
 
 export function ConsoleInput(props: ComponentProps<'input'>) {
-  return <input {...props} className={`border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow ${props.className ?? ''}`} />;
+  return <input {...props} className={`h-9 border border-[var(--input)] bg-[var(--surface)] px-3 text-[13.5px] text-[var(--ink)] rounded-[10px] shadow-[var(--shadow-xs)] placeholder:text-[var(--ink-3)] hover:border-[var(--ink-3)] focus:outline-none focus:border-[var(--accent)] focus:shadow-[0_0_0_4px_var(--accent-ring)] disabled:opacity-55 disabled:bg-[var(--muted)] transition-[border-color,box-shadow] ${props.className ?? ''}`} />;
 }
 
 export function ConsoleSelect({ className, ...props }: ComponentProps<'select'>) {
   return <div className="relative inline-block w-full">
-    <select {...props} className={`appearance-none w-full border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 pr-7 font-mono text-[12px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow ${className ?? ''}`} />
-    <svg aria-hidden={true} viewBox="0 0 10 6" className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 w-2.5 h-1.5 text-[var(--ink-2)]">
-      <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+    <select {...props} className={`appearance-none w-full h-9 border border-[var(--input)] bg-[var(--surface)] pl-3 pr-8 text-[13.5px] text-[var(--ink)] rounded-[10px] shadow-[var(--shadow-xs)] cursor-pointer hover:border-[var(--ink-3)] focus:outline-none focus:border-[var(--accent)] focus:shadow-[0_0_0_4px_var(--accent-ring)] disabled:opacity-55 disabled:cursor-not-allowed transition-[border-color,box-shadow] ${className ?? ''}`} />
+    <svg aria-hidden={true} viewBox="0 0 10 6" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-2.5 h-1.5 text-[var(--ink-3)]">
+      <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   </div>;
 }
 
 export interface ChildrenClassProps { children?: ReactNode; className?: string }
 export function ConsoleToolbar({ children, className = '' }: ChildrenClassProps) {
-  return <div className={`flex flex-wrap gap-2 items-center p-2.5 bg-[var(--surface)] border border-[var(--rule)] rounded ${className}`}>{children}</div>;
+  return <div className={`flex flex-wrap gap-2.5 items-center p-3 bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)] ${className}`}>{children}</div>;
 }
 
 const badgeClasses: Record<string, string> = {
-  ok: 'bg-[var(--ok-weak)] text-[var(--ok)]',
-  warn: 'bg-[var(--warn-weak)] text-[var(--warn)]',
-  err: 'bg-[var(--err-weak)] text-[var(--err)]',
-  info: 'bg-[var(--info-weak)] text-[var(--info)]',
-  mute: 'bg-[var(--mute-bg)] text-[var(--ink-2)]',
-  accent: 'bg-[var(--accent-weak)] text-[var(--accent)]',
+  ok: 'bg-[var(--ok-weak)] text-[var(--ok)] border-[color-mix(in_oklab,var(--ok)_18%,transparent)]',
+  warn: 'bg-[var(--warn-weak)] text-[var(--warn)] border-[color-mix(in_oklab,var(--warn)_18%,transparent)]',
+  err: 'bg-[var(--err-weak)] text-[var(--err)] border-[color-mix(in_oklab,var(--err)_18%,transparent)]',
+  info: 'bg-[var(--info-weak)] text-[var(--info)] border-[color-mix(in_oklab,var(--info)_18%,transparent)]',
+  mute: 'bg-[var(--mute-bg)] text-[var(--ink-2)] border-[var(--rule)]',
+  accent: 'bg-[var(--accent-weak)] text-[var(--accent)] border-[color-mix(in_oklab,var(--accent)_18%,transparent)]',
 };
 export interface ConsoleBadgeProps { tone?: string; children?: ReactNode }
 export function ConsoleBadge({ tone = 'mute', children }: ConsoleBadgeProps) {
-  return <span className={`inline-block whitespace-nowrap px-2 py-[2px] rounded text-[10px] uppercase tracking-wider font-mono ${badgeClasses[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center h-6 whitespace-nowrap px-2.5 rounded-full border text-[12px] font-semibold ${badgeClasses[tone] ?? badgeClasses.mute}`}>{children}</span>;
 }
 
 export function ConsoleSmallTag({ children, className = '' }: ChildrenClassProps) {
-  return <span className={`inline-block px-1.5 py-[1px] rounded-[3px] text-[10px] font-mono bg-[var(--mute-bg)] text-[var(--ink-2)] ${className}`}>{children}</span>;
+  return <span className={`inline-flex items-center h-[22px] px-2 rounded-[7px] border border-[var(--rule)] text-[12px] font-medium bg-[var(--mute-bg)] text-[var(--ink-2)] ${className}`}>{children}</span>;
 }
 
 export interface ConsoleTableRow { id?: Key | null }
@@ -80,18 +80,18 @@ export interface ConsoleTableProps<Row extends ConsoleTableRow> {
   density?: string;
 }
 export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRowClick, emptyLabel = 'No rows.', density = 'default' }: ConsoleTableProps<Row>) {
-  if (rows.length === 0) return <div className="p-6 text-center text-[var(--ink-3)] text-[12px]">{emptyLabel}</div>;
+  if (rows.length === 0) return <div className="p-8 text-center text-[var(--ink-3)] text-[13.5px]">{emptyLabel}</div>;
   if (rows.length > 200) return <VirtualConsoleTable rows={rows} columns={columns} onRowClick={onRowClick} density={density} />;
-  const padding = density === 'comfortable' ? 'px-3 py-3.5' : 'px-3 py-2';
+  const padding = density === 'comfortable' ? 'px-4 py-4' : 'px-4 py-3';
   return <div className="w-full overflow-x-auto">
-    <table className="w-full border-collapse text-[12px]">
-      <thead><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-        {columns.map(column => <th key={column.key} className={`px-3 py-2 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
+    <table className="w-full border-collapse text-[13.5px]">
+      <thead><tr className="border-b border-[var(--rule)] bg-[var(--surface-2)] text-left text-[12.5px] font-medium text-[var(--ink-3)]">
+        {columns.map(column => <th key={column.key} className={`px-4 py-2.5 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
       </tr></thead>
       <tbody>{rows.map((row, index) => <tr
         key={row.id ?? index}
         onClick={onRowClick ? () => onRowClick(row) : undefined}
-        className={`border-b border-[var(--rule)] ${onRowClick ? 'cursor-pointer hover:bg-[var(--rule-2)]' : ''}`}
+        className={`border-b border-[var(--rule)] last:border-b-0 transition-colors hover:bg-[var(--surface-2)] ${onRowClick ? 'cursor-pointer' : ''}`}
       >{columns.map(column => <td key={column.key} className={`${padding} ${column.className ?? ''}`}>{column.render(row)}</td>)}</tr>)}</tbody>
     </table>
   </div>;
@@ -106,7 +106,7 @@ function VirtualConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRow
   const [revision, setRevision] = useState(0);
   const [viewport, setViewport] = useState({ top: 0, height: 640 });
   const frame = useRef(0);
-  const padding = density === 'comfortable' ? 'px-3 py-3.5' : 'px-3 py-2';
+  const padding = density === 'comfortable' ? 'px-4 py-4' : 'px-4 py-3';
   const offsets = useMemo(() => {
     const values = [0];
     for (let index = 0; index < rows.length; index++) values.push(values[index]! + (heights.current.get(rows[index]!.id ?? index) ?? 48));
@@ -155,13 +155,13 @@ function VirtualConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRow
   }, [rows, offsets]);
   const spacer = (height: number, key: string) => height > 0 ? <tr key={key} aria-hidden="true"><td colSpan={columns.length} style={{ height, padding: 0, border: 0 }} /></tr> : null;
   return <div ref={container} className="w-full overflow-x-auto" style={{ maxHeight: 'min(70vh, 720px)', overflowY: 'auto', overflowAnchor: 'none' }} tabIndex={0} aria-label="可滚动数据表">
-    <table className="w-full border-collapse text-[12px]" aria-rowcount={rows.length + 1}>
-      <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}><tr className="border-b border-[var(--rule)] text-left font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
-        {columns.map(column => <th key={column.key} className={`px-3 py-2 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
+    <table className="w-full border-collapse text-[13.5px]" aria-rowcount={rows.length + 1}>
+      <thead style={{ position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 1 }}><tr className="border-b border-[var(--rule)] bg-[var(--surface-2)] text-left text-[12.5px] font-medium text-[var(--ink-3)]">
+        {columns.map(column => <th key={column.key} className={`px-4 py-2.5 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
       </tr></thead>
       <tbody ref={body}>
         {spacer(offsets[first]!, 'before')}
-        {rows.slice(first, last).map((row, localIndex) => <tr key={row.id ?? first + localIndex} data-row-index={first + localIndex} aria-rowindex={first + localIndex + 2} onClick={onRowClick ? () => onRowClick(row) : undefined} className={`border-b border-[var(--rule)] ${onRowClick ? 'cursor-pointer hover:bg-[var(--rule-2)]' : ''}`}>
+        {rows.slice(first, last).map((row, localIndex) => <tr key={row.id ?? first + localIndex} data-row-index={first + localIndex} aria-rowindex={first + localIndex + 2} onClick={onRowClick ? () => onRowClick(row) : undefined} className={`border-b border-[var(--rule)] last:border-b-0 transition-colors hover:bg-[var(--surface-2)] ${onRowClick ? 'cursor-pointer' : ''}`}>
           {columns.map(column => <td key={column.key} className={`${padding} ${column.className ?? ''}`}>{column.render(row)}</td>)}
         </tr>)}
         {spacer(offsets[rows.length]! - offsets[last]!, 'after')}
@@ -173,12 +173,18 @@ function VirtualConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRow
 export interface MetricGridItem { label?: ReactNode; value?: ReactNode; tone?: string; sub?: ReactNode }
 export interface MetricGridProps { items: readonly MetricGridItem[]; cols?: number }
 export function MetricGrid({ items, cols = 4 }: MetricGridProps) {
-  const gridClasses: Record<number, string> = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' };
-  return <div className={`grid gap-2.5 ${gridClasses[cols]}`}>
-    {items.map((item, index) => <div key={index} className="bg-[var(--surface)] border border-[var(--rule)] p-3.5">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">{item.label}</div>
-      <div className={`font-serif text-[28px] leading-tight mt-1 tabular-nums ${item.tone === 'ok' ? 'text-[var(--ok)]' : item.tone === 'warn' ? 'text-[var(--warn)]' : item.tone === 'err' ? 'text-[var(--err)]' : ''}`}>{item.value}</div>
-      {item.sub && <div className="text-[11px] text-[var(--ink-3)] mt-0.5">{item.sub}</div>}
+  // Narrow screens fall back to two columns; an odd last card spans the row instead of sitting alone.
+  const gridClasses: Record<number, string> = {
+    2: 'grid-cols-2',
+    3: 'grid-cols-2 sm:grid-cols-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2',
+    4: 'grid-cols-2 md:grid-cols-4',
+    5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5 max-md:[&>:last-child:nth-child(odd)]:col-span-2',
+  };
+  return <div className={`grid gap-3 ${gridClasses[cols]}`}>
+    {items.map((item, index) => <div key={index} className="min-w-0 bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)] px-4 py-3.5 sm:px-5 sm:py-4">
+      <div className="text-[13.5px] text-[var(--ink-2)]">{item.label}</div>
+      <div className={`text-[24px] sm:text-[28px] font-semibold tracking-tight leading-tight mt-1 tabular-nums break-words ${item.tone === 'ok' ? 'text-[var(--ok)]' : item.tone === 'warn' ? 'text-[var(--warn)]' : item.tone === 'err' ? 'text-[var(--err)]' : ''}`}>{item.value}</div>
+      {item.sub && <div className="text-[12.5px] text-[var(--ink-3)] mt-1">{item.sub}</div>}
     </div>)}
   </div>;
 }

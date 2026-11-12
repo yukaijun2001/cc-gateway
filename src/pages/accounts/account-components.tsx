@@ -34,19 +34,19 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
             {accountRecoveryBadge(row)}
             {row.proxy_block_reason && <ConsoleBadge tone="err">代理不可用</ConsoleBadge>}
           </div>
-          <div className="text-[11px] text-[var(--ink-3)] truncate font-mono">{row.email || row.account_type || '-'}{' · '}{accountLastUsed(row.last_used_at)}</div>
-          <div className="text-[10px] text-[var(--ink-3)] truncate font-mono">{'添加 '}{accountCreatedDate(row.created_at)}{docker && ` · P${row.proxy_generation ?? '-'} / T${row.token_revision ?? '-'}`}</div>
-          {row.status === 'active' && row.stats.cooldown && row.stats.cooldown_reason && <div className="text-[10px] text-[var(--warn)] truncate mt-0.5">{row.stats.cooldown_reason}{row.stats.cooldown_remaining_seconds > 0 ? ` · ${accountDuration(row.stats.cooldown_remaining_seconds)}` : ''}</div>}
-          {row.proxy_block_reason && <div className="text-[10px] text-[var(--err)] truncate mt-0.5">{row.proxy_block_reason}</div>}
-          {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div className="text-[10px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
-          {row.status === 'disabled' && row.disabled_at && <div className="text-[10px] text-[var(--ink-3)] truncate mt-0.5 font-mono">{'停用于 '}{accountTimestamp(row.disabled_at)}</div>}
+          <div className="text-[12.5px] text-[var(--ink-3)] truncate">{row.email || row.account_type || '-'}{' · '}{accountLastUsed(row.last_used_at)}</div>
+          <div className="text-[12px] text-[var(--ink-3)] truncate">{'添加 '}{accountCreatedDate(row.created_at)}{docker && ` · P${row.proxy_generation ?? '-'} / T${row.token_revision ?? '-'}`}</div>
+          {row.status === 'active' && row.stats.cooldown && row.stats.cooldown_reason && <div className="text-[12px] text-[var(--warn)] truncate mt-0.5">{row.stats.cooldown_reason}{row.stats.cooldown_remaining_seconds > 0 ? ` · ${accountDuration(row.stats.cooldown_remaining_seconds)}` : ''}</div>}
+          {row.proxy_block_reason && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.proxy_block_reason}</div>}
+          {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
+          {row.status === 'disabled' && row.disabled_at && <div className="text-[12px] text-[var(--ink-3)] truncate mt-0.5">{'停用于 '}{accountTimestamp(row.disabled_at)}</div>}
           {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} />)}</div>}
         </div>
       </div>
       {openaiOauth ? <div className="grid grid-cols-2 gap-x-3 gap-y-2" title={codexUsage ? [`5h: ${accountResetLabel(codexUsage.five_hour?.resets_at) || '重置时间未知'}`, `7d: ${accountResetLabel(codexUsage.seven_day?.resets_at) || '重置时间未知'}`].join('\n') : '暂无 OpenAI 用量数据'}>
         <AccountUsageBar label="OpenAI 5h" percentage={codexUsage?.five_hour?.used_percent ?? 0} color={accountWindowColors.five_hour} valueLabel={codexUsage?.five_hour ? undefined : '—'} />
         <AccountUsageBar label="OpenAI 7d" percentage={codexUsage?.seven_day?.used_percent ?? 0} color={accountWindowColors.seven_day} valueLabel={codexUsage?.seven_day ? undefined : '—'} />
-      </div> : openai ? <div className="rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[10px] text-[var(--ink-3)]">OpenAI API Key 按量计费，无 5h / 7d 订阅额度窗口</div> : <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+      </div> : openai ? <div className="rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[12px] text-[var(--ink-3)]">OpenAI API Key 按量计费，无 5h / 7d 订阅额度窗口</div> : <div className="grid grid-cols-2 gap-x-3 gap-y-2">
         <AccountUsageBar label="5h" percentage={accountUsagePercent(utilization?.five_hour)} color={accountWindowColors.five_hour} valueLabel={row.stats.official_quota_status?.five_hour === 'disabled' ? '无 5h 限制' : undefined} />
         <AccountUsageBar label="7d" percentage={accountUsagePercent(utilization?.seven_day)} color={accountWindowColors.seven_day} />
         <AccountUsageBar label="Fable 5" percentage={accountUsagePercent(fable)} color={accountWindowColors.fable} valueLabel={accountFableAccess(row.stats, row.subscription_info) ?? (fable ? undefined : accountFableWindowLabel(fable))} />
@@ -54,26 +54,26 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
       </div>}
       <AccountUsageWindowsDisplay row={row} />
       <div className="grid grid-cols-2 gap-3 border-t border-[var(--rule)] pt-2">
-        <div><div className="text-[10px] text-[var(--ink-3)]">Opus 已用额度</div><AccountModelUsage usage={modelUsage} model="opus" generatedAt={modelUsageGeneratedAt} /></div>
-        <div><div className="text-[10px] text-[var(--ink-3)]">Fable 已用额度</div><AccountModelUsage usage={modelUsage} model="fable" generatedAt={modelUsageGeneratedAt} /></div>
+        <div><div className="text-[12px] text-[var(--ink-3)]">Opus 已用额度</div><AccountModelUsage usage={modelUsage} model="opus" generatedAt={modelUsageGeneratedAt} /></div>
+        <div><div className="text-[12px] text-[var(--ink-3)]">Fable 已用额度</div><AccountModelUsage usage={modelUsage} model="fable" generatedAt={modelUsageGeneratedAt} /></div>
       </div>
       <AccountRuntimeStatus row={row} policyVisible={accountPolicyVisible} />
       <AccountThroughput row={row} />
-      <div className="pt-2 border-t border-[var(--rule-2)] flex items-center justify-between text-[11px] text-[var(--ink-3)] tabular-nums font-mono"><span>{(row.stats?.daily_req ?? 0).toLocaleString()}{' 请求'}</span><span>{(row.stats?.daily_tok ?? 0).toLocaleString()}{' tok'}</span><span className="text-[var(--ink)] font-medium">{accountMoney(row.stats?.daily_cost)}</span></div>
+      <div className="pt-2 border-t border-[var(--rule-2)] flex items-center justify-between text-[12.5px] text-[var(--ink-3)] tabular-nums"><span>{(row.stats?.daily_req ?? 0).toLocaleString()}{' 请求'}</span><span>{(row.stats?.daily_tok ?? 0).toLocaleString()}{' tok'}</span><span className="text-[var(--ink)] font-medium">{accountMoney(row.stats?.daily_cost)}</span></div>
     </button>
     {onReauthorize && <div className="absolute bottom-3 right-3"><ConsoleButton variant="default" size="sm" onClick={onReauthorize}>重新授权</ConsoleButton></div>}
   </div>;
 }
 export function AccountModelUsage({ usage, model, generatedAt }: { usage?: AccountModelUsageData | null; model: string; generatedAt?: string | null }) {
-  return <div className="min-w-[130px] space-y-1 font-mono tabular-nums" title={accountModelGeneratedAt(generatedAt)}><div className="text-[12px] text-[var(--ink)]">{accountModelMoney(usage?.today[model])}<span className="ml-1 text-[10px] text-[var(--ink-3)]">今日</span></div>{usage && <div className="text-[10px] text-[var(--ink-3)] space-y-0.5"><div>{'5h '}{accountModelMoney(usage.five_hour[model])}</div><div>{'7d '}{accountModelMoney(usage.seven_day[model])}{' · 30d '}{accountModelMoney(usage.thirty_day[model])}</div></div>}</div>;
+  return <div className="min-w-[130px] space-y-1 tabular-nums" title={accountModelGeneratedAt(generatedAt)}><div className="text-[13px] text-[var(--ink)]">{accountModelMoney(usage?.today[model])}<span className="ml-1 text-[12px] text-[var(--ink-3)]">今日</span></div>{usage && <div className="text-[12px] text-[var(--ink-3)] space-y-0.5"><div>{'5h '}{accountModelMoney(usage.five_hour[model])}</div><div>{'7d '}{accountModelMoney(usage.seven_day[model])}{' · 30d '}{accountModelMoney(usage.thirty_day[model])}</div></div>}</div>;
 }
 export function AccountUsageSummary({ usage, generatedAt, onRefresh, loading = false, error, message, scopeLabel }: AccountUsageSummaryProps) {
   return <div data-model-usage-summary={true} className="overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]">
     {onRefresh && <ConsoleButton type="button" size="sm" className="m-3" disabled={loading} aria-busy={loading} onClick={onRefresh}>{loading ? '获取中…' : '获取 Opus / Fable 用量'}</ConsoleButton>}
     {error ? <p role="alert" className="px-4 pb-2 text-xs text-[var(--err)]">{error}{generatedAt ? '，仍显示上次统计。' : ''}</p> : message && <p role="status" className="px-4 pb-2 text-xs text-[var(--ink-3)]">{message}</p>}
-    <div className="grid grid-cols-2">{['opus', 'fable'].map(model => <div key={model} className="px-4 py-3 border-r last:border-r-0 border-[var(--rule)]"><div className="text-[11px] text-[var(--ink-3)]">{'今日 '}{model === 'opus' ? 'Opus' : 'Fable'}{' 已用额度'}</div><div className="mt-1 font-mono text-[22px] tabular-nums">{accountModelMoney(usage?.today[model])}</div><div className="mt-1 text-[10px] text-[var(--ink-3)]">{'5h '}{accountModelMoney(usage?.five_hour[model])}{' · 7d '}{accountModelMoney(usage?.seven_day[model])}{' · 30d '}{accountModelMoney(usage?.thirty_day[model])}</div></div>)}</div>
-    <p className="px-4 pb-2 text-[10px] text-[var(--ink-3)]">{'账号消耗金额（缓存补偿前） · '}{accountModelGeneratedAt(generatedAt)}</p>
-    {scopeLabel && <p className="px-4 pb-2 text-[10px] text-[var(--ink-3)]">{scopeLabel}</p>}
+    <div className="grid grid-cols-2">{['opus', 'fable'].map(model => <div key={model} className="px-4 py-3 border-r last:border-r-0 border-[var(--rule)]"><div className="text-[12.5px] text-[var(--ink-3)]">{'今日 '}{model === 'opus' ? 'Opus' : 'Fable'}{' 已用额度'}</div><div className="mt-1 text-[22px] tabular-nums">{accountModelMoney(usage?.today[model])}</div><div className="mt-1 text-[12px] text-[var(--ink-3)]">{'5h '}{accountModelMoney(usage?.five_hour[model])}{' · 7d '}{accountModelMoney(usage?.seven_day[model])}{' · 30d '}{accountModelMoney(usage?.thirty_day[model])}</div></div>)}</div>
+    <p className="px-4 pb-2 text-[12px] text-[var(--ink-3)]">{'账号消耗金额（缓存补偿前） · '}{accountModelGeneratedAt(generatedAt)}</p>
+    {scopeLabel && <p className="px-4 pb-2 text-[12px] text-[var(--ink-3)]">{scopeLabel}</p>}
   </div>;
 }
 export function AccountUsageWindowsDisplay({ row, compact = false }: { row: AccountRecord; compact?: boolean }) {
@@ -82,7 +82,7 @@ export function AccountUsageWindowsDisplay({ row, compact = false }: { row: Acco
   const seven = windows ? accountCostRequestLabel(windows.cost_7d, windows.req_7d) : '未加载';
   const thirty = windows ? accountCostRequestLabel(windows.cost_30d, windows.req_30d) : '未加载';
   const title = windows ? `5h: ${five}, ${Math.max(0, (windows.tokens_5h ?? 0) as number).toLocaleString()} token\n7d: ${seven}, ${Math.max(0, (windows.tokens_7d ?? 0) as number).toLocaleString()} token\n30d: ${thirty}, ${Math.max(0, (windows.tokens_30d ?? 0) as number).toLocaleString()} token` : undefined;
-  return <div title={title} className={compact ? 'flex flex-col gap-0.5 font-mono text-[10px] leading-4 text-[var(--ink-3)] tabular-nums' : 'grid grid-cols-3 gap-2 rounded-md bg-[var(--mute-bg)] px-2 py-1.5 font-mono text-[10px] text-[var(--ink-3)] tabular-nums'}><span className="truncate"><span className="text-[var(--ink-2)]">5h</span>{' '}{five}</span><span className="truncate"><span className="text-[var(--ink-2)]">7d</span>{' '}{seven}</span><span className="truncate"><span className="text-[var(--ink-2)]">30d</span>{' '}{thirty}</span></div>;
+  return <div title={title} className={compact ? 'flex flex-col gap-0.5 text-[12px] leading-4 text-[var(--ink-3)] tabular-nums' : 'grid grid-cols-3 gap-2 rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[12px] text-[var(--ink-3)] tabular-nums'}><span className="truncate"><span className="text-[var(--ink-2)]">5h</span>{' '}{five}</span><span className="truncate"><span className="text-[var(--ink-2)]">7d</span>{' '}{seven}</span><span className="truncate"><span className="text-[var(--ink-2)]">30d</span>{' '}{thirty}</span></div>;
 }
 export function accountRecoveryBadge(row: AccountRecord) {
   return row.recovery_state === 'scheduled' && isExpiredAccessOnly(row.last_error) ? <ConsoleBadge tone="err">OAT 已过期（无 refresh_token）</ConsoleBadge>
@@ -93,7 +93,7 @@ export function accountRecoveryBadge(row: AccountRecord) {
 export function AccountMetric({ label, value, hint, tone, onClick, title }: AccountMetricProps) {
   const color = tone === 'warn' ? 'text-[var(--warn)]' : tone === 'err' ? 'text-[var(--err)]' : 'text-[var(--ink)]';
   const className = `border border-[var(--rule)] bg-[var(--surface)] rounded px-3 py-2 min-w-[120px] flex flex-col ${onClick ? 'cursor-pointer hover:border-[var(--accent)] transition-colors' : ''}`;
-  const children = <Fragment><span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">{label}</span><span className={`font-mono tabular-nums text-[20px] leading-tight ${color}`}>{value}</span>{hint && <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--ink-3)] mt-0.5">{hint}</span>}</Fragment>;
+  const children = <Fragment><span className="text-[12px] text-[var(--ink-3)]">{label}</span><span className={`tabular-nums text-[20px] leading-tight ${color}`}>{value}</span>{hint && <span className="text-[12px] text-[var(--ink-3)] mt-0.5">{hint}</span>}</Fragment>;
   return onClick ? <button type="button" className={`${className} text-left`} onClick={onClick} title={title}>{children}</button> : <div className={className} title={title}>{children}</div>;
 }
 export function AccountAvatar({ name, type, size = 28 }: { name: string; type?: string | null; size?: number }) {
@@ -105,20 +105,20 @@ export function ProviderCorner({ provider }: { provider: string }) {
   return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3" style={{ color: artwork.cornerColor }} aria-hidden="true"><path d="M0 0h12L0 12V0z" fill="currentColor" /></svg>;
 }
 export function DockerCorner() { return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 bottom-0 z-[1] h-3 w-3" style={{ color: dockerArtworkColor }} aria-hidden="true"><path d="M0 0v12h12L0 0z" fill="currentColor" /></svg>; }
-export function AccountField({ label, value }: { label?: ReactNode; value?: ReactNode }) { return <div className="flex items-baseline justify-between gap-2 leading-5"><span className="shrink-0 text-[10px] text-[var(--ink-3)]">{label}</span><span className="min-w-0 text-right font-mono tabular-nums text-[11px] text-[var(--ink)]">{value}</span></div>; }
+export function AccountField({ label, value }: { label?: ReactNode; value?: ReactNode }) { return <div className="flex items-baseline justify-between gap-2 leading-5"><span className="shrink-0 text-[12px] text-[var(--ink-3)]">{label}</span><span className="min-w-0 text-right tabular-nums text-[12.5px] text-[var(--ink)]">{value}</span></div>; }
 export function AccountThroughput({ row }: { row: AccountRecord }) {
   const rpm = row.stats.rpm ?? 0, tpm = row.stats.tpm ?? 0, concurrent = row.stats.concurrent ?? 0, maximum = row.max_rpm ?? 0;
   const tone = maximum > 0 && rpm >= maximum ? 'err' : maximum > 0 && rpm / maximum >= .8 ? 'warn' : 'ok';
-  return <div className="grid grid-cols-3 gap-2 text-[11px]"><AccountTinyMetric label="RPM" value={rpm.toLocaleString()} tone={tone} sub={maximum > 0 ? `/${maximum}` : undefined} /><AccountTinyMetric label="TPM" value={tpm >= 1e3 ? `${(tpm / 1e3).toFixed(1)}k` : String(tpm)} /><AccountTinyMetric label="并发" value={String(concurrent)} /></div>;
+  return <div className="grid grid-cols-3 gap-2 text-[12.5px]"><AccountTinyMetric label="RPM" value={rpm.toLocaleString()} tone={tone} sub={maximum > 0 ? `/${maximum}` : undefined} /><AccountTinyMetric label="TPM" value={tpm >= 1e3 ? `${(tpm / 1e3).toFixed(1)}k` : String(tpm)} /><AccountTinyMetric label="并发" value={String(concurrent)} /></div>;
 }
 export function AccountRuntimeStatus({ row, policyVisible }: { row: AccountRecord; policyVisible?: boolean }) {
   const used = row.stats.session_slots?.used ?? row.stats.active_sessions ?? 0, max = row.stats.session_slots?.max ?? row.max_sessions ?? 0, disguise = row.stats.disguise;
   const docker = accountBackend(row.inference_backend) === 'docker', status = accountLimitBadge(used, max, policyVisible) ?? { text: `${used}/—`, tone: 'mute' };
-  return <div className="flex items-center justify-between gap-2 text-[11px]"><span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]"><span className="font-mono uppercase tracking-wider text-[10px]">Slots</span><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: `var(--${status.tone})` }} /><span className="font-mono tabular-nums text-[var(--ink-2)]">{status.text}</span></span><span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]"><span className="font-mono uppercase tracking-wider text-[10px]">{docker ? 'Runtime' : 'CC'}</span>{docker ? <span className="font-mono text-[var(--ink-2)]">Docker</span> : disguise?.learned ? <Fragment><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--ok)' }} /><span className="font-mono tabular-nums text-[var(--ink-2)]">{disguise.tools_count}{' tools'}</span></Fragment> : <Fragment><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--ink-3)' }} /><span className="font-mono text-[var(--ink-3)]">未学</span></Fragment>}</span></div>;
+  return <div className="flex items-center justify-between gap-2 text-[12.5px]"><span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]"><span className="text-[12px]">Slots</span><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: `var(--${status.tone})` }} /><span className="tabular-nums text-[var(--ink-2)]">{status.text}</span></span><span className="inline-flex items-center gap-1.5 text-[var(--ink-3)]"><span className="text-[12px]">{docker ? 'Runtime' : 'CC'}</span>{docker ? <span className="font-mono text-[var(--ink-2)]">Docker</span> : disguise?.learned ? <Fragment><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--ok)' }} /><span className="tabular-nums text-[var(--ink-2)]">{disguise.tools_count}{' tools'}</span></Fragment> : <Fragment><span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--ink-3)' }} /><span className="font-mono text-[var(--ink-3)]">未学</span></Fragment>}</span></div>;
 }
 export function AccountTinyMetric({ label, value, sub, tone }: { label?: ReactNode; value?: ReactNode; sub?: ReactNode; tone?: string }) {
   const color = tone === 'warn' ? 'text-[var(--warn)]' : tone === 'err' ? 'text-[var(--err)]' : 'text-[var(--ink)]';
-  return <div className="flex flex-col items-start bg-[var(--rule-2)] rounded px-2 py-1"><span className="font-mono text-[9px] uppercase tracking-wider text-[var(--ink-3)]">{label}</span><span className="flex items-baseline gap-0.5"><span className={`font-mono tabular-nums text-[14px] leading-tight ${color}`}>{value}</span>{sub && <span className="font-mono text-[9px] text-[var(--ink-3)] tabular-nums">{sub}</span>}</span></div>;
+  return <div className="flex flex-col items-start bg-[var(--rule-2)] rounded px-2 py-1"><span className="text-[12px] text-[var(--ink-3)]">{label}</span><span className="flex items-baseline gap-0.5"><span className={`tabular-nums text-[14px] leading-tight ${color}`}>{value}</span>{sub && <span className="text-[12px] text-[var(--ink-3)] tabular-nums">{sub}</span>}</span></div>;
 }
 export function ProviderLogo({ provider, size = 24, className = '' }: { provider: string; size?: number; className?: string }) {
   const artwork = accountProviderArtwork[provider]!;
@@ -127,5 +127,5 @@ export function ProviderLogo({ provider, size = 24, className = '' }: { provider
 export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
   const percent = Math.min(100, Math.max(0, percentage ?? 0)), fill = accountUsageColor(percent, color);
-  return <div><div className="flex justify-between text-[10px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;
+  return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;
 }

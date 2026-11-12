@@ -1,46 +1,39 @@
-# CSS-first 源迁移与样式保留证据
+# CSS-first 样式源与构建校验
 
 ## 生产入口
 
-`src/index.css` 实际导入锁定的 Tailwind CSS 4.2.2（`@import "tailwindcss" source(none)`），不再导入原预编译 stylesheet，也不是以 `@reference` 代替源码迁移。
+`src/index.css` 实际导入锁定的 Tailwind CSS 4.2.2（`@import "tailwindcss" source(none)`），不导入预编译 stylesheet。
 
-保留原控制台的 HTML、类名、顺序和样式值，只调整样式来源：
+控制台视觉已重新设计（暖灰画布、白色圆角卡片、单一紫色强调色、浅色状态标签、黑色主按钮、分段切换），页面结构、路由、导航和业务逻辑不变。原 CSS 不再冻结，旧的“与原 CSS 声明逐项等价”校验已移除。
 
 | 文件 | 内容 |
 | --- | --- |
-| `src/styles/theme.css` | `@theme static` 定义原有 51 个主题声明，清除额外默认令牌。四个 `@theme reference` 字体回退仅用于保留原 preflight 可覆盖的变量回退，不是主主题。 |
-| `src/styles/base.css` | 官方 preflight 只生成一次；保留原浏览器前缀回退和末尾五条应用 base 规则。 |
-| `src/styles/utilities.css` | 原有 804 个顶层 utility 节点，保持原顺序、选择器、条件、属性和值。关闭自动扫描，避免从归档源码额外生成影响层叠的 utility。 |
-| `src/styles/properties.css` | 原兼容层与 58 个 `@property` 注册。 |
-| `src/styles/console.css` | 原明暗主题、控制台、Recharts focus 和 xterm 未分层规则。 |
+| `src/styles/theme.css` | `@theme static` 先 `--*: initial` 清除全部默认令牌，再显式声明字体、颜色、间距、断点、圆角、字号等。新增 Tailwind 令牌（例如断点）必须写在这里，否则对应的响应式变体不会生成。 |
+| `src/styles/base.css` | 官方 preflight 与应用 base 规则。 |
+| `src/styles/utilities.css` | 原控制台手写 utility，放在 `@layer legacy-utilities`。 |
+| `src/styles/properties.css` | 兼容层与 `@property` 注册。 |
+| `src/styles/console.css` | 明暗两套设计令牌（`--canvas`、`--surface`、`--accent`、`--ok/warn/err/info` 及其 `-weak` 背景、阴影、圆角）以及控制台、Recharts focus、xterm 规则。 |
+| `src/styles/contrast.css` | 图表数据配色（`--chart-*`），与交互用的 `--accent` 分开。 |
 
-层叠优先级明确固定为 `properties, theme, base, components, utilities`。spin/pulse 关键帧由官方主题生成，与原值等价。
+层叠顺序固定为 `properties, theme, base, components, legacy-utilities, utilities`。扫描生成的 utility 位于最后的 `utilities` 层，因此组件里写的新类名会覆盖同名属性的旧手写 utility。
+
+`src/index.css` 只用显式 `@source` 扫描 `shell/`、`components/`、`pages/`、`locale/`、`App.tsx` 与 `console-application.tsx`，不扫描 `node_modules`、fixtures 或 `vendor/`。新页面放在这些目录之外时需要补 `@source`。
 
 ## 可执行校验
 
-冻结基线仍为 `baseline/frontend/public/assets/index-BLD2d4ik.css`，仅供测试，不进入生产导入链。
-
-SHA-256：`3d85531106e6d034478bc46329e858ad405f23736f7e369f302e81c1e28bfe6c`
-
 ```sh
-node --test test/css-first.test.mjs docker/test/deployment-contract.test.mjs
 npm run build
 ```
 
-`test/css-first.test.mjs` 检查：
+`scripts/verify-build.mjs` 对 `dist` 检查：
 
-1. 冻结基线哈希、真正的 CSS-first 入口和完整主题声明。
-2. utility、property、未分层样式与五条应用 base 规则的有序 AST 与基线一致。
-3. 实际 Tailwind 编译后，按完整 layer / supports / media / selector / property 路径比较声明和值；当前为 1719 项。
-4. 使用实际 Vite CSS minifier 再检查一次，并验证新增意外样式一定导致校验失败。
+1. 恰好一个应用 JS、一个 CSS。
+2. CSS 含 Tailwind v4 `@property --tw-` 注册以及 theme / base / components / utilities 层。
+3. `dist/build-manifest.json` 的前端输入摘要与当前源码一致（构建未过期），入口为 `src/console-application.tsx`，且由 TypeScript 模块构建。
 
-`baseline/frontend/migration/verify-build.mjs` 对真正的 `dist` CSS 运行相同校验，并验证恰好一个应用 JS、一个 CSS、58 个注册属性与构建输入哈希。
+旧的冻结 CSS 快照（`index-BLD2d4ik.css`）、捕获 bundle 和按旧 DOM className 断言的基线用例已随 `baseline/frontend/` 一并删除（2026-11-11）。
 
-### 为什么要通过同一个 minifier
-
-当前锁文件中 Tailwind 使用 Lightning CSS 1.32，Vite 使用 1.33。二者对 `rounded-full` 极大长度的序列化不同。测试没有忽略这个属性或手写近似值白名单：旧基线经过当前 Vite 配置的真实内存构建，再与实际产物比较。测试只规范化空白、零长度，以及同一范围下值完全相同的冗余浏览器前缀；不忽略独立回退或条件规则。
-
-这些结构与声明检查支持“技术栈迁移不主动修改样貌”，但不能替代浏览器像素级或完整六角色交互验收。实际 Docker / 浏览器验收另见 `docker/REFACTOR-VERIFICATION.md` 与证据目录。
+视觉改动没有自动化像素校验，需要在浏览器里分别检查明暗两种主题。
 
 ## Docker 路径契约
 

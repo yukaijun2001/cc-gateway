@@ -42,11 +42,11 @@ function smTokens(e:number) {
 function smMoney(e:number) {
     return `$${e.toFixed(2)}`
 }
-const smMono = (e = "") => `font-mono text-[11px] tabular-nums ${e}`,
+const smMono = (e = "") => `text-[12.5px] tabular-nums ${e}`,
     SmCacheColumns:ConsoleColumn<CacheBucket>[] = [{
         key: "bucket",
         header: "距上次请求",
-        render: e => <span className={"text-[12px]"}>{SM_BUCKET_LABELS[e.bucket]}</span>
+        render: e => <span className={"text-[13px]"}>{SM_BUCKET_LABELS[e.bucket]}</span>
     }, {
         key: "requests",
         header: "请求数",
@@ -77,7 +77,7 @@ function smTopColumns(e:string): ConsoleColumn<CacheTop>[] {
     return [{
         key: "name",
         header: e,
-        render: t => <div className={"flex flex-col"}>{<span className={"text-[12px]"}>{t.name ?? "（已删除）"}</span>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{t.id}</span>}</div>
+        render: t => <div className={"flex flex-col"}>{<span className={"text-[13px]"}>{t.name ?? "（已删除）"}</span>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{t.id}</span>}</div>
     }, {
         key: "requests",
         header: "请求数",
@@ -139,7 +139,7 @@ function SmCachePanel() {
             return m.staleMissRate != null && (x.stale = m.staleMissRate * 100), m.freshMissRate != null && (x.fresh = m.freshMissRate * 100), m.write1hShare != null && (x.write1h = m.write1hShare * 100), x
         }), [r]),
         h = r == null ? void 0 : r.waste;
-    return <section className={"space-y-4"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[12px] text-[var(--ink-3)] max-w-[760px]"}>{"按同一出站会话内距上一次请求的间隔分桶。「完全未命中」指上游缓存读取为 0 且有缓存写入。 间隔≥5 分钟的完全未命中通常是 5m TTL 过期所致。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"范围"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_CACHE_RANGES} />}</div>}</div>}{a && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[12px] text-[var(--err)]"}>{a}</div>}{o && <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div>}{h && <MetricGrid cols={4} items={[{
+    return <section className={"space-y-4"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[13px] text-[var(--ink-3)] max-w-[760px]"}>{"按同一出站会话内距上一次请求的间隔分桶。「完全未命中」指上游缓存读取为 0 且有缓存写入。 间隔≥5 分钟的完全未命中通常是 5m TTL 过期所致。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"范围"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_CACHE_RANGES} />}</div>}</div>}{a && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{a}</div>}{o && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{h && <MetricGrid cols={4} items={[{
                 label: "≥5m 完全未命中",
                 value: smCount(h.staleMissRequests),
                 sub: `近 ${r!.hours} 小时请求数`,
@@ -157,7 +157,7 @@ function SmCachePanel() {
                 label: "窗口总 cost",
                 value: smMoney(h.totalCost),
                 sub: `总写入 ${smTokens(h.totalWriteTokens)} tokens`
-            }]} />}{u.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={u} columns={SmCacheColumns} emptyLabel={"窗口内没有带会话的请求"} />}</section>}{d.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2"}>{"每小时未命中率"}</h3>}{<Chart data={d} seriesDefs={SmCacheSeries} formatY={m => `${m.toFixed(0)}%`} formatValue={m => `${m.toFixed(1)}%`} />}</section>}{r && <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{<section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] px-3.5 pt-3"}>{"Top 客户端（按未命中 cost）"}</h3>}{<ConsoleTable rows={r.topClients} columns={SmTopClientColumns} emptyLabel={"没有数据"} />}</section>}{<section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] px-3.5 pt-3"}>{"Top 账号（按未命中 cost）"}</h3>}{<ConsoleTable rows={r.topAccounts} columns={SmTopAccountColumns} emptyLabel={"没有数据"} />}</section>}</div>}</section>
+            }]} />}{u.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={u} columns={SmCacheColumns} emptyLabel={"窗口内没有带会话的请求"} />}</section>}{d.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] mb-2"}>{"每小时未命中率"}</h3>}{<Chart data={d} seriesDefs={SmCacheSeries} formatY={m => `${m.toFixed(0)}%`} formatValue={m => `${m.toFixed(1)}%`} />}</section>}{r && <div className={"grid grid-cols-1 lg:grid-cols-2 gap-4"}>{<section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] px-3.5 pt-3"}>{"Top 客户端（按未命中 cost）"}</h3>}{<ConsoleTable rows={r.topClients} columns={SmTopClientColumns} emptyLabel={"没有数据"} />}</section>}{<section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] px-3.5 pt-3"}>{"Top 账号（按未命中 cost）"}</h3>}{<ConsoleTable rows={r.topAccounts} columns={SmTopAccountColumns} emptyLabel={"没有数据"} />}</section>}</div>}</section>
 }
 const SM_NETWORK_WINDOWS = [{
     value: "60",
@@ -184,12 +184,12 @@ function smClock(e:number) {
 function smDuration(e:number) {
     return e >= 6e4 ? `${Math.round(e / 6e4)} 分钟` : `${Math.round(e / 1e3)} 秒`
 }
-const smMonoCell = "font-mono text-[11px] tabular-nums";
+const smMonoCell = "text-[12.5px] tabular-nums";
 function smPeerColumns(e:boolean): ConsoleColumn<TcpPeer>[] {
     const t:ConsoleColumn<TcpPeer>[] = [{
         key: "peer",
         header: "对端",
-        render: r => <span className={"font-mono text-[11px] break-all"}>{r.peer}</span>
+        render: r => <span className={"font-mono text-[12px] break-all"}>{r.peer}</span>
     }];
     return e && t.push({
         key: "egress",
@@ -298,13 +298,13 @@ function SmCard({
     title: e,
     children: t
 }: {title:ReactNode;children?:ReactNode}) {
-    return <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5"}>{<h3 className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] mb-2"}>{e}</h3>}{t}</section>
+    return <section className={"border border-[var(--rule)] bg-[var(--surface)] p-3.5 rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)] mb-2"}>{e}</h3>}{t}</section>
 }
 function SmNote({
     children: e,
     tone: t = "mute"
 }: {children?:ReactNode;tone?:string}) {
-    return <div className={`border bg-[var(--surface)] px-3 py-2 text-[12px] ${t === "err" ? "border-[var(--err)] text-[var(--err)]" : "border-[var(--rule)] text-[var(--ink-3)]"}`}>{e}</div>
+    return <div className={`border bg-[var(--surface)] px-3 py-2 text-[13px] ${t === "err" ? "border-[var(--err)] text-[var(--err)]" : "border-[var(--rule)] text-[var(--ink-3)]"}`}>{e}</div>
 }
 function SmTcpSection({
     title: e,
@@ -319,12 +319,12 @@ function SmTcpSection({
             ...d,
             id: d.peer
         })) : [], [r]);
-    return <section className={"space-y-3"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-serif text-[18px] text-[var(--ink)]"}>{e}</h2>}{(r == null ? void 0 : r.available) && <span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{"采样于 "}{smClock(r!.sampledAtMs)}</span>}</div>}{<p className={"text-[12px] text-[var(--ink-3)]"}>{t}</p>}{!r && <SmNote>{"尚无采样数据，等待首轮采样完成。"}</SmNote>}{(r == null ? void 0 : r.available) === !1 && <SmNote tone={"err"}>{"不可用："}{r!.reason}</SmNote>}{(r == null ? void 0 : r.available) && <MetricGrid cols={5} items={smPeerStats(r!.overall)} />}{s.length > 0 && <div className={"grid grid-cols-1 lg:grid-cols-3 gap-4"}>{<SmCard title={"RTT"}>{<Chart data={o.rtt} seriesDefs={SmRttSeries} formatY={d => `${d.toFixed(0)}ms`} formatValue={smMs} />}</SmCard>}{<SmCard title={"重传率"}>{<Chart data={o.retrans} seriesDefs={SmRetransSeries} formatY={d => `${d.toFixed(2)}%`} formatValue={d => `${d.toFixed(2)}%`} />}</SmCard>}{<SmCard title={"delivery_rate p50"}>{<Chart data={o.rate} seriesDefs={SmRateSeries} formatY={d => `${d.toFixed(0)}M`} formatValue={d => smBits(d * 1e6)} />}</SmCard>}</div>}{u.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={u} columns={i} emptyLabel={"没有连接"} />}</section>}</section>
+    return <section className={"space-y-3"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{e}</h2>}{(r == null ? void 0 : r.available) && <span className={"text-[12px] text-[var(--ink-3)]"}>{"采样于 "}{smClock(r!.sampledAtMs)}</span>}</div>}{<p className={"text-[13px] text-[var(--ink-3)]"}>{t}</p>}{!r && <SmNote>{"尚无采样数据，等待首轮采样完成。"}</SmNote>}{(r == null ? void 0 : r.available) === !1 && <SmNote tone={"err"}>{"不可用："}{r!.reason}</SmNote>}{(r == null ? void 0 : r.available) && <MetricGrid cols={5} items={smPeerStats(r!.overall)} />}{s.length > 0 && <div className={"grid grid-cols-1 lg:grid-cols-3 gap-4"}>{<SmCard title={"RTT"}>{<Chart data={o.rtt} seriesDefs={SmRttSeries} formatY={d => `${d.toFixed(0)}ms`} formatValue={smMs} />}</SmCard>}{<SmCard title={"重传率"}>{<Chart data={o.retrans} seriesDefs={SmRetransSeries} formatY={d => `${d.toFixed(2)}%`} formatValue={d => `${d.toFixed(2)}%`} />}</SmCard>}{<SmCard title={"delivery_rate p50"}>{<Chart data={o.rate} seriesDefs={SmRateSeries} formatY={d => `${d.toFixed(0)}M`} formatValue={d => smBits(d * 1e6)} />}</SmCard>}</div>}{u.length > 0 && <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={u} columns={i} emptyLabel={"没有连接"} />}</section>}</section>
 }
 const SmProbeColumns:ConsoleColumn<ProbeResult>[] = [{
     key: "egress",
     header: "出口",
-    render: e => <span className={"text-[12px]"}>{e.egressLabel}</span>
+    render: e => <span className={"text-[13px]"}>{e.egressLabel}</span>
 }, {
     key: "status",
     header: "结果",
@@ -357,7 +357,7 @@ const SmProbeColumns:ConsoleColumn<ProbeResult>[] = [{
 }, {
     key: "error",
     header: "错误",
-    render: e => <span className={"text-[11px] text-[var(--err)] break-all"}>{e.error ?? ""}</span>
+    render: e => <span className={"text-[12.5px] text-[var(--err)] break-all"}>{e.error ?? ""}</span>
 }];
 function SmProbeSection({
     data: e
@@ -378,7 +378,7 @@ function SmProbeSection({
             for (const o of a.results) o.totalMs != null && (i[o.egressId] = o.totalMs);
             return i
         }), [e]);
-    return <section className={"space-y-3"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-serif text-[18px] text-[var(--ink)]"}>{"主动探测"}</h2>}{<span className={"font-mono text-[10px] text-[var(--ink-3)]"}>{"每 "}{smDuration(e.probeIntervalMs)}{" · "}{e.probeUrl}</span>}</div>}{<p className={"text-[12px] text-[var(--ink-3)]"}>{"每个出口发一个不带凭据的请求，上游很快返回 4xx，只量网络不量模型。经代理时 DNS、建连和 TLS 发生在代理 agent 内部，无法拆分，显示为 —，首字节与总耗时包含这些阶段。"}</p>}{t.length === 0 ? <SmNote>{"尚无探测结果，等待首轮探测完成。"}</SmNote> : <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={t} columns={SmProbeColumns} emptyLabel={"没有出口"} />}</section>}{s.length > 0 && r.length > 0 && <SmCard title={`总耗时趋势${e.probes.length > SM_MAX_PROBE_SERIES ? `（前 ${SM_MAX_PROBE_SERIES} 个出口）` : ""}`}>{<Chart data={s} seriesDefs={r} formatY={a => `${a.toFixed(0)}ms`} formatValue={smMs} />}</SmCard>}</section>
+    return <section className={"space-y-3"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"主动探测"}</h2>}{<span className={"text-[12px] text-[var(--ink-3)]"}>{"每 "}{smDuration(e.probeIntervalMs)}{" · "}{e.probeUrl}</span>}</div>}{<p className={"text-[13px] text-[var(--ink-3)]"}>{"每个出口发一个不带凭据的请求，上游很快返回 4xx，只量网络不量模型。经代理时 DNS、建连和 TLS 发生在代理 agent 内部，无法拆分，显示为 —，首字节与总耗时包含这些阶段。"}</p>}{t.length === 0 ? <SmNote>{"尚无探测结果，等待首轮探测完成。"}</SmNote> : <section className={"border border-[var(--rule)] bg-[var(--surface)]"}>{<ConsoleTable rows={t} columns={SmProbeColumns} emptyLabel={"没有出口"} />}</section>}{s.length > 0 && r.length > 0 && <SmCard title={`总耗时趋势${e.probes.length > SM_MAX_PROBE_SERIES ? `（前 ${SM_MAX_PROBE_SERIES} 个出口）` : ""}`}>{<Chart data={s} seriesDefs={r} formatY={a => `${a.toFixed(0)}ms`} formatValue={smMs} />}</SmCard>}</section>
 }
 const smPickClient = (e:TcpSeries) => e.client,
     smPickUpstream = (e:TcpSeries) => e.upstream;
@@ -399,7 +399,7 @@ function SmNetworkPanel() {
         return () => {
             d = !0, clearInterval(m)
         }
-    }, [e]), <section className={"space-y-6"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[12px] text-[var(--ink-3)]"}>{r != null && r.enabled ? `TCP 每 ${smDuration(r.tcpIntervalMs)} 采样一次。` : ""}{"delivery_rate 分开给出非 app_limited 与全部样本：app_limited 的连接受应用自身节奏限制，只代表链路速率的下限。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_NETWORK_WINDOWS} />}</div>}</div>}{a && <SmNote tone={"err"}>{a}</SmNote>}{!r && !a && <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div>}{r && !r.enabled && <SmNote>{"网络链路监控未启用。需要在部署时叠加 docker-compose.system-monitor.yml 并设置 SYSTEM_MONITOR_ENABLED=true 才能采集数据。"}</SmNote>}{(r == null ? void 0 : r.enabled) && <Fragment>{<SmTcpSection title={"客户端 → 网关"} note={`宿主（或指定容器）netns 内本地端口 ${r!.clientPorts.join(", ")} 的已建立连接，按客户端地址聚合，由 tcp-stats-agent 采集。`} view={(o = r!.tcp) == null ? void 0 : o.client} series={r!.tcpSeries} pick={smPickClient} columns={SmPeerColumns} />}{<SmTcpSection title={"网关 → 上游"} note={"gateway 容器 netns 内去往公网或出站代理的连接，按 对端:端口 聚合并标注出口。经代理的连接 RTT 只到代理为止；绑定 TLS 指纹的账号由 tls-sidecar 出站，那部分连接不在这里。"} view={(u = r!.tcp) == null ? void 0 : u.upstream} series={r!.tcpSeries} pick={smPickUpstream} columns={SmPeerEgressColumns} />}{<SmProbeSection data={r!} />}</Fragment>}</section>
+    }, [e]), <section className={"space-y-6"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[13px] text-[var(--ink-3)]"}>{r != null && r.enabled ? `TCP 每 ${smDuration(r.tcpIntervalMs)} 采样一次。` : ""}{"delivery_rate 分开给出非 app_limited 与全部样本：app_limited 的连接受应用自身节奏限制，只代表链路速率的下限。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_NETWORK_WINDOWS} />}</div>}</div>}{a && <SmNote tone={"err"}>{a}</SmNote>}{!r && !a && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{r && !r.enabled && <SmNote>{"网络链路监控未启用。需要在部署时叠加 docker-compose.system-monitor.yml 并设置 SYSTEM_MONITOR_ENABLED=true 才能采集数据。"}</SmNote>}{(r == null ? void 0 : r.enabled) && <Fragment>{<SmTcpSection title={"客户端 → 网关"} note={`宿主（或指定容器）netns 内本地端口 ${r!.clientPorts.join(", ")} 的已建立连接，按客户端地址聚合，由 tcp-stats-agent 采集。`} view={(o = r!.tcp) == null ? void 0 : o.client} series={r!.tcpSeries} pick={smPickClient} columns={SmPeerColumns} />}{<SmTcpSection title={"网关 → 上游"} note={"gateway 容器 netns 内去往公网或出站代理的连接，按 对端:端口 聚合并标注出口。经代理的连接 RTT 只到代理为止；绑定 TLS 指纹的账号由 tls-sidecar 出站，那部分连接不在这里。"} view={(u = r!.tcp) == null ? void 0 : u.upstream} series={r!.tcpSeries} pick={smPickUpstream} columns={SmPeerEgressColumns} />}{<SmProbeSection data={r!} />}</Fragment>}</section>
 }
 const SM_TABS = [{
     value: "cache",
@@ -422,7 +422,7 @@ function SysMonPage() {
         try {
             window.localStorage.setItem(SM_TAB_KEY, e)
         } catch { }
-    }, [e]), <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header>{<h1 className={"text-[26px] font-serif"}>{"系统监控"}</h1>}{<p className={"text-[13px] text-[var(--mute)] mt-1"}>{"上游缓存命中 · 客户端与上游 TCP 链路 · 出口探测"}</p>}</header>}{<SegmentedControl<string> value={e} onChange={t} options={SM_TABS} />}{e === "cache" ? <SmCachePanel /> : <SmNetworkPanel />}</div>
+    }, [e]), <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"系统监控"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"上游缓存命中 · 客户端与上游 TCP 链路 · 出口探测"}</p>}</header>}{<SegmentedControl<string> value={e} onChange={t} options={SM_TABS} />}{e === "cache" ? <SmCachePanel /> : <SmNetworkPanel />}</div>
 }
 return {SM_CACHE_RANGES,smRatio,smCount,smTokens,smMoney,smMono,smTopColumns,SmTopClientColumns,SmCachePanel,SM_NETWORK_WINDOWS,smMs,smPercent,smBits,smClock,smDuration,smMonoCell,smPeerColumns,SmPeerColumns,smPeerStats,SmRttSeries,smBuildSeries,SmCard,SmNote,SmTcpSection,SmProbeColumns,SmProbeSection,smPickClient,SmNetworkPanel,SM_TABS,smReadTab,SysMonPage,SM_BUCKET_LABELS,SM_STALE_BUCKETS,SmCacheColumns,SmTopAccountColumns,SmCacheSeries,SM_NETWORK_REFRESH_MS,SM_MAX_PROBE_SERIES,SM_SERIES_COLORS,SmPeerEgressColumns,SmRetransSeries,SmRateSeries,smPickUpstream,SM_TAB_KEY};
 }

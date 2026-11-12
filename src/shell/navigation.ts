@@ -1,5 +1,46 @@
 import {isPlatformAdministrator as yl,isVendor as si,isVendorAdministrator as Eu,isVendorAgent,canViewAccountPool as fy} from '../permissions/console-access.ts';
 import type {AccessSubject} from '../permissions/console-access.ts';
+import type {LucideIcon} from 'lucide-react';
+import {Activity,Archive,BarChart3,Bell,Building2,ClipboardList,Cpu,FileText,Fingerprint,Gauge,KeyRound,Layers,LayoutGrid,ListTree,Megaphone,Monitor,Network,Package,Receipt,ScrollText,Send,Server,Settings,ShieldAlert,ShieldCheck,Shuffle,SlidersHorizontal,Tags,Users,WandSparkles,Workflow,Globe} from 'lucide-react';
+const navigationIcons:Record<string,LucideIcon> = {
+    "/": LayoutGrid,
+    "/usage": BarChart3,
+    "/logs": ScrollText,
+    "/clients": KeyRound,
+    "/plans": Package,
+    "/billing": Receipt,
+    "/settings": Settings,
+    "/admin": LayoutGrid,
+    "/admin/accounts": Server,
+    "/admin/archived-accounts": Archive,
+    "/admin/policy-templates": ListTree,
+    "/admin/onboarding": WandSparkles,
+    "/admin/cc-disguise": ShieldCheck,
+    "/admin/tls-profiles": Fingerprint,
+    "/admin/groups": Layers,
+    "/admin/claude-openai-model-mappings": Shuffle,
+    "/admin/users": Users,
+    "/admin/vendors": Building2,
+    "/admin/plans": Tags,
+    "/admin/campaigns": Megaphone,
+    "/admin/logs": ScrollText,
+    "/admin/log-export": Send,
+    "/admin/moderation-logs": ShieldAlert,
+    "/admin/key-usage": KeyRound,
+    "/admin/metrics": Activity,
+    "/admin/account-lifecycle": Workflow,
+    "/admin/alerts": Bell,
+    "/admin/audit": ClipboardList,
+    "/admin/proxies": Network,
+    "/admin/system": SlidersHorizontal,
+    "/admin/host-monitor": Cpu,
+    "/admin/system-monitor": Monitor,
+    "/admin/kibana": FileText,
+    "/admin/vendor-usage": Gauge
+};
+export function navigationIcon(path:string):LucideIcon {
+    return navigationIcons[path] ?? Globe
+}
 export interface NavigationItem {label:string;path:string}
 export interface NavigationSection {title:string;items:NavigationItem[]}
 export interface NavigationOptions {openaiFeaturesEnabled?:boolean}

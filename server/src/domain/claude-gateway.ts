@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
-import { DEFAULT_ACCOUNT_OPTIONS, normalizeAccountOptions } from "./account-policy-templates.js";
+import { DEFAULT_ACCOUNT_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions } from "./account-policy-templates.js";
 import { createSseRestorer, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest } from "./cc-request-rewrite.js";
 import { normalizeRequestProtocol, requestProtocolIssue } from './request-protocol.js';
 import { createRequestDetailCapture } from './request-detail.js';
@@ -339,6 +339,16 @@ export class ClaudeGateway {
     });
   }
 
+  requestTimeoutFor(account: GatewayRow): number {
+    const policy = account.policy as GatewayRecord | undefined;
+    const configured = account.request_timeout_seconds ?? policy?.request_timeout_seconds;
+    return configured == null ? this.requestTimeoutMs : accountRequestTimeoutSeconds(configured) * 1000;
+  }
+
+  leaseExpiresAt(account: GatewayRow) {
+    return Date.now() + Math.max(this.requestTimeoutFor(account), 60_000) + 30_000;
+  }
+
   async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = "", model = ""): Promise<AccountSelection> {
     const callerSessionId = sessionId || randomUUID();
     const modelAllowed = (account: GatewayRow) => !this.models.enabled || !model || modelCapabilityState(account, model) !== 'unsupported';
@@ -370,7 +380,7 @@ export class ClaudeGateway {
         });
         const chosen = available[0]!;
         // Expiry recovers capacity if a replica exits without running finally.
-        const lease = acquireGatewaySession(chosen, client, callerSessionId, Date.now() + this.requestTimeoutMs + 30000);
+        const lease = acquireGatewaySession(chosen, client, callerSessionId, this.leaseExpiresAt(chosen));
         chosen.gateway_leases!.push(lease);
         chosen.active_concurrency = chosen.gateway_leases!.length;
         chosen.peak_concurrency = Math.max(asInt(chosen.peak_concurrency), chosen.active_concurrency);
@@ -406,7 +416,7 @@ export class ClaudeGateway {
         const saved = await this.store.update('oauthAccounts', account.id, old => {
           prepareGatewaySessions(old);
           if (old.active_concurrency! + modelDiscoveryReserved(old) >= (old.max_concurrency ? accountConcurrency(old) : this.accountMaxConcurrency)) throw new Error('all_accounts_busy');
-          const lease = acquireGatewaySession(old, client, callerSessionId, Date.now() + this.requestTimeoutMs + 30000);
+          const lease = acquireGatewaySession(old, client, callerSessionId, this.leaseExpiresAt(old));
           old.gateway_leases!.push(lease); old.active_concurrency = old.gateway_leases!.length;
           leaseId = lease.id; upstreamSession = lease.derived_session_id;
           return old;
@@ -527,7 +537,7 @@ export class ClaudeGateway {
       // catalogue GETs run in Gateway with the same bound proxy/TLS profile;
       // the existing worker protocol remains limited to inference POSTs.
       const fetcher: GatewayFetch = isDockerRuntime
-        ? (_url, options) => proxyAccountInference({ accountId: account.id, endpoint, payload, headers, signal: options.signal || undefined, proxyUrl, ...(tlsProfile ? { tlsProfile } : {}), env: this.env, fetchImpl: this.runtimeFetch })
+        ? (_url, options) => proxyAccountInference({ accountId: account.id, endpoint, payload, headers, signal: options.signal || undefined, timeouts, proxyUrl, ...(tlsProfile ? { tlsProfile } : {}), env: this.env, fetchImpl: this.runtimeFetch })
         : this.fetch;
       const response = await fetchWithTimeouts(fetcher, endpoint, { method, headers, ...(method === 'POST' ? { body: JSON.stringify(payload) } : {}), signal: controller.signal, redirect: "manual", ...(proxyUrl ? { proxyUrl } : {}), ...(tlsProfile ? { tlsProfile } : {}) }, timeouts);
       return { response, cleanup: () => { signal?.removeEventListener?.("abort", onAbort); controller.abort(upstreamError('client_cancelled')); } };
@@ -582,6 +592,15 @@ export class ClaudeGateway {
       });
       if (leaseId) setActive(account, asInt(saved.active_concurrency));
     } catch { /* account may have been removed while request was in flight */ }
+  }
+
+  async renewAccountLease(account: GatewayRow, leaseId: string) {
+    await this.store.update('oauthAccounts', account.id, current => {
+      const lease = current.gateway_leases?.find(row => row.id === leaseId && Number(row.expires_at) > Date.now());
+      if (!lease) throw Object.assign(new Error('account_lease_lost'), { code: 'account_lease_lost', status: 503 });
+      lease.expires_at = this.leaseExpiresAt(account);
+      return current;
+    });
   }
 
   async logRequest(input: GatewayRecord) {
@@ -798,12 +817,26 @@ export class ClaudeGateway {
       return sendJson(res, 503, responseBody, { 'retry-after': retryAfter, 'x-request-id': traceId });
     }
     let account = selected.account;
-    const requestAbort = inferenceAbort(req, res, this.requestTimeoutMs);
+    const requestTimeoutMs = this.requestTimeoutFor(account);
+    const requestTimeouts = { ...this.timeouts, totalMs: requestTimeoutMs };
+    const requestAbort = inferenceAbort(req, res, requestTimeoutMs);
     const controller = requestAbort;
     const release = () => this.releaseAccount(account, selected.leaseId);
     let released = false;
     let releasePromise = Promise.resolve();
-    const done = () => { if (!released) { released = true; releasePromise = release(); } return releasePromise; };
+    let renewal: Promise<void> | undefined;
+    let switchingAccount = false;
+    const heartbeat = setInterval(() => {
+      if (released || switchingAccount || renewal || controller.signal.aborted || !selected.leaseId) return;
+      renewal = this.renewAccountLease(account, selected.leaseId).catch(cause => { controller.abort(inferenceFailure(cause)); }).finally(() => { renewal = undefined; });
+    }, 30_000);
+    heartbeat.unref();
+    const done = () => { if (!released) { released = true; clearInterval(heartbeat); releasePromise = (async () => { await renewal; await release(); })(); } return releasePromise; };
+    const switchAccount = async (replacement: AccountSelection & { account: GatewayRow }) => {
+      switchingAccount = true;
+      try { await renewal; await release(); account = replacement.account; selected = replacement; }
+      finally { switchingAccount = false; }
+    };
     let result: UpstreamResult | undefined;
     let completedLatencyMs: number | null = null;
     let attempt = 0;
@@ -816,7 +849,7 @@ export class ClaudeGateway {
         // with a fixed placeholder or a fresh ID on every request.
         outbound.headers['x-claude-code-session-id'] = sessionId;
         detailCapture.select(account, client.group_id, sessionId, outbound.mode, outbound.mode !== 'passthrough');
-        result = await this.upstream(account, outbound.payload, { signal: controller.signal, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers, onDispatch: (headers, body, endpoint) => detailCapture.outbound(headers, body, endpoint) });
+        result = await this.upstream(account, outbound.payload, { signal: controller.signal, timeouts: requestTimeouts, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers, onDispatch: (headers, body, endpoint) => detailCapture.outbound(headers, body, endpoint) });
         if (result.response) detailCapture.response(result.response);
         const code = result.response?.status || result.status || 502;
         if (this.models.enabled && !countTokens && result.response && [400, 403, 404].includes(code)) {
@@ -828,8 +861,7 @@ export class ClaudeGateway {
             const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
             if (replacement.account) {
               result.cleanup?.();
-              await this.releaseAccount(account, selected.leaseId);
-              account = replacement.account; selected = replacement; attempt += 1;
+              await switchAccount({ ...replacement, account: replacement.account }); attempt += 1;
               continue;
             }
           }
@@ -838,8 +870,7 @@ export class ClaudeGateway {
           const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
           if (replacement?.account) {
             await cancelResponse(result.response); result.cleanup?.();
-            await this.releaseAccount(account, selected.leaseId);
-            account = replacement.account; selected = replacement;
+            await switchAccount({ ...replacement, account: replacement.account });
             attempt += 1;
             continue;
           }
@@ -853,8 +884,7 @@ export class ClaudeGateway {
           const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
           if (replacement.account) {
             result.cleanup?.();
-            await this.releaseAccount(account, selected.leaseId);
-            account = replacement.account; selected = replacement; attempt += 1;
+            await switchAccount({ ...replacement, account: replacement.account }); attempt += 1;
             continue;
           }
         }

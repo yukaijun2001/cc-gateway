@@ -2,7 +2,7 @@
 
 这是 Claude Gateway 控制台项目。严格 TypeScript 前端位于 `src/`，API、业务、数据库与运行服务位于 `server/src/`，容器部署位于 `docker/`。
 
-本轮是**原地技术迁移**：保留原页面、CSS、角色权限和业务逻辑，不是另建控制台。前后端应用业务已迁入 strict TypeScript，生产前端使用静态模块组合；原页面片段仅作差分测试基线。Docker 使用 nginx 1.27.5 + Express + PostgreSQL 关系表，并保留原中间件与 worker。源码迁移、运行验收和未验证的外部服务分开记录，见 [迁移验收记录](docs/refactor/STATUS.md)。
+本轮是**原地技术迁移**：保留原页面结构、角色权限和业务逻辑，不是另建控制台。控制台视觉样式已按新的组件风格重新设计，不再冻结原 CSS，见 [CSS-first 样式说明](docs/refactor/CSS-FIRST.md)。前后端应用业务已迁入 strict TypeScript，生产前端使用静态模块组合；原页面片段仅作差分测试基线。Docker 使用 nginx 1.27.5 + Express + PostgreSQL 关系表，并保留原中间件与 worker。源码迁移、运行验收和未验证的外部服务分开记录，见 [迁移验收记录](docs/refactor/STATUS.md)。
 
 ## Docker 部署
 
@@ -43,7 +43,8 @@ cd /www/wwwroot/cc-gateway
 - `src/`：TypeScript 前端，以及 Claude Code 2.1.290 的内置模板和指纹配置。
 - `server/src/`：TypeScript API、领域/业务服务、SQL 迁移与运行服务。
 - `server/compat/`：保留原启动入口和模块路径的兼容层。
-- `baseline/frontend/`：冻结的前端回归基线、迁移差分和构建校验，不进入生产包。
+- `public/`：favicon 与自托管字体，由构建原样复制到 `dist/`。
+- `scripts/`：前端构建插件（静态资源、预压缩）、构建输入摘要与产物校验。
 - `docker/`：Compose 编排、Docker 镜像、部署脚本、运行服务，以及本地中间件编排。
 - `docker/license-issuer/`：独立授权签发服务及其安装、卸载脚本。
 - `docs/`：六角色开发账号、生产初始化规则及迁移验证记录。
@@ -68,7 +69,7 @@ npm run build
 npm test
 ```
 
-`npm run build` 对前端业务及静态组合入口执行 strict 类型检查，并验证单 JS/CSS、构建输入摘要与原 CSS 声明等价；原业务保留性由 `npm test` 的差分回归校验。后端由独立 server 构建检查。兼容启动文件、第三方包和冻结基线不属于待迁移业务实现；构建通过也不代表外部接口已通过实测。部署脚本保留健康和依赖检查；业务代理连接测试等运行功能也保留。不要删除 `src/fixtures/`、`baseline/frontend/source/`、真实环境配置、密钥或持久化数据卷。
+`npm run build` 对前端业务及静态组合入口执行 strict 类型检查，并验证单 JS/CSS、Tailwind v4 层与 `@property` 注册及构建输入摘要；不再校验与原 CSS 声明等价。后端由独立 server 构建检查。兼容启动文件和第三方包不属于业务实现；构建通过也不代表外部接口已通过实测。部署脚本保留健康和依赖检查；业务代理连接测试等运行功能也保留。不要删除 `src/fixtures/`、真实环境配置、密钥或持久化数据卷。旧的冻结前端基线（`baseline/frontend/`：捕获 bundle、源码片段、seam 与差分用例）已随 UI 重构移除，`src/` 是唯一的前端源码。
 
 ## 专项说明
 

@@ -126,7 +126,7 @@ export function CampaignsPage() {
         }, Y = p.useMemo<ConsoleColumn<Campaign>[]>(() => [{
             key: "name",
             header: "活动",
-            render: W => <span className={"inline-flex items-center gap-2"}>{<span className={"text-[13px] text-[var(--ink)]"}>{W.name}</span>}{<ConsoleBadge tone={"info"}>{W.type}</ConsoleBadge>}</span>
+            render: W => <span className={"inline-flex items-center gap-2"}>{<span className={"text-[14px] text-[var(--ink)]"}>{W.name}</span>}{<ConsoleBadge tone={"info"}>{W.type}</ConsoleBadge>}</span>
         }, {
             key: "status",
             header: "状态",
@@ -155,13 +155,13 @@ export function CampaignsPage() {
                     }}>{"统计"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"default"} onClick={() => P(W)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"danger"} onClick={() => D(W)}>{"删除"}</ConsoleButton>}</div>,
             className: "text-right"
         }], []), V = r.find(W => W.id === S) ?? null;
-    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<CampaignToast toast={o} onClose={() => u(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-serif"}>{"推广活动"}</h1>}{<p className={"text-[13px] text-[var(--mute)] mt-1"}>{"邀请 / 奖励活动配置与统计。创建活动必须设定截止时间与名额上限。"}</p>}</div>}{<div className={"flex items-center gap-2"}>{<SegmentedControl<string> value={e} onChange={t} options={[{
+    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<CampaignToast toast={o} onClose={() => u(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"推广活动"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"邀请 / 奖励活动配置与统计。创建活动必须设定截止时间与名额上限。"}</p>}</div>}{<div className={"flex items-center gap-2"}>{<SegmentedControl<string> value={e} onChange={t} options={[{
                         value: "list",
                         label: "活动"
                     }, {
                         value: "stats",
                         label: "统计"
-                    }]} />}{<ConsoleButton variant={"primary"} onClick={K}>{"新建活动"}</ConsoleButton>}</div>}</header>}{i ? <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div> : e === "list" ? <div className={"border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]"}>{<ConsoleTable rows={r} columns={Y} emptyLabel={"暂无活动。点击右上角新建。"} />}</div> : <div className={"space-y-4"}>{<div className={"flex items-center gap-3"}>{<FieldLabel label={"选择活动"} className={"min-w-[280px]"}>{<ConsoleSelect value={S} onChange={W => E(W.target.value)}>{<option value={""}>{"—"}</option>}{r.map(W => <option value={W.id} key={W.id}>{W.name}</option>)}</ConsoleSelect>}</FieldLabel>}{V && <div className={"text-[11px] font-mono text-[var(--ink-3)] flex items-center gap-2"}>{<ConsoleBadge tone={VT(V.status)}>{V.status}</ConsoleBadge>}{<span>{"截止 "}{J0(V.end_at)}</span>}</div>}</div>}{S ? z ? <div className={"text-[13px] text-[var(--mute)]"}>{"Loading…"}</div> : M ? <Fragment>{<div className={"grid grid-cols-3 gap-3"}>{<CampaignStatistic label={"邀请码总数"} value={M.total_codes} />}{<CampaignStatistic label={"总使用次数"} value={M.total_uses} />}{<CampaignStatistic label={"已发放奖励"} value={M.total_rewards_issued} />}</div>}{<div className={"border border-[var(--rule)] rounded overflow-hidden bg-[var(--surface)]"}>{<div className={"px-3 py-2 border-b border-[var(--rule)] text-[10px] font-mono uppercase tracking-wider text-[var(--ink-3)]"}>{"Top 邀请人"}</div>}{<ConsoleTable rows={M.top_inviters.map((W, X) => ({
+                    }]} />}{<ConsoleButton variant={"primary"} onClick={K}>{"新建活动"}</ConsoleButton>}</div>}</header>}{i ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : e === "list" ? <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={r} columns={Y} emptyLabel={"暂无活动。点击右上角新建。"} />}</div> : <div className={"space-y-4"}>{<div className={"flex items-center gap-3"}>{<FieldLabel label={"选择活动"} className={"min-w-[280px]"}>{<ConsoleSelect value={S} onChange={W => E(W.target.value)}>{<option value={""}>{"—"}</option>}{r.map(W => <option value={W.id} key={W.id}>{W.name}</option>)}</ConsoleSelect>}</FieldLabel>}{V && <div className={"text-[12.5px] text-[var(--ink-3)] flex items-center gap-2"}>{<ConsoleBadge tone={VT(V.status)}>{V.status}</ConsoleBadge>}{<span>{"截止 "}{J0(V.end_at)}</span>}</div>}</div>}{S ? z ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : M ? <Fragment>{<div className={"grid grid-cols-3 gap-3"}>{<CampaignStatistic label={"邀请码总数"} value={M.total_codes} />}{<CampaignStatistic label={"总使用次数"} value={M.total_uses} />}{<CampaignStatistic label={"已发放奖励"} value={M.total_rewards_issued} />}</div>}{<div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<div className={"px-3 py-2 border-b border-[var(--rule)] text-[12px] text-[var(--ink-3)]"}>{"Top 邀请人"}</div>}{<ConsoleTable rows={M.top_inviters.map((W, X) => ({
                             id: `${X}-${W.user}`,
                             ...W
                         }))} columns={[{
@@ -173,7 +173,7 @@ export function CampaignsPage() {
                             header: <span className={"block text-right"}>{"绑定数"}</span>,
                             render: W => <span className={"tabular-nums text-[var(--ink-2)] block text-right"}>{W.count}</span>,
                             className: "text-right"
-                        }]} emptyLabel={"暂无邀请记录。"} />}</div>}</Fragment> : <div className={"p-6 text-[12px] text-[var(--err)] border border-[var(--rule)] rounded bg-[var(--surface)]"}>{"统计加载失败。"}</div> : <div className={"p-6 text-[12px] text-[var(--ink-3)] border border-[var(--rule)] rounded bg-[var(--surface)]"}>{"请选择活动查看统计。"}</div>}</div>}{<ConsoleModal open={d} title={m ? `编辑 ${m.name}` : "新建活动"} onClose={() => h(!1)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => h(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={I} disabled={y || !g.name.trim() || !g.end_at}>{y ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput autoFocus={!0} value={g.name} onChange={W => {
+                        }]} emptyLabel={"暂无邀请记录。"} />}</div>}</Fragment> : <div className={"p-6 text-[13px] text-[var(--err)] border border-[var(--rule)] bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)]"}>{"统计加载失败。"}</div> : <div className={"p-6 text-[13px] text-[var(--ink-3)] border border-[var(--rule)] bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)]"}>{"请选择活动查看统计。"}</div>}</div>}{<ConsoleModal open={d} title={m ? `编辑 ${m.name}` : "新建活动"} onClose={() => h(!1)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => h(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={I} disabled={y || !g.name.trim() || !g.end_at}>{y ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput autoFocus={!0} value={g.name} onChange={W => {
                                 B(X => ({
                                     ...X,
                                     name: W.target.value
@@ -210,12 +210,12 @@ export function CampaignsPage() {
                     }))} />}{<FieldLabel label={"邀请人奖励 (JSON)"} hint={'可选，例如 {"type":"balance","amount":10}'}>{<textarea value={g.inviter_rewards_text} onChange={W => B(X => ({
                             ...X,
                             inviter_rewards_text: W.target.value
-                        }))} rows={3} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] transition-shadow resize-y"} />}</FieldLabel>}{<FieldLabel label={"被邀请人奖励 (JSON)"} hint={"可选"}>{<textarea value={g.invitee_rewards_text} onChange={W => B(X => ({
+                        }))} rows={3} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] transition-shadow resize-y"} />}</FieldLabel>}{<FieldLabel label={"被邀请人奖励 (JSON)"} hint={"可选"}>{<textarea value={g.invitee_rewards_text} onChange={W => B(X => ({
                             ...X,
                             invitee_rewards_text: W.target.value
-                        }))} rows={3} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] transition-shadow resize-y"} />}</FieldLabel>}{_ && <div className={"text-[11px]"} style={{
+                        }))} rows={3} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] transition-shadow resize-y"} />}</FieldLabel>}{_ && <div className={"text-[12.5px]"} style={{
                         color: "var(--err)"
-                    }}>{_}</div>}</div>}</ConsoleModal>}{<ConsoleModal open={!!k} title={"删除活动"} onClose={() => D(null)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => D(null)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"danger"} onClick={$} disabled={O}>{O ? "删除中…" : "删除"}</ConsoleButton>}</Fragment>}>{k && <p className={"text-[12px] text-[var(--ink-2)] leading-relaxed"}>{"确定删除活动「"}{<span className={"text-[var(--ink)]"}>{k.name}</span>}{"」？ 如该活动已生成邀请码，需先撤销全部邀请码后才能删除。"}</p>}</ConsoleModal>}</div>
+                    }}>{_}</div>}</div>}</ConsoleModal>}{<ConsoleModal open={!!k} title={"删除活动"} onClose={() => D(null)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => D(null)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"danger"} onClick={$} disabled={O}>{O ? "删除中…" : "删除"}</ConsoleButton>}</Fragment>}>{k && <p className={"text-[13px] text-[var(--ink-2)] leading-relaxed"}>{"确定删除活动「"}{<span className={"text-[var(--ink)]"}>{k.name}</span>}{"」？ 如该活动已生成邀请码，需先撤销全部邀请码后才能删除。"}</p>}</ConsoleModal>}</div>
 }
 export function CampaignToast({
     toast: e,
@@ -227,7 +227,7 @@ export function CampaignToast({
             return () => clearTimeout(s)
         }, [e, t]), !e) return null;
     const r = e.tone === "err" ? "var(--err)" : "var(--ok)";
-    return <div className={"fixed top-6 right-6 z-[60]"}>{<div className={"flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[12px]"} style={{
+    return <div className={"fixed top-6 right-6 z-[60]"}>{<div className={"flex items-center gap-3 bg-[var(--surface)] border px-4 py-2.5 rounded text-[13px]"} style={{
                 borderColor: r,
                 color: r
             }}>{<span>{e.message}</span>}{<button onClick={t} className={"text-[var(--ink-3)] hover:text-[var(--ink)]"}>{"×"}</button>}</div>}</div>
@@ -236,5 +236,5 @@ export function CampaignStatistic({
     label: e,
     value: t
 }: {label: p.ReactNode;value: p.ReactNode}) {
-    return <div className={"border border-[var(--rule)] rounded bg-[var(--surface)] px-4 py-3"}>{<div className={"text-[10px] font-mono uppercase tracking-wider text-[var(--ink-3)]"}>{e}</div>}{<div className={"mt-1 text-[22px] font-serif tabular-nums text-[var(--ink)]"}>{t}</div>}</div>
+    return <div className={"border border-[var(--rule)] bg-[var(--surface)] px-4 py-3 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{e}</div>}{<div className={"mt-1 text-[22px] font-semibold tracking-tight tabular-nums text-[var(--ink)]"}>{t}</div>}</div>
 }

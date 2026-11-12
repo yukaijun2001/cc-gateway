@@ -24,25 +24,27 @@ export function OverviewPage() {
   }, [window, revision]);
   const counts = useMemo(() => report ? buildModelTrend(report.modelTrend, 'count') : null, [report]);
   const tokens = useMemo(() => report ? buildModelTrend(report.modelTrend, 'tokens') : null, [report]);
-  if (!report) return <div className="text-[13px] text-[var(--mute)]" role="status">{loading ? '加载中…' : error || '统计暂不可用'}{!loading && <button type="button" className="ml-3 underline" onClick={() => setRevision(value => value + 1)}>刷新统计</button>}</div>;
+  if (!report) return <div className="text-[14px] text-[var(--mute)]" role="status">{loading ? '加载中…' : error || '统计暂不可用'}{!loading && <button type="button" className="ml-3 underline" onClick={() => setRevision(value => value + 1)}>刷新统计</button>}</div>;
   const windowLabel = dashboardWindows[report.window];
   return <div className="max-w-[1280px] mx-auto space-y-7">
     <header className="flex items-start justify-between gap-4">
-      <div><h1 className="text-[26px] font-serif">总览</h1><p className="text-[13px] text-[var(--mute)] mt-1">{windowLabel}{'使用情况'}</p></div>
+      <div><h1 className="text-[26px] font-semibold tracking-tight">总览</h1><p className="text-[14px] text-[var(--mute)] mt-1">{windowLabel}{'使用情况'}</p></div>
       <SegmentedControl<string> value={window} onChange={setWindow} options={[{ value: '24h', label: '24h' }, { value: '7d', label: '7d' }, { value: '30d', label: '30d' }]} />
     </header>
-    <ReportFreshness report={report} />
-    {error && <p role="alert" className="text-xs text-[var(--ink-3)]">{error}{' · 正在显示上次统计'}</p>}
-    <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="border border-[var(--rule)] px-3 py-1.5 text-[12px] disabled:opacity-50">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3">
+      <ReportFreshness report={report} />
+      {error && <p role="alert" className="text-[12.5px] text-[var(--ink-3)]">{error}{' · 正在显示上次统计'}</p>}
+      <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] shadow-[var(--shadow-xs)] hover:bg-[var(--muted)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
+    </div>
     <WalletSummary wallet={report.wallet} compact={true} onSubscribe={() => navigate('/plans')} onRecharge={() => navigate('/plans')} />
     <MetricGrid items={[{ label: '请求数', value: report.kpis.requestCount.toLocaleString() }, { label: '成功率', value: (report.kpis.successRate * 100).toFixed(1) + '%' }, { label: '被拦截', value: report.kpis.blockedCount.toLocaleString() }, { label: 'Token 消耗', value: formatDashboardNumber(report.kpis.tokenCount) }]} />
-    <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-4">
-      <div className="flex items-baseline justify-between mb-3"><h2 className="text-[14px] font-medium">模型请求趋势</h2><span className="text-[11px] text-[var(--ink-3)] font-mono">{report.bucket === 'hour' ? '每小时' : '每天'}{' · 按请求数'}</span></div>
-      {counts && counts.series.length > 0 ? <StackedUsageChart series={counts.series} xLabels={counts.xAxis} height={220} formatX={value => formatDashboardBucket(value, report.bucket)} formatValue={value => formatDashboardNumber(value)} /> : <div className="h-[220px] flex items-center justify-center text-[12px] text-[var(--ink-3)]">暂无数据</div>}
+    <section className="border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]">
+      <div className="flex items-baseline justify-between mb-3"><h2 className="text-[14px] font-medium">模型请求趋势</h2><span className="text-[12.5px] text-[var(--ink-3)]">{report.bucket === 'hour' ? '每小时' : '每天'}{' · 按请求数'}</span></div>
+      {counts && counts.series.length > 0 ? <StackedUsageChart series={counts.series} xLabels={counts.xAxis} height={220} formatX={value => formatDashboardBucket(value, report.bucket)} formatValue={value => formatDashboardNumber(value)} /> : <div className="h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]">暂无数据</div>}
     </section>
-    <section className="border border-[var(--rule)] bg-[var(--surface)] rounded p-4">
-      <div className="flex items-baseline justify-between mb-3"><h2 className="text-[14px] font-medium">模型消耗趋势</h2><span className="text-[11px] text-[var(--ink-3)] font-mono">{report.bucket === 'hour' ? '每小时' : '每天'}{' · 按 Token'}</span></div>
-      {tokens && tokens.series.length > 0 ? <StackedUsageChart series={tokens.series} xLabels={tokens.xAxis} height={220} formatX={value => formatDashboardBucket(value, report.bucket)} formatValue={value => formatDashboardNumber(value)} /> : <div className="h-[220px] flex items-center justify-center text-[12px] text-[var(--ink-3)]">暂无数据</div>}
+    <section className="border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]">
+      <div className="flex items-baseline justify-between mb-3"><h2 className="text-[14px] font-medium">模型消耗趋势</h2><span className="text-[12.5px] text-[var(--ink-3)]">{report.bucket === 'hour' ? '每小时' : '每天'}{' · 按 Token'}</span></div>
+      {tokens && tokens.series.length > 0 ? <StackedUsageChart series={tokens.series} xLabels={tokens.xAxis} height={220} formatX={value => formatDashboardBucket(value, report.bucket)} formatValue={value => formatDashboardNumber(value)} /> : <div className="h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]">暂无数据</div>}
     </section>
     <div className="grid md:grid-cols-2 gap-6">
       <section>
@@ -64,6 +66,6 @@ export function OverviewPage() {
         { key: 'block_source', header: '来源', render: row => row.block_source === 'gw' ? '网关' : row.block_source === 'up' ? '上游' : row.block_source === 'client' ? '调用方' : '-' },
       ]} rows={report.recentBlocks} emptyLabel={`${windowLabel}没有被拦截的请求。`} />
     </section>
-    {loading && <div className="text-[11px] text-[var(--ink-3)]">刷新中…</div>}
+    {loading && <div className="text-[12.5px] text-[var(--ink-3)]">刷新中…</div>}
   </div>;
 }

@@ -47,7 +47,7 @@ const VENDOR_POLICY_FIELDS = ["max_rpm", "max_tpm", "max_concurrent", "max_sessi
 const VENDOR_DENIED_FIELDS = [
   "account_type", "weight", "account_options", "options",
   "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
-  "session_ttl_seconds",
+  "session_ttl_seconds", "request_timeout_seconds",
 ];
 const vendorFieldDenied = (fields: string[]) => ({
   error: `vendors may only update ${VENDOR_ACCOUNT_FIELDS.join(", ")}`,
@@ -312,7 +312,7 @@ function vendorIdentityError(ctx: ExtendedContext, result: {error?: string | nul
 // target API; the pool card therefore renders `Slots` as a bare used-count
 // instead of "used/max". Mirror that shape here instead of leaking the local
 // policy defaults into the response.
-const POLICY_ONLY_FIELDS=["policy","options","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"];
+const POLICY_ONLY_FIELDS=["policy","options","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","request_timeout_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"];
 function hidePolicyFields(view: Row): Row {
  if(!view||typeof view!=="object")return view;
  const next: Row={...view};
@@ -343,7 +343,7 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  // Policy scalars only exist for operators that may read the account policy;
  // the observed vendor-admin detail carries the 41-key contract above.
  if(canSeePolicy){
-  for(const key of ["policy","options","cc_template_id","cc_template_name","cc_template_source","cc_template_updated_at","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"]){
+  for(const key of ["policy","options","cc_template_id","cc_template_name","cc_template_source","cc_template_updated_at","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","request_timeout_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"]){
    if(account[key]!==undefined) account_[key]=account[key];
   }
  }
@@ -358,6 +358,16 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
   stats:(()=>{const s=accountDetailStats(shaped);if(canSeePolicy&&shaped.stats?.session_slots)s.session_slots=shaped.stats.session_slots;return s;})(),
   trend:Array.isArray(account.trend)?account.trend:[],
  };
+}
+
+// Every number in the detail drawer is derived from this account's own rows
+// (totals, cost windows, recent errors), so only those rows are read instead of
+// the complete request history of every account.
+async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null) {
+ const [rows, templates, groups] = await Promise.all([
+  consoleUsageRows(store, { accountIds: [String(account.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
+ ]);
+ return oauthDetail(account, rows, templates, user, groups);
 }
 
 async function oauthApi(ctx: ExtendedContext, p: string) {
@@ -552,7 +562,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       if (cause?.code?.startsWith?.("license_")) throw new OAuthTokenImportError(cause.status || 402, cause.code, cause.message);
       throw cause;
     }
-    return json(res, 201, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 201, await oauthDetailFor(store,account,u));
   }
   if (tail[0]! === "model-usage" && req.method === "GET") {
     const captured = await replicaSummary(store, "models", u);
@@ -982,7 +992,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       return json(res, 403, { error: "Not available for vendor accounts" });
     }
   }
-  if (tail.length === 1 && req.method === "GET") return json(res, 200, oauthDetail(account,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+  if (tail.length === 1 && req.method === "GET") return json(res, 200, await oauthDetailFor(store,account,u));
   if (tail.length === 1 && req.method === "PATCH") {
     const b = await readOAuthJson();
     // 2026-10-25 目标站 PATCH /admin/oauth-accounts/{id}（供应商管理员）实测顺序：
@@ -1026,7 +1036,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       try {
         const next = await updateOAuthAccount(store, account.id, oauthAccountPatch(b));
         const [rows, templates, groups] = await Promise.all([
-          consoleUsageRows(store), store.collection("disguiseTemplates"), store.collection("groups"),
+          consoleUsageRows(store, { accountIds: [String(next.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
         ]);
         const view = accountConsoleView(publicOAuthAccount(next), rows, templates);
         return json(res, 200, accountPatchDto(view, next, { groups, templates, rows }));
@@ -1040,7 +1050,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       b.provider = normalizeClaudeProvider(b.provider);
     }
     const next = await updateOAuthAccount(store, account.id, { ...oauthAccountPatch(vendorSafePatch(b, u)), provider: normalizeClaudeProvider(b.provider ?? account.provider) });
-    return json(res, 200, oauthDetail(next,await consoleUsageRows(store),await store.collection("disguiseTemplates"),u,await store.collection("groups")));
+    return json(res, 200, await oauthDetailFor(store,next,u));
   }
   // 目标站 DELETE 只归档：200 {"ok":true,"id":…,"status":"archived"}。
   if (tail.length === 1 && req.method === "DELETE") { const next = await updateOAuthAccount(store, account.id, { status: "archived", deleted_at: now() }); return json(res, 200, { ok: true, id: next.id, status: next.status }); }
@@ -1896,6 +1906,7 @@ export async function handleExtendedAdminApi(ctx: ExtendedContext) {
       if (result !== false) return result;
     }
   } catch (caught) { const cause = caught as ExtendedFailure;
+    if (cause.code === 'invalid_request_timeout_seconds') return ctx.error(ctx.res, 400, cause.code, cause.message);
     if (cause instanceof BillingExpressionError) return ctx.error(ctx.res, cause.status, cause.code, cause.message);
     if (cause instanceof TlsProfileInputError) return ctx.error(ctx.res, cause.status, cause.code, cause.message);
     // a0() (source/parts/046-l4.js) puts the WHOLE response in Ia.detail;

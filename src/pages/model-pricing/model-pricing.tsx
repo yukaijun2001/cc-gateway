@@ -156,23 +156,23 @@ function ModelPricingPage() {
     }, {
         key: "input_mtok",
         header: "Input / MTok",
-        render: P => <span className={"font-mono tabular-nums"}>{Number(P.input_mtok).toFixed(4)}</span>
+        render: P => <span className={"tabular-nums"}>{Number(P.input_mtok).toFixed(4)}</span>
     }, {
         key: "output_mtok",
         header: "Output / MTok",
-        render: P => <span className={"font-mono tabular-nums"}>{Number(P.output_mtok).toFixed(4)}</span>
+        render: P => <span className={"tabular-nums"}>{Number(P.output_mtok).toFixed(4)}</span>
     }, {
         key: "cache_read_mtok",
         header: "CacheR / MTok",
-        render: P => <span className={"font-mono tabular-nums"}>{Number(P.cache_read_mtok).toFixed(4)}</span>
+        render: P => <span className={"tabular-nums"}>{Number(P.cache_read_mtok).toFixed(4)}</span>
     }, {
         key: "cache_write_mtok",
         header: "CacheW / MTok",
-        render: P => <span className={"font-mono tabular-nums"}>{Number(P.cache_write_mtok).toFixed(4)}</span>
+        render: P => <span className={"tabular-nums"}>{Number(P.cache_write_mtok).toFixed(4)}</span>
     }, {
         key: "cache_write_1h_mtok",
         header: "CacheW1h / MTok",
-        render: P => <span className={"font-mono tabular-nums"}>{Number(P.cache_write_1h_mtok).toFixed(4)}</span>
+        render: P => <span className={"tabular-nums"}>{Number(P.cache_write_1h_mtok).toFixed(4)}</span>
     }, {
         key: "effective_from",
         header: "生效日",
@@ -185,7 +185,7 @@ function ModelPricingPage() {
         header: "",
         render: P => <div className={"flex items-center gap-1 whitespace-nowrap"}>{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => S(P)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} className={"text-[var(--err)]"} disabled={P.source === "license"} title={P.source === "license" ? "授权中心发布的费率，请在价格中心停用" : void 0} onClick={() => z(P)}>{"删除"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 条定价记录"}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={async () => {
+    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 条定价记录"}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={async () => {
                         try {
                             const P = await invoicesResources.listBillingEvaluationFailures<{failures: BillingFailure[]}>();
                             D(P.failures.map(I => ({
@@ -195,7 +195,7 @@ function ModelPricingPage() {
                         } catch (P) {
                             await At.alert((P as {message?: string} | null)?.message ?? "加载待核对计费失败")
                         }
-                    }}>{"待核对计费"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={N}>{"新建定价"}</ConsoleButton>}</div>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[12px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded overflow-hidden"}>{r ? <div className={"p-6 text-center text-[12px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={K} emptyLabel={"暂无定价。"} />}</div>}{<ConsoleModal open={k !== null} onClose={() => D(null)} title={"待核对计费（最近 100 条）"} size={"lg"}>{<p className={"mb-3 text-xs"}>{"这些请求的费用尚未最终结算。请根据请求用量、预扣金额和原规则核对；修正规则不会自动再次扣费。"}</p>}{<ConsoleTable rows={k ?? []} columns={[{
+                    }}>{"待核对计费"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={N}>{"新建定价"}</ConsoleButton>}</div>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{r ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={K} emptyLabel={"暂无定价。"} />}</div>}{<ConsoleModal open={k !== null} onClose={() => D(null)} title={"待核对计费（最近 100 条）"} size={"lg"}>{<p className={"mb-3 text-xs"}>{"这些请求的费用尚未最终结算。请根据请求用量、预扣金额和原规则核对；修正规则不会自动再次扣费。"}</p>}{<ConsoleTable rows={k ?? []} columns={[{
                     key: "trace_id",
                     header: "请求",
                     render: P => <span className={"font-mono text-xs"}>{P.trace_id}</span>
@@ -214,12 +214,12 @@ function ModelPricingPage() {
                     key: "error",
                     header: "原因",
                     render: P => P.error
-                }]} emptyLabel={"没有待核对计费。"} />}</ConsoleModal>}{<ConsoleModal open={o !== null || d} onClose={E} title={o ? `编辑 ${o.model_pattern}` : "新建模型配置"} size={"lg"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={E}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.model_pattern} onClick={A}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-5"}>{<section className={"space-y-3"}>{<FieldLabel label={"计费表达式（留空使用固定单价）"}>{<textarea className={"w-full rounded border p-2 font-mono text-xs"} rows={5} maxLength={4096} value={m.billing_expression} onChange={P => {
+                }]} emptyLabel={"没有待核对计费。"} />}</ConsoleModal>}{<ConsoleModal open={o !== null || d} onClose={E} title={o ? `编辑 ${o.model_pattern}` : "新建模型配置"} size={"lg"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={E}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.model_pattern} onClick={A}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-5"}>{<section className={"space-y-3"}>{<FieldLabel label={"计费表达式（留空使用固定单价）"}>{<textarea className={"w-full rounded border p-2 text-xs"} rows={5} maxLength={4096} value={m.billing_expression} onChange={P => {
                                 x(I => ({
                                     ...I,
                                     billing_expression: P.target.value
                                 })), j("")
-                            }} placeholder={'v1:len <= 100000 ? tier("standard", p*2+c*10) : tier("long", p*4+c*20)'} />}</FieldLabel>}{<p className={"text-xs text-[var(--ink-3)]"}>{"表达式独立决定价格，单价单位为美元/百万 token。p 为未缓存输入，c 为输出，cr 为缓存读，cc 为缓存写总量，cc1h 为其中 1h 部分，5m 写量应使用 cc-cc1h；len 保留现有表达式长度规则。支持条件判断、min/max 和白名单参数 speed、service_tier、stream、output_config.effort、thinking.type。"}</p>}{m.model_pattern === "claude-fable-5-2" && <p className={"text-xs text-[var(--ink-3)]"}>{"Fable 5.2 表格单价为 Standard；内置表达式包含 Fast×2、Batch×0.5，且两者互斥。试算可在 JSON 的 request 中填写 speed: fast 或 service_tier: batch。实际 Messages 调用按上游 usage.speed 结算；Batch 仅用于异步批处理费率试算，当前同步接口不执行 Batch。"}</p>}{<FieldLabel label={"试算 token JSON"}>{<textarea className={"w-full rounded border p-2 font-mono text-xs"} rows={2} value={_} onChange={P => b(P.target.value)} />}</FieldLabel>}{<ConsoleButton size={"sm"} disabled={!m.billing_expression.trim()} onClick={async () => {
+                            }} placeholder={'v1:len <= 100000 ? tier("standard", p*2+c*10) : tier("long", p*4+c*20)'} />}</FieldLabel>}{<p className={"text-xs text-[var(--ink-3)]"}>{"表达式独立决定价格，单价单位为美元/百万 token。p 为未缓存输入，c 为输出，cr 为缓存读，cc 为缓存写总量，cc1h 为其中 1h 部分，5m 写量应使用 cc-cc1h；len 保留现有表达式长度规则。支持条件判断、min/max 和白名单参数 speed、service_tier、stream、output_config.effort、thinking.type。"}</p>}{m.model_pattern === "claude-fable-5-2" && <p className={"text-xs text-[var(--ink-3)]"}>{"Fable 5.2 表格单价为 Standard；内置表达式包含 Fast×2、Batch×0.5，且两者互斥。试算可在 JSON 的 request 中填写 speed: fast 或 service_tier: batch。实际 Messages 调用按上游 usage.speed 结算；Batch 仅用于异步批处理费率试算，当前同步接口不执行 Batch。"}</p>}{<FieldLabel label={"试算 token JSON"}>{<textarea className={"w-full rounded border p-2 text-xs"} rows={2} value={_} onChange={P => b(P.target.value)} />}</FieldLabel>}{<ConsoleButton size={"sm"} disabled={!m.billing_expression.trim()} onClick={async () => {
                             try {
                                 const P = JSON.parse(_),
                                     I = await invoicesResources.createModelPricingPreview<{cost: number | string;tier?: string | null}>({
@@ -231,7 +231,7 @@ function ModelPricingPage() {
                             } catch (P) {
                                 j((P as {message?: string} | null)?.message ?? "试算失败")
                             }
-                        }}>{"试算表达式"}</ConsoleButton>}{y && <p className={"text-xs"}>{y}</p>}</section>}{<section className={"space-y-3"}>{<div className={"text-[12px] font-medium text-[var(--ink)]"}>{"模型能力"}</div>}{<div className={"grid grid-cols-1 gap-3 sm:grid-cols-2"}>{<FieldLabel label={"模型 Pattern"}>{<ConsoleInput value={m.model_pattern} disabled={!!o} onChange={P => M(P.target.value)} placeholder={"claude-sonnet-4-6"} />}</FieldLabel>}{<div className={"flex items-end pb-1"}>{<ConsoleToggle label={"支持 Effort"} checked={m.effort_enabled} onChange={P => G(P.target.checked)} />}</div>}{<FieldLabel label={"支持等级"} className={"sm:col-span-2"}>{<div className={"flex min-h-8 flex-wrap items-center gap-3"}>{KT.map(P => <ConsoleCheckbox label={P} disabled={!m.effort_enabled} checked={m.effort_levels.includes(P)} onChange={I => R(P, I.target.checked)} key={P} />)}</div>}</FieldLabel>}{<FieldLabel label={"缺省 Effort"}>{<ConsoleSelect disabled={!m.effort_enabled || m.effort_levels.length === 0} value={m.default_effort ?? ""} onChange={P => {
+                        }}>{"试算表达式"}</ConsoleButton>}{y && <p className={"text-xs"}>{y}</p>}</section>}{<section className={"space-y-3"}>{<div className={"text-[13px] font-medium text-[var(--ink)]"}>{"模型能力"}</div>}{<div className={"grid grid-cols-1 gap-3 sm:grid-cols-2"}>{<FieldLabel label={"模型 Pattern"}>{<ConsoleInput value={m.model_pattern} disabled={!!o} onChange={P => M(P.target.value)} placeholder={"claude-sonnet-4-6"} />}</FieldLabel>}{<div className={"flex items-end pb-1"}>{<ConsoleToggle label={"支持 Effort"} checked={m.effort_enabled} onChange={P => G(P.target.checked)} />}</div>}{<FieldLabel label={"支持等级"} className={"sm:col-span-2"}>{<div className={"flex min-h-8 flex-wrap items-center gap-3"}>{KT.map(P => <ConsoleCheckbox label={P} disabled={!m.effort_enabled} checked={m.effort_levels.includes(P)} onChange={I => R(P, I.target.checked)} key={P} />)}</div>}</FieldLabel>}{<FieldLabel label={"缺省 Effort"}>{<ConsoleSelect disabled={!m.effort_enabled || m.effort_levels.length === 0} value={m.default_effort ?? ""} onChange={P => {
                                     const I = P.target.value || null;
                                     x($ => ({
                                         ...$,
@@ -241,7 +241,7 @@ function ModelPricingPage() {
                                 }}>{<option value={""}>{"不设置"}</option>}{m.effort_levels.map(P => <option value={P} key={P}>{P}</option>)}</ConsoleSelect>}</FieldLabel>}{<div className={"flex items-end pb-1"}>{<ConsoleToggle label={"缺失时自动补齐"} disabled={!m.effort_enabled || !m.default_effort} checked={m.inject_default_effort} onChange={P => x({
                                     ...m,
                                     inject_default_effort: P.target.checked
-                                })} />}</div>}</div>}</section>}{<section className={"space-y-3 border-t border-[var(--rule)] pt-4"}>{<div className={"text-[12px] font-medium text-[var(--ink)]"}>{"模型价格"}</div>}{<div className={"grid grid-cols-1 gap-3 sm:grid-cols-2"}>{<FieldLabel label={"生效日"}>{<ConsoleInput type={"date"} value={m.effective_from} onChange={P => x({
+                                })} />}</div>}</div>}</section>}{<section className={"space-y-3 border-t border-[var(--rule)] pt-4"}>{<div className={"text-[13px] font-medium text-[var(--ink)]"}>{"模型价格"}</div>}{<div className={"grid grid-cols-1 gap-3 sm:grid-cols-2"}>{<FieldLabel label={"生效日"}>{<ConsoleInput type={"date"} value={m.effective_from} onChange={P => x({
                                     ...m,
                                     effective_from: P.target.value
                                 })} />}</FieldLabel>}{<FieldLabel label={"Input / MTok"}>{<ConsoleInput type={"number"} min={"0"} step={"0.0001"} disabled={!!m.billing_expression.trim()} value={m.input_mtok} onChange={P => x({
