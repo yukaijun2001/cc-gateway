@@ -11,6 +11,7 @@ import { SegmentedControl, FieldLabel, ConsoleInput, ConsoleSelect, ConsoleBadge
 import { GroupBadge } from '../../components/group-badge.tsx';
 import { FirstContentDiagnostics } from '../request-logs.tsx';
 import { RequestDetailNotice, requestDetailEmptyLabel } from './request-detail-notice.tsx';
+import { RequestLogError } from './request-log-error.tsx';
 export function createAdminLogsPage({At,Tf}: AdminLogsDependencies) {
 const rre: Record<string,string> = {response:"读取上游响应",request:"出站请求连接",eof:"上游结束时校验",client:"客户端主动断开"};
 const Jv = (e:unknown) => typeof e === "number" && Number.isFinite(e) ? `${e.toLocaleString()} ms` : "未记录";
@@ -407,7 +408,7 @@ function bre() {
             key: "error",
             header: "错误",
             className: "max-w-[280px]",
-            render: Z => <span className={"block truncate text-[var(--err)]"} title={Z.error_message || ""}>{Z.error_message ? fre(Z.error_message, 60) : <span className={"text-[var(--ink-3)]"}>{"-"}</span>}</span>
+            render: Z => <RequestLogError message={Z.error_message} copyText={Tf} />
         }];
     return <div className={"max-w-[1440px] mx-auto p-4 md:p-6 space-y-5"}>{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[24px] font-semibold text-[var(--ink)]"}>{"请求日志"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"按时间查看请求记录、状态、延迟与入/出站完整报文。"}</p>}</div>}{<ConsoleCheckbox className={"shrink-0 whitespace-nowrap"} label={"自动刷新"} checked={N} onChange={Z => S(Z.target.checked)} />}</header>}{<div className={"flex flex-col md:flex-row gap-4 md:gap-6"}>{<aside className={"w-full md:w-[300px] md:shrink-0 md:self-start md:sticky md:top-4 border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-4 text-[13px] rounded-2xl shadow-[var(--shadow-xs)] md:max-h-[calc(100vh-2rem)] md:overflow-y-auto"}>{<button type={"button"} className={"md:hidden w-full flex items-center justify-between text-[var(--ink-2)]"} onClick={() => a(Z => !Z)} aria-expanded={i}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"过滤条件"}</span>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{i ? "收起 ▴" : "展开 ▾"}</span>}</button>}{<h3 className={"hidden md:block text-[12px] text-[var(--ink-3)]"}>{"过滤条件"}</h3>}{<div className={`${i?"flex":"hidden"} md:flex flex-col gap-4`}>{<FieldLabel label={"搜索"}>{<ConsoleInput value={e.search} onChange={Z => t(le => ({
                                 ...le,
