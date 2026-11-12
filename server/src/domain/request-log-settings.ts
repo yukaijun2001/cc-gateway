@@ -9,6 +9,29 @@ export const DEFAULT_REQUEST_LOG_CATEGORIES = Object.freeze({
   record_message_requests: true,
 });
 
+export const REQUEST_LOG_DETAIL_MODES = ['basic', 'always', 'errors_only', 'errors_only_no_success', 'full'] as const;
+export type RequestDetailMode = typeof REQUEST_LOG_DETAIL_MODES[number];
+export const DEFAULT_REQUEST_LOG_DETAIL_MODE: RequestDetailMode = 'always';
+
+export function isRequestDetailMode(value: unknown): value is RequestDetailMode {
+  return typeof value === 'string' && (REQUEST_LOG_DETAIL_MODES as readonly string[]).includes(value);
+}
+
+/** Unset uses the product default; explicit modes are retained. A broken or
+ * unreadable setting must never turn detailed content capture on implicitly. */
+export async function readRequestDetailConfiguration(store: { collection(name: string): Promise<Array<Record<string, unknown>>> }) {
+  try {
+    const rows = await store.collection('settings');
+    const saved = rows.find(row => row?.key === 'request_log_detail_mode');
+    const valid = saved !== undefined && isRequestDetailMode(saved.value);
+    const mode: RequestDetailMode = valid ? saved.value as RequestDetailMode : saved ? 'basic' : DEFAULT_REQUEST_LOG_DETAIL_MODE;
+    const source = valid ? 'setting' : saved ? 'invalid' : 'default';
+    return { mode, source, ...normalizeRequestLogCategories(rows.find(row => row?.key === 'request_log_categories')?.value) };
+  } catch {
+    return { mode: 'basic' as RequestDetailMode, source: 'unavailable', ...normalizeRequestLogCategories() };
+  }
+}
+
 function bool(value: unknown, fallback = false) {
   if (value === true || value === "true" || value === "1" || value === 1) return true;
   if (value === false || value === "false" || value === "0" || value === 0) return false;

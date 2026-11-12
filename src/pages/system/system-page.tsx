@@ -90,7 +90,7 @@ function SystemPage() {
                 Wa = configText(wa, gp);
             it(Wa), xt(Wa), ht((wa == null ? void 0 : wa.updated_at) ?? null);
             const Ii = ut.find(rr => rr.key === "request_log_detail_mode"),
-                Pu = OP(configText(Ii, cS));
+                Pu = Ii ? OP(configText(Ii, "basic")) : cS;
             rt(Pu), Yt(Pu), at((Ii == null ? void 0 : Ii.updated_at) ?? null);
             const Fi = ut.find(rr => rr.key === "request_log_retention_days"),
                 Ec = configText(Fi, hp);

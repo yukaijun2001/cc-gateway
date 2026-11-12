@@ -7,16 +7,19 @@
  * `cny_to_usd_rate` as a decimal. Object-valued rows were never produced by the
  * UI: they come from probes that PUT an empty body to a key path.
  *
- * Reads normalize an object/array/null back to the documented default; writes
- * to a known scalar key reject non-scalar values so the state cannot regress.
+ * Reads normalize an object/array/null back to the documented default (detail
+ * capture falls back to basic); writes to a known scalar key reject non-scalar
+ * values so the state cannot regress.
  */
+
+import { DEFAULT_REQUEST_LOG_DETAIL_MODE } from './request-log-settings.js';
 
 /** Defaults match the constants in the shipped system component. */
 export const SCALAR_SETTING_DEFAULTS = Object.freeze({
   cny_to_usd_rate: "1.0",
   prebill_usd: "0.025",
   client_quota_5h_limit_percent: "100",
-  request_log_detail_mode: "basic",
+  request_log_detail_mode: DEFAULT_REQUEST_LOG_DETAIL_MODE,
   request_log_retention_days: "0",
   usage_refresh_enabled: "true",
   usage_refresh_interval_minutes: "10",
@@ -59,6 +62,7 @@ export function isScalarSettingValue(value: unknown) {
  */
 export function normalizeSettingValue(key: unknown, value: unknown): unknown {
   if (!isScalarSetting(key)) return value;
+  if (key === 'request_log_detail_mode' && (value == null || typeof value === 'object')) return 'basic';
   if (value === null || value === undefined) return SCALAR_SETTING_DEFAULTS[key];
   if (typeof value !== "object") return value;
   return SCALAR_SETTING_DEFAULTS[key];

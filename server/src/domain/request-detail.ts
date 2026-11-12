@@ -1,9 +1,10 @@
 import type { IncomingMessage } from 'node:http';
 import type { GatewayRecord, GatewayRow, GatewayStore } from './claude-gateway-contracts.js';
+import { readRequestDetailConfiguration } from './request-log-settings.js';
+import type { RequestDetailMode } from './request-log-settings.js';
+export type { RequestDetailMode } from './request-log-settings.js';
 
 export const REQUEST_DETAIL_FIELDS = ['request_headers_in', 'request_headers_out', 'request_body', 'request_body_out', 'response_headers', 'response_body', 'upstream_attempts'] as const;
-export type RequestDetailMode = 'basic' | 'always' | 'errors_only' | 'errors_only_no_success' | 'full';
-const MODES = new Set(['basic', 'always', 'errors_only', 'errors_only_no_success', 'full']);
 const secretKey = /^(?:authorization|proxy[-_]authorization|cookie|set[-_]cookie|x[-_]api[-_]key|api[-_]key|access[-_]token|refresh[-_]token|session[-_]key|password|passwd|secret|client[-_]secret|token|.*_enc|x-account-runtime-.*token|x-runtime-proxy|x-runtime-tls-profile|x-csrf-token|x-auth-token)$/i;
 const record = (value: unknown): value is GatewayRecord => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -154,15 +155,7 @@ export class RequestDetailCapture {
   }
 }
 export async function createRequestDetailCapture(store: GatewayStore, req: IncomingMessage, payload: GatewayRecord, traceId: string, category: string): Promise<RequestDetailCapture> {
-  let mode: RequestDetailMode = 'basic', enabled = true;
-  try {
-    const rows = await store.collection('settings');
-    const raw = rows.find(row => row.key === 'request_log_detail_mode')?.value;
-    if (MODES.has(String(raw))) mode = raw as RequestDetailMode;
-    const categories = rows.find(row => row.key === 'request_log_categories')?.value;
-    const key = category === 'derived' ? 'record_derived_requests' : 'record_message_requests';
-    if (record(categories) && [false, 'false', 0, '0'].includes(categories[key] as string | number | boolean)) enabled = false;
-    if (!enabled) mode = 'basic';
-  } catch { /* unavailable settings must never enable detailed content capture */ }
-  return new RequestDetailCapture(mode, req, payload, traceId, enabled);
+  const configuration = await readRequestDetailConfiguration(store);
+  const enabled = category === 'derived' ? configuration.record_derived_requests : configuration.record_message_requests;
+  return new RequestDetailCapture(enabled ? configuration.mode : 'basic', req, payload, traceId, enabled);
 }

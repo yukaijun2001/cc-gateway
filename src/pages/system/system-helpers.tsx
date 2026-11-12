@@ -20,7 +20,7 @@ const SP = {
     },
     oS = ["magic_code", "password_login", "password_register"],
     Nne = [1, 2, 4, 8, 12, 16, 24, 32, 48, 64],
-    cS = "basic",
+    cS = "always",
     hp = "0",
     uS = 3650,
     s1 = !0,
@@ -207,7 +207,7 @@ function DP(e:unknown) {
 }
 
 function OP(e:unknown) {
-    return e === "errors_only" || e === "errors_only_no_success" || e === "basic" || e === "always" || e === "full" ? e : cS
+    return e === "errors_only" || e === "errors_only_no_success" || e === "basic" || e === "always" || e === "full" ? e : "basic"
 }
 
 function cu(e:unknown, t:boolean) {
