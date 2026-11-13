@@ -258,7 +258,12 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
   const displayedClient = logIdentity('client_name', 'client_name', "SELECT COALESCE(name, '') FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')");
   const displayedAccount = logIdentity(null, 'oauth_account_name', "SELECT COALESCE(name, email, '') FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')");
   const groupExpression = `COALESCE(NULLIF(group_id::text, ''), NULLIF(extras->>'selected_group_id', ''), NULLIF(extras->>'group_id', ''), (SELECT group_id::text FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')), (SELECT COALESCE(group_id::text, (SELECT group_id::text FROM oauth_account_groups WHERE parent_id = oauth_accounts.id ORDER BY ordinal LIMIT 1)) FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')))`;
-  const statusCode = `COALESCE(status_code, CASE WHEN extras ? 'response_status' THEN (extras->>'response_status')::bigint WHEN extras ? 'status_code' THEN (extras->>'status_code')::bigint END)`;
+  // Cast legacy aliases independently: blank, nonnumeric and oversized JSON
+  // values must not break the entire request history query.
+  const legacyStatus = (field: string) => `CASE WHEN btrim(extras->>'${field}') ~ '^[1-9][0-9]{2}$' THEN btrim(extras->>'${field}')::integer END`;
+  const legacyStatuses = ['response_status', 'status_code', 'statusCode'].map(legacyStatus);
+  const typedStatus = `CASE WHEN status_code BETWEEN 100 AND 999 THEN status_code END`;
+  const statusCode = `COALESCE(${typedStatus}, ${legacyStatuses.join(', ')})`;
   const rowStatus = `lower(COALESCE(status, extras->>'status', ''))`;
   const cancellation = `(${rowStatus} = 'cancelled' OR lower(COALESCE(extras->>'stream_terminal_state', '')) = 'client_cancelled' OR lower(COALESCE(block_reason, error_message, extras->>'error_code', '')) IN ('client_cancelled', 'client_disconnected') OR ${statusCode} = 499)`;
   const blocked = `(NOT ${cancellation} AND (blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR lower(COALESCE(block_source, '')) = 'gw'))`;
@@ -276,8 +281,8 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
   if (filters.traceId) add(`COALESCE(trace_id, extras->>'trace_id', '') = ${marker()}`, filters.traceId);
   if (filters.responseStatus != null && filters.responseStatus !== '') add(`${statusCode}::text = ${marker()}`, String(filters.responseStatus));
   if (filters.status === 'account_failure_history') {
-    const legacyStatus = `CASE WHEN COALESCE(extras->>'response_status', extras->>'statusCode', '') ~ '^\\d+$' THEN COALESCE(extras->>'response_status', extras->>'statusCode')::bigint END`;
-    clauses.push(`(NULLIF(extras->>'account_failure_history_cleared_at', '') IS NULL AND (${statusCode} >= 400 OR ${legacyStatus} >= 400 OR ${cancellation} OR blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR ${rowStatus} IN ('error', 'failed', 'cancelled', 'blocked') OR lower(COALESCE(extras->>'stream_terminal_state', '')) IN ('failed', 'upstream_error', 'adapter_error', 'incomplete', 'client_cancelled')))`);
+    const failedStatus = [typedStatus, ...legacyStatuses].map(status => `${status} >= 400`).join(' OR ');
+    clauses.push(`(NULLIF(extras->>'account_failure_history_cleared_at', '') IS NULL AND (${failedStatus} OR ${cancellation} OR blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR ${rowStatus} IN ('error', 'failed', 'cancelled', 'blocked') OR lower(COALESCE(extras->>'stream_terminal_state', '')) IN ('failed', 'upstream_error', 'adapter_error', 'incomplete', 'client_cancelled')))`);
   }
   else if (filters.status === 'cancelled') clauses.push(cancellation);
   else if (filters.status === 'blocked') clauses.push(blocked);

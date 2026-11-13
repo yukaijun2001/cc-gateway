@@ -1,5 +1,5 @@
 import type { BackendRecord, BackendRepository, BackendState } from '../services/backend-contracts.js';
-import { isFailedAccountRequest, normalizeRequestOutcome } from './request-outcome.js';
+import { isFailedAccountRequest, normalizeRequestOutcome, requestStatusCode } from './request-outcome.js';
 import { safeRequestDetail } from './request-detail.js';
 import { makeId } from './schema.js';
 
@@ -31,7 +31,7 @@ export async function accountFailureHistory(store: BackendRepository, accountId:
       let reason = message(row);
       if (!reason && store.requestLogDetail && typeof row.id === 'string') reason = message(await store.requestLogDetail(row.id) ?? row);
       reason ??= text(row.block_reason, row.error_code, row.stream_error_code);
-      const status = Number(row.response_status ?? row.status_code ?? row.statusCode) || null;
+      const status = requestStatusCode(row);
       const fallback = `${status ? `HTTP ${status}：` : ''}历史记录未保存详细原因`;
       const safe = safeRequestDetail(reason ?? fallback, 16384).value;
       const savedMessage = typeof safe === 'string' ? safe : JSON.stringify(safe);
