@@ -234,7 +234,7 @@ const accountOptionWarnings: Record<string, string> = {
     "validate.aggressiveDisguise": "调用方提供有效非空 system 时原样使用，不追加 Claude Code 身份提示；缺省或空内容才使用网关模板。工具列表保留调用方注册的工具；其他请求兼容处理继续按策略生效。",
     "validate.forceDisguiseNonCC": '跳过 baseline 拒非 CC 校验,但强制走 disguiseBody 全套清洗。旧用法通常搭配 aggressive/canonicalize,会牺牲部分工具语义。Hermes / ZIOS / OpenClaw / OpenCode 这类客户端优先使用"第三方 App 兼容（保留工具）"，并按需配置 Tools 名兼容改写。',
     "validate.normalizeTemperature": "temperature 规整到 CC 真实分布:thinking active (enabled/adaptive) → 删 temperature;否则 → temperature=1。让 IDE agent (Roo Code / Cline 等默认 temperature=0) 的请求经修正后命中 agentic_*_t1_like profile,自动通过 shape 校验。OAuth 通道默认开,APIKEY 通道默认关 (透传客户端原值)。关闭后 OAuth 通道客户端发 temperature≠1 会被 shape 校验拦下 (unknown_messages_shape)。",
-    "validate.strictContract": "默认关闭。调用方非空 system 在所有模式下均优先原样使用，缺省才使用网关模板。开启严格契约后，temperature/top_p/top_k、thinking、tool_choice、max_tokens、cache_control 和 anthropic-version 不再自动规整；兜底 system 不注入缓存断点，由上游校验。“移除 metadata”“截断 tool_use 后多余块”“思考历史策略”仍按各自开关执行。",
+    "validate.strictContract": "默认关闭。绑定模板的账号始终发送网关模板 system，不使用调用方 system，与本开关无关。开启严格契约后，temperature/top_p/top_k、thinking、tool_choice、max_tokens、cache_control 和 anthropic-version 不再自动规整；兜底 system 不注入缓存断点，由上游校验。“移除 metadata”“截断 tool_use 后多余块”“思考历史策略”仍按各自开关执行。",
     "validate.model": "关闭后,任意模型字段会被透传,可能触发账户限制",
     "clean.ccHeaders": "OAuth 启用清洗会剥掉自己的 CC 伪装头,反而暴露身份",
     "clean.ccBetaFlags": "同上",
