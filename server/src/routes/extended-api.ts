@@ -13,6 +13,7 @@ import { accountCostWindows, accountConsoleView, accountDetailDto, accountDetail
 import { hashPassword } from '../services/backend-service.js';
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from '../domain/oauth-token-import.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
+import { accountFailureHistory, clearAccountFailureHistory } from '../domain/account-failure-history.js';
 import { createPkcePair, oauthAuthorizeUrl, oauthExchange, oauthIdentity, oauthRefresh, sealSecret, requestJson } from '../domain/integrations.js';
 import { vendorOwnerIds } from '../domain/vendor-scope.js';
 import { assignVendorsToAgent, createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from '../domain/vendor-identities.js';
@@ -338,7 +339,6 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  const canSeePolicy=accountPolicyVisible(user);
  const view=accountConsoleView(publicOAuthAccount(account),rows,templates);
  if(isAccountPoolObserver(user)) view.can_manage=false;
- const recent_errors=rows.filter(v=>v.account_id===account.id&&((v.status_code as number)>=400||v.block_reason)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).slice(0,100);
  const shaped=canSeePolicy?view:hidePolicyFields(view);
  const account_: BackendRecord=accountDetailDto(shaped,account,{groups,templates,rows});
  // Policy scalars only exist for operators that may read the account policy;
@@ -356,7 +356,7 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
   account_policy_visible:canSeePolicy,
   cost_windows:accountCostWindows(account,rows),
   errors:Array.isArray(account.errors)?account.errors:[],
-  recent_errors,
+  recent_errors: [],
   skip_log:Array.isArray(account.skip_log)?account.skip_log:[],
   stats:(()=>{const s=accountDetailStats(shaped);if(canSeePolicy&&shaped.stats?.session_slots)s.session_slots=shaped.stats.session_slots;return s;})(),
   trend:Array.isArray(account.trend)?account.trend:[],
@@ -367,10 +367,11 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
 // (totals, cost windows, recent errors), so only those rows are read instead of
 // the complete request history of every account.
 async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null) {
- const [rows, templates, groups] = await Promise.all([
+ const [rows, templates, groups, failures] = await Promise.all([
   consoleUsageRows(store, { accountIds: [String(account.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
+  accountFailureHistory(store, String(account.id)),
  ]);
- return oauthDetail(account, rows, templates, user, groups);
+ return { ...oauthDetail(account, rows, templates, user, groups), ...failures };
 }
 
 async function oauthApi(ctx: ExtendedContext, p: string) {
@@ -928,6 +929,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   }
 
   const account = tail[0]! ? await store.get("oauthAccounts", tail[0]!) : null;
+  if (tail[1] === 'clear-failure-history' && !isAdmin(u) && !isVendor(u)) return error(res, 403, 'forbidden', 'Account history management requires an administrator');
   // 目标站的账号 404 是单键 `{"error":"Account not found"}`（不是
   // `{error:"not_found", message:"OAuth account not found"}`）。
   if (!account || account.deleted_at || !accountVisible(account, u, owners)) return json(res, 404, { error: "Account not found" });
@@ -988,7 +990,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
         if (segments === 2) return true;
         return segments === 3 && ["import", "si", "exchange"].includes(rest);
       }
-      if (["refresh", "refresh-usage", "pull-identity", "clear-error"].includes(action)) return method === "POST" && segments === 2;
+      if (["refresh", "refresh-usage", "pull-identity", "clear-error", "clear-failure-history"].includes(action)) return method === "POST" && segments === 2;
       return false;
     };
     if (!vendorAllowed(req.method, sub, tail[2]!, tail.length)) {
@@ -1122,6 +1124,15 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (tail[1]! === "clear-error" && req.method === "POST" && tail.length === 2) {
     const next = await store.update("oauthAccounts", account.id, x => clearAccountErrors(x, now()));
     return json(res, 200, { ok: true, account: publicOAuthAccount(next) });
+  }
+  if (tail[1] === 'clear-failure-history' && req.method === 'POST' && tail.length === 2) {
+    if ((await readOAuthJson()).confirm !== true) return error(res, 400, 'confirmation_required', '请确认清空本账号的失败历史展示；完整请求日志和计费用量仍会保留');
+    const result = await store.transact(state => {
+      const current = state.oauthAccounts.find(row => row.id === account.id);
+      if (!current || current.deleted_at || !accountWritable(current, u, owners)) return null;
+      return clearAccountFailureHistory(state, String(account.id), u.id, now());
+    });
+    return result ? json(res, 200, result) : json(res, 404, { error: 'Account not found' });
   }
   if (tail[1]! === "inference-backend" && req.method === "POST") { const b = await readOAuthJson(); if (!isClaudeInferenceBackend(b.inference_backend)) return error(res, 400, "unsupported_inference_backend", "Claude runtime must be native or docker"); const next = await updateOAuthAccount(store, account.id, { inference_backend: String(b.inference_backend).toLowerCase(), auth_kind: "oauth" }); return json(res, 200, { ok: true, account: publicOAuthAccount(next) }); }
   if (tail[1]! === "disguise-template" && req.method === "DELETE") {

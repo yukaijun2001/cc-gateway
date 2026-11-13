@@ -275,7 +275,11 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
   if (filters.exactModel) add(`COALESCE(NULLIF(request_model, ''), NULLIF(extras->>'request_model', ''), NULLIF(model, ''), NULLIF(extras->>'model', '')) = ${marker()}`, filters.exactModel);
   if (filters.traceId) add(`COALESCE(trace_id, extras->>'trace_id', '') = ${marker()}`, filters.traceId);
   if (filters.responseStatus != null && filters.responseStatus !== '') add(`${statusCode}::text = ${marker()}`, String(filters.responseStatus));
-  if (filters.status === 'cancelled') clauses.push(cancellation);
+  if (filters.status === 'account_failure_history') {
+    const legacyStatus = `CASE WHEN COALESCE(extras->>'response_status', extras->>'statusCode', '') ~ '^\\d+$' THEN COALESCE(extras->>'response_status', extras->>'statusCode')::bigint END`;
+    clauses.push(`(NULLIF(extras->>'account_failure_history_cleared_at', '') IS NULL AND (${statusCode} >= 400 OR ${legacyStatus} >= 400 OR ${cancellation} OR blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR ${rowStatus} IN ('error', 'failed', 'cancelled', 'blocked') OR lower(COALESCE(extras->>'stream_terminal_state', '')) IN ('failed', 'upstream_error', 'adapter_error', 'incomplete', 'client_cancelled')))`);
+  }
+  else if (filters.status === 'cancelled') clauses.push(cancellation);
   else if (filters.status === 'blocked') clauses.push(blocked);
   else if (filters.status === 'success') clauses.push(`(NOT ${cancellation} AND NOT ${blocked} AND ${statusCode} >= 200 AND ${statusCode} < 400)`);
   else if (filters.status === 'error') clauses.push(`(NOT ${cancellation} AND (${blocked} OR ${statusCode} >= 400 OR ${rowStatus} = 'error' OR NULLIF(COALESCE(block_source, extras->>'block_source'), '') IN ('gw', 'up')))`);
