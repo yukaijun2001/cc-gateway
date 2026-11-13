@@ -5,6 +5,7 @@ import { priceModelUsage } from './default-model-pricing.js';
 import { liveGatewaySessions, liveGatewayLeases } from './gateway-sessions.js';
 import type { GatewayRow } from './claude-gateway-contracts.js';
 import { isBlockedRequest, normalizeRequestOutcome } from './request-outcome.js';
+import { personalRequestLogPage } from './personal-request-logs.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
 const num=(v: unknown)=>Number.isFinite(Number(v))?Number(v):0;
@@ -507,11 +508,9 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
   const captured=await replicaSummary(store,'usage',u);
   if(captured&&(url.searchParams.get('range')==='all'||(!hasRangeFilters&&!url.searchParams.has('range'))))return json(res,200,captured);
  }
- if(p==='/me/logs'){
-  const captured=await replicaSummary(store,'logs',u);
-  const requestedLimit=Number(url.searchParams.get('limit')||50);
-  if(captured&&!hasRangeFilters&&requestedLimit===50)return json(res,200,captured);
- }
+ // A saved summary may contain a cursor unrelated to persisted request logs.
+ // First and subsequent pages must use the same live source.
+ if(p==='/me/logs')return personalRequestLogPage(ctx, consoleLog);
  const params=url.searchParams;
  const range=params.get('range');
  const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null);
@@ -519,8 +518,7 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  const exact=params.get('created_at');
  const historySince=exact||since;
  const historyUntil=exact?new Date(Date.parse(exact)+999).toISOString():until;
- const logCursor=params.get('cursor_id')||params.get('cursor');
- const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:p==='/me/logs'?Math.max(1,Math.min(1000,Number(params.get('limit'))||100))+(logCursor?0:1):null,cursorAt:params.get('cursor_at'),cursorId:logCursor};
+ const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:null,cursorAt:params.get('cursor_at'),cursorId:params.get('cursor_id')||params.get('cursor')};
  const [allRows,accounts]=await Promise.all([consoleUsageRows(store,usageQuery),store.collection('oauthAccounts')]);
  const usageClientIds=new Map<unknown, unknown>();
  if(p==='/me/usage'){
@@ -545,14 +543,6 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  for(const [param,field] of [['client_id','client_id'],['model','request_model']] as [string, string][])if(params.get(param))rows=rows.filter(v=>(field==='model'?v.request_model||v.model:v[field])===params.get(param));
  if(params.get('owner_user_id'))rows=rows.filter(v=>ownerOf(v)===params.get('owner_user_id'));
  if(params.get('blocked')==='true')rows=rows.filter(isBlockedRequest);
- if(p==='/me/logs'){
-  // Logs are individual requests; imported usage aggregates are chart-only.
-  const rawLogs=store.historyWindow?await store.historyWindow('logs',usageQuery):await store.collection('logs');
-  const ids=new Set(rawLogs.map(v=>v.id));rows=rows.filter(v=>ids.has(v.id)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(b.id).localeCompare(String(a.id)));
-  const cursor=params.get('cursor_id')||params.get('cursor');if(cursor){const index=rows.findIndex(v=>v.id===cursor);if(index<0)return error(res,400,'invalid_cursor','日志游标已失效，请刷新');rows=rows.slice(index+1);}
-  const limit=Math.max(1,Math.min(1000,Number(params.get('limit'))||100));const items=rows.slice(0,limit);
-  return json(res,200,{items,cursor:rows.length>limit?{createdAt:items.at(-1)!.created_at,id:items.at(-1)!.id}:null});
- }
  const buckets=new Map<string, ConsoleUsageBucket>();const day=params.get('granularity')==='day'||['7d','30d'].includes(range as string),width=day?86400000:3600000;
  for(const row of rows){const timestamp=Date.parse((row.created_at) as string);if(!Number.isFinite(timestamp))continue;const t=new Date(Math.floor((timestamp+28800000)/width)*width-28800000).toISOString();const key=`${t}|${row.client_id}|${row.request_model}`;const bucket=buckets.get(key)||{t,timestamp:t,client_id:row.client_id??null,client_name:row.client_name||row.client_id||'Claude',model:row.request_model||row.model||'unknown',requests:0,request_count:0,count:0,tokens:0,total_tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,spend_usd:0,blocked:0};const sum=usageSummary([row]);for(const field of ['requests','tokens','input_tokens','output_tokens','cache_read','cache_write','cost'] as const)bucket[field]+=sum[field];bucket.blocked+=Number(isBlockedRequest(row));bucket.request_count=bucket.requests;bucket.count=bucket.requests;bucket.total_tokens=bucket.tokens;bucket.spend_usd=bucket.cost;buckets.set(key,bucket);}
  const projected = [...buckets.values()].map(v => ({

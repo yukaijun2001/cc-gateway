@@ -164,6 +164,7 @@ export interface HistoryQuery {
   userId?: string | null;
   clientId?: string | null;
   accountIds?: string[] | null;
+  unassignedUserId?: string | null;
   filters?: RequestLogFilters | null;
   limit?: number | null;
   cursorAt?: string | null;
@@ -173,6 +174,7 @@ export interface HistoryQuery {
 /** Filters are applied by SQL before LIMIT so a page of mixed statuses cannot
  * hide later matching rows. Text matches the displayed fallback identities. */
 export interface RequestLogFilters {
+  exactModel?: string | null;
   q?: string | null;
   userEmail?: string | null;
   clientName?: string | null;
@@ -228,13 +230,17 @@ export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usag
   add('client_id', query.clientId);
   if (query.accountIds) {
     const texts = next(query.accountIds), uuids = next(query.accountIds.filter(canonicalUuid));
-    clauses.push(`(account_id = ANY(${uuids}::uuid[]) OR oauth_account_id = ANY(${uuids}::uuid[]) OR (extras ? 'account_id' AND extras->>'account_id' = ANY(${texts}::text[])) OR (extras ? 'oauth_account_id' AND extras->>'oauth_account_id' = ANY(${texts}::text[])))`);
+    const unassigned = query.unassignedUserId ? ` OR (COALESCE(account_id::text, oauth_account_id::text, NULLIF(extras->>'account_id', ''), NULLIF(extras->>'oauth_account_id', '')) IS NULL AND COALESCE(user_id::text, extras->>'user_id') = ${next(query.unassignedUserId)}::text)` : '';
+    clauses.push(`(account_id = ANY(${uuids}::uuid[]) OR oauth_account_id = ANY(${uuids}::uuid[]) OR (extras ? 'account_id' AND extras->>'account_id' = ANY(${texts}::text[])) OR (extras ? 'oauth_account_id' AND extras->>'oauth_account_id' = ANY(${texts}::text[]))${unassigned})`);
   }
   if (!clauses.length) clauses.push('true');
   if (name === 'logs' && query.filters) requestLogFilterSql(query.filters, clauses, parameters);
   if (query.cursorAt || query.cursorId) {
     parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);
-    clauses.push(`((created_at, id) < ($${parameters.length - 1}::timestamptz, $${parameters.length}::uuid) OR ($${parameters.length - 1}::timestamptz IS NULL AND id::text < $${parameters.length}::text))`);
+    const at = `$${parameters.length - 1}`, id = `$${parameters.length}`;
+    clauses.push(canonicalUuid(query.cursorId)
+      ? `((created_at, id) < (${at}::timestamptz, ${id}::uuid) OR (${at}::timestamptz IS NULL AND id::text < ${id}::text))`
+      : `((created_at < ${at}::timestamptz OR created_at = ${at}::timestamptz AND id::text < ${id}::text) OR (${at}::timestamptz IS NULL AND id::text < ${id}::text))`);
   }
   // Callers pass `limit: null` to mean "no limit"; Number(null) is 0, which
   // would otherwise clamp to LIMIT 1 and drop every row but the newest.
@@ -266,6 +272,7 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
     const needle = `%${filters.model.toLowerCase()}%`;
     add(`(${logText('request_model', 'request_model')} LIKE ${marker()} OR ${logText('model', 'model')} LIKE ${marker(1)})`, needle, needle);
   }
+  if (filters.exactModel) add(`COALESCE(NULLIF(request_model, ''), NULLIF(extras->>'request_model', ''), NULLIF(model, ''), NULLIF(extras->>'model', '')) = ${marker()}`, filters.exactModel);
   if (filters.traceId) add(`COALESCE(trace_id, extras->>'trace_id', '') = ${marker()}`, filters.traceId);
   if (filters.responseStatus != null && filters.responseStatus !== '') add(`${statusCode}::text = ${marker()}`, String(filters.responseStatus));
   if (filters.status === 'cancelled') clauses.push(cancellation);
