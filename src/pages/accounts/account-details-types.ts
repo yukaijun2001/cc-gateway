@@ -11,7 +11,7 @@ import type { ArchiveAccountsDialogProps, RefreshTokenDialogProps, PolicyEditorP
 export interface DetailNotice { scope: string; tone: string; message: string }
 export type DetailOptions = AccountRequestOptions;
 export interface DetailProxy { id: string; name: string; bound_account_limit?: number; bound_account_count?: number; [key: string]: unknown }
-export interface DetailError { id?: string; trace_id?: string | null; created_at: string; request_model?: string | null; response_status?: number | null; block_reason?: string | null; block_source?: string | null; error_message?: string | null; reason?: string | null; stream_terminal_state?: string | null }
+export interface DetailError { id?: string; trace_id?: string | null; created_at: string; request_model?: string | null; response_status?: number | null; block_reason?: string | null; block_source?: string | null; error_message?: string | null; reason?: string | null; stream_terminal_state?: string | null; failure_history_source?: 'request_logs' | 'usage_records' }
 export interface DetailAccount extends AccountRecord {
   max_concurrent: number; max_rpm: number; max_tpm: number;
   options?: DetailOptions; docker_machine_auth_code?: string | null;

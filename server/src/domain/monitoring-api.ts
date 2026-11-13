@@ -18,6 +18,7 @@ import { isRequestDetailMode, readRequestDetailConfiguration } from './request-l
 import { consoleUsageRows } from "./console-data.js";
 import { withoutRequestDetail, extractRequestDetail, safeRequestDetail, requestDetailState } from './request-detail.js';
 import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
+import { preserveClearedFailureUsage } from './account-failure-history.js';
 import { getGatewayWorkers, setGatewayWorkers } from "./runtime-config.js";
 import { getKafkaRuntimeConfig, kafkaRuntimeStats, setKafkaRuntimeConfig } from "./kafka-runtime.js";
 import { DEFAULT_REQUEST_LOG_CATEGORIES, normalizeRequestLogCategories } from "./request-log-settings.js";
@@ -882,7 +883,18 @@ function requestLogMatches(row: MonitoringLog, filters: ReturnType<typeof reques
     && (!filters.blockReasons || filters.blockReasons.includes(String(row.block_reason || "")));
 }
 
-async function handleRequestLogs({ store, req, res, json, error, readJson, params }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore }) {
+async function handleRequestLogs({ store, req, res, json, error, readJson, params, actorId }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore; actorId: unknown }) {
+  if (req.method === 'DELETE') {
+    const deleted = await store.transact(state => {
+      const deleted = state.logs.length, at = nowIso();
+      preserveClearedFailureUsage(state, at);
+      state.logs = [];
+      state.auditLogs.push({ id: makeId(), actor_user_id: actorId ?? null, action: 'clear_request_logs', resource: 'request_logs',
+        details: { deleted, usage_records_retained: true }, created_at: at, updated_at: at });
+      return deleted;
+    });
+    return send(json, res, 200, { ok: true, deleted });
+  }
   const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 50)));
   const since = params.get("since") || params.get("created_at");
   const until = params.get("until");
@@ -904,11 +916,6 @@ async function handleRequestLogs({ store, req, res, json, error, readJson, param
   const items = rows.slice(0, limit).map(row => withoutRequestDetail(row));
   const next = rows.length > items.length && items.length ? { createdAt: items.at(-1)!.created_at, id: items.at(-1)!.id } : null;
   if (req.method === "GET") return send(json, res, 200, { logs: items, items, cursor: next });
-  if (req.method === "DELETE") {
-    const deleted = rows.length;
-    await store.transact((state) => { state.logs = []; return true; });
-    return send(json, res, 200, { ok: true, deleted });
-  }
   return fail(error, res, 405, "method_not_allowed", "Unsupported request log transition"), true;
 }
 
@@ -1833,7 +1840,7 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
   if (/^\/admin\/request-logs(?:\/|$)/.test(pathname) && u.role !== 'admin') return fail(error, res, 403, 'forbidden', 'Platform administrator role required'), true;
   const params = paramsOf(url);
   if (pathname === "/admin/metrics" && method === "GET") { await handleMetrics({ store, res, json, params }); return true; }
-  if (pathname === "/admin/request-logs" && (method === "GET" || method === "DELETE")) { await handleRequestLogs({ store, req, res, json, error, readJson, params }); return true; }
+  if (pathname === "/admin/request-logs" && (method === "GET" || method === "DELETE")) { await handleRequestLogs({ store, req, res, json, error, readJson, params, actorId: u.id }); return true; }
   if (/^\/admin\/request-logs\/[^/]+$/.test(pathname) && method === "GET") {
     const id = decodeURIComponent(pathname.split("/").pop()!);
     const raw = store.requestLogDetail ? await store.requestLogDetail(id) : (await collection(store, 'logs')).find(row => row.id === id || row.trace_id === id);
