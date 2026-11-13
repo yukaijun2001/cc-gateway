@@ -30,13 +30,16 @@ function visitContent(content: unknown, path: string, fn: (block: RecordValue, p
 
 // A mid-conversation system message must contain at least one block. An
 // empty one carries no instruction, so it is dropped rather than rejected.
+// An empty system message with output_config is a per-message effort change
+// and is kept.
 function emptySystemMessage(message: unknown) {
-  return object(message) && message.role === 'system' && (message.content === '' || Array.isArray(message.content) && message.content.length === 0);
+  return object(message) && message.role === 'system' && !Object.hasOwn(message, 'output_config')
+    && (message.content === '' || Array.isArray(message.content) && message.content.length === 0);
 }
 
-export function normalizeRequestProtocol(payload: RecordValue) {
+export function normalizeRequestProtocol(payload: RecordValue, { keepEmptySystem = false } = {}) {
   if (!object(payload) || !Array.isArray(payload.messages)) return;
-  const messages = payload.messages = payload.messages.filter(message => !emptySystemMessage(message));
+  const messages = payload.messages = keepEmptySystem ? payload.messages : payload.messages.filter(message => !emptySystemMessage(message));
   for (const [index, message] of messages.entries()) {
     if (!object(message)) continue;
     visitContent(message.content, `messages.${index}.content`, block => {

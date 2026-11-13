@@ -1,5 +1,5 @@
 export interface HeaderOverride { mode: string; value: string | null }
-export interface AccountValidationOptions { body: boolean; shape: boolean; shapeAutoComplete: boolean; aggressiveDisguise: boolean; forceDisguiseNonCC: boolean; normalizeTemperature: boolean; model: boolean; fastMode: boolean; [field: string]: unknown }
+export interface AccountValidationOptions { body: boolean; shape: boolean; shapeAutoComplete: boolean; aggressiveDisguise: boolean; forceDisguiseNonCC: boolean; normalizeTemperature: boolean; model: boolean; fastMode: boolean; strictContract?: boolean; [field: string]: unknown }
 export interface AccountCleanOptions {
  ccHeaders: boolean; ccBetaFlags: boolean; systemText: boolean; metadata: boolean; toolUseTrailing: boolean; capCacheControl: boolean;
  forceCacheTtl5m?: boolean; passthroughMaxTokens?: boolean; normalizeSystemToBlocks?: boolean; canonicalizeNonCCTools: boolean;

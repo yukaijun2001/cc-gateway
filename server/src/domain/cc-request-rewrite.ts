@@ -199,6 +199,20 @@ function templateSystem(template: RewriteTemplateView | null | undefined, accoun
   return rendered;
 }
 
+/** strictContract: the template prefix is still sent, then the caller's own
+ * system unchanged. Template blocks carry no cache markers, so cache counts
+ * follow only the breakpoints the caller set. */
+function strictSystem(template: RewriteTemplateView | null | undefined, account: RewriteRecord | null | undefined, payload: RewritePayloadView, options: NormalizedAccountOptions) {
+  const prefix = templateSystem(template, account, payload, options).map((block) => {
+    if (!isObject(block)) return block;
+    const { cache_control: _cache, ...rest } = block;
+    return rest;
+  });
+  const caller = typeof payload.system === "string" ? (payload.system ? [{ type: "text", text: payload.system }] : [])
+    : Array.isArray(payload.system) ? payload.system : [];
+  return [...prefix, ...caller];
+}
+
 function cleanThinking(payload: RewritePayloadView, policy: unknown) {
   if (!Array.isArray(payload?.messages) || policy === "preserve") return;
   for (const message of payload.messages) {
@@ -412,7 +426,12 @@ export function relocateMisplacedRequestFields(value: unknown, target: RewriteRe
         if (['tool_result', 'mcp_tool_result'].includes(String(block.type))) content(block.content);
       }
     };
-    for (const message of Array.isArray(target.messages) ? target.messages : []) if (isObject(message)) { hoist(message); content(message.content); }
+    for (const message of Array.isArray(target.messages) ? target.messages : []) if (isObject(message)) {
+      // {"role":"system","content":[],"output_config":{...}} is the official
+      // per-message effort change (mid-conversation-output-config beta).
+      if (message.role !== "system") hoist(message);
+      content(message.content);
+    }
     content(target.system);
   }
   if (isObject(value) && value !== target) sanitizeNestedRequestFields(target, value);
@@ -530,26 +549,29 @@ export function normalizeModelParameters(payload: RewritePayloadView) {
   }
 }
 
-// Body fields that the upstream only parses when their beta is present. The
-// CC template's anthropic-beta replaces the caller's, so an advisory field
-// whose beta is absent is dropped instead of failing the whole request.
-const BETA_GATED_OUTPUT_FIELDS = [["task_budget", "task-budgets-"]] as const;
+// Body features that the upstream only parses with their beta. The CC
+// template's anthropic-beta replaces the caller's header, and passthrough
+// sends none, so a beta the caller sent for a feature its body uses is
+// carried over. Without the caller's beta the upstream's own 400 is returned;
+// the field is never dropped.
+const BODY_FEATURE_BETAS: ReadonlyArray<readonly [string, (payload: RewritePayloadView) => boolean]> = [
+  ["task-budgets-", (payload) => isObject(payload.output_config) && Object.hasOwn(payload.output_config, "task_budget")],
+  ["mid-conversation-output-config-", (payload) => Array.isArray(payload.messages)
+    && payload.messages.some((message) => isObject(message) && message.role === "system" && Object.hasOwn(message, "output_config"))],
+];
 
-export function withoutUnavailableBetaFields<T>(payload: T, betaHeader: unknown): T {
-  if (!isObject(payload) || !isObject(payload.output_config)) return payload;
-  const betas = String(betaHeader ?? "").split(",").map((item) => item.trim());
-  const outputConfig = { ...payload.output_config };
-  let changed = false;
-  for (const [field, prefix] of BETA_GATED_OUTPUT_FIELDS) {
-    if (!Object.hasOwn(outputConfig, field) || betas.some((beta) => beta.startsWith(prefix))) continue;
-    delete outputConfig[field];
-    changed = true;
+export function withCallerFeatureBetas(headers: Record<string, string>, payload: unknown, inboundHeaders: RewriteRecord | null | undefined, blockedFlags: string[] = []) {
+  if (!isObject(payload)) return headers;
+  const raw = inboundHeaders?.["anthropic-beta"];
+  const caller = (Array.isArray(raw) ? raw.join(",") : String(raw ?? "")).split(",").map((item) => item.trim()).filter(Boolean);
+  const outbound = (headers["anthropic-beta"] ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+  const blocked = new Set(blockedFlags);
+  for (const [prefix, used] of BODY_FEATURE_BETAS) {
+    if (!used(payload as RewritePayloadView) || outbound.some((beta) => beta.startsWith(prefix))) continue;
+    outbound.push(...caller.filter((beta) => beta.startsWith(prefix) && !blocked.has(beta)));
   }
-  if (!changed) return payload;
-  const next: RewriteRecord = { ...payload };
-  if (Object.keys(outputConfig).length) next.output_config = outputConfig;
-  else delete next.output_config;
-  return next as T;
+  if (outbound.length) headers["anthropic-beta"] = [...new Set(outbound)].join(",");
+  return headers;
 }
 
 /** Copy of the request without thinking/redacted_thinking history, for the
@@ -658,8 +680,13 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   const canonical = Boolean(template) && Boolean(suppliedOptions ?? account?.options);
   const options = normalizeAccountOptions(suppliedOptions ?? account?.options ?? DEFAULT_ACCOUNT_OPTIONS);
   const body = clone(payload) as RewritePayloadView;
-  if (isObject(body)) relocateMisplacedRequestFields(body, body);
-  normalizeThinkingToolChoice(body);
+  // validate.strictContract (absent = off) keeps the caller's system after the
+  // template prefix and skips every automatic compatibility rewrite: sampling,
+  // thinking, tool_choice, max_tokens, cache markers, field relocation and
+  // anthropic-version reach the upstream unchanged, so its own 400s apply.
+  const strict = canonical ? options.validate.strictContract === true : false;
+  if (isObject(body) && !strict) relocateMisplacedRequestFields(body, body);
+  if (!strict) normalizeThinkingToolChoice(body);
   const mapping = new Map<string, string>();
   let restoreKeys = false;
   let mode = "passthrough";
@@ -671,13 +698,13 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
       // Templates describe a captured client; they are not an executor or the
       // registry of tools actually registered on this caller's computer.
       // Never advertise a template-only tool (including ToolSearch).
-      body.system = templateSystem(template, account, body, options);
-      applyThinkingContextManagement(body);
+      body.system = strict ? strictSystem(template, account, body, options) : templateSystem(template, account, body, options);
+      if (!strict) applyThinkingContextManagement(body);
     } else {
       mode = options.clean.thirdPartyAppCompat ? "third_party" : "canonical";
       if (options.clean.thirdPartyAppCompat) {
-        body.system = templateSystem(template, account, body, options);
-        applyThinkingContextManagement(body);
+        body.system = strict ? strictSystem(template, account, body, options) : templateSystem(template, account, body, options);
+        if (!strict) applyThinkingContextManagement(body);
         if (options.clean.thirdPartyToolNameRewrite !== false) {
           const rewritten = rewriteThirdPartyToolNames(body.tools);
           body.tools = rewritten.tools as RewritePayloadView["tools"];
@@ -689,7 +716,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
         for (const [from, to] of canonicalized.mapping) mapping.set(from, to);
         // Only names are aliased; JSON Schema and arguments stay client-owned.
       }
-      normalizeSystem(body, options);
+      if (!strict) normalizeSystem(body, options);
     }
     if (options.clean.metadata) delete body.metadata;
     cleanThinking(body, options.clean.thinkingHistoryPolicy);
@@ -698,24 +725,28 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
     reconcileToolReferences(body, mapping);
     // Historical tools no longer registered by the caller retain the existing
     // text fallback, without growing or changing the shared template.
-    if (mode === "aggressive") detachUnavailableToolReferences(body);
-    if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
-    if (options.clean.capCacheControl) capCacheControl(body);
-    normalizeTemperature(body, options);
+    if (mode === "aggressive" && !strict) detachUnavailableToolReferences(body);
+    if (!strict) {
+      if (options.clean.forceCacheTtl5m) forceCacheTtl5m(body);
+      if (options.clean.capCacheControl) capCacheControl(body);
+      normalizeTemperature(body, options);
+    }
   }
   if (!canonical) reconcileToolReferences(body);
-  normalizeRequestProtocol(body);
-  if (isObject(body)) relocateMisplacedRequestFields(body, body);
-  // Anthropic rejects this beta field at the public Messages API root too.
-  if (isObject(body)) delete body.safeguards;
+  normalizeRequestProtocol(body, { keepEmptySystem: strict });
+  if (isObject(body) && !strict) {
+    relocateMisplacedRequestFields(body, body);
+    // Anthropic rejects this beta field at the public Messages API root too.
+    delete body.safeguards;
+  }
   if (countTokens && isObject(body)) {
     const callerSuppliedMaxTokens = Object.hasOwn(payload ?? {}, "max_tokens");
     if (!callerSuppliedMaxTokens) delete body.max_tokens;
   }
   // Recover request fields before filling defaults. Otherwise a missing
   // top-level max_tokens becomes the model cap and hides the caller's value.
-  if (canonical && !countTokens) normalizeMaxTokens(body, options);
-  normalizeModelParameters(body);
+  if (canonical && !countTokens && !strict) normalizeMaxTokens(body, options);
+  if (!strict) normalizeModelParameters(body);
 
   const headers: Record<string, string> = {
     accept: "application/json",
@@ -724,6 +755,11 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   };
   if (canonical) applyHeaderOverrides(headers, options, inboundHeaders, true, template);
   cleanBeta(headers, options);
+  withCallerFeatureBetas(headers, body, inboundHeaders, options.clean.blockedAnthropicBetaFlags);
+  // The declared API version selects the upstream contract (2026-10-21
+  // rejects sampling parameters on every model); keep the caller's.
+  const callerVersion = inboundHeaders?.["anthropic-version"];
+  if (strict && typeof callerVersion === "string" && callerVersion.trim()) headers["anthropic-version"] = callerVersion.trim();
 
   // Claude Code stamps every request with a per-process session id. The
   // captured template carries the placeholder, which strips to an empty value;

@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
 import { DEFAULT_ACCOUNT_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions } from "./account-policy-templates.js";
-import { createSseRestorer, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withoutUnavailableBetaFields } from "./cc-request-rewrite.js";
+import { createSseRestorer, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withCallerFeatureBetas } from "./cc-request-rewrite.js";
 import { normalizeRequestProtocol, requestProtocolIssue } from './request-protocol.js';
 import { createRequestDetailCapture } from './request-detail.js';
 import { MESSAGES_BODY_LIMIT_BYTES } from './request-body-limit.js';
@@ -512,7 +512,7 @@ export class ClaudeGateway {
     };
   }
 
-  async upstream(account: GatewayRow, requestPayload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {}, onDispatch, method = 'POST', timeouts = this.timeouts }: UpstreamOptions = {}): Promise<UpstreamResult> {
+  async upstream(account: GatewayRow, payload: GatewayRecord, { signal, forceRefresh = false, endpoint = this.upstreamUrl, headers: requestHeaders = {}, onDispatch, method = 'POST', timeouts = this.timeouts }: UpstreamOptions = {}): Promise<UpstreamResult> {
     const selectedProxy = await this.accountProxy(account);
     if (!selectedProxy.ok) return { response: null, error: selectedProxy.error, status: 502 };
     const proxyUrl = selectedProxy.proxyUrl;
@@ -528,14 +528,12 @@ export class ClaudeGateway {
       "content-type": "application/json",
       ...accountUpstreamHeaders(requestHeaders),
       authorization: `Bearer ${token}`,
-      ...(requestPayload?.stream ? { "accept-encoding": "identity" } : {}),
+      ...(payload?.stream ? { "accept-encoding": "identity" } : {}),
     };
     if (!headers["anthropic-version"]) headers["anthropic-version"] = this.anthropicVersion;
     if (this.oauthBeta) {
       headers["anthropic-beta"] = headers["anthropic-beta"] ? `${headers["anthropic-beta"]}, ${this.oauthBeta}` : this.oauthBeta;
     }
-    // Checked against the final header, after template, overrides and OAuth beta.
-    const payload = method === "POST" ? withoutUnavailableBetaFields(requestPayload, headers["anthropic-beta"]) : requestPayload;
     onDispatch?.(headers, payload, endpoint);
     const controller = new AbortController();
     const onAbort = () => controller.abort(signal?.reason);
@@ -689,12 +687,19 @@ export class ClaudeGateway {
     }
     if (!template || (hasOptions && !options.canonicalCcMessages)) {
       const body = structuredClone(payload);
-      relocateMisplacedRequestFields(body, body);
-      normalizeThinkingToolChoice(body);
+      const strict = options.validate.strictContract === true;
+      if (!strict) {
+        relocateMisplacedRequestFields(body, body);
+        normalizeThinkingToolChoice(body);
+      }
       reconcileToolReferences(body);
-      normalizeRequestProtocol(body);
-      normalizeModelParameters(body);
-      return { payload: body, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough", rewritten: false };
+      normalizeRequestProtocol(body, { keepEmptySystem: strict });
+      if (!strict) normalizeModelParameters(body);
+      const headers: Record<string, string> = {};
+      const version = headerValue(inboundHeaders, "anthropic-version");
+      if (strict && typeof version === "string" && version.trim()) headers["anthropic-version"] = version.trim();
+      withCallerFeatureBetas(headers, body, inboundHeaders, options.clean.blockedAnthropicBetaFlags);
+      return { payload: body, headers, toolMapping: new Map(), restoreKeys: false, mode: "passthrough", rewritten: false };
     }
     return rewriteClaudeRequest({ payload, account, template, inboundHeaders, options, countTokens });
   }
