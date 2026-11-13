@@ -18,6 +18,7 @@ import { isRequestDetailMode, readRequestDetailConfiguration } from './request-l
 import { consoleUsageRows } from "./console-data.js";
 import { withoutRequestDetail, extractRequestDetail, safeRequestDetail, requestDetailState } from './request-detail.js';
 import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
+import { withRequestErrorDiagnostics } from './upstream-error-diagnostics.js';
 import { preserveClearedFailureUsage } from './account-failure-history.js';
 import { getGatewayWorkers, setGatewayWorkers } from "./runtime-config.js";
 import { getKafkaRuntimeConfig, kafkaRuntimeStats, setKafkaRuntimeConfig } from "./kafka-runtime.js";
@@ -354,7 +355,7 @@ function rowTime(row: MonitoringRow) {
 }
 
 function normalizedLog(row: MonitoringRow = {}): MonitoringLog {
-  row = normalizeRequestOutcome(row);
+  row = withRequestErrorDiagnostics(normalizeRequestOutcome(row));
   const status = numeric(row.response_status ?? row.status_code ?? row.statusCode, row.status === "success" ? 200 : 500);
   const blocked = bool(row.blocked, false) || row.block_source === "gw" || (!row.block_source && Boolean(row.block_reason));
   const source = row.block_source || (blocked ? "gw" : status >= 400 ? "up" : null);

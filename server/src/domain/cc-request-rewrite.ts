@@ -200,7 +200,8 @@ function templateSystem(template: RewriteTemplateView | null | undefined, accoun
   return rendered;
 }
 
-/** The default system is used only when the caller did not supply content. */
+/** Template-bound requests always send this system. Without a bound template
+ * it is used only when the caller did not supply content. */
 export function gatewayFallbackSystem(template: RewriteTemplateView | null | undefined, account: RewriteRecord | null | undefined, payload: RewritePayloadView, options: NormalizedAccountOptions) {
   const blocks = templateSystem(template ?? suppliedCcTemplatePayload() as RewriteTemplateView, account, payload, options);
   if (options.validate.strictContract !== true) return blocks;
@@ -682,9 +683,13 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   const options = normalizeAccountOptions(suppliedOptions ?? account?.options ?? DEFAULT_ACCOUNT_OPTIONS);
   const body = clone(payload) as RewritePayloadView;
   assertCallerSystem(body);
-  const callerSystem = hasCallerSystem(body) ? clone(body.system) : undefined;
+  // Template-bound (OAuth) requests send the gateway template system and drop
+  // the caller's: a system that does not open with the Claude Code identity
+  // is rejected upstream with 429 rate_limit_error "Error" and no rate-limit
+  // headers. Only unbound requests keep the caller's system.
+  const callerSystem = !canonical && hasCallerSystem(body) ? clone(body.system) : undefined;
   if (callerSystem === undefined) body.system = gatewayFallbackSystem(template, account, body, options);
-  // Caller system wins in every mode. validate.strictContract (absent = off)
+  // validate.strictContract (absent = off)
   // additionally skips automatic compatibility rewrites: sampling,
   // thinking, tool_choice, max_tokens, cache markers, field relocation and
   // anthropic-version reach the upstream unchanged, so its own 400s apply.

@@ -112,6 +112,9 @@ export class RequestDetailCapture {
     this.fields[key] = safe.value;
     if (safe.truncated) this.truncated.add(key);
   }
+  // Small diagnostics are retained even in basic mode, but must use the same
+  // known-credential masking as full request/response snapshots.
+  redactDiagnostics<T>(value: T): T { return safeRequestDetail(value, 32768, this.values).value as T; }
   select(account: GatewayRow, groupId: unknown, sessionId: string, mode: string, rewritten: boolean) {
     Object.assign(this.metadata, { oauth_account_name: account.name || account.email || account.id, selected_group_id: groupId || account.group_id || (Array.isArray(account.group_ids) ? account.group_ids[0] : null), session_key: sessionId, shape_profile_out: mode, shape_reason: { rewrite_mode: mode, rewritten }, inference_backend: account.inference_backend || 'native' });
   }

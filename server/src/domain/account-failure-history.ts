@@ -1,6 +1,7 @@
 import type { BackendRecord, BackendRepository, BackendState } from '../services/backend-contracts.js';
 import { isFailedAccountRequest, normalizeRequestOutcome, requestStatusCode } from './request-outcome.js';
 import { safeRequestDetail } from './request-detail.js';
+import { isGenericUpstreamMessage, withRequestErrorDiagnostics } from './upstream-error-diagnostics.js';
 import { makeId } from './schema.js';
 
 const object = (value: unknown): value is BackendRecord => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -83,18 +84,26 @@ export async function accountFailureHistory(store: BackendRepository, accountId:
   // with bounded concurrency instead of opening 100 database connections.
   for (let offset = 0; offset < rows.length; offset += 6) {
     errors.push(...await Promise.all(rows.slice(offset, offset + 6).map(async raw => {
-      const row = normalizeRequestOutcome(raw);
+      let row = normalizeRequestOutcome(raw);
       const historicalUsage = raw.failure_history_source === 'usage_records';
       let reason = message(historicalUsage ? raw : row);
-      if (!reason && !historicalUsage && store.requestLogDetail && typeof row.id === 'string') reason = message(await store.requestLogDetail(row.id) ?? row);
+      if ((!reason || isGenericUpstreamMessage(reason)) && !object(row.error_diagnostics) && !historicalUsage && store.requestLogDetail && typeof row.id === 'string') {
+        const detail = await store.requestLogDetail(row.id);
+        if (detail) {
+          row = normalizeRequestOutcome({ ...row, ...detail });
+          reason = message(row);
+        }
+      }
       reason ??= text(row.block_reason, row.error_code, row.stream_error_code);
       const status = requestStatusCode(row);
       const fallback = `${status ? `HTTP ${status}：` : ''}${historicalUsage ? '历史用量记录；原始请求日志未保留，详细原因无法恢复' : '历史记录未保存详细原因'}`;
-      const safe = safeRequestDetail(reason ?? fallback, 16384).value;
-      const savedMessage = typeof safe === 'string' ? safe : JSON.stringify(safe);
       const source = row.block_source || (status === 499 ? 'client' : historicalUsage ? null : row.blocked ? 'gw' : status && status >= 400 ? 'up' : null);
+      const diagnostic: BackendRecord = withRequestErrorDiagnostics({ ...row, block_source: source, error_message: reason ?? fallback });
+      const safe = safeRequestDetail(diagnostic.error_message ?? reason ?? fallback, 16384).value;
+      const savedMessage = typeof safe === 'string' ? safe : JSON.stringify(safe);
       return { id: row.id, trace_id: row.trace_id ?? null, created_at: row.created_at, request_model: row.request_model ?? row.model ?? null,
         response_status: status, block_source: source, block_reason: row.block_reason ?? row.error_code ?? null,
+        upstream_error_message: diagnostic.upstream_error_message ?? null, error_diagnostics: diagnostic.error_diagnostics ?? null,
         reason: savedMessage, error_message: savedMessage, stream_terminal_state: row.stream_terminal_state ?? null, failure_history_source: raw.failure_history_source };
     })));
   }

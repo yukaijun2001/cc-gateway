@@ -28,6 +28,7 @@ import { consoleLog, usageIdentity } from "../domain/console-data.js";
 import { normalizeRequestOutcome } from '../domain/request-outcome.js';
 import { withoutRequestDetail } from '../domain/request-detail.js';
 import { billingEvidenceFields } from '../domain/model-pricing-mode.js';
+import { withRequestErrorDiagnostics } from '../domain/upstream-error-diagnostics.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
 import { kafkaPublishEvent, openSecret, sealSecret } from "../domain/integrations.js";
 import QRCode from 'qrcode';
@@ -1476,7 +1477,7 @@ export class BackendService {
       ? await this.store.historyWindow("logs", { userId: isAdmin(actor) ? null : String(actor.id), clientId: options.client_id ? String(options.client_id) : null, since: options.since as string | null, until: options.until as string | null, limit: pageLimit + 1, cursorAt: options.cursor_at as string | null, cursorId: options.cursor_id ? String(options.cursor_id) : null })
       : await this.store.collection("logs");
     if (!isAdmin(actor)) logs = logs.filter((item) => item.user_id === actor.id);
-    logs = logs.map(normalizeRequestOutcome);
+    logs = logs.map(row => withRequestErrorDiagnostics(normalizeRequestOutcome(row)));
     if (options.client_id) logs = logs.filter((item) => item.client_id === options.client_id);
     if (String(options.blocked) === "true") logs = logs.filter((item) => item.blocked);
     if (options.since) logs = logs.filter((item) => (item.created_at as string) >= (options.since as string));

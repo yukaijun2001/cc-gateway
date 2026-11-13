@@ -348,7 +348,7 @@ export function RequestLogDetail({
             }), e.error_message && n.jsx(RequestLogField, {
                 label: "错误",
                 children: n.jsx("span", {
-                    className: "text-[13px] text-[var(--err)]",
+                    className: "text-[13px] text-[var(--err)] whitespace-pre-wrap break-all select-text",
                     children: e.error_message
                 })
             })]
