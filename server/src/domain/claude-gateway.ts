@@ -17,6 +17,7 @@ import { normalizeRequestProtocol, requestProtocolIssue } from './request-protoc
 import { createRequestDetailCapture } from './request-detail.js';
 import { createUpstreamErrorDiagnostics } from './upstream-error-diagnostics.js';
 import { MESSAGES_BODY_LIMIT_BYTES } from './request-body-limit.js';
+import { NEAR_LIMIT_PERCENT, accountCooldownUntil, accountUsagePressure, rateLimitCooldown, withCooldown } from './account-cooldown.js';
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
 import { FABLE_5_2_MODEL, type BillingModeEvidence } from './model-pricing-mode.js';
@@ -59,15 +60,21 @@ function accountHasCredential(account: GatewayRow) { return Boolean(tokenFromAcc
 
 /** Diagnose only inside the authenticated Key's account group. Never expose
  * account identities or relax group/model/state/credential restrictions. */
-function selectionCandidates(accounts: GatewayRow[], client: GatewayRecord, excludedId: string | null, modelAllowed: (account: GatewayRow) => boolean) {
+function selectionCandidates(accounts: GatewayRow[], client: GatewayRecord, excluded: ReadonlySet<string>, modelAllowed: (account: GatewayRow) => boolean, model = "") {
   const scoped = accounts.filter(account => isSupportedClaudeAccount(account) && !account.deleted_at && !account.archived_at
-    && account.id !== excludedId && accountMatchesModelClient(account, client));
+    && !excluded.has(String(account.id)) && accountMatchesModelClient(account, client));
   const activeRows = scoped.filter(account => statusOf(account) === 'active' && account.enabled !== false);
   const credentialRows = activeRows.filter(accountHasCredential);
-  const rows = credentialRows.filter(modelAllowed);
+  const modelRows = credentialRows.filter(modelAllowed);
+  // Accounts whose subscription window for this model is exhausted wait for
+  // the recorded reset instead of answering every new request with a 429.
+  const now = Date.now();
+  const cooling = modelRows.map(account => accountCooldownUntil(account, model, now)).filter((until): until is number => until !== null);
+  const rows = modelRows.filter(account => accountCooldownUntil(account, model, now) === null);
   const blockReason = !activeRows.length ? client.group_id ? 'group_no_active_accounts' : 'no_active_account'
-    : !credentialRows.length ? 'account_credentials_unavailable' : 'model_unavailable';
-  return { rows, unavailable: { account: null, reason: 'no_usable_account', blockReason, retryAfter: blockReason === 'model_unavailable' ? 60 : 5 } as AccountSelection };
+    : !credentialRows.length ? 'account_credentials_unavailable' : !modelRows.length ? 'model_unavailable' : 'account_quota_cooldown';
+  const retryAfter = blockReason === 'account_quota_cooldown' ? Math.max(1, Math.ceil((Math.min(...cooling) - now) / 1000)) : blockReason === 'model_unavailable' ? 60 : 5;
+  return { rows, unavailable: { account: null, reason: 'no_usable_account', blockReason, retryAfter } as AccountSelection };
 }
 const SELECTION_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   group_no_active_accounts: 'No enabled Claude OAuth account is assigned to this API key group. Check the key and account group bindings.',
@@ -77,6 +84,7 @@ const SELECTION_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   account_concurrency_exhausted: 'All eligible Claude accounts are at their in-flight concurrency limit. Retry after active requests finish.',
   session_slots_exhausted: 'All session slots for eligible Claude accounts are occupied by active requests. Retry after a session becomes idle.',
   model_probe_in_progress: 'Eligible Claude account capacity is temporarily reserved for model verification. Retry shortly.',
+  account_quota_cooldown: 'Every eligible Claude account in this API key group has reached its subscription usage limit for this model. Retry after the time in retry-after.',
 });
 function expiresAt(account: GatewayRow) {
   const raw = account?.token_expires_at || account?.access_token_expires_at;
@@ -368,8 +376,11 @@ export class ClaudeGateway {
     return Date.now() + Math.max(this.requestTimeoutFor(account), 60_000) + 30_000;
   }
 
-  async selectAccount(client: GatewayRecord = {}, excludedId: string | null = null, sessionId = "", model = ""): Promise<AccountSelection> {
+  async selectAccount(client: GatewayRecord = {}, excluded: string | readonly string[] | null = null, sessionId = "", model = ""): Promise<AccountSelection> {
     const callerSessionId = sessionId || randomUUID();
+    const excludedIds = new Set(excluded == null ? [] : typeof excluded === "string" ? [excluded] : excluded.map(String));
+    // Below the near-limit mark accounts are equivalent; above it they are used last.
+    const nearLimit = (account: GatewayRow) => Number(accountUsagePressure(account, model) >= NEAR_LIMIT_PERCENT);
     const modelAllowed = (account: GatewayRow) => !this.models.enabled || !model || modelCapabilityState(account, model) !== 'unsupported';
     const modelPriority = (account: GatewayRow) => Number(this.models.enabled && !!model && modelCapabilityState(account, model) === 'available');
     // Store-backed lease acquisition is the cross-container concurrency seam.
@@ -377,7 +388,7 @@ export class ClaudeGateway {
     // two gateway replicas cannot select the same account past its limit.
     if (typeof this.store.transact === "function") {
       const acquired = await this.store.transact((state) => {
-        const { rows, unavailable } = selectionCandidates(state.oauthAccounts || [], client, excludedId, modelAllowed);
+        const { rows, unavailable } = selectionCandidates(state.oauthAccounts || [], client, excludedIds, modelAllowed, model);
         if (!rows.length) return unavailable;
         for (const account of rows) {
           if (client.id) prepareGatewaySessions(account);
@@ -392,6 +403,8 @@ export class ClaudeGateway {
           if (capability) return capability;
           const sticky = Number(gatewaySessionCapacity(b, client, callerSessionId).existing) - Number(gatewaySessionCapacity(a, client, callerSessionId).existing);
           if (sticky) return sticky;
+          const pressure = nearLimit(a) - nearLimit(b);
+          if (pressure) return pressure;
           const concurrency = asInt(a.active_concurrency) - asInt(b.active_concurrency);
           if (concurrency) return concurrency;
           const ta = Date.parse(a.last_used_at || "") || 0; const tb = Date.parse(b.last_used_at || "") || 0;
@@ -414,19 +427,20 @@ export class ClaudeGateway {
       }
       return acquired;
     }
-    const { rows, unavailable } = selectionCandidates(await this.store.collection('oauthAccounts'), client, excludedId, modelAllowed);
+    const { rows, unavailable } = selectionCandidates(await this.store.collection('oauthAccounts'), client, excludedIds, modelAllowed, model);
     if (!rows.length) return unavailable;
     const available = rows.filter((account) => getActive(account) + modelDiscoveryReserved(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
       && gatewaySessionCapacity(account, client, callerSessionId).available);
     if (!available.length) return { account: null, reason: 'all_accounts_busy', blockReason: rows.some(account => modelDiscoveryReserved(account)) ? 'model_probe_in_progress'
       : rows.every(account => !gatewaySessionCapacity(account, client, callerSessionId).available) ? 'session_slots_exhausted' : 'account_concurrency_exhausted', retryAfter: 1 };
-    available.sort((a, b) => modelPriority(b) - modelPriority(a) || accountSort(a, b));
-    const priority = modelPriority(available[0]!);
-    const preferred = available.filter(account => modelPriority(account) === priority);
+    available.sort((a, b) => modelPriority(b) - modelPriority(a) || nearLimit(a) - nearLimit(b) || accountSort(a, b));
+    const priority = modelPriority(available[0]!), pressure = nearLimit(available[0]!);
+    const preferred = available.filter(account => modelPriority(account) === priority && nearLimit(account) === pressure);
     // Stable tie-breaker avoids every process choosing the same account after a restart.
     const min = getActive(preferred[0]);
     const ties = preferred.filter((x) => getActive(x) === min);
-    const sticky = preferred.find(account => gatewaySessionCapacity(account, client, callerSessionId).existing);
+    // As in the transactional path, a session's existing account outranks usage pressure.
+    const sticky = available.find(account => modelPriority(account) === priority && gatewaySessionCapacity(account, client, callerSessionId).existing);
     const account = sticky || ties[(roundRobin++) % ties.length] || available[0]!;
     setActive(account, getActive(account) + 1);
     if (client.id) {
@@ -620,6 +634,14 @@ export class ClaudeGateway {
       lease.expires_at = this.leaseExpiresAt(account);
       return current;
     });
+  }
+
+  async markAccountCooldown(account: GatewayRow, headers: Headers) {
+    const mark = rateLimitCooldown(headers, Date.now(), Number(account.cooldown_seconds ?? (account.policy as GatewayRecord | undefined)?.cooldown_seconds ?? 60));
+    if (!mark) return null;
+    try { await this.store.update("oauthAccounts", account.id, (old) => withTimestamps(withCooldown(old, mark) as GatewayRow, { create: false })); }
+    catch { /* scheduling hint only; the 429 is still returned or failed over */ }
+    return mark;
   }
 
   async logRequest(input: GatewayRecord) {
@@ -888,6 +910,8 @@ export class ClaudeGateway {
     let attempt = 0;
     let outbound: Omit<RewriteResult, "rewritten"> = { payload, headers: {}, toolMapping: new Map(), restoreKeys: false, mode: "passthrough" };
     let withoutThinking = false;
+    // Every account that already failed this request; failover never returns to one.
+    const tried = new Set<string>();
     try {
       for (;;) {
         const sessionId = selected.sessionId || requestSession;
@@ -905,7 +929,7 @@ export class ClaudeGateway {
           await this.models.observe(account, payload.model, code, body, { headers: response.headers }).catch(() => {});
           result.response = new Response(text, { status: response.status, headers: response.headers });
           if (classifyModelResult(code, body).state === 'unsupported' && attempt < this.maxRetries) {
-            const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
+            const replacement = await this.selectAccount(client, [...tried.add(String(account.id))], requestSession, payload.model);
             if (replacement.account) {
               result.cleanup?.();
               await switchAccount({ ...replacement, account: replacement.account }); attempt += 1;
@@ -929,8 +953,12 @@ export class ClaudeGateway {
         // A 429 without rate-limit headers rejects the request itself; other
         // accounts would reject it too, so it is neither retried nor failed over.
         const requestRejected = code === 429 && !accountRateLimited(result.response?.headers);
+        // A quota 429 records the window's reset on the account, so later
+        // requests skip it until then; retrying the same account is pointless.
+        const cooled = code === 429 && !requestRejected && !countTokens && result.response
+          ? await this.markAccountCooldown(account, result.response.headers) : null;
         if ((code === 401 || code === 429 && !requestRejected) && attempt < this.maxRetries) {
-          const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
+          const replacement = await this.selectAccount(client, [...tried.add(String(account.id))], requestSession, payload.model);
           if (replacement?.account) {
             await cancelResponse(result.response); result.cleanup?.();
             await switchAccount({ ...replacement, account: replacement.account });
@@ -944,14 +972,14 @@ export class ClaudeGateway {
         // budget, rather than repeatedly using the same unavailable proxy.
         // Never fall back to direct traffic or cross the Key's group boundary.
         if (!result.response && result.error === 'upstream_connect_timeout' && attempt < this.maxRetries && !controller.signal.aborted) {
-          const replacement = await this.selectAccount(client, account.id, requestSession, payload.model);
+          const replacement = await this.selectAccount(client, [...tried.add(String(account.id))], requestSession, payload.model);
           if (replacement.account) {
             result.cleanup?.();
             await switchAccount({ ...replacement, account: replacement.account }); attempt += 1;
             continue;
           }
         }
-        if ((!result.response || RETRYABLE_STATUS.has(code) && !requestRejected) && attempt < this.maxRetries && !controller.signal.aborted) { await cancelResponse(result.response); result.cleanup?.(); await sleep(retryDelay(attempt), undefined, { signal: controller.signal }); attempt += 1; continue; }
+        if ((!result.response || RETRYABLE_STATUS.has(code) && !requestRejected && !cooled) && attempt < this.maxRetries && !controller.signal.aborted) { await cancelResponse(result.response); result.cleanup?.(); await sleep(retryDelay(attempt), undefined, { signal: controller.signal }); attempt += 1; continue; }
         break;
       }
       const response = result.response;
