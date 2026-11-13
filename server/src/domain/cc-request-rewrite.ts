@@ -5,8 +5,9 @@ import {
   DEFAULT_ACCOUNT_OPTIONS,
   normalizeAccountOptions,
 } from "./account-policy-templates.js";
-import { ccTemplateHeaders } from "./cc-template-payload.js";
+import { ccTemplateHeaders, suppliedCcTemplatePayload } from "./cc-template-payload.js";
 import { normalizeRequestProtocol } from './request-protocol.js';
+import { assertCallerSystem, hasCallerSystem } from './caller-system.js';
 
 const isObject = (value: unknown): value is RewriteRecord => value !== null && typeof value === "object" && !Array.isArray(value);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -199,18 +200,15 @@ function templateSystem(template: RewriteTemplateView | null | undefined, accoun
   return rendered;
 }
 
-/** strictContract: the template prefix is still sent, then the caller's own
- * system unchanged. Template blocks carry no cache markers, so cache counts
- * follow only the breakpoints the caller set. */
-function strictSystem(template: RewriteTemplateView | null | undefined, account: RewriteRecord | null | undefined, payload: RewritePayloadView, options: NormalizedAccountOptions) {
-  const prefix = templateSystem(template, account, payload, options).map((block) => {
+/** The default system is used only when the caller did not supply content. */
+export function gatewayFallbackSystem(template: RewriteTemplateView | null | undefined, account: RewriteRecord | null | undefined, payload: RewritePayloadView, options: NormalizedAccountOptions) {
+  const blocks = templateSystem(template ?? suppliedCcTemplatePayload() as RewriteTemplateView, account, payload, options);
+  if (options.validate.strictContract !== true) return blocks;
+  return blocks.map((block) => {
     if (!isObject(block)) return block;
     const { cache_control: _cache, ...rest } = block;
     return rest;
   });
-  const caller = typeof payload.system === "string" ? (payload.system ? [{ type: "text", text: payload.system }] : [])
-    : Array.isArray(payload.system) ? payload.system : [];
-  return [...prefix, ...caller];
 }
 
 function cleanThinking(payload: RewritePayloadView, policy: unknown) {
@@ -432,10 +430,10 @@ export function relocateMisplacedRequestFields(value: unknown, target: RewriteRe
       if (message.role !== "system") hoist(message);
       content(message.content);
     }
-    content(target.system);
   }
   if (isObject(value) && value !== target) sanitizeNestedRequestFields(target, value);
   for (const [key, nested] of Object.entries(value)) {
+    if (value === target && key === 'system') continue;
     // These are caller-owned contracts/data, not Messages request envelopes.
     // A tool may legitimately accept "max_tokens" or "safeguards" as input.
     if (isObject(value) && (key === 'input_schema' || key === 'parameters' || key === 'output_config'
@@ -619,7 +617,7 @@ function normalizeTemperature(payload: RewritePayloadView, options: NormalizedAc
   else if (options.validate.shapeAutoComplete && payload.temperature === undefined) payload.temperature = 1;
 }
 
-function applyHeaderOverrides(headers: Record<string, string>, options: NormalizedAccountOptions, inbound: RewriteRecord | null | undefined, canonical: boolean, template: RewriteTemplateView | null | undefined) {
+export function applyHeaderOverrides(headers: Record<string, string>, options: NormalizedAccountOptions, inbound: RewriteRecord | null | undefined, canonical: boolean, template: RewriteTemplateView | null | undefined) {
   const passthrough = options.clean.passthroughHeaders === true;
   if (passthrough && isObject(inbound)) {
     for (const [rawName, rawValue] of Object.entries(inbound)) {
@@ -637,9 +635,12 @@ function applyHeaderOverrides(headers: Record<string, string>, options: Normaliz
   }
   const override = (name: string, value: unknown) => {
     if (!isObject(value) || value.mode === "omit") return;
+    // An explicit empty UA suppresses transport defaults (curl/node/Go).
+    if (value.mode === 'remove' && name === 'user-agent') { headers[name] = ''; return; }
     if (value.mode === "passthrough") {
-      const incoming = inbound?.[name] ?? inbound?.[name.toLowerCase()];
+      const incoming = Object.entries(inbound ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
       if (incoming !== undefined) headers[name] = Array.isArray(incoming) ? incoming.join(", ") : String(incoming);
+      else delete headers[name];
       return;
     }
     if (value.mode === "override") headers[name] = String(value.value ?? "");
@@ -680,8 +681,11 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   const canonical = Boolean(template) && Boolean(suppliedOptions ?? account?.options);
   const options = normalizeAccountOptions(suppliedOptions ?? account?.options ?? DEFAULT_ACCOUNT_OPTIONS);
   const body = clone(payload) as RewritePayloadView;
-  // validate.strictContract (absent = off) keeps the caller's system after the
-  // template prefix and skips every automatic compatibility rewrite: sampling,
+  assertCallerSystem(body);
+  const callerSystem = hasCallerSystem(body) ? clone(body.system) : undefined;
+  if (callerSystem === undefined) body.system = gatewayFallbackSystem(template, account, body, options);
+  // Caller system wins in every mode. validate.strictContract (absent = off)
+  // additionally skips automatic compatibility rewrites: sampling,
   // thinking, tool_choice, max_tokens, cache markers, field relocation and
   // anthropic-version reach the upstream unchanged, so its own 400s apply.
   const strict = canonical ? options.validate.strictContract === true : false;
@@ -698,12 +702,10 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
       // Templates describe a captured client; they are not an executor or the
       // registry of tools actually registered on this caller's computer.
       // Never advertise a template-only tool (including ToolSearch).
-      body.system = strict ? strictSystem(template, account, body, options) : templateSystem(template, account, body, options);
       if (!strict) applyThinkingContextManagement(body);
     } else {
       mode = options.clean.thirdPartyAppCompat ? "third_party" : "canonical";
       if (options.clean.thirdPartyAppCompat) {
-        body.system = strict ? strictSystem(template, account, body, options) : templateSystem(template, account, body, options);
         if (!strict) applyThinkingContextManagement(body);
         if (options.clean.thirdPartyToolNameRewrite !== false) {
           const rewritten = rewriteThirdPartyToolNames(body.tools);
@@ -716,7 +718,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
         for (const [from, to] of canonicalized.mapping) mapping.set(from, to);
         // Only names are aliased; JSON Schema and arguments stay client-owned.
       }
-      if (!strict) normalizeSystem(body, options);
+      if (!strict && callerSystem === undefined) normalizeSystem(body, options);
     }
     if (options.clean.metadata) delete body.metadata;
     cleanThinking(body, options.clean.thinkingHistoryPolicy);
@@ -747,6 +749,7 @@ export function rewriteClaudeRequest({ payload, account, template: rawTemplate, 
   // top-level max_tokens becomes the model cap and hides the caller's value.
   if (canonical && !countTokens && !strict) normalizeMaxTokens(body, options);
   if (!strict) normalizeModelParameters(body);
+  if (callerSystem !== undefined) body.system = callerSystem;
 
   const headers: Record<string, string> = {
     accept: "application/json",

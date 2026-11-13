@@ -206,7 +206,7 @@ function AccountHeaderOverride({
     fieldId: a
 }: AccountHeaderOverrideProps) {
     const o = (u: string) => {
-        r(u === "omit" || u === "passthrough" ? {
+        r(u === "omit" || u === "passthrough" || u === "remove" ? {
             mode: u,
             value: null
         } : {
@@ -214,7 +214,7 @@ function AccountHeaderOverride({
             value: t.value ?? ""
         })
     };
-    return <FieldLabel label={`${e}`} hint={i === "oauth" && accountOptionWarnings[a] ? `⚠ ${accountOptionWarnings[a]}` : void 0}>{<div className={"flex items-center gap-3 flex-wrap"}>{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "omit"} onChange={() => o("omit")} />}{" omit"}</label>}{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "passthrough"} onChange={() => o("passthrough")} />}{" 透传"}</label>}{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "override"} onChange={() => o("override")} />}{" 覆盖"}</label>}{s && <label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "append"} onChange={() => o("append")} />}{" 追加"}</label>}{(t.mode === "override" || t.mode === "append") && <ConsoleInput value={t.value ?? ""} onChange={u => r({
+    return <FieldLabel label={`${e}`} hint={i === "oauth" && accountOptionWarnings[a] ? `⚠ ${accountOptionWarnings[a]}` : void 0}>{<div className={"flex items-center gap-3 flex-wrap"}>{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "omit"} onChange={() => o("omit")} />}{"模板（默认）"}</label>}{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "passthrough"} onChange={() => o("passthrough")} />}{" 透传"}</label>}{<label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "override"} onChange={() => o("override")} />}{" 覆盖"}</label>}{a === "override.userAgent" && <label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "remove"} onChange={() => o("remove")} />}{"不发送"}</label>}{s && <label className={"text-[13px]"}>{<input type={"radio"} checked={t.mode === "append"} onChange={() => o("append")} />}{" 追加"}</label>}{(t.mode === "override" || t.mode === "append") && <ConsoleInput value={t.value ?? ""} onChange={u => r({
                     ...t,
                     value: u.target.value
                 })} placeholder={""} />}</div>}</FieldLabel>
@@ -231,28 +231,28 @@ const accountOptionWarnings: Record<string, string> = {
     "validate.body": "关闭后,thinking signature 异常请求会直接出站,可能触发反作弊",
     "validate.shape": "关闭后,empty-tools / side-query 请求会直接出站,Anthropic 可能识别为非 CC",
     "validate.shapeAutoComplete": "Tier 1 零副作用补齐:(1) 接受 CC 源码确认但 HAR Pending 的 profile;(2) 缺 temperature 自动补 1 (=上游默认值,响应语义不变)。不动 tools / messages / context_management 等会改变响应语义的字段。",
-    "validate.aggressiveDisguise": "使用模板的 system、请求头和 context_management；工具列表始终以本次客户端请求为准，保留 MCP/本机工具及参数 Schema，不注入客户端未注册的 ToolSearch 或其他模板工具。该选项仍会覆盖客户端 system 和上下文管理策略，请按业务需要选择。",
+    "validate.aggressiveDisguise": "调用方提供有效非空 system 时原样使用，不追加 Claude Code 身份提示；缺省或空内容才使用网关模板。工具列表保留调用方注册的工具；其他请求兼容处理继续按策略生效。",
     "validate.forceDisguiseNonCC": '跳过 baseline 拒非 CC 校验,但强制走 disguiseBody 全套清洗。旧用法通常搭配 aggressive/canonicalize,会牺牲部分工具语义。Hermes / ZIOS / OpenClaw / OpenCode 这类客户端优先使用"第三方 App 兼容（保留工具）"，并按需配置 Tools 名兼容改写。',
     "validate.normalizeTemperature": "temperature 规整到 CC 真实分布:thinking active (enabled/adaptive) → 删 temperature;否则 → temperature=1。让 IDE agent (Roo Code / Cline 等默认 temperature=0) 的请求经修正后命中 agentic_*_t1_like profile,自动通过 shape 校验。OAuth 通道默认开,APIKEY 通道默认关 (透传客户端原值)。关闭后 OAuth 通道客户端发 temperature≠1 会被 shape 校验拦下 (unknown_messages_shape)。",
-    "validate.strictContract": "默认关闭。开启后客户端的 system 在模板前缀之后原样保留；temperature/top_p/top_k、thinking、tool_choice、max_tokens、cache_control 和 anthropic-version 不再被自动规整，模板 system 不带缓存断点，空 system 消息不删除，由上游按官方契约校验并返回其 400。模板前缀本身仍会发送。“移除 metadata”“截断 tool_use 后多余块”“思考历史策略”仍按各自开关执行。",
+    "validate.strictContract": "默认关闭。调用方非空 system 在所有模式下均优先原样使用，缺省才使用网关模板。开启严格契约后，temperature/top_p/top_k、thinking、tool_choice、max_tokens、cache_control 和 anthropic-version 不再自动规整；兜底 system 不注入缓存断点，由上游校验。“移除 metadata”“截断 tool_use 后多余块”“思考历史策略”仍按各自开关执行。",
     "validate.model": "关闭后,任意模型字段会被透传,可能触发账户限制",
     "clean.ccHeaders": "OAuth 启用清洗会剥掉自己的 CC 伪装头,反而暴露身份",
     "clean.ccBetaFlags": "同上",
-    "clean.systemText": "同上",
+    "clean.systemText": "仅作用于网关兜底 system；调用方提供的有效 system 原样保留。",
     "clean.metadata": "同上",
     "clean.toolUseTrailing": "关闭后,客户端 SDK 重组 streaming 产生的 [text, tool_use, text(重复)] 畸形会原样发到上游;Anthropic 会以 `tool_use ids found without tool_result blocks immediately after` 报 400 (字面是配对缺失,实际是 block 顺序违规)。仅在 APIKEY 透传到第三方 provider 不期望网关改 body 时关闭。",
-    "clean.capCacheControl": '关闭后,body 中累计 cache_control 块超过 4 时会被 Anthropic 上游回 400 "A maximum of 4 blocks with cache_control"。开启时 gateway 在 disguiseBody 之后做最终兜底,按 messages → tools → system 倒序 strip 多余的。OAuth 路径关闭=可能 400;ApiKey 直连第三方 provider 时若上游无此限制可关。',
-    "clean.forceCacheTtl5m": '开启后,出站请求中显式 ttl="1h" 的 cache_control 会被降为 ttl="5m",并跳过 5m→1h 顺序升级。可降低 1h cache write 成本,但长会话缓存更容易提前失效。',
+    "clean.capCacheControl": '按策略规整工具和消息缓存断点；调用方 system 的断点保持原样。断点超过上游限制时仍可能返回 400。',
+    "clean.forceCacheTtl5m": '将工具、消息和网关兜底 system 的 1h 缓存规整为 5m；调用方 system 中的 cache_control 保持原样。严格契约模式跳过此处理。',
     "clean.passthroughMaxTokens": "默认透传客户端 max_tokens。没传时仍走旧规整:补模型默认上限(32k/64k/128k),低于 1024/1025 会抬楼,超过则封顶。关闭后即使客户端传了也按旧规整处理。探活/分类器等小 max_tokens 请保持开启。",
-    "clean.normalizeSystemToBlocks": '把 top-level system 统一成 Anthropic text block 数组:string → [{type:"text",text}],数组内 string block → text block。默认开,避免部分上游/中转只透传数组 system 而静默忽略字符串 system。关闭后保留旧的字符串 system 行为。',
+    "clean.normalizeSystemToBlocks": '仅规整网关生成的兜底 system；调用方非空字符串或 text blocks 保持原始结构。',
     "clean.canonicalizeNonCCTools": "为 read/exec/sessions_* 等工具设置可逆名称别名，历史 tool_use 和 tool_choice 同步改写，响应 JSON/SSE 还原客户端名称。保留原始 input_schema、required、参数大小写与输入内容；别名冲突时保留原名，服务端搜索工具定义不改名。",
     "clean.thirdPartyAppCompat": '第三方 App 兼容（保留工具）:给 Hermes / ZIOS / OpenClaw / OpenCode 等客户端用。后端自动跳过 baseline 并使用 aggressive system/header/context 清洗,但不替换客户端 tools,不改 input_schema keys。工具名是否临时改写由"第三方 Tools 名兼容改写"单独控制。与"非 CC 工具集规整"互斥,开启后后端忽略 canonicalize。高风险:没有官方 CC 模式会在 cli UA / cli 指纹下保留第三方 schema。新 OAuth 账号默认关闭;存量账号若已打开则保持打开。打开等于接受上游 fingerprint 抽样把该账号标成第三方。',
     "clean.thirdPartyToolNameRewrite": "开启时把第三方 tool.name 临时改写为 Compat* 并在响应中还原；关闭时保留原始名称，可让 /count_tokens 与实际请求的工具名计数一致，但会暴露第三方工具命名指纹。",
     "clean.convertOpenAIFunctionTools": "把 OpenAI function-calling 工具格式 {type:function,function:{name,description,parameters}} 自动转成 Anthropic custom tool schema。默认开;关闭后 Hermes/OpenClaw/OpenCode 等客户端若发送 function tools,上游会直接 400 schema tag mismatch。",
     "pool.ignoreAccountErrorCooldown": "开启后,上游 429/5xx、网络错误和 token 刷新的临时失败不会让该账号进入冷却,可能导致新请求持续命中故障账号。无效凭证、refresh token 失效、组织封禁等永久错误仍会禁用账号。",
     "billing.accountSwitchCacheCredit": '账号切换缓存补偿:同一 client/session 切到本账号后的前 N 次响应,把 cache_creation 等量转为 cache_read。客户端扣费会降低,差额在账号侧边栏"缓存补偿损失"单独展示;不降低上下文 token 总量。',
-    "override.userAgent": "OAuth 必须保持 CC 客户端 UA,覆盖会破坏指纹",
-    canonicalCcMessages: "关闭后 OAuth 以原始客户端身份出站,Anthropic 立即识别异常"
+    "override.userAgent": "模板（默认）保留所选模板 UA；透传使用调用方实际 UA（缺失不补模板）；覆盖使用填写值；不发送清空 UA 标识。UA 不是身份认证，本地不会仅凭版本号拒绝请求。",
+    canonicalCcMessages: "控制是否使用绑定 CC 模板的请求兼容处理；调用方非空 system 始终优先，UA 按独立配置处理。真实 OAuth 兼容性需结合上游结果验证。"
 };
 return {AccountPolicyEditor,AccountRequestOptionsEditor,AccountNumberInput,AccountOptionToggle,AccountOptionWarning,AccountBetaFlagsInput,AccountHeaderOverride,normalizeDockerSessionLimit,normalizeAccountBetaFlags,accountProtectedHeaders,accountOptionWarnings};
 }

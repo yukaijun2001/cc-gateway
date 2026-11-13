@@ -10,7 +10,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openSecret, oauthRefresh, sealSecret } from "./integrations.js";
 import { isSupportedClaudeAccount, normalizeClaudeProvider, withTimestamps } from "./schema.js";
 import { DEFAULT_ACCOUNT_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions } from "./account-policy-templates.js";
-import { createSseRestorer, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withCallerFeatureBetas } from "./cc-request-rewrite.js";
+import { applyHeaderOverrides, createSseRestorer, gatewayFallbackSystem, normalizeModelParameters, normalizeThinkingToolChoice, reconcileToolReferences, relocateMisplacedRequestFields, restoreClaudeResponse, rewriteClaudeRequest, stripThinkingHistory, withCallerFeatureBetas } from "./cc-request-rewrite.js";
+import { assertCallerSystem, callerSystemIssue, hasCallerSystem } from './caller-system.js';
+import { clientInferenceResponseHeaders } from './inference-response-headers.js';
 import { normalizeRequestProtocol, requestProtocolIssue } from './request-protocol.js';
 import { createRequestDetailCapture } from './request-detail.js';
 import { MESSAGES_BODY_LIMIT_BYTES } from './request-body-limit.js';
@@ -687,6 +689,8 @@ export class ClaudeGateway {
     }
     if (!template || (hasOptions && !options.canonicalCcMessages)) {
       const body = structuredClone(payload);
+      assertCallerSystem(body);
+      if (!hasCallerSystem(body)) body.system = gatewayFallbackSystem(template, account, body, options);
       const strict = options.validate.strictContract === true;
       if (!strict) {
         relocateMisplacedRequestFields(body, body);
@@ -696,6 +700,7 @@ export class ClaudeGateway {
       normalizeRequestProtocol(body, { keepEmptySystem: strict });
       if (!strict) normalizeModelParameters(body);
       const headers: Record<string, string> = {};
+      applyHeaderOverrides(headers, options, inboundHeaders, false, null);
       const version = headerValue(inboundHeaders, "anthropic-version");
       if (strict && typeof version === "string" && version.trim()) headers["anthropic-version"] = version.trim();
       withCallerFeatureBetas(headers, body, inboundHeaders, options.clean.blockedAnthropicBetaFlags);
@@ -779,7 +784,8 @@ export class ClaudeGateway {
       blocked: false,
       ip_allowlist_would_block: wouldBlockByAllowlist,
     };
-    const protocolIssue = requestProtocolIssue(payload);
+    const systemIssue = callerSystemIssue(payload);
+    const protocolIssue = systemIssue ? { code: 'invalid_system', path: 'system', message: systemIssue } : requestProtocolIssue(payload);
     if (protocolIssue) {
       const responseBody = { type: 'error', error: { type: 'invalid_request_error', message: protocolIssue.message }, code: protocolIssue.code, param: protocolIssue.path, block_source: 'client', block_reason: protocolIssue.code, request_id: traceId };
       await recordRequest(countTokens ? 'derived' : 'message', { ...logBase, request_model: payload.model, status: 'blocked', status_code: 400, latency_ms: Date.now() - started, streaming: Boolean(payload.stream), blocked: true, block_source: 'client', block_reason: protocolIssue.code, error_message: protocolIssue.message }, { body: responseBody, headers: { 'x-request-id': traceId } });
@@ -958,7 +964,7 @@ export class ClaudeGateway {
         await done();
         await this.updateAccountMetrics(account, {}, { statusCode: response.status, error: message, latencyMs: completedLatencyMs, concurrent: getActive(account) });
         await recordRequest(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "error", status_code: response.status, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: message, account_id: account.id, oauth_account_id: account.id });
-        return sendJson(res, response.status, body?.type === "error" ? body : { type: "error", error: { type: "api_error", message } }, { "x-request-id": traceId });
+        return sendJson(res, response.status, body?.type === "error" ? body : { type: "error", error: { type: "api_error", message } }, clientInferenceResponseHeaders(response.headers, traceId));
       }
       const isStream = Boolean(payload.stream);
       if (!isStream) {
@@ -996,9 +1002,9 @@ export class ClaudeGateway {
             oauth_account_id: account.id,
           });
         }
-        return sendJson(res, response.status, restoreClaudeResponse(body, outbound.toolMapping, outbound.restoreKeys), { "x-request-id": traceId });
+        return sendJson(res, response.status, restoreClaudeResponse(body, outbound.toolMapping, outbound.restoreKeys), clientInferenceResponseHeaders(response.headers, traceId));
       }
-      res.writeHead(response.status, { "content-type": response.headers.get("content-type") || "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-request-id": traceId });
+      res.writeHead(response.status, { ...clientInferenceResponseHeaders(response.headers, traceId), "content-type": response.headers.get("content-type") || "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
       let usage: GatewayUsage = {}; let buffered = "";
       const decoder = new TextDecoder();
       const observation = streamObservation = streamObserver(started);

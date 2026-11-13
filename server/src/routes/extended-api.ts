@@ -18,6 +18,7 @@ import { vendorOwnerIds } from '../domain/vendor-scope.js';
 import { assignVendorsToAgent, createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from '../domain/vendor-identities.js';
 import { BillingExpressionError, previewBillingExpression, recentBillingFailures } from '../services/billing-expression.js';
 import { policyTemplateView, templateInput } from '../domain/account-policy-templates.js';
+import { removePolicyTemplateInState, updatePolicyTemplateInState } from '../domain/policy-template-sync.js';
 import { TlsProfileInputError, tlsProfileInput, tlsProfileView } from '../domain/tls-profiles.js';
 import { checkLicenseCapacity, assertLicenseCapacityInState } from '../domain/license-service.js';
 import { onboardingWorkerStatus } from '../domain/onboarding-worker.js';
@@ -343,6 +344,8 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  // Policy scalars only exist for operators that may read the account policy;
  // the observed vendor-admin detail carries the 41-key contract above.
  if(canSeePolicy){
+  account_.policy_template_id = account.policy_template_id ?? null;
+  account_.policy_template_synced_at = account.policy_template_synced_at ?? null;
   for(const key of ["policy","options","cc_template_id","cc_template_name","cc_template_source","cc_template_updated_at","weight","max_rpm","max_tpm","max_concurrent","max_concurrency","max_sessions","session_ttl_seconds","request_timeout_seconds","cooldown_seconds","max_retries","max_daily_req","max_daily_tok","max_daily_cost","priority"]){
    if(account[key]!==undefined) account_[key]=account[key];
   }
@@ -1812,13 +1815,18 @@ async function catalogApi(ctx: ExtendedContext, p: string) {
   if (p === "/admin/account-policy-templates" && req.method === "GET") {
     const accountPolicyVisible = isAdmin(u) || u?.can_view_account_policy === true;
     const items = await store.collection("policyTemplates");
-    return json(res, 200, { items: accountPolicyVisible ? items.map((item) => policyTemplateView(item)) : items.map(policySummaryView), account_policy_visible: accountPolicyVisible });
+    const accounts = isAdmin(u) ? await store.collection('oauthAccounts') : [];
+    return json(res, 200, { items: accountPolicyVisible ? items.map((item) => ({ ...policyTemplateView(item), ...(isAdmin(u) ? { bound_accounts_count: accounts.filter(account => !account.deleted_at && account.status !== 'deleted' && account.policy_template_id === item.id).length } : {}) })) : items.map(policySummaryView), account_policy_visible: accountPolicyVisible });
   }
   if (p === "/admin/account-policy-templates" && req.method === "POST") { const b = await readJson(req); const item = make("policyTemplates", "policy_", templateInput(b)); await store.insert("policyTemplates", item); return json(res, 201, policyTemplateView(item)); }
   if (p.startsWith("/admin/account-policy-templates/") && p.endsWith("/set-default") && req.method === "POST") { const id = decodeURIComponent(p.split("/").at(-2)!); const item = await store.get("policyTemplates", id); if (!item) return error(res, 404, "not_found"); await store.transact((state) => { for (const row of state.policyTemplates) row.is_default = row.id === id; }); return json(res, 200, policyTemplateView((await store.get("policyTemplates", id))!)); }
-  if (p.startsWith("/admin/account-policy-templates/") && req.method === "DELETE") { const id = decodeURIComponent(p.split("/").pop()!); const item = await store.get("policyTemplates", id); if (!item) return error(res, 404, "not_found"); await store.remove("policyTemplates", id); return json(res, 200, { ok: true, id }); }
+  if (p.startsWith("/admin/account-policy-templates/") && req.method === "DELETE") { const id = decodeURIComponent(p.split("/").pop()!); const result = await store.transact(state => removePolicyTemplateInState(state, id)); return result ? json(res, 200, result) : error(res, 404, "not_found"); }
   if (/^\/admin\/account-policy-templates\/[^/]+$/.test(p) && req.method === "GET") { const id = decodeURIComponent(p.split("/").pop()!); const item = await store.get("policyTemplates", id); if (!item) return error(res, 404, "not_found"); return json(res, 200, policyTemplateView(item)); }
-  if (p.startsWith("/admin/account-policy-templates/") && ["PATCH", "PUT"].includes(req.method)) { const id = decodeURIComponent(p.split("/").pop()!); const b = await readJson(req); const item = await store.get("policyTemplates", id); if (!item) return error(res, 404, "not_found"); const next = await store.update("policyTemplates", id, (x) => ({ ...templateInput(b, x), id: x.id, created_at: x.created_at, updated_at: now() })); return json(res, 200, policyTemplateView(next)); }
+  if (p.startsWith("/admin/account-policy-templates/") && ["PATCH", "PUT"].includes(req.method)) {
+    const id = decodeURIComponent(p.split("/").pop()!), b = await readJson(req);
+    const saved = await store.transact(state => updatePolicyTemplateInState(state, id, b));
+    return saved ? json(res, 200, { ...policyTemplateView(saved.template), synced_accounts: saved.synced_accounts }) : error(res, 404, "not_found");
+  }
   if (p === "/admin/tls-profiles" && req.method === "GET") {
     const [profiles, templates] = await Promise.all([store.collection("tlsProfiles"), store.collection("disguiseTemplates")]);
     return json(res, 200, { profiles: profiles.map((profile) => tlsProfileView(profile, templates)) });
