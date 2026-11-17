@@ -164,6 +164,7 @@ export interface HistoryQuery {
   userId?: string | null;
   clientId?: string | null;
   accountIds?: string[] | null;
+  unassignedUserId?: string | null;
   filters?: RequestLogFilters | null;
   limit?: number | null;
   cursorAt?: string | null;
@@ -173,6 +174,8 @@ export interface HistoryQuery {
 /** Filters are applied by SQL before LIMIT so a page of mixed statuses cannot
  * hide later matching rows. Text matches the displayed fallback identities. */
 export interface RequestLogFilters {
+  excludeIds?: string[];
+  exactModel?: string | null;
   q?: string | null;
   userEmail?: string | null;
   clientName?: string | null;
@@ -185,6 +188,59 @@ export interface RequestLogFilters {
   blockSource?: string | null;
   streaming?: boolean | null;
   blockReasons?: string[] | null;
+}
+
+function historyStatuses(alias = '') {
+  const p = alias ? `${alias}.` : '';
+  const legacy = ['response_status', 'status_code', 'statusCode'].map(field =>
+    `CASE WHEN btrim(${p}extras->>'${field}') ~ '^[1-9][0-9]{2}$' THEN btrim(${p}extras->>'${field}')::integer END`);
+  return [`CASE WHEN ${p}status_code BETWEEN 100 AND 999 THEN ${p}status_code END`, ...legacy];
+}
+
+function accountFailureSql(table: 'request_logs' | 'usage_records') {
+  const p = `${table}.`;
+  const field = (key: string, column = true) => column ? `COALESCE(${p}${key}, ${p}extras->>'${key}', '')` : `COALESCE(${p}extras->>'${key}', '')`;
+  const statuses = historyStatuses(table).map(status => `${status} >= 400`).join(' OR ');
+  return `(NULLIF(${p}extras->>'account_failure_history_cleared_at', '') IS NULL AND (${statuses}
+    OR ${p}blocked IS TRUE OR NULLIF(${field('block_reason', table === 'request_logs')}, '') IS NOT NULL
+    OR lower(${field('status')}) IN ('error', 'failed', 'cancelled', 'blocked')
+    OR lower(${field('stream_terminal_state', false)}) IN ('failed', 'upstream_error', 'adapter_error', 'incomplete', 'client_cancelled')
+    OR lower(${field('error_code', false)}) IN ('client_cancelled', 'client_disconnected')
+    OR lower(${field('error_message', table === 'request_logs')}) IN ('client_cancelled', 'client_disconnected'))) `;
+}
+
+/** A usage copy is a fallback only when no request log remains. Check all
+ * matching logs, including successful/cleared rows, before ORDER/LIMIT. */
+function orphanFailureUsageSql() {
+  const value = (alias: string, field: string) => `COALESCE(${alias}.${quote(field)}::text, ${alias}.extras->>'${field}', '')`;
+  const account = (alias: string) => `COALESCE(NULLIF(${value(alias, 'account_id')}, ''), NULLIF(${value(alias, 'oauth_account_id')}, ''), '')`;
+  const model = (alias: string) => `COALESCE(NULLIF(${value(alias, 'request_model')}, ''), ${value(alias, 'model')})`;
+  const timestamp = (alias: string) => `COALESCE(${alias}.extras->>'created_at', ${alias}.extras->>'createdAt', to_char(${alias}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '')`;
+  const numeric = (alias: string, field: string, legacy?: string) => legacy
+    ? `COALESCE(${alias}.extras->>'${legacy}', ${alias}.${quote(field)}::text, ${alias}.extras->>'${field}', '')`
+    : value(alias, field);
+  const same = [
+    `${account('l')} = ${account('usage_records')}`,
+    ...['user_id', 'client_id'].map(field => `${value('l', field)} = ${value('usage_records', field)}`),
+    `${model('l')} = ${model('usage_records')}`,
+    `${timestamp('l')} = ${timestamp('usage_records')}`,
+    `(NULLIF(${value('l', 'trace_id')}, '') IS NULL OR NULLIF(${value('usage_records', 'trace_id')}, '') IS NULL OR ${value('l', 'trace_id')} = ${value('usage_records', 'trace_id')})`,
+    ...[['input_tokens'], ['output_tokens'], ['cache_read_input_tokens', 'cache_read'], ['cache_creation_input_tokens', 'cache_write']].map(([field, legacy]) => `${numeric('l', field!, legacy)} = ${numeric('usage_records', field!, legacy)}`),
+  ].join(' AND ');
+  const accountMatch = `(l.account_id = COALESCE(usage_records.account_id, usage_records.oauth_account_id)
+    OR l.oauth_account_id = COALESCE(usage_records.account_id, usage_records.oauth_account_id)
+    OR (l.extras ? 'account_id' AND l.extras->>'account_id' = ${account('usage_records')})
+    OR (l.extras ? 'oauth_account_id' AND l.extras->>'oauth_account_id' = ${account('usage_records')}))`;
+  const requestLogId = `CASE WHEN usage_records.extras->>'request_log_id' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN (usage_records.extras->>'request_log_id')::uuid END`;
+  // Keep the primary-key, trace and identity probes separate. Combining all
+  // predicates in one OR forces a full request-log scan for every candidate.
+  return `(NOT EXISTS (SELECT 1 FROM request_logs l WHERE l.id = usage_records.id)
+    AND NOT EXISTS (SELECT 1 FROM request_logs l WHERE l.id = ${requestLogId})
+    AND NOT EXISTS (SELECT 1 FROM request_logs l WHERE ${accountMatch}
+      AND NULLIF(${value('usage_records', 'trace_id')}, '') IS NOT NULL AND ${value('l', 'trace_id')} = ${value('usage_records', 'trace_id')})
+    AND NOT EXISTS (SELECT 1 FROM request_logs l WHERE l.created_at = usage_records.created_at AND ${same})
+    AND NOT EXISTS (SELECT 1 FROM request_logs l WHERE (l.extras ? 'created_at' OR l.extras ? 'createdAt'
+      OR usage_records.extras ? 'created_at' OR usage_records.extras ? 'createdAt') AND ${accountMatch} AND ${same}))`;
 }
 
 const logText = (column: string, extra: string) => `lower(COALESCE(NULLIF(${column}, ''), NULLIF(extras->>'${extra}', ''), ''))`;
@@ -228,13 +284,22 @@ export async function readHistoryWindow(client: PoolClient, name: 'logs' | 'usag
   add('client_id', query.clientId);
   if (query.accountIds) {
     const texts = next(query.accountIds), uuids = next(query.accountIds.filter(canonicalUuid));
-    clauses.push(`(account_id = ANY(${uuids}::uuid[]) OR oauth_account_id = ANY(${uuids}::uuid[]) OR (extras ? 'account_id' AND extras->>'account_id' = ANY(${texts}::text[])) OR (extras ? 'oauth_account_id' AND extras->>'oauth_account_id' = ANY(${texts}::text[])))`);
+    const unassigned = query.unassignedUserId ? ` OR (COALESCE(account_id::text, oauth_account_id::text, NULLIF(extras->>'account_id', ''), NULLIF(extras->>'oauth_account_id', '')) IS NULL AND COALESCE(user_id::text, extras->>'user_id') = ${next(query.unassignedUserId)}::text)` : '';
+    clauses.push(`(account_id = ANY(${uuids}::uuid[]) OR oauth_account_id = ANY(${uuids}::uuid[]) OR (extras ? 'account_id' AND extras->>'account_id' = ANY(${texts}::text[])) OR (extras ? 'oauth_account_id' AND extras->>'oauth_account_id' = ANY(${texts}::text[]))${unassigned})`);
   }
   if (!clauses.length) clauses.push('true');
   if (name === 'logs' && query.filters) requestLogFilterSql(query.filters, clauses, parameters);
+  if (name === 'usage' && query.filters?.status === 'account_failure_history') {
+    clauses.push(accountFailureSql('usage_records'), orphanFailureUsageSql());
+    const excluded = query.filters.excludeIds?.filter(canonicalUuid);
+    if (excluded?.length) clauses.push(`NOT (id = ANY(${next(excluded)}::uuid[]))`);
+  }
   if (query.cursorAt || query.cursorId) {
     parameters.push(historyTimestamp(query.cursorAt), query.cursorId || null);
-    clauses.push(`((created_at, id) < ($${parameters.length - 1}::timestamptz, $${parameters.length}::uuid) OR ($${parameters.length - 1}::timestamptz IS NULL AND id::text < $${parameters.length}::text))`);
+    const at = `$${parameters.length - 1}`, id = `$${parameters.length}`;
+    clauses.push(canonicalUuid(query.cursorId)
+      ? `((created_at, id) < (${at}::timestamptz, ${id}::uuid) OR (${at}::timestamptz IS NULL AND id::text < ${id}::text))`
+      : `((created_at < ${at}::timestamptz OR created_at = ${at}::timestamptz AND id::text < ${id}::text) OR (${at}::timestamptz IS NULL AND id::text < ${id}::text))`);
   }
   // Callers pass `limit: null` to mean "no limit"; Number(null) is 0, which
   // would otherwise clamp to LIMIT 1 and drop every row but the newest.
@@ -252,7 +317,9 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
   const displayedClient = logIdentity('client_name', 'client_name', "SELECT COALESCE(name, '') FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')");
   const displayedAccount = logIdentity(null, 'oauth_account_name', "SELECT COALESCE(name, email, '') FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')");
   const groupExpression = `COALESCE(NULLIF(group_id::text, ''), NULLIF(extras->>'selected_group_id', ''), NULLIF(extras->>'group_id', ''), (SELECT group_id::text FROM api_keys WHERE id::text = COALESCE(request_logs.client_id::text, request_logs.extras->>'client_id')), (SELECT COALESCE(group_id::text, (SELECT group_id::text FROM oauth_account_groups WHERE parent_id = oauth_accounts.id ORDER BY ordinal LIMIT 1)) FROM oauth_accounts WHERE id::text = COALESCE(request_logs.oauth_account_id::text, request_logs.account_id::text, request_logs.extras->>'oauth_account_id', request_logs.extras->>'account_id')))`;
-  const statusCode = `COALESCE(status_code, CASE WHEN extras ? 'response_status' THEN (extras->>'response_status')::bigint WHEN extras ? 'status_code' THEN (extras->>'status_code')::bigint END)`;
+  // Cast legacy aliases independently: blank, nonnumeric and oversized JSON
+  // values must not break the entire request history query.
+  const statusCode = `COALESCE(${historyStatuses().join(', ')})`;
   const rowStatus = `lower(COALESCE(status, extras->>'status', ''))`;
   const cancellation = `(${rowStatus} = 'cancelled' OR lower(COALESCE(extras->>'stream_terminal_state', '')) = 'client_cancelled' OR lower(COALESCE(block_reason, error_message, extras->>'error_code', '')) IN ('client_cancelled', 'client_disconnected') OR ${statusCode} = 499)`;
   const blocked = `(NOT ${cancellation} AND (blocked IS TRUE OR NULLIF(block_reason, '') IS NOT NULL OR lower(COALESCE(block_source, '')) = 'gw'))`;
@@ -266,9 +333,13 @@ function requestLogFilterSql(filters: RequestLogFilters, clauses: string[], para
     const needle = `%${filters.model.toLowerCase()}%`;
     add(`(${logText('request_model', 'request_model')} LIKE ${marker()} OR ${logText('model', 'model')} LIKE ${marker(1)})`, needle, needle);
   }
+  if (filters.exactModel) add(`COALESCE(NULLIF(request_model, ''), NULLIF(extras->>'request_model', ''), NULLIF(model, ''), NULLIF(extras->>'model', '')) = ${marker()}`, filters.exactModel);
   if (filters.traceId) add(`COALESCE(trace_id, extras->>'trace_id', '') = ${marker()}`, filters.traceId);
   if (filters.responseStatus != null && filters.responseStatus !== '') add(`${statusCode}::text = ${marker()}`, String(filters.responseStatus));
-  if (filters.status === 'cancelled') clauses.push(cancellation);
+  if (filters.status === 'account_failure_history') {
+    clauses.push(accountFailureSql('request_logs'));
+  }
+  else if (filters.status === 'cancelled') clauses.push(cancellation);
   else if (filters.status === 'blocked') clauses.push(blocked);
   else if (filters.status === 'success') clauses.push(`(NOT ${cancellation} AND NOT ${blocked} AND ${statusCode} >= 200 AND ${statusCode} < 400)`);
   else if (filters.status === 'error') clauses.push(`(NOT ${cancellation} AND (${blocked} OR ${statusCode} >= 400 OR ${rowStatus} = 'error' OR NULLIF(COALESCE(block_source, extras->>'block_source'), '') IN ('gw', 'up')))`);

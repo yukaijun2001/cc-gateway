@@ -6,8 +6,15 @@ import { personalResources } from '../api/extended-resources.ts';
 import { ConsoleToolbar, FieldLabel, ConsoleSelect, ConsoleBadge } from '../components/console-controls.tsx';
 import { ConsoleButton, ConsoleToggle } from '../components/console-buttons.tsx';
 import type { RequestLog, LogCursor } from './request-log-types.ts';
+import { mergeRequestLogPage } from './request-log-pagination.ts';
 
 export function RequestLogsPage() {
+    const [loadError, setLoadError] = p.useState<string | null>(null);
+    const [pageMessage, setPageMessage] = p.useState('');
+    const activeRequest = p.useRef<AbortController | null>(null);
+    const firstAddedId = p.useRef<string | null>(null);
+    const firstAddedRow = p.useRef<HTMLTableRowElement | null>(null);
+    const tableId = p.useId();
     const [e, t] = p.useState<RequestLog[]>([]), [r, s] = p.useState<LogCursor | null>(null), [i, a] = p.useState(!1), [o, u] = p.useState(""), [d, h] = p.useState(!1), [m, x] = p.useState<{id: string;name: string}[]>([]), [g, B] = p.useState<Record<string, boolean>>({});
     p.useEffect(() => {
         clientResources.list().then(y => {
@@ -19,19 +26,40 @@ export function RequestLogsPage() {
         }).catch(() => x([]))
     }, []);
     async function _(y: boolean) {
-        a(!0);
+        if (!y && (activeRequest.current || !r)) return;
+        activeRequest.current?.abort();
+        const controller = new AbortController();
+        activeRequest.current = controller;
+        let timedOut = false;
+        // This deadline only bounds the console history read, never inference.
+        const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 30_000);
+        a(!0); setLoadError(null); setPageMessage('');
         try {
             const j = new URLSearchParams;
             j.set("limit", "50"), o && j.set("client_id", o), d && j.set("blocked", "true"), !y && r && (j.set("cursor_at", r.createdAt), j.set("cursor_id", r.id));
-            const k = await personalResources.logs(j.toString());
-            t(D => y ? k.items : [...D, ...k.items]), s(k.cursor)
+            const k = await personalResources.logs(j.toString(), controller.signal);
+            if (controller.signal.aborted) return;
+            const page = mergeRequestLogPage(y ? [] : e, k, y ? null : r);
+            firstAddedId.current = !y ? page.firstAddedId : null;
+            t(page.items); s(page.cursor);
+            if (!y) setPageMessage(page.added ? `本次新增 ${page.added} 条` : '没有更多日志了');
+        } catch (cause) {
+            if (timedOut) setLoadError('日志读取超过 30 秒，请重试；已加载的记录已保留');
+            else if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : '日志加载失败，请重试');
         } finally {
-            a(!1)
+            clearTimeout(timeout);
+            if (activeRequest.current === controller) { activeRequest.current = null; a(!1); }
         }
     }
     p.useEffect(() => {
-        _(!0), B({})
+        t([]); s(null); B({}); firstAddedId.current = null; void _(!0);
+        return () => { activeRequest.current?.abort(); activeRequest.current = null; };
     }, [o, d]);
+    p.useLayoutEffect(() => {
+        if (!firstAddedId.current) return;
+        firstAddedRow.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+        firstAddedId.current = null; firstAddedRow.current = null;
+    }, [e]);
 
     function b(y: string) {
         B(j => ({
@@ -70,8 +98,10 @@ export function RequestLogsPage() {
             })]
         }), e.length === 0 ? n.jsx("div", {
             className: "p-6 text-center text-[var(--ink-3)] text-[13px]",
-            children: "没有日志。"
+            children: i ? "加载中…" : loadError ? "日志尚未加载成功。" : "没有日志。"
         }) : n.jsxs("table", {
+            id: tableId,
+            'aria-busy': i,
             className: "w-full border-collapse text-[13px]",
             children: [n.jsx("thead", {
                 children: n.jsxs("tr", {
@@ -106,10 +136,12 @@ export function RequestLogsPage() {
                 })
             }), n.jsx("tbody", {
                 children: e.map(y => {
-                    const j = !!g[y.trace_id];
+                    const logId = y.id || y.trace_id;
+                    const j = !!g[logId];
                     return n.jsxs(p.Fragment, {
                         children: [n.jsxs("tr", {
-                            onClick: () => b(y.trace_id),
+                            ref: (row: HTMLTableRowElement | null) => { if (logId === firstAddedId.current) firstAddedRow.current = row; },
+                            onClick: () => b(logId),
                             className: `border-b border-[var(--rule)] cursor-pointer hover:bg-[var(--rule-2)] ${j?"bg-[var(--rule-2)]":""}`,
                             children: [n.jsx("td", {
                                 className: "px-3 py-2 text-[var(--ink-3)] select-none",
@@ -154,19 +186,23 @@ export function RequestLogsPage() {
                                     log: y
                                 })
                             })
-                        }, `${y.trace_id}-x`)]
-                    }, y.trace_id)
+                        }, `${logId}-x`)]
+                    }, logId)
                 })
             })]
-        }), r && n.jsx("div", {
-            className: "text-center",
-            children: n.jsx(ConsoleButton, {
-                variant: "ghost",
-                disabled: i,
-                onClick: () => _(!1),
-                children: i ? "加载中…" : "加载更多"
-            })
-        })]
+        }), <div className="space-y-2 text-center">
+            <p role="status" aria-atomic="true" className="text-[13px] text-[var(--ink-3)]">
+                {pageMessage && `${pageMessage} · `}已加载 {e.length} 条{e.length > 0 && !r && !i && !loadError ? ' · 已全部加载' : ''}
+            </p>
+            {loadError && <div role="alert" className="rounded border border-[var(--err)] p-3 text-[13px] text-[var(--err)]">{loadError}</div>}
+            <div className="flex items-center justify-center gap-2">
+                {i && <progress aria-label="正在加载请求日志" className="h-1 w-24" />}
+                {(r || loadError) && <ConsoleButton type="button" variant="ghost" disabled={i} aria-controls={tableId} aria-busy={i} onClick={() => void _(e.length === 0)}>
+                    {i ? '加载中…' : loadError ? '重试加载' : '加载更多'}
+                </ConsoleButton>}
+                {loadError && e.length > 0 && <ConsoleButton type="button" variant="ghost" disabled={i} onClick={() => void _(!0)}>重新加载</ConsoleButton>}
+            </div>
+        </div>]
     })
 }
 
@@ -312,7 +348,7 @@ export function RequestLogDetail({
             }), e.error_message && n.jsx(RequestLogField, {
                 label: "错误",
                 children: n.jsx("span", {
-                    className: "text-[13px] text-[var(--err)]",
+                    className: "text-[13px] text-[var(--err)] whitespace-pre-wrap break-all select-text",
                     children: e.error_message
                 })
             })]

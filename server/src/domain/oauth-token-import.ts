@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { CLAUDE_PROVIDER, isClaudeInferenceBackend, isClaudeOAuthAccount, isClaudeProvider, makeId, normalizeClaudeProvider, publicOAuthAccount, withTimestamps } from './schema.js';
 import { requestJson, sealSecret } from './integrations.js';
 import { proxyConnectionUrl } from './proxy-transport.js';
-import { DEFAULT_ACCOUNT_OPTIONS, DEFAULT_POLICY_TEMPLATE_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
+import { ACCOUNT_POLICY_FIELDS, DEFAULT_ACCOUNT_OPTIONS, DEFAULT_POLICY_TEMPLATE_OPTIONS, accountRequestTimeoutSeconds, normalizeAccountOptions, normalizeAccountPolicy } from './account-policy-templates.js';
 import { transitionAccountRuntime, type RuntimeAccount } from './account-runtime-client.js';
 import { checkLicenseCapacity, assertLicenseCapacityInState } from './license-service.js';
 import { accountPolicyInputError, resolveAccountPolicyUser } from './account-policy-access.js';
@@ -17,6 +17,7 @@ const MUTABLE_ACCOUNT_FIELDS = new Set([
   "owner_user_id", "status", "account_type", "subscription_info", "cc_template_id", "disguise_template_id",
   "outbound_proxy_mode", "outbound_proxy_id", "policy", "system_rewrite", "max_concurrency", "max_sessions",
   "options", "max_concurrent", "max_rpm", "max_tpm", "session_ttl_seconds", "request_timeout_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost", "priority", "weight", "notes", "enabled", "error", "error_code", "error_message",
+  "policy_template_id",
 ]);
 
 export class OAuthTokenImportError extends Error {
@@ -56,10 +57,7 @@ function findExistingClaudeAccount(accounts: BackendRecord[], { accessFingerprin
 }
 
 
-const POLICY_FIELDS = [
-  "account_type", "weight", "max_rpm", "max_tpm", "max_concurrent", "max_sessions",
-  "session_ttl_seconds", "request_timeout_seconds", "cooldown_seconds", "max_retries", "max_daily_req", "max_daily_tok", "max_daily_cost",
-];
+const POLICY_FIELDS = ACCOUNT_POLICY_FIELDS;
 
 /**
  * Resolve the same template the original new-account form selected. The
@@ -67,7 +65,7 @@ const POLICY_FIELDS = [
  * missing payload is completed from the shipped editor defaults rather than
  * inventing a second server-side schema.
  */
-function applyAccountPolicyTemplate(state: OAuthImportState, input: BackendRecord) {
+export function applyAccountPolicyTemplate(state: OAuthImportState, input: BackendRecord) {
   const templates = state.policyTemplates ?? [];
   const requestedId = input.policy_template_id == null || input.policy_template_id === "" ? null : String(input.policy_template_id);
   const template = requestedId
@@ -84,7 +82,7 @@ function applyAccountPolicyTemplate(state: OAuthImportState, input: BackendRecor
   const groups = Array.isArray(input.group_ids)
     ? input.group_ids.map(String)
     : Array.isArray(template?.group_ids) ? template.group_ids.map(String) : [];
-  return { policy, options, group_ids: groups };
+  return { policy, options, group_ids: groups, policy_template_id: template?.id ?? null };
 }
 
 /**
@@ -131,6 +129,11 @@ export async function updateOAuthAccount(store: BackendRepository, id: unknown, 
     const state = rawState as OAuthImportState;
     const row = state.oauthAccounts.find(v => v.id === id && !v.deleted_at);
     if (!row) fail(404, "not_found", "OAuth account not found");
+    if (Object.hasOwn(patch, 'policy_template_id') && patch.policy_template_id) {
+      const applied = applyAccountPolicyTemplate(state, { policy_template_id: patch.policy_template_id });
+      patch = { ...Object.fromEntries(POLICY_FIELDS.map(key => [key, applied.policy[key]])), policy: applied.policy, options: applied.options, max_concurrency: applied.policy.max_concurrent, ...patch, policy_template_detached: false };
+    }
+    if (Object.hasOwn(patch, 'policy_template_id') && !patch.policy_template_id) patch = { ...patch, policy_template_id: null, policy_template_detached: true };
     const next: BackendRecord = { ...row, ...patch, id: row.id, updated_at: new Date().toISOString() };
     if (Object.hasOwn(patch, 'request_timeout_seconds') || isObject(patch.policy) && Object.hasOwn(patch.policy, 'request_timeout_seconds')) {
       const seconds = accountRequestTimeoutSeconds(patch.request_timeout_seconds ?? (patch.policy as BackendRecord | undefined)?.request_timeout_seconds, true);
@@ -284,6 +287,7 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
     inference_backend: input.inference_backend ?? "native",
     max_concurrency: maxConcurrency,
     group_ids: appliedPolicy.group_ids,
+    policy_template_id: appliedPolicy.policy_template_id,
     group_id: input.group_id ?? null,
     cc_template_id: resolvedCcTemplateId,
     ...Object.fromEntries(POLICY_FIELDS.map((key) => [key, appliedPolicy.policy[key]])),
@@ -327,6 +331,14 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
     const priorQueueImport = onboardingQueueId ? state.oauthAccounts.find((row) => row.onboarding_queue_id === onboardingQueueId) : null;
     if (priorQueueImport) return completeQueue(priorQueueImport);
     imported.cc_template_id = resolveCcTemplateId(state, input);
+    // Resolve again under the transaction lock: a template may have changed
+    // during identity probing, and its old snapshot must not overwrite it.
+    const currentPolicy = applyAccountPolicyTemplate(state, input);
+    Object.assign(imported, Object.fromEntries(POLICY_FIELDS.map(key => [key, currentPolicy.policy[key]])), {
+      policy: currentPolicy.policy, options: currentPolicy.options, policy_template_id: currentPolicy.policy_template_id,
+      policy_template_detached: false,
+      max_concurrency: concurrency(input.max_concurrency ?? input.max_concurrent ?? currentPolicy.policy.max_concurrent), group_ids: currentPolicy.group_ids,
+    });
     const existing = findExistingClaudeAccount(state.oauthAccounts, { accessFingerprint, refreshFingerprint, email: imported.email || input.email, accountUuid: imported.account_uuid || input.account_uuid });
     if (existing && input.replace_existing !== true && input.overwrite_existing !== true && input.allow_overwrite !== true) throw new OAuthTokenImportError(409, "account_already_exists", "该 Claude 账号已存在，重新授权会覆盖原账号", {overwrite_allowed:true,existing:{id:existing.id,name:existing.name},replace_mode:"restore"});
     if (!existing && capacity.enforced) assertLicenseCapacityInState(state, "accounts", capacity.limit, 1);
@@ -336,6 +348,12 @@ export async function importClaudeOAuthToken({ store, user, input = {}, env = pr
       // Credential-only reauthorization must not apply new-account defaults to
       // a saved policy. Explicit policy/template choices remain intentional edits.
       const selectsTemplate = input.policy_template_id != null && input.policy_template_id !== '';
+      if (!selectsTemplate) {
+        if (Object.hasOwn(existing, 'policy_template_id')) replacement.policy_template_id = existing.policy_template_id;
+        else delete replacement.policy_template_id;
+        if (Object.hasOwn(existing, 'policy_template_detached')) replacement.policy_template_detached = existing.policy_template_detached;
+        else delete replacement.policy_template_detached;
+      }
       if (!selectsTemplate && !isObject(input.policy) && !POLICY_FIELDS.some(key => Object.hasOwn(input, key)) && !Object.hasOwn(input, 'max_concurrency')) {
         for (const key of [...POLICY_FIELDS, 'policy', 'max_concurrency']) {
           if (Object.hasOwn(existing, key)) replacement[key] = existing[key];

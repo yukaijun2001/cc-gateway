@@ -38,7 +38,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
           <div className="text-[12px] text-[var(--ink-3)] truncate">{'添加 '}{accountCreatedDate(row.created_at)}{docker && ` · P${row.proxy_generation ?? '-'} / T${row.token_revision ?? '-'}`}</div>
           {row.status === 'active' && row.stats.cooldown && row.stats.cooldown_reason && <div className="text-[12px] text-[var(--warn)] truncate mt-0.5">{row.stats.cooldown_reason}{row.stats.cooldown_remaining_seconds > 0 ? ` · ${accountDuration(row.stats.cooldown_remaining_seconds)}` : ''}</div>}
           {row.proxy_block_reason && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.proxy_block_reason}</div>}
-          {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
+          {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div title={row.last_error} className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
           {row.status === 'disabled' && row.disabled_at && <div className="text-[12px] text-[var(--ink-3)] truncate mt-0.5">{'停用于 '}{accountTimestamp(row.disabled_at)}</div>}
           {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} />)}</div>}
         </div>

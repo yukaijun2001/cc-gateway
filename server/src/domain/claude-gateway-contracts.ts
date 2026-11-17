@@ -45,7 +45,7 @@ export interface AccountSelection { account: GatewayRow | null; leaseId?: string
 export interface UpstreamOptions { signal?: AbortSignal; forceRefresh?: boolean; endpoint?: string; headers?: Record<string, string>; onDispatch?: (headers: Record<string, string>, payload: GatewayRecord, endpoint: string) => void; method?: 'GET' | 'POST'; timeouts?: import('./upstream-timeouts.js').UpstreamTimeouts }
 export interface UpstreamResult { response: Response | null; error?: string; status?: number; cancelled?: boolean; cleanup?: () => void }
 export interface GatewayFailure { name?: string; message?: string; status?: number; code?: string }
-export interface MetricOptions { statusCode?: number; error?: string | null; latencyMs?: number; concurrent?: number | null }
+export interface MetricOptions { statusCode?: number; error?: string | null; diagnostics?: import('./upstream-error-diagnostics.js').UpstreamErrorDiagnostics | null; latencyMs?: number; concurrent?: number | null }
 export interface GatewayBody extends GatewayRecord { model: string; messages?: unknown[]; max_tokens?: number; stream?: boolean; usage?: GatewayUsage }
 export interface GatewayUsage extends GatewayRecord { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number; cache_creation_1h_input_tokens?: number; cache_creation?: GatewayRecord; speed?: 'standard' | 'fast'; service_tier?: 'standard' | 'priority' | 'batch' }
 export type GatewayRequest = IncomingMessage;

@@ -5,6 +5,8 @@ import { priceModelUsage } from './default-model-pricing.js';
 import { liveGatewaySessions, liveGatewayLeases } from './gateway-sessions.js';
 import type { GatewayRow } from './claude-gateway-contracts.js';
 import { isBlockedRequest, normalizeRequestOutcome } from './request-outcome.js';
+import { personalRequestLogPage } from './personal-request-logs.js';
+import { isGenericUpstreamMessage, withRequestErrorDiagnostics } from './upstream-error-diagnostics.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
 const num=(v: unknown)=>Number.isFinite(Number(v))?Number(v):0;
@@ -36,7 +38,7 @@ function positiveMultiplier(value: unknown) {
  return Number.isFinite(parsed)&&parsed>0?parsed:null;
 }
 export function consoleLog(row: ConsoleRecord, fallbackMultiplier: unknown=null): NormalizedConsoleLog {
- row=normalizeRequestOutcome(row);
+ row=withRequestErrorDiagnostics(normalizeRequestOutcome(row));
  const cacheRead=num(row.cache_read??row.cache_read_input_tokens);
  const cacheWrite=num(row.cache_write??row.cache_creation_input_tokens);
  const totalTokens=num(row.total_tokens??(num(row.input_tokens)+num(row.output_tokens)+cacheRead+cacheWrite));
@@ -436,6 +438,8 @@ function keyUsageLogRow(row: ConsoleRecord) {
   consumed_balance_after: row.consumed_balance_after ?? null,
   current_balance: row.current_balance ?? null,
   error_message: row.error_message ?? null,
+  upstream_error_message: row.upstream_error_message ?? null,
+  error_diagnostics: row.error_diagnostics ?? null,
  };
 }
 
@@ -507,11 +511,9 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
   const captured=await replicaSummary(store,'usage',u);
   if(captured&&(url.searchParams.get('range')==='all'||(!hasRangeFilters&&!url.searchParams.has('range'))))return json(res,200,captured);
  }
- if(p==='/me/logs'){
-  const captured=await replicaSummary(store,'logs',u);
-  const requestedLimit=Number(url.searchParams.get('limit')||50);
-  if(captured&&!hasRangeFilters&&requestedLimit===50)return json(res,200,captured);
- }
+ // A saved summary may contain a cursor unrelated to persisted request logs.
+ // First and subsequent pages must use the same live source.
+ if(p==='/me/logs')return personalRequestLogPage(ctx, consoleLog);
  const params=url.searchParams;
  const range=params.get('range');
  const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null);
@@ -519,8 +521,7 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  const exact=params.get('created_at');
  const historySince=exact||since;
  const historyUntil=exact?new Date(Date.parse(exact)+999).toISOString():until;
- const logCursor=params.get('cursor_id')||params.get('cursor');
- const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:p==='/me/logs'?Math.max(1,Math.min(1000,Number(params.get('limit'))||100))+(logCursor?0:1):null,cursorAt:params.get('cursor_at'),cursorId:logCursor};
+ const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:null,cursorAt:params.get('cursor_at'),cursorId:params.get('cursor_id')||params.get('cursor')};
  const [allRows,accounts]=await Promise.all([consoleUsageRows(store,usageQuery),store.collection('oauthAccounts')]);
  const usageClientIds=new Map<unknown, unknown>();
  if(p==='/me/usage'){
@@ -545,14 +546,6 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  for(const [param,field] of [['client_id','client_id'],['model','request_model']] as [string, string][])if(params.get(param))rows=rows.filter(v=>(field==='model'?v.request_model||v.model:v[field])===params.get(param));
  if(params.get('owner_user_id'))rows=rows.filter(v=>ownerOf(v)===params.get('owner_user_id'));
  if(params.get('blocked')==='true')rows=rows.filter(isBlockedRequest);
- if(p==='/me/logs'){
-  // Logs are individual requests; imported usage aggregates are chart-only.
-  const rawLogs=store.historyWindow?await store.historyWindow('logs',usageQuery):await store.collection('logs');
-  const ids=new Set(rawLogs.map(v=>v.id));rows=rows.filter(v=>ids.has(v.id)).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||String(b.id).localeCompare(String(a.id)));
-  const cursor=params.get('cursor_id')||params.get('cursor');if(cursor){const index=rows.findIndex(v=>v.id===cursor);if(index<0)return error(res,400,'invalid_cursor','日志游标已失效，请刷新');rows=rows.slice(index+1);}
-  const limit=Math.max(1,Math.min(1000,Number(params.get('limit'))||100));const items=rows.slice(0,limit);
-  return json(res,200,{items,cursor:rows.length>limit?{createdAt:items.at(-1)!.created_at,id:items.at(-1)!.id}:null});
- }
  const buckets=new Map<string, ConsoleUsageBucket>();const day=params.get('granularity')==='day'||['7d','30d'].includes(range as string),width=day?86400000:3600000;
  for(const row of rows){const timestamp=Date.parse((row.created_at) as string);if(!Number.isFinite(timestamp))continue;const t=new Date(Math.floor((timestamp+28800000)/width)*width-28800000).toISOString();const key=`${t}|${row.client_id}|${row.request_model}`;const bucket=buckets.get(key)||{t,timestamp:t,client_id:row.client_id??null,client_name:row.client_name||row.client_id||'Claude',model:row.request_model||row.model||'unknown',requests:0,request_count:0,count:0,tokens:0,total_tokens:0,input_tokens:0,output_tokens:0,cache_read:0,cache_write:0,cost:0,spend_usd:0,blocked:0};const sum=usageSummary([row]);for(const field of ['requests','tokens','input_tokens','output_tokens','cache_read','cache_write','cost'] as const)bucket[field]+=sum[field];bucket.blocked+=Number(isBlockedRequest(row));bucket.request_count=bucket.requests;bucket.count=bucket.requests;bucket.total_tokens=bucket.tokens;bucket.spend_usd=bucket.cost;buckets.set(key,bucket);}
  const projected = [...buckets.values()].map(v => ({
@@ -733,6 +726,26 @@ function targetDetailStats(view: ConsoleObjectView | null | undefined) {
   return stats;
 }
 
+function accountErrorMessage(account: ConsoleRecord, includeUsageError = true) {
+ const raw = asText(account?.last_error ?? account?.error_message ?? (includeUsageError ? account?.last_usage_error : null));
+ if (!raw) return raw;
+ // Account errors can also come from identity/usage probes. Never attach an
+ // older inference diagnostic merely because those probes also said Error.
+ const currentUpstream = account.error_code === 'upstream_error' && raw === asText(account.error_message);
+ const usage = account.usage && typeof account.usage === 'object' && !Array.isArray(account.usage) ? account.usage as ConsoleRecord : null;
+ const usageStatus = Number(usage?.last_status_code);
+ const matchedUsage = (account.error_code == null || account.error_code === 'upstream_error')
+  && (account.last_error != null || account.error_message != null) && raw === asText(usage?.last_error)
+  && Number.isInteger(usageStatus) && usageStatus >= 400 && usageStatus <= 599;
+ if (!currentUpstream && !matchedUsage) return raw;
+ const saved = currentUpstream ? account.error_diagnostics : null;
+ const projected = withRequestErrorDiagnostics({ error_message: raw, upstream_error_message: currentUpstream ? account.upstream_error_message : null,
+  error_diagnostics: saved, status_code: matchedUsage ? usageStatus : null, block_source: 'up' });
+ // Old accounts may retain only the original Error without status or body.
+ return asText(projected.error_message) === raw && isGenericUpstreamMessage(raw)
+  ? `上游返回错误，未保存具体错误原因。\n原始消息：${raw}` : asText(projected.error_message);
+}
+
 export function accountListDto(viewInput: ConsoleRecord, accountInput: ConsoleRecord, { groups = [], templates = [], rows = [] }: AccountDtoOptions = {}) {
   const view=viewInput as ConsoleObjectView, account=accountInput as ConsoleObjectView;
   const totals = targetTotals(rows, account?.id ?? view?.id);
@@ -765,7 +778,7 @@ export function accountListDto(viewInput: ConsoleRecord, accountInput: ConsoleRe
     total_cost: totals.cost,
     expires_at: epochMs(account?.expires_at ?? account?.token_expires_at),
     last_used_at: view.last_used_at ?? null,
-    last_error: asText(account?.last_error ?? account?.error_message ?? account?.last_usage_error),
+    last_error: accountErrorMessage(account),
     disabled_at: account?.disabled_at ?? null,
     created_at: view.created_at ?? null,
     updated_at: view.updated_at ?? null,
@@ -823,7 +836,7 @@ export function accountDetailDto(viewInput: ConsoleRecord, accountInput: Console
     total_cost: totals.cost,
     expires_at: epochMs(account?.expires_at ?? account?.token_expires_at),
     last_used_at: view.last_used_at ?? null,
-    last_error: asText(account?.last_error ?? account?.error_message ?? account?.last_usage_error),
+    last_error: accountErrorMessage(account),
     disabled_at: account?.disabled_at ?? null,
     failure_kind: targetFailureKind(account, view),
     recovery_state: account?.recovery_state ?? (view?.stats?.cooldown ? "cooldown" : "none"),
@@ -878,7 +891,7 @@ export function accountPatchDto(viewInput: ConsoleRecord, accountInput: ConsoleR
     total_tokens: totals.tokens,
     total_cost: totals.cost,
     last_used_at: view.last_used_at ?? null,
-    last_error: asText(account?.last_error ?? account?.error_message),
+    last_error: accountErrorMessage(account, false),
     disabled_at: account?.disabled_at ?? null,
     failure_kind: targetFailureKind(account, view),
     recovery_state: account?.recovery_state ?? (view?.stats?.cooldown ? "cooldown" : "none"),

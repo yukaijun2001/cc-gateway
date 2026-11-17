@@ -5,6 +5,7 @@ export interface StreamDiagnostics {
   bytes_to_client?: unknown; first_chunk_ms?: unknown; last_chunk_ms?: unknown; first_content?: unknown;
 }
 export interface RequestLog {
+  id?: string;
   trace_id: string; created_at: string; client_name?: string | null; request_model?: string | null;
   response_status?: number | null; latency_ms?: number | null; first_token_ms?: number | null;
   total_tokens?: number | string | null; streaming?: boolean; method?: string | null; path?: string | null;

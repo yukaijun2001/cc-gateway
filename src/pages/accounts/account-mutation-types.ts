@@ -6,7 +6,7 @@ export interface AccountMutationPayload extends Partial<AccountPolicy> {
  options?: AccountRequestOptions;group_ids?: string[];outbound_proxy_id?: string | null;
  outbound_proxy_mode?: string;cc_template_id?: string | null;inference_backend?: string;
  provider?: string;oauth_flow?: string;name?: string | null;overwrite_existing?: boolean;
- replace_outbound_proxy?: boolean;policy_template_id?: string;
+ replace_outbound_proxy?: boolean;policy_template_id?: string | null;
 }
 export interface AccountTokenImportPayload extends AccountMutationPayload {
  items: {name?: string;access_token?: JsonValue}[];expires_at?: number;

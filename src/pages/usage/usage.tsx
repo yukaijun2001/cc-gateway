@@ -14,6 +14,7 @@ import type {UsageWindow,UsageMetric,UsageBucket,UsageClient,UsageLog,UsageRespo
 import {SK,kK,Qh,BA,Jp,Dk,y4,EK,DK,OK,yA,AK,w4,Kr,nl,TK,PK,MK,LK,RK} from './usage-helpers.ts';
 export function createUsagePage({Components}: UsageDependencies) {
 function UsagePage() {
+    const activeLogRequest = p.useRef<AbortController | null>(null);
     const e = Or(q => q.user),
         t = (e == null ? void 0 : e.role) === "admin",
         r = si(e),
@@ -78,6 +79,10 @@ function UsagePage() {
         }
     }, [Te, h, x, B, De, Z]);
     const le = p.useCallback(async (q: LogCursor | null) => {
+        if (q && activeLogRequest.current) return;
+        activeLogRequest.current?.abort();
+        const controller = new AbortController();
+        activeLogRequest.current = controller;
         Re(!0), L("");
         const pe = DK({
             range: Te,
@@ -89,16 +94,25 @@ function UsagePage() {
             cursor: q
         });
         try {
-            const ke = await personalResources.logs<UsageLogResponse>(pe);
-            re(wt => q ? [...wt, ...ke.items ?? []] : ke.items ?? []), ye(ke.cursor ?? null)
+            const ke = await personalResources.logs<UsageLogResponse>(pe, controller.signal);
+            if (controller.signal.aborted) return;
+            re(wt => {
+                if (!q) return ke.items ?? [];
+                const seen = new Set(wt.map(item => item.id || item.trace_id));
+                return [...wt, ...(ke.items ?? []).filter(item => !seen.has(item.id || item.trace_id))];
+            }); ye(ke.cursor ?? null)
         } catch (ke) {
-            L(ke instanceof Error ? ke.message : "明细查询失败"), q || re([]), ye(null)
+            if (!controller.signal.aborted) {
+                L(ke instanceof Error ? ke.message : "明细查询失败");
+                if (!q) { re([]); ye(null); }
+            }
         } finally {
-            Re(!1)
+            if (activeLogRequest.current === controller) { activeLogRequest.current = null; Re(!1); }
         }
     }, [Te, h, x, B, De, Z]);
     p.useEffect(() => {
-        _e(new Set<string>), le(null)
+        _e(new Set<string>); re([]); ye(null); void le(null);
+        return () => { activeLogRequest.current?.abort(); activeLogRequest.current = null; };
     }, [le]);
     const Ue = x !== "" && u === "tokens",
         Ze = p.useMemo(() => {

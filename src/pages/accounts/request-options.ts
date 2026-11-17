@@ -55,7 +55,8 @@ const defaultOAuthOptions: AccountRequestOptions = {
             forceDisguiseNonCC: !1,
             normalizeTemperature: !0,
             model: !0,
-            fastMode: !0
+            fastMode: !0,
+            strictContract: !1
         },
         clean: {
             ccHeaders: !0,
@@ -118,7 +119,8 @@ const defaultOAuthOptions: AccountRequestOptions = {
             forceDisguiseNonCC: !1,
             normalizeTemperature: !1,
             model: !0,
-            fastMode: !0
+            fastMode: !0,
+            strictContract: !1
         },
         clean: {
             ccHeaders: !0,

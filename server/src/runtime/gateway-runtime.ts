@@ -22,6 +22,7 @@ import { upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { handleNewBuildApi } from '../routes/new-build-api.js';
 import { handleExtendedAdminApi } from '../routes/extended-api.js';
 import { templateInput } from '../domain/account-policy-templates.js';
+import { recoverPolicyTemplateBindings } from '../domain/policy-template-sync.js';
 import { withoutRequestDetail } from '../domain/request-detail.js';
 import { handleMonitoringApi, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
 import { closeKafkaTransport } from '../domain/integrations.js';
@@ -620,6 +621,7 @@ async function seedState() {
     installBundledClientDefaults(state);
 
     if (!REPLICA_SNAPSHOT_DIR) removeUnusedBootstrapPlan(state);
+    recoverPolicyTemplateBindings(state);
   });
 }
 

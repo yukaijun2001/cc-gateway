@@ -34,6 +34,8 @@ export const DEFAULT_ACCOUNT_POLICY = Object.freeze({
   max_daily_cost: 0,
 });
 
+export const ACCOUNT_POLICY_FIELDS = Object.freeze(Object.keys(DEFAULT_ACCOUNT_POLICY));
+
 const promptEnv = Object.fromEntries([
   "CWD", "PLATFORM", "SHELL", "OS_VERSION", "MODEL_MARKETING", "MODEL_ID",
   "CUTOFF", "MEMORY_DIR", "IS_GIT_REPO",

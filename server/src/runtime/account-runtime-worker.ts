@@ -7,6 +7,7 @@ import { runtimeBackendModule } from "./account-runtime-backend.js";
 const { createCurlFetch, createUtlsFetch } = await import(runtimeBackendModule("curl-fetch.mjs")) as RuntimeTransportModule;
 import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
+import { inferenceResponseHeaders } from '../domain/inference-response-headers.js';
 import { RUNTIME_BODY_LIMIT_BYTES } from "../domain/request-body-limit.js";
 import { waitWritable } from "./account-runtime-protocol.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamTimeouts } from '../domain/upstream-timeouts.js';
@@ -76,11 +77,7 @@ const server = http.createServer(async (req, res) => {
       ...(tlsProfile ? { tlsProfile } : {}),
     }, policy);
     streaming = Boolean(response.headers.get('content-type')?.includes('text/event-stream'));
-    const forwarded: Record<string, string> = {};
-    for (const name of ["content-type", "cache-control", "retry-after", "request-id", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset"]) {
-      const value = response.headers.get(name); if (value) forwarded[name] = value;
-    }
-    res.writeHead(response.status, forwarded);
+    res.writeHead(response.status, inferenceResponseHeaders(response.headers));
     if (response.body) for await (const chunk of response.body) {
       timeoutController.signal.throwIfAborted();
       if (!res.write(chunk)) await waitWritable(res, timeoutController.signal);

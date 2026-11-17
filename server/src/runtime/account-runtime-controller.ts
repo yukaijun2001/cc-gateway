@@ -16,6 +16,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { decodeRuntimeTlsProfile, decodeRuntimeTimeouts, waitWritable } from "./account-runtime-protocol.js";
 import { accountUpstreamHeaders } from "../domain/upstream-headers.js";
+import { inferenceResponseHeaders } from '../domain/inference-response-headers.js';
 import { RUNTIME_BODY_LIMIT_BYTES } from "../domain/request-body-limit.js";
 
 const host = process.env.ACCOUNT_RUNTIME_CONTROLLER_HOST || "0.0.0.0";
@@ -223,7 +224,7 @@ async function proxyInference(hash: string, req: IncomingMessage, res: ServerRes
   const abort = inferenceAbort(req, res, policy.totalMs > 0 ? Math.min(2_147_483_647, policy.totalMs + 5000) : 0);
   try {
     const upstream = await fetch(`http://${ip}:39092/v1/messages`, { method: "POST", headers: workerHeaders as Record<string, string>, body: Buffer.concat(chunks), signal: abort.signal, redirect: "manual" });
-    res.writeHead(upstream.status, Object.fromEntries(["content-type", "cache-control", "retry-after", "request-id", "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset"].filter(name => upstream.headers.has(name)).map(name => [name, upstream.headers.get(name)!])));
+    res.writeHead(upstream.status, inferenceResponseHeaders(upstream.headers));
     if (!upstream.body) return res.end();
     for await (const chunk of upstream.body) {
       abort.signal.throwIfAborted();
