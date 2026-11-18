@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { oauthAccountsResources } from '../../api/extended-resources.ts';
 import { ConsoleButton } from '../../components/console-buttons.tsx';
 import { ConsoleBadge } from '../../components/console-controls.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 
 export interface AccountModelsStatus {
   enabled: boolean; running: boolean; refresh_requested: boolean;
@@ -29,8 +30,10 @@ export function AccountModelsPanel({ accountId, readOnly = false, active = true 
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [requested, setRequested] = useState(false);
+  const loadedAccount = useRef<string | null>(null);
   useEffect(() => {
-    setData(null); setError(''); setRequested(false);
+    if (loadedAccount.current !== accountId) { setData(null); setRequested(false); loadedAccount.current = accountId; }
+    setError('');
     const controller = new AbortController(); let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
@@ -57,6 +60,7 @@ export function AccountModelsPanel({ accountId, readOnly = false, active = true 
     } catch (cause) { setError(cause instanceof Error ? cause.message : '提交模型探测失败'); }
     finally { setBusy(false); }
   }
+  if (loadedAccount.current !== accountId) return <DataPanelSkeleton label="正在加载账号模型可用性" columns={3} rows={5} />;
   return <section aria-label="模型可用性" className="space-y-3 text-[13px]">
     <div className="flex items-center justify-between gap-3">
       <div><div className="font-medium text-[var(--ink)]">账号模型可用性</div>
@@ -67,11 +71,11 @@ export function AccountModelsPanel({ accountId, readOnly = false, active = true 
     </div>
     <p className="text-[12.5px] leading-5 text-[var(--ink-3)]">定时获取官方模型目录，逐个账号验证生成权限。探测会消耗少量上游额度，单独记录，不计入用户请求和账单。新模型配置价格后才对 Key 开放。</p>
     {!active && <p className="text-[var(--warn)]">账号启用后才能探测模型。</p>}
-    {error && <p role="alert" className="text-[var(--err)]">{error}</p>}
+    {error && <LoadError compact={!!data} message={error} onRetry={() => setRevision(value => value + 1)} />}
     {data?.enabled === false && <p className="text-[var(--warn)]">自动模型探测已在部署配置中关闭。</p>}
     {data?.catalog_error && <p className="text-[var(--warn)]">{reasons[data.catalog_error] || '官方目录暂未更新'}。已验证记录保留至有效期结束。</p>}
     {data?.probe_retry_at && Date.parse(data.probe_retry_at) > Date.now() && <p className="text-[var(--ink-2)]">探测退避至 {date(data.probe_retry_at)}，不会将临时故障判为不支持。</p>}
-    {!data && !error && <p className="text-[var(--ink-3)]">加载探测结果中…</p>}
+    {!data && !error && <DataPanelSkeleton label="正在加载模型探测结果" columns={3} rows={5} />}
     {data && <div className="max-h-[380px] overflow-auto rounded border border-[var(--rule)]">
       <table className="w-full text-left"><thead className="sticky top-0 bg-[var(--bg)] text-[12.5px] text-[var(--ink-2)]"><tr>
         <th className="p-2 font-medium">模型</th><th className="p-2 font-medium">可用性</th><th className="p-2 font-medium">最近验证</th>

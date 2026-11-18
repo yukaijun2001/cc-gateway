@@ -56,3 +56,40 @@ export function ChartSkeleton({ height, className = '' }: { height: number; clas
     <span className="absolute inset-x-2 bottom-6 h-px bg-[var(--rule)]" />
   </div>;
 }
+
+export function SkeletonMetricGrid({ labels, cols = 4 }: { labels: readonly string[]; cols?: number }) {
+  const grid = cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-1 sm:grid-cols-2' : cols === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4';
+  return <div className={`grid gap-3 ${grid}`}>
+    {labels.map((label, index) => <div key={`${label}-${index}`} className="min-w-0 rounded-2xl border border-[var(--rule)] bg-[var(--surface)] px-4 py-3.5 shadow-[var(--shadow-xs)]">
+      <div className="text-[13px] text-[var(--ink-3)]">{label || <SkeletonText width="4em" />}</div>
+      <div className="mt-1 text-[24px] leading-tight"><SkeletonText width="3.5em" /></div>
+    </div>)}
+  </div>;
+}
+
+export function SkeletonForm({ fields = 6, columns = 2 }: { fields?: number; columns?: number }) {
+  return <div aria-hidden="true" className={`grid gap-4 ${columns > 1 ? 'sm:grid-cols-2' : 'grid-cols-1'}`}>
+    {Array.from({ length: fields }, (_, index) => <div key={index} className="space-y-2">
+      <div className="text-[12.5px]"><SkeletonText width={`${4 + index % 4}em`} /></div>
+      <Skeleton className="h-9 w-full rounded-[9px]" />
+    </div>)}
+  </div>;
+}
+
+export function DataPanelSkeleton({ label = '正在加载数据', className = '', cards = 0, columns = 4, rows = 6, chartHeight = 0, formFields = 0 }: {
+  label?: string; className?: string; cards?: number; columns?: number; rows?: number; chartHeight?: number; formFields?: number;
+}) {
+  return <SkeletonRegion label={label} className={`space-y-4 ${className}`}>
+    {cards > 0 && <SkeletonMetricGrid labels={Array.from({ length: cards }, () => '')} cols={Math.min(cards, 4)} />}
+    {formFields > 0 && <div className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] p-4"><SkeletonForm fields={formFields} /></div>}
+    {chartHeight > 0 && <div className="rounded-2xl border border-[var(--rule)] bg-[var(--surface)] p-4"><ChartSkeleton height={chartHeight} /></div>}
+    {rows > 0 && <div aria-hidden="true" className="overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--surface)]">
+      <div className="grid gap-4 border-b border-[var(--rule)] bg-[var(--surface-2)] px-4 py-2.5 text-[12.5px]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {Array.from({ length: columns }, (_, column) => <SkeletonText key={column} width="70%" />)}
+      </div>
+      {Array.from({ length: rows }, (_, row) => <div key={row} className="grid gap-4 border-b border-[var(--rule)] px-4 py-3 text-[13.5px] last:border-b-0" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {Array.from({ length: columns }, (_, column) => <SkeletonText key={column} width={`${55 + (row * 7 + column * 13) % 40}%`} />)}
+      </div>)}
+    </div>}
+  </SkeletonRegion>;
+}

@@ -1,4 +1,5 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { ComponentType } from 'react';
 import type { SystemField, ToastPort } from './system-types.ts';
 import type { InboundModerationConfig, ModerationCategoryRule, RequestLogCategories, FreezeRule, SmtpConfig } from './system-control-types.ts';
@@ -12,7 +13,9 @@ function $h({
     onToast: t,
     saveLabel: r = "保存"
 }: ToastPort & {fields:SystemField[];saveLabel?:string}) {
+    const [loaded, setLoaded] = p.useState(false), [loading, setLoading] = p.useState(true), [loadError, setLoadError] = p.useState<string|null>(null);
     const [s, i] = p.useState<Record<string,string>>({}), [a, o] = p.useState<Record<string,string>>({}), [u, d] = p.useState(!1), [smtpRecipient, setSmtpRecipient] = p.useState(""), [smtpStatus, setSmtpStatus] = p.useState<SmtpConfig | null>(null), [smtpClearPassword, setSmtpClearPassword] = p.useState(false), isSmtp = e.some(field => field.key === "smtp_host"), h = p.useCallback(async () => {
+        setLoading(true); setLoadError(null);
         try {
             const g = isSmtp ? await settingsResources.listSmtp() : await settingsResources.list(),
                 B: Record<string,string> = {};
@@ -20,14 +23,15 @@ function $h({
                 const smtp = g as SmtpConfig;
                 B.smtp_host = smtp.host ?? ""; B.smtp_port = String(smtp.port ?? 587); B.smtp_secure = smtp.secure ? "true" : "false";
                 B.smtp_user = smtp.username ?? ""; B.smtp_pass = ""; B.smtp_from_name = smtp.from_name ?? ""; B.smtp_from = smtp.from ?? "";
-                setSmtpStatus(smtp); setSmtpClearPassword(false); i(B); o(B); return
+                setSmtpStatus(smtp); setSmtpClearPassword(false); i(B); o(B); setLoaded(true); return
             }
             for (const _ of e) {
                 const b = (g as SettingRecord[]).find(y => y.key === _.key);
                 B[_.key] = ((b == null ? void 0 : b.value) ?? _.defaultValue ?? "") as string
             }
-            i(B), o(B)
-        } catch (error) { t({ message: error instanceof Error ? error.message : "配置读取失败", tone: "err" }); }
+            i(B), o(B), setLoaded(true)
+        } catch (error) { const message = error instanceof Error ? error.message : "配置读取失败"; setLoadError(message); t({ message, tone: "err" }); }
+        finally { setLoading(false); }
     }, [isSmtp]);
     p.useEffect(() => {
         h()
@@ -69,6 +73,7 @@ function $h({
             } catch (g) { t({ message: typeof (g as {message?:unknown})?.message === "string" ? (g as {message:string}).message : "测试邮件失败", tone: "err" }); }
             finally { d(!1); }
         };
+    if (!loaded) return loadError && !loading ? <LoadError message={loadError} onRetry={() => void h()} /> : <DataPanelSkeleton label="正在读取配置" rows={0} formFields={e.length} />;
     return <div className={"border border-[var(--rule)] p-4 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex flex-wrap items-end gap-4"}>{e.map(g => <FieldLabel label={g.label} hint={g.hint} className={g.className ?? "w-[240px]"} key={g.key}>{g.type === "select" ? <ConsoleSelect value={s[g.key] ?? ""} onChange={B => i({
                         ...s,
                         [g.key]: B.target.value
@@ -97,12 +102,14 @@ const T6 = ["harassment", "harassment/threatening", "hate", "hate/threatening", 
 function Bne({
     onToast: e
 }: ToastPort) {
+    const [loaded, setLoaded] = p.useState(false), [loadError, setLoadError] = p.useState<string|null>(null);
     const [t, r] = p.useState(_P), [s, i] = p.useState(_P), [a, o] = p.useState(""), [u, d] = p.useState(!1), [h, m] = p.useState(!0), [x, g] = p.useState(!1), B = p.useCallback(async () => {
         m(!0);
         try {
             const j = await settingsResources.listInboundModeration();
-            r(j), i(j), o(""), d(!1)
+            r(j), i(j), o(""), d(!1), setLoaded(true), setLoadError(null)
         } catch (j) {
+            setLoadError(j instanceof Error ? j.message : '审核配置加载失败');
             e({
                 message: j instanceof Error ? j.message : "审核配置加载失败",
                 tone: "err"
@@ -114,6 +121,7 @@ function Bne({
     p.useEffect(() => {
         B()
     }, [B]);
+    if (!loaded) return loadError && !h ? <LoadError title="审核配置加载失败" message={loadError} onRetry={() => void B()} /> : <DataPanelSkeleton label="正在读取审核配置" rows={0} formFields={6} />;
     const _ = t.enabled !== s.enabled || t.api_base_url !== s.api_base_url || t.model !== s.model || t.endpoint !== s.endpoint || t.policy_mode !== s.policy_mode || t.contextual_relaxation_enabled !== s.contextual_relaxation_enabled || JSON.stringify(t.category_rules) !== JSON.stringify(s.category_rules) || a.trim().length > 0 || u,
         b = async () => {
             g(!0);
@@ -193,12 +201,14 @@ const yP: RequestLogCategories = {
 function _ne({
     onToast: e
 }: ToastPort) {
+    const [loadError, setLoadError] = p.useState<string|null>(null);
     const [t, r] = p.useState(yP), [s, i] = p.useState(yP), [a, o] = p.useState(!0), [u, d] = p.useState(!1), [h, m] = p.useState(!1), x = p.useCallback(async () => {
-        o(!0), m(!1);
+        o(!0);
         try {
             const _ = await settingsResources.listRequestLogCategories();
-            r(_), i(_), m(!0)
+            r(_), i(_), m(!0), setLoadError(null)
         } catch (_) {
+            setLoadError(_ instanceof Error ? _.message : '日志类别设置加载失败');
             e({
                 message: _ instanceof Error ? _.message : "日志类别设置加载失败",
                 tone: "err"
@@ -210,6 +220,7 @@ function _ne({
     p.useEffect(() => {
         x()
     }, [x]);
+    if (!h) return loadError && !a ? <LoadError message={loadError} onRetry={() => void x()} /> : <DataPanelSkeleton label="正在读取日志类别设置" rows={0} formFields={3} />;
     const g = t.record_derived_requests !== s.record_derived_requests || t.record_moderation_requests !== s.record_moderation_requests || t.record_message_requests !== s.record_message_requests,
         B = async () => {
             if (!h) {
@@ -252,16 +263,18 @@ function _ne({
 }
 function yne() {
     const [e, t] = p.useState(""), [r, s] = p.useState<string | null>(null), [i, a] = p.useState(!1), [o, u] = p.useState(""), d = Array.from(e.trim()).length, h = d > 20 || /[\r\n\u0000-\u001f\u007f]/.test(e);
+    const [revision, setRevision] = p.useState(0), [loading, setLoading] = p.useState(true);
     p.useEffect(() => {
         let x = !0;
+        setLoading(true);
         return settingsResources.listConsoleIdentifier().then(g => {
             x && (t(g.value), s(g.value))
         }).catch(() => {
             x && u("标识加载失败，请刷新页面重试")
-        }), () => {
+        }).finally(() => { if (x) setLoading(false); }), () => {
             x = !1
         }
-    }, []);
+    }, [revision]);
     const m = async () => {
         if (!(h || r === null)) {
             a(!0);
@@ -277,6 +290,7 @@ function yne() {
             }
         }
     };
+    if (r === null) return o && !loading ? <LoadError title="控制台标识加载失败" message={o} onRetry={() => setRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在读取控制台标识" rows={0} formFields={1} />;
     return <section className={"space-y-3"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"控制台标识"}</h2>}{<div className={"border border-[var(--rule)] p-4 space-y-3 rounded-2xl shadow-[var(--shadow-xs)]"}>{<FieldLabel label={"标识"} hint={"替换浏览器标签上的 Claude。最多 20 个字符，留空则仍显示 Claude。"}>{<ConsoleInput value={e} disabled={i || r === null} onChange={x => t(x.target.value)} aria-invalid={h} />}</FieldLabel>}{<p className={`text-[13px] ${h?"text-destructive":"text-muted-foreground"}`}>{d}{"/20"}{h ? " · 请输入不超过 20 个字符的单行文本" : ""}</p>}{<ConsoleButton onClick={() => void m()} disabled={i || h || r === null || e.trim() === r}>{"保存"}</ConsoleButton>}{o && <p role={"status"} className={"text-[13px]"}>{o}</p>}</div>}</section>
 }
 const bP = "upstream_error_freeze_rules",
@@ -311,13 +325,15 @@ function Cne() {
 function wne({
     onToast: e
 }: ToastPort) {
+    const [loaded, setLoaded] = p.useState(false), [loadError, setLoadError] = p.useState<string|null>(null);
     const [t, r] = p.useState(nf), [s, i] = p.useState(nf), [a, o] = p.useState<string | null>(null), [u, d] = p.useState(!0), [h, m] = p.useState(!1), x = p.useCallback(async () => {
         d(!0);
         try {
             const j = (await settingsResources.list()).find(D => D.key === bP),
                 k = CP(j == null ? void 0 : j.value);
-            r(k), i(k), o((j == null ? void 0 : j.updated_at) ?? null)
+            r(k), i(k), o((j == null ? void 0 : j.updated_at) ?? null), setLoaded(true), setLoadError(null)
         } catch (y) {
+            setLoadError(y instanceof Error ? y.message : '上游错误冻结规则加载失败');
             e({
                 message: y instanceof Error ? y.message : "上游错误冻结规则加载失败",
                 tone: "err"
@@ -329,6 +345,7 @@ function wne({
     p.useEffect(() => {
         x()
     }, [x]);
+    if (!loaded) return loadError && !u ? <LoadError message={loadError} onRetry={() => void x()} /> : <DataPanelSkeleton label="正在读取冻结规则" columns={5} rows={4} />;
     const g = JSON.stringify(t) !== JSON.stringify(s),
         B = (y: string, j: Partial<FreezeRule>) => {
             r(k => k.map(D => D.id === y ? {
@@ -398,17 +415,21 @@ function wne({
 const wP = "outbound_proxy_auth_failover_enabled";
 function twoFactor({onToast}: ToastPort) {
     const [enabled, setEnabled] = p.useState(false), [saved, setSaved] = p.useState(false), [busy, setBusy] = p.useState(true), [enrollment, setEnrollment] = p.useState<{qr_code:string;secret:string}|null>(null), [enrollmentBusy, setEnrollmentBusy] = p.useState(false);
-    p.useEffect(() => { settingsResources.list().then(rows => { const row = rows.find(item => item.key === 'two_factor_enabled'); const value = row?.value === true || String(row?.value).toLowerCase() === 'true'; setEnabled(value); setSaved(value); }).catch(() => onToast({message:'2FA 配置读取失败',tone:'err'})).finally(() => setBusy(false)); }, [onToast]);
+    const [loaded, setLoaded] = p.useState(false), [loadError, setLoadError] = p.useState<string|null>(null), [revision, setRevision] = p.useState(0);
+    p.useEffect(() => { let active = true; setBusy(true); settingsResources.list().then(rows => { if (!active) return; const row = rows.find(item => item.key === 'two_factor_enabled'); const value = row?.value === true || String(row?.value).toLowerCase() === 'true'; setEnabled(value); setSaved(value); setLoaded(true); setLoadError(null); }).catch(() => { if (active) { setLoadError('2FA 配置读取失败'); onToast({message:'2FA 配置读取失败',tone:'err'}); } }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [onToast, revision]);
     const save = async () => { setBusy(true); try { const row = await settingsResources.setValue('two_factor_enabled', {value: enabled ? 'true' : 'false'}); const value = row.value === true || String(row.value).toLowerCase() === 'true'; setEnabled(value); setSaved(value); setEnrollment(null); onToast({message: value ? 'TOTP 2FA 已开启' : 'TOTP 2FA 已关闭', tone:'ok'}); } catch (error) { onToast({message:error instanceof Error ? error.message : '2FA 保存失败',tone:'err'}); } finally { setBusy(false); } };
     const showEnrollment = async () => { setEnrollmentBusy(true); try { setEnrollment(await profileResources.twoFactorEnrollment()); } catch (error) { onToast({message:error instanceof Error ? error.message : '二维码读取失败',tone:'err'}); } finally { setEnrollmentBusy(false); } };
+    if (!loaded) return loadError && !busy ? <LoadError message={loadError} onRetry={() => setRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在读取 2FA 配置" rows={0} formFields={2} />;
     return <section className="space-y-3"><div><h2 className="font-semibold tracking-tight text-[18px] text-[var(--ink)]">二次验证（Authenticator）</h2><p className="text-[12.5px] text-[var(--ink-3)] mt-0.5">开启后，管理员和用户首次密码登录会进入绑定流程，之后必须输入 Authenticator 的 6 位动态验证码。不会发送邮箱验证码。</p></div><div className="border border-[var(--rule)] p-4 flex flex-wrap items-center gap-4 rounded-2xl shadow-[var(--shadow-xs)]"><ConsoleCheckbox label="启用 TOTP 二次验证" checked={enabled} disabled={busy} onChange={event => setEnabled(event.target.checked)} /><span className="text-[12.5px] text-[var(--ink-3)]">{busy ? '读取中…' : saved ? '当前已启用' : '当前已关闭'}</span><ConsoleButton variant="primary" disabled={busy || enabled === saved} onClick={() => void save()}>保存 2FA 设置</ConsoleButton>{saved && <ConsoleButton variant="default" disabled={enrollmentBusy} onClick={() => void showEnrollment()}>{enrollmentBusy ? '读取二维码…' : '显示绑定二维码'}</ConsoleButton>}</div>{enrollment && <div className="border border-[var(--rule)] p-4 flex flex-wrap items-start gap-4 bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)]"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><div className="max-w-[420px] space-y-2"><p className="text-[13px] text-[var(--ink-2)]">用第二部手机的 Authenticator 扫描此二维码。原手机上的动态验证码不会失效。</p><p className="text-[12px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[12.5px] text-[var(--err)]">请只在受控环境展示，绑定完成后关闭此页面。</p></div></div>}</section>
 }
 function jne({
     onToast: e
 }: ToastPort) {
     const [t, r] = p.useState(!1), [s, i] = p.useState<boolean | null>(null), [a, o] = p.useState(!1), [u, d] = p.useState(!1);
+    const [revision, setRevision] = p.useState(0);
     p.useEffect(() => {
         let m = !0;
+        d(false);
         return settingsResources.list().then(x => {
             var B;
             if (!m) return;
@@ -419,7 +440,7 @@ function jne({
         }), () => {
             m = !1
         }
-    }, []);
+    }, [revision]);
     async function h() {
         o(!0);
         try {
@@ -439,6 +460,7 @@ function jne({
             o(!1)
         }
     }
+    if (s === null) return u ? <LoadError title="代理自动切换设置加载失败" onRetry={() => setRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在读取代理自动切换设置" rows={0} formFields={1} />;
     return <section className={"space-y-3"}>{<div>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"代理认证失败自动切换"}</h2>}{<p className={"text-[12.5px] text-[var(--ink-3)] mt-0.5"}>{"后台确认代理出现 HTTP 407 或 SOCKS 认证失败时，为绑定账号切换到有使用权限、未满额且检测通过的代理。 账号认证失效不会触发切换；没有可用代理时保留原绑定，等待恢复。"}</p>}</div>}{<div className={"border border-[var(--rule)] p-4 flex flex-wrap items-center gap-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<ConsoleCheckbox label={"开启自动切换"} checked={t} onChange={m => r(m.target.checked)} disabled={a || s === null} />}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{u ? "读取失败，请刷新页面" : s === null ? "读取中…" : `当前：${s?"已开启":"已关闭"}`}{s !== null && " · 同一账号两次自动切换至少间隔 10 分钟"}</span>}{<ConsoleButton variant={"primary"} disabled={a || s === null || s === t} onClick={h}>{a ? "保存中…" : "保存"}</ConsoleButton>}</div>}{<p className={"text-[12.5px] text-[var(--ink-3)]"}>{"关闭后停止自动更换绑定。代理冷却结束后仍会自动检测，检测通过即恢复使用；此检测不依赖主动刷新开关。"}</p>}</section>
 }
 return {SettingsFields:$h,moderationCategoryNames:T6,defaultModerationCategoryRules:P6,defaultInboundModeration:_P,InboundModerationSettings:Bne,defaultRequestLogCategories:yP,RequestLogCategorySettings:_ne,ConsoleIdentifierSettings:yne,freezeRuleSetting:bP,maxFreezeRules:r1,maxFreezeMinutes:n1,builtinFreezeRules:bne,defaultFreezeRules:nf,parseFreezeRules:CP,newFreezeRuleId:Cne,FreezeRuleSettings:wne,proxyFailoverSetting:wP,ProxyFailoverSettings:jne,twoFactor};

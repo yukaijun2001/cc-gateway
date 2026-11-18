@@ -9,6 +9,7 @@ import { groupResources } from '../../api/resources.ts';
 import { ConsoleButton, ConsoleCheckbox, ConsoleToggle } from '../../components/console-buttons.tsx';
 import { SegmentedControl, FieldLabel, ConsoleInput, ConsoleSelect, ConsoleBadge, ConsoleTable } from '../../components/console-controls.tsx';
 import { ConsoleModal } from '../../components/console-overlays.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 export function createAlertsPage() {
 const tne = [{
         value: "active",
@@ -180,6 +181,8 @@ function dne({
 }
 const AlertsToastView = dne;
 function hne() {
+    const [loadedTabs, setLoadedTabs] = p.useState<Set<string>>(() => new Set());
+    const [errorTab, setErrorTab] = p.useState<string | null>(null);
     const [e, t] = Ud(), r = e.get("tab"), s = sne(r) ? r : "active", [i, a] = p.useState<AlertRule[]>([]), [o, u] = p.useState<AlertChannel[]>([]), [d, h] = p.useState<AlertSummary>(nne), [m, x] = p.useState<AlertDelivery[]>([]), [g, B] = p.useState<GroupRecord[]>([]), [_, b] = p.useState(!1), [y, j] = p.useState<string | null>(null), [k, D] = p.useState<AlertToast | null>(null), [O, N] = p.useState(!1), [S, E] = p.useState<AlertRule | null>(null), [M, A] = p.useState<AlertRuleDraft>(mP), [z, G] = p.useState(!1), [R, K] = p.useState<AlertChannel | null>(null), [P, I] = p.useState<AlertChannelDraft>(pP), [$, Y] = p.useState<string | null>(null), [V, W] = p.useState(!1), [X, L] = p.useState<string | null>(null), H = p.useCallback(async () => {
         const [q, pe, ke] = await Promise.all([alertsResources.listRules(), alertsResources.listChannels(), groupResources.list()]);
         a(Fh<AlertRule>(q, ["items", "rules"])), u(Fh<AlertChannel>(pe, ["items", "channels"])), B(Fh<GroupRecord>(ke, ["items", "groups"]))
@@ -201,11 +204,12 @@ function hne() {
         const q = await alertsResources.listDeliveriesLimit100();
         x(Fh<AlertDelivery>(q, ["items", "deliveries"]))
     }, []), Me = p.useCallback(async () => {
-        b(!0), j(null);
+        b(!0), j(null); setErrorTab(null);
         try {
-            s === "rules" ? await H() : s === "channels" ? await re() : s === "deliveries" ? await ye() : await ue()
+            s === "rules" ? await H() : s === "channels" ? await re() : s === "deliveries" ? await ye() : await ue();
+            setLoadedTabs(tabs => new Set(tabs).add(s))
         } catch (q) {
-            j(q instanceof Error ? q.message : "加载告警数据失败")
+            j(q instanceof Error ? q.message : "加载告警数据失败"); setErrorTab(s)
         } finally {
             b(!1)
         }
@@ -538,7 +542,7 @@ function hne() {
             className: "text-right",
             render: q => q.status === "failed" && q.retryable ? <ConsoleButton size={"sm"} disabled={X === q.id} onClick={() => void ve(q)}>{"重试"}</ConsoleButton> : <span className={"text-[var(--ink-3)]"}>{q.status === "failed" ? "已过期" : "—"}</span>
         }];
-    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<AlertsToastView toast={k} onClose={() => D(null)} />}{<header className={"flex flex-wrap items-end justify-between gap-4"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"告警中心"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"账号池规则、Webhook 渠道与投递结果，仅管理员可见。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={() => void Me()} disabled={_}>{"刷新"}</ConsoleButton>}{s === "rules" && <ConsoleButton variant={"primary"} onClick={We}>{"新建规则"}</ConsoleButton>}{s === "channels" && <ConsoleButton variant={"primary"} onClick={Z}>{"新建渠道"}</ConsoleButton>}</div>}</header>}{<div className={"overflow-x-auto pb-1"}>{<SegmentedControl<string> value={s} onChange={Re} options={tne} />}</div>}{y && <div className={"rounded border border-[var(--err)] bg-[var(--err-weak)] px-3 py-2 text-[13px] text-[var(--err)]"}>{"加载告警数据失败："}{y}</div>}{<div className={"overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]"}>{_ ? <div className={"p-8 text-center text-[13px] text-[var(--ink-3)]"}>{"Loading…"}</div> : s === "active" ? <div>{<div className={"grid grid-cols-2 border-b border-[var(--rule)] sm:grid-cols-3 lg:grid-cols-6"}>{[
+    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<AlertsToastView toast={k} onClose={() => D(null)} />}{<header className={"flex flex-wrap items-end justify-between gap-4"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"告警中心"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"账号池规则、Webhook 渠道与投递结果，仅管理员可见。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={() => void Me()} disabled={_}>{"刷新"}</ConsoleButton>}{s === "rules" && <ConsoleButton variant={"primary"} onClick={We}>{"新建规则"}</ConsoleButton>}{s === "channels" && <ConsoleButton variant={"primary"} onClick={Z}>{"新建渠道"}</ConsoleButton>}</div>}</header>}{<div className={"overflow-x-auto pb-1"}>{<SegmentedControl<string> value={s} onChange={Re} options={tne} />}</div>}{y && errorTab === s && loadedTabs.has(s) && <LoadError compact message={y} onRetry={() => void Me()} retrying={_} />}{<div className={"overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]"}>{!loadedTabs.has(s) ? y && errorTab === s ? <LoadError message={y} onRetry={() => void Me()} retrying={_} /> : <DataPanelSkeleton label="正在加载告警数据" cards={s === "active" ? 6 : 0} columns={s === "channels" ? 4 : 6} rows={6} /> : s === "active" ? <div>{<div className={"grid grid-cols-2 border-b border-[var(--rule)] sm:grid-cols-3 lg:grid-cols-6"}>{[
                         ["告警中", d.firing],
                         ["未确认", d.unacknowledged],
                         ["等待触发", d.pending],

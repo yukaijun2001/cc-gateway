@@ -3,6 +3,7 @@ import {Fragment} from 'react';
 import {ConsoleButton,ConsoleCheckbox} from '../../components/console-buttons.tsx';
 import {ConsoleBadge,ConsoleInput,FieldLabel,ConsoleTable} from '../../components/console-controls.tsx';
 import {ConsoleModal} from '../../components/console-overlays.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import {ApiError as Ia} from '../../api/client.ts';
 import {disguiseTemplatesResources,tlsProfilesResources,policyTemplatesResources} from '../../api/extended-resources.ts';
 import {groupResources} from '../../api/resources.ts';
@@ -13,25 +14,38 @@ import type {TemplateToast,DisguiseTemplate,TlsProfile,TlsArrayKey,PolicyTemplat
 import {parseTlsProfileYaml,tlsProfileYamlFor,mergeTlsProfileYaml} from './tls-profile-yaml.ts';
 export function createTemplatePages({At,zd,La,Qr,Rk,Components}:TemplateDependencies){
 function Ote() {
+    const [loadError, setLoadError] = p.useState<string | null>(null);
+    const [tlsLoading, setTlsLoading] = p.useState(true);
+    const [tlsError, setTlsError] = p.useState<string | null>(null);
+    const [tlsRevision, setTlsRevision] = p.useState(0);
+    const [detailLoading, setDetailLoading] = p.useState(false);
+    const [templatesLoaded, setTemplatesLoaded] = p.useState(false);
+    const [detailError, setDetailError] = p.useState<string | null>(null);
+    const [detailTarget, setDetailTarget] = p.useState<DisguiseTemplate | null>(null);
+    const detailSequence = p.useRef(0);
     const [e, t] = p.useState<DisguiseTemplate[]>([]), [r, s] = p.useState(!0), [i, a] = p.useState<TemplateToast|null>(null), [o, u] = p.useState(""), [d, h] = p.useState("all"), [m, x] = p.useState(!1), [g, B] = p.useState<DisguiseTemplate|null>(null), [_, b] = p.useState("create"), [y, j] = p.useState(""), [k, D] = p.useState(""), [O, N] = p.useState("manual"), [S, E] = p.useState(""), [M, A] = p.useState(""), [z, G] = p.useState(""), [R, K] = p.useState(""), [P, I] = p.useState(!1), [$, Y] = p.useState(!1), [V, W] = p.useState<TlsProfile[]>([]), [X, L] = p.useState(""), [H, re] = p.useState<DisguiseTemplate|null>(null), [ue, ye] = p.useState(!1), [Me, Re] = p.useState<string|null>(null), We = p.useCallback(async () => {
         try {
+            setLoadError(null);
             const ve = await disguiseTemplatesResources.list<{items?:DisguiseTemplate[]}>();
-            t(Array.isArray(ve == null ? void 0 : ve.items) ? ve.items! : [])
+            t(Array.isArray(ve == null ? void 0 : ve.items) ? ve.items! : []); setTemplatesLoaded(true)
         } catch (ve) {
             a({
                 message: ve instanceof Error ? ve.message : "加载失败",
                 tone: "err"
-            }), t([])
+            }), setLoadError(ve instanceof Error ? ve.message : "加载模板失败")
         }
     }, []);
     p.useEffect(() => {
         We().finally(() => s(!1))
     }, [We]), p.useEffect(() => {
-        tlsProfilesResources.list<{profiles?:TlsProfile[]}>().then(ve => W(ve.profiles ?? [])).catch(() => W([]))
-    }, []);
+        let disposed = false; setTlsLoading(true); setTlsError(null);
+        tlsProfilesResources.list<{profiles?:TlsProfile[]}>().then(ve => { if (!disposed) W(ve.profiles ?? []); }).catch(cause => { if (!disposed) setTlsError(cause instanceof Error ? cause.message : "TLS 配置加载失败"); }).finally(() => { if (!disposed) setTlsLoading(false); });
+        return () => { disposed = true; };
+    }, [tlsRevision]);
     const _e = p.useMemo(() => $V(e, d, o), [e, o, d]),
         Te = p.useMemo(() => IV(e), [e]),
         De = () => {
+            detailSequence.current += 1; setDetailError(null); setDetailLoading(false);
             b("create"), B(null), j(""), D(""), N("manual"), E("claude-cli/2.1.132 (external, cli)"), A(`[
   {
     "name": "Bash",
@@ -51,15 +65,19 @@ function Ote() {
                 Y(!1)
             }
         }, le = async (ve:DisguiseTemplate) => {
+            const sequence = ++detailSequence.current;
+            setDetailTarget(ve); setDetailLoading(true); setDetailError(null); b("edit"); B(ve); x(true);
             try {
                 const dt = await disguiseTemplatesResources.getById<DisguiseTemplate>(ve.id);
+                if (sequence !== detailSequence.current) return;
                 b("edit"), B(dt), j(dt.name), D(dt.description ?? ""), N(dt.source), E(dt.source_ua ?? ""), A(JSON.stringify(dt.tools ?? [], null, 2)), G(JSON.stringify(dt.system_blocks ?? [], null, 2)), K(""), L(dt.tls_profile_id ?? ""), x(!0)
             } catch (dt) {
+                if (sequence !== detailSequence.current) return;
                 a({
                     message: dt instanceof Error ? dt.message : "加载详情失败",
                     tone: "err"
-                })
-            }
+                }); setDetailError(dt instanceof Error ? dt.message : "加载详情失败")
+            } finally { if (sequence === detailSequence.current) setDetailLoading(false); }
         }, Ue = async () => {
             const ve = y.trim();
             if (!ve) {
@@ -188,9 +206,9 @@ function Ote() {
         }];
     return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<TemplateToast toast={i} onClose={() => a(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"CC 伪装模板"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"账号的 CC 指纹基线（tools + system blocks）。模板仅能从真实 CC 2.1.132+ 的 HAR 导入，或在现有模板上克隆/手动编辑。未显式绑定模板的 OAuth 账号会使用默认模板；未设置默认模板时才会被拒绝转发。"}</p>}{<p className={"text-[13px] text-[var(--ink-3)] mt-1"}>{"导入时会把 "}{<span className={"font-mono"}>{"# Environment"}</span>}{" 段里的 PII 替换为 "}{<span className={"font-mono"}>{"{{CWD}} {{PLATFORM}} {{SHELL}} {{OS_VERSION}} {{MODEL_MARKETING}} {{MODEL_ID}} {{CUTOFF}}"}</span>}{' 占位符，请求时网关再从账号的 identity_profile 回填。CC 2.1.132 的原文（如 "Claude 4.X" / "Fast mode for..."）逐字保留。'}</p>}</div>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} onClick={() => {
                         s(!0), We().finally(() => s(!1))
-                    }}>{"刷新"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={De}>{"新建模板"}</ConsoleButton>}</div>}</header>}{<div className={"flex flex-wrap items-center gap-2"}>{FV(Te).map(ve => <button onClick={() => h(ve.k)} className={`px-2.5 py-1 rounded text-[12.5px] border transition-colors ${d===ve.k?"border-[var(--accent)] bg-[var(--accent-weak)] text-[var(--ink)] font-medium":"border-[var(--rule)] text-[var(--ink-2)] hover:border-[var(--ink-3)]"}`} key={ve.k}>{ve.label}</button>)}{<div className={"ml-auto w-[240px]"}>{<ConsoleInput value={o} onChange={ve => u(ve.target.value)} placeholder={"搜索名称 / UA / 工具 / 账号"} />}</div>}</div>}{r ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={_e} columns={Ct} emptyLabel={e.length === 0 ? "暂无模板 — 请从真实 CC 2.1.132 的 HAR 导入一个。" : "无匹配结果。"} />}</div>}{<ConsoleModal open={m} title={_ === "edit" ? `编辑 ${(g==null?void 0:g.name)??""}` : "新建 CC 伪装模板"} onClose={() => x(!1)} size={"lg"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => x(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={Ue} disabled={P || !y.trim()}>{P ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{R && <div className={"border border-[var(--err)] rounded px-3 py-2 text-[13px] text-[var(--err)]"}>{R}</div>}{_ === "create" && <div className={"flex items-center justify-between gap-3 border border-[var(--rule)] rounded px-3 py-2 bg-[var(--surface)]"}>{<div>{<div className={"text-[13px] text-[var(--ink)] font-medium"}>{"从系统模板创建"}</div>}{<div className={"text-[12.5px] text-[var(--ink-3)]"}>{"使用内置 CC 2.1.290 的 tools 和 system blocks 预填充表单，确认后点击保存创建。"}</div>}</div>}{<ConsoleButton variant={"default"} onClick={Z} disabled={$}>{$ ? "填充中…" : "填充"}</ConsoleButton>}</div>}{<FieldLabel label={"名称"} hint={"deployment 内唯一"}>{<ConsoleInput value={y} onChange={ve => {
+                    }}>{"刷新"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={De}>{"新建模板"}</ConsoleButton>}</div>}</header>}{<div className={"flex flex-wrap items-center gap-2"}>{FV(Te).map(ve => <button onClick={() => h(ve.k)} className={`px-2.5 py-1 rounded text-[12.5px] border transition-colors ${d===ve.k?"border-[var(--accent)] bg-[var(--accent-weak)] text-[var(--ink)] font-medium":"border-[var(--rule)] text-[var(--ink-2)] hover:border-[var(--ink-3)]"}`} key={ve.k}>{ve.label}</button>)}{<div className={"ml-auto w-[240px]"}>{<ConsoleInput value={o} onChange={ve => u(ve.target.value)} placeholder={"搜索名称 / UA / 工具 / 账号"} />}</div>}</div>}{loadError && e.length > 0 && <LoadError compact message={loadError} onRetry={() => void We()} />}{<div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={_e} columns={Ct} loading={r && !templatesLoaded} error={loadError} onRetry={() => { s(true); void We().finally(() => s(false)); }} emptyLabel={e.length === 0 ? "暂无模板 — 请从真实 CC 2.1.132 的 HAR 导入一个。" : "无匹配结果。"} />}</div>}{<ConsoleModal open={m} title={_ === "edit" ? `编辑 ${(g==null?void 0:g.name)??""}` : "新建 CC 伪装模板"} onClose={() => { detailSequence.current += 1; x(!1); }} size={"lg"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => { detailSequence.current += 1; x(!1); }}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={Ue} disabled={P || detailLoading || !!detailError || tlsLoading || !!tlsError || !y.trim()}>{P ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{detailLoading ? <DataPanelSkeleton label="正在加载模板详情" rows={0} formFields={6} /> : detailError ? <LoadError message={detailError} onRetry={() => detailTarget && void le(detailTarget)} /> : <div className={"space-y-3"}>{R && <div className={"border border-[var(--err)] rounded px-3 py-2 text-[13px] text-[var(--err)]"}>{R}</div>}{_ === "create" && <div className={"flex items-center justify-between gap-3 border border-[var(--rule)] rounded px-3 py-2 bg-[var(--surface)]"}>{<div>{<div className={"text-[13px] text-[var(--ink)] font-medium"}>{"从系统模板创建"}</div>}{<div className={"text-[12.5px] text-[var(--ink-3)]"}>{"使用内置 CC 2.1.290 的 tools 和 system blocks 预填充表单，确认后点击保存创建。"}</div>}</div>}{<ConsoleButton variant={"default"} onClick={Z} disabled={$}>{$ ? "填充中…" : "填充"}</ConsoleButton>}</div>}{<FieldLabel label={"名称"} hint={"deployment 内唯一"}>{<ConsoleInput value={y} onChange={ve => {
                             j(ve.target.value), K("")
-                        }} />}</FieldLabel>}{<FieldLabel label={"描述"}>{<ConsoleInput value={k} onChange={ve => D(ve.target.value)} />}</FieldLabel>}{<FieldLabel label={"TLS 指纹 profile"} hint={"账号出站时使用的 TLS 指纹；不选则不伪装"}>{<select value={X} onChange={ve => L(ve.target.value)} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] w-full"}>{<option value={""}>{"不伪装（默认）"}</option>}{V.map(ve => <option value={ve.id} key={ve.id}>{ve.name}</option>)}</select>}</FieldLabel>}{<FieldLabel label={"来源 UA"} hint={"claude-cli/2.1.132 ... — 用于显示，不影响校验"}>{<ConsoleInput value={S} onChange={ve => E(ve.target.value)} />}</FieldLabel>}{<FieldLabel label={"Tools (JSON 数组)"} hint={"至少包含 3 个 CC 核心工具 [Task, Agent, Bash, Edit, Read, Write, Glob, Grep]"}>{<textarea value={M} onChange={ve => A(ve.target.value)} rows={12} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] resize-vertical w-full"} spellCheck={!1} />}</FieldLabel>}{<FieldLabel label={"System blocks (JSON 数组，可选)"} hint={"运行时会把 {{CWD}} / {{PLATFORM}} / {{SHELL}} / {{OS_VERSION}} / {{MODEL_MARKETING}} / {{MODEL_ID}} / {{CUTOFF}} 替换为绑定账号的 identity_profile 值。billing-header 会自动过滤。"}>{<textarea value={z} onChange={ve => G(ve.target.value)} rows={6} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] resize-vertical w-full"} spellCheck={!1} />}</FieldLabel>}{(() => {
+                        }} />}</FieldLabel>}{<FieldLabel label={"描述"}>{<ConsoleInput value={k} onChange={ve => D(ve.target.value)} />}</FieldLabel>}{<FieldLabel label={"TLS 指纹 profile"} hint={"账号出站时使用的 TLS 指纹；不选则不伪装"}>{tlsLoading && V.length === 0 ? <DataPanelSkeleton label="正在加载 TLS 选项" rows={0} formFields={1} /> : tlsError ? <LoadError compact message={tlsError} onRetry={() => setTlsRevision(value => value + 1)} /> : <select value={X} onChange={ve => L(ve.target.value)} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] w-full"}>{<option value={""}>{"不伪装（默认）"}</option>}{V.map(ve => <option value={ve.id} key={ve.id}>{ve.name}</option>)}</select>}</FieldLabel>}{<FieldLabel label={"来源 UA"} hint={"claude-cli/2.1.132 ... — 用于显示，不影响校验"}>{<ConsoleInput value={S} onChange={ve => E(ve.target.value)} />}</FieldLabel>}{<FieldLabel label={"Tools (JSON 数组)"} hint={"至少包含 3 个 CC 核心工具 [Task, Agent, Bash, Edit, Read, Write, Glob, Grep]"}>{<textarea value={M} onChange={ve => A(ve.target.value)} rows={12} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] resize-vertical w-full"} spellCheck={!1} />}</FieldLabel>}{<FieldLabel label={"System blocks (JSON 数组，可选)"} hint={"运行时会把 {{CWD}} / {{PLATFORM}} / {{SHELL}} / {{OS_VERSION}} / {{MODEL_MARKETING}} / {{MODEL_ID}} / {{CUTOFF}} 替换为绑定账号的 identity_profile 值。billing-header 会自动过滤。"}>{<textarea value={z} onChange={ve => G(ve.target.value)} rows={6} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] resize-vertical w-full"} spellCheck={!1} />}</FieldLabel>}{(() => {
                     const ve = Nte(z),
                         dt = Object.values(ve.found).some(ct => ct.count > 0),
                         Ut = sx.filter(ct => ve.found[ct]!.count === 0);
@@ -203,13 +221,16 @@ function Ote() {
 }
 
 function Mte() {
+    const [loadError, setLoadError] = p.useState<string | null>(null);
+    const [loaded, setLoaded] = p.useState(false);
     const [e, t] = p.useState(!0), [r, s] = p.useState<TlsProfile[]>([]), [i, a] = p.useState<string|null>(null), [o, u] = p.useState(!1), [d, h] = p.useState("create"), [m, x] = p.useState<string|null>(null), [g, B] = p.useState(""), [_, b] = p.useState(""), [y, j] = p.useState(!1), [k, D] = p.useState(!1), [O, N] = p.useState(!1), [S, E] = p.useState($T), [M, A] = p.useState(!1), [z, G] = p.useState(""), [yamlDirty, setYamlDirty] = p.useState(!1), R = p.useCallback(async () => {
         try {
+            setLoadError(null); t(true);
             const X = await tlsProfilesResources.list<{profiles?:TlsProfile[]}>();
-            s(X.profiles ?? [])
-        } catch {
-            s([])
-        }
+            s(X.profiles ?? []); setLoaded(true)
+        } catch (cause) {
+            setLoadError(cause instanceof Error ? cause.message : "TLS 指纹加载失败");
+        } finally { t(false); }
     }, []);
     p.useEffect(() => {
         R().finally(() => t(!1))
@@ -338,7 +359,7 @@ function Mte() {
             } else await At.alert(H instanceof Error ? H.message : "删除失败")
         }
     }
-    return e ? <div className={"flex items-center justify-center h-64 text-muted-foreground text-[14px]"}>{"加载中..."}</div> : <div className={"space-y-6"}>{<div className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[22px] font-semibold tracking-tight text-foreground"}>{"TLS 指纹"}</h1>}{<p className={"text-[14px] text-muted-foreground mt-0.5"}>{"管理出站 TLS 指纹 profile。内置 profile 可编辑但不可删除；自定义 profile 可自由删除（被引用时除外）。"}</p>}</div>}{<div className={"flex items-center gap-3"}>{i && <span className={"text-[13px] text-[var(--ok)] font-medium"}>{i}</span>}{<button onClick={P} className={IT}>{"新建 profile"}</button>}</div>}</div>}{o && <div className={RT}>{<div className={"flex items-center justify-between mb-4"}>{<div className={"text-[15px] font-semibold text-foreground"}>{d === "create" ? "新建 TLS 指纹 profile" : "编辑 TLS 指纹 profile"}</div>}{<div className={"flex items-center gap-2"}>{d === "create" && <button onClick={$} className={Gv}>{"从内置克隆"}</button>}{<button onClick={() => u(!1)} className={Gv}>{"取消"}</button>}{<button onClick={V} disabled={M || !g.trim() && !z.trim()} className={IT}>{M ? "保存中..." : "保存"}</button>}</div>}</div>}{<div className={"space-y-4"}>{<div className={"border border-border rounded-lg p-4 space-y-2 rounded-2xl shadow-[var(--shadow-xs)]"}>{<p className={"text-[13px] text-muted-foreground"}>{"直接编辑 YAML，保存后生效"}</p>}{<textarea rows={8} value={z} onChange={X => { G(X.target.value), setYamlDirty(!0) }} placeholder={`# 在此粘贴指纹配置文本
+    return !loaded && e ? <DataPanelSkeleton label="正在加载 TLS 指纹" cards={3} columns={3} rows={4} /> : !loaded && loadError ? <LoadError message={loadError} onRetry={() => void R()} /> : <div className={"space-y-6"}>{loadError && <LoadError compact message={loadError} onRetry={() => void R()} />}{<div className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[22px] font-semibold tracking-tight text-foreground"}>{"TLS 指纹"}</h1>}{<p className={"text-[14px] text-muted-foreground mt-0.5"}>{"管理出站 TLS 指纹 profile。内置 profile 可编辑但不可删除；自定义 profile 可自由删除（被引用时除外）。"}</p>}</div>}{<div className={"flex items-center gap-3"}>{i && <span className={"text-[13px] text-[var(--ok)] font-medium"}>{i}</span>}{<button onClick={P} className={IT}>{"新建 profile"}</button>}</div>}</div>}{o && <div className={RT}>{<div className={"flex items-center justify-between mb-4"}>{<div className={"text-[15px] font-semibold text-foreground"}>{d === "create" ? "新建 TLS 指纹 profile" : "编辑 TLS 指纹 profile"}</div>}{<div className={"flex items-center gap-2"}>{d === "create" && <button onClick={$} className={Gv}>{"从内置克隆"}</button>}{<button onClick={() => u(!1)} className={Gv}>{"取消"}</button>}{<button onClick={V} disabled={M || !g.trim() && !z.trim()} className={IT}>{M ? "保存中..." : "保存"}</button>}</div>}</div>}{<div className={"space-y-4"}>{<div className={"border border-border rounded-lg p-4 space-y-2 rounded-2xl shadow-[var(--shadow-xs)]"}>{<p className={"text-[13px] text-muted-foreground"}>{"直接编辑 YAML，保存后生效"}</p>}{<textarea rows={8} value={z} onChange={X => { G(X.target.value), setYamlDirty(!0) }} placeholder={`# 在此粘贴指纹配置文本
 # 支持 YAML 风格，含 name / enable_grease / cipher_suites 等字段
 # extensions 字段写在注释行也可识别`} className={zv + " text-[13px] resize-vertical"} spellCheck={!1} />}</div>}{<div className={"grid grid-cols-1 md:grid-cols-2 gap-4"}>{<div>{<label className={"block text-[13px] font-medium text-foreground mb-1"}>{"名称 "}{<span className={"text-[var(--err)]"}>{"*"}</span>}</label>}{<input type={"text"} value={g} onChange={X => B(X.target.value)} placeholder={"profile 名称"} className={zv} />}</div>}{<div>{<label className={"block text-[13px] font-medium text-foreground mb-1"}>{"描述"}</label>}{<input type={"text"} value={_} onChange={X => b(X.target.value)} placeholder={"可选描述"} className={zv} />}</div>}</div>}{<div className={"flex items-center gap-6"}>{<label className={"flex items-center gap-2 cursor-pointer text-[14px] text-foreground"}>{<input type={"checkbox"} checked={y} onChange={X => j(X.target.checked)} className={"w-4 h-4 rounded border-border accent-[var(--accent)]"} />}{"启用 GREASE"}</label>}{<label className={"flex items-center gap-2 cursor-pointer text-[14px] text-foreground"}>{<input type={"checkbox"} checked={k} onChange={X => D(X.target.checked)} className={"w-4 h-4 rounded border-border accent-[var(--accent)]"} />}{"设为默认"}</label>}</div>}{<div className={"border border-border rounded-lg overflow-hidden"}>{<button type={"button"} onClick={() => N(X => !X)} className={"w-full flex items-center justify-between px-4 py-3 text-[14px] font-medium text-foreground hover:bg-muted/40 transition-colors"}>{<span>{"高级设置（数组字段）"}</span>}{<span className={"text-muted-foreground text-[12.5px]"}>{O ? "收起 ▲" : "展开 ▼"}</span>}</button>}{O && <div className={"p-4 space-y-4 border-t border-border"}>{FT.map(({
                             key: X,
@@ -350,12 +371,13 @@ function Mte() {
 }
 
 function ute() {
+    const [policyLoaded, setPolicyLoaded] = p.useState(false);
     const [saveNotice, setSaveNotice] = p.useState<string | null>(null);
     const [e, t] = p.useState<PolicyTemplate[]>([]), [r, s] = p.useState<GroupRecord[]>([]), [i, a] = p.useState(!0), [o, u] = p.useState(!1), [d, h] = p.useState<string|null>(null), [m, x] = p.useState<PolicyDraft|null>(null), [g, B] = p.useState(!1), [_, b] = p.useState<string|null>(null), y = p.useCallback(async () => {
         a(!0), b(null);
         try {
             const [S, E] = await Promise.all([policyTemplatesResources.list<{items?:PolicyTemplate[]}>(), groupResources.list()]);
-            t(S.items ?? []), s(E.items ?? [])
+            t(S.items ?? []), s(E.items ?? []); setPolicyLoaded(true)
         } catch (S) {
             b(S instanceof Error ? S.message : "策略模板加载失败")
         } finally {
@@ -419,7 +441,7 @@ function ute() {
                 }
             }
         };
-    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<header className={"flex flex-wrap items-start justify-between gap-3"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"策略模板"}</h1>}{<p className={"mt-1 text-[13px] text-[var(--ink-3)]"}>{"集中维护账号调度与请求策略；保存后自动同步所有绑定账号，下一次请求生效。分组选择用于新账号，已有账号归属不变。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton variant={"default"} onClick={() => void y()} disabled={i}>{<Components.f6 size={14} />}{"刷新"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={k}>{<Components.a_ size={14} />}{"新增模板"}</ConsoleButton>}</div>}</header>}{saveNotice && <p role="status" className="text-[13px] text-[var(--ok)]">{saveNotice}</p>}{_ && <div className={"rounded border border-[var(--err)] bg-[var(--err-weak)] px-3 py-2 text-[13px] text-[var(--err)]"}>{_}</div>}{<div className={"overflow-hidden rounded-[10px] border border-[var(--rule)] bg-[var(--surface)]"}>{i ? <div className={"grid h-40 place-items-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : e.length === 0 ? <div className={"grid h-40 place-items-center text-center text-[13px] text-[var(--ink-3)]"}>{<div>{<p>{"暂无策略模板"}</p>}{<p className={"mt-1 text-[12px]"}>{"新增后可在新建账号向导中选择。"}</p>}</div>}</div> : e.map(S => {
+    return <div className={"mx-auto max-w-[1200px] space-y-6"}>{<header className={"flex flex-wrap items-start justify-between gap-3"}>{<div>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"策略模板"}</h1>}{<p className={"mt-1 text-[13px] text-[var(--ink-3)]"}>{"集中维护账号调度与请求策略；保存后自动同步所有绑定账号，下一次请求生效。分组选择用于新账号，已有账号归属不变。"}</p>}</div>}{<div className={"flex gap-2"}>{<ConsoleButton variant={"default"} onClick={() => void y()} disabled={i}>{<Components.f6 size={14} />}{"刷新"}</ConsoleButton>}{<ConsoleButton variant={"primary"} onClick={k}>{<Components.a_ size={14} />}{"新增模板"}</ConsoleButton>}</div>}</header>}{saveNotice && <p role="status" className="text-[13px] text-[var(--ok)]">{saveNotice}</p>}{_ && e.length > 0 && <LoadError compact message={_} onRetry={() => void y()} />}{<div className={"overflow-hidden rounded-[10px] border border-[var(--rule)] bg-[var(--surface)]"}>{i && !policyLoaded ? <DataPanelSkeleton label="正在加载策略模板" columns={3} rows={5} /> : _ && e.length === 0 ? <LoadError message={_} onRetry={() => void y()} /> : e.length === 0 ? <div className={"grid h-40 place-items-center text-center text-[13px] text-[var(--ink-3)]"}>{<div>{<p>{"暂无策略模板"}</p>}{<p className={"mt-1 text-[12px]"}>{"新增后可在新建账号向导中选择。"}</p>}</div>}</div> : e.map(S => {
                 var E;
                 return <div className={"flex flex-wrap items-center gap-3 border-t border-[var(--rule)] px-4 py-3 first:border-t-0"} key={S.id}>{<div className={"min-w-0 flex-1"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[14px] font-medium text-[var(--ink)]"}>{S.name}</span>}{<ConsoleBadge tone={"mute"}>{S.policy.account_type}</ConsoleBadge>}{S.is_default && <ConsoleBadge tone={"mute"}>{"默认"}</ConsoleBadge>}</div>}{S.description && <p className={"mt-1 text-[12.5px] text-[var(--ink-2)]"}>{S.description}</p>}{<p className={"mt-1 text-[12px] text-[var(--ink-3)]"}>{cte(S.policy)}</p>}{<p className={"mt-1 text-[12px] text-[var(--ink-3)]"}>{(E = S.group_ids) != null && E.length ? `${S.group_ids.length} 个账号组` : "共享账号池"}{" · 已保存请求兼容参数"}{typeof S.bound_accounts_count === "number" ? ` · ${S.bound_accounts_count} 个绑定账号` : ""}</p>}</div>}{<ConsoleButton variant={S.is_default ? "default" : "ghost"} disabled={S.is_default || d === S.id} onClick={() => void N(S)}>{<Components.Qee size={14} />}{S.is_default ? "默认模板" : d === S.id ? "设置中…" : "设为默认"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={() => j(S)}>{<Components.rte size={14} />}{"编辑"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} className={"text-[var(--err)]"} onClick={() => void O(S)}>{<Components.pd size={14} />}{"删除"}</ConsoleButton>}</div>
             })}</div>}{<ConsoleModal open={!!m} onClose={() => !o && x(null)} title={m != null && m.id ? "编辑策略模板" : "新增策略模板"} size={"lg"} footer={<Fragment>{<ConsoleButton variant={"ghost"} disabled={o} onClick={() => x(null)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={o || !(m != null && m.name.trim())} onClick={() => void D()}>{o ? "保存中…" : "保存模板"}</ConsoleButton>}</Fragment>}>{m && <div className={"space-y-5"}>{<div className={"grid gap-3 sm:grid-cols-2"}>{<FieldLabel label={"模板名称 *"}>{<ConsoleInput value={m.name} maxLength={80} onChange={S => x({

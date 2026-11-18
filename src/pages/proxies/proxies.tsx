@@ -12,6 +12,7 @@ import type { AccountOwner } from '../accounts/page-types.ts';
 import { ConsoleModal } from '../../components/console-overlays.tsx';
 import { ConsoleButton, ConsoleCheckbox } from '../../components/console-buttons.tsx';
 import { ConsoleBadge, FieldLabel, ConsoleInput, ConsoleSelect, ConsoleToolbar, ConsoleTable, SegmentedControl } from '../../components/console-controls.tsx';
+import { DataPanelSkeleton, LoadError, SkeletonForm, SkeletonRegion, SkeletonText } from '../../components/skeleton.tsx';
 import type { ProxyToastValue, ProxyToastProps, ProxyPanelProps, ProxyRecord, ProxyProblem, ProxyTestRun, ProxyImportError, ProxyTestConfiguration, ProxyErrorSettings, ProxyErrorSummary, ProxyErrorSummaryRow, DeleteProxiesDialogProps, ProxyRunProgressProps } from './proxy-types.ts';
 
 export function createProxyPages({confirm}: {confirm(message: string, options: {danger: boolean}): Promise<boolean>}) {
@@ -54,6 +55,9 @@ function ProxyPoolPanel({
         [d, h] = p.useState(1),
         [m, x] = p.useState(0),
         [g, B] = p.useState(!0),
+        [loadError, setLoadError] = p.useState<string | null>(null),
+        [poolLoaded, setPoolLoaded] = p.useState(false),
+        [grantError, setGrantError] = p.useState<string | null>(null),
         [_, b] = p.useState(""),
         [y, j] = p.useState(""),
         [k, D] = p.useState(""),
@@ -98,6 +102,7 @@ function ProxyPoolPanel({
             var je;
             const ne = ++at.current;
             B(!0);
+            setLoadError(null);
             try {
                 const Je = new URLSearchParams({
                     page: String(d),
@@ -107,13 +112,13 @@ function ProxyPoolPanel({
                 const [tr, sr] = await Promise.all([outboundProxiesResources.listValue<{proxies?: ProxyRecord[]; total?: number}>(Je.toString()), r.canToggleGlobalProxySwitch ? settingsResources.list() : Promise.resolve([])]);
                 if (ne !== at.current) return;
                 const xr = ((je = sr.find(lr => lr.key === proxyBindingLimitSetting)) == null ? void 0 : je.value) ?? "0";
-                u(tr.proxies ?? []), x(tr.total ?? 0), Ct(String(xr)), dt(String(xr))
+                u(tr.proxies ?? []), x(tr.total ?? 0), Ct(String(xr)), dt(String(xr)); setPoolLoaded(true)
             } catch (Je) {
                 if (ne !== at.current) return;
                 e == null || e({
                     message: Je instanceof Error ? Je.message : "加载失败",
                     tone: "err"
-                }), u([]), x(0)
+                }), setLoadError(Je instanceof Error ? Je.message : "加载代理失败")
             } finally {
                 ne === at.current && B(!1)
             }
@@ -190,7 +195,7 @@ function ProxyPoolPanel({
         }, mn = async (ne: ProxyRecord) => {
             Z([ne.id])
         }, Xt = async (ne: ProxyRecord) => {
-            Ne(!1), jt(!1), ke(ne), q(!0), Hr(!0);
+            Ne(!1), jt(!1), ke(ne), q(!0), Hr(!0); setGrantError(null);
             try {
                 const [je, Je] = await Promise.all([vendorsResources.list(), outboundProxiesResources.listByIdVendorGrants(ne.id)]);
                 kt(je.items ?? []), Cn(Je.vendor_ids ?? []), Bt(Je.vendor_ids ?? []), jt(Je.assignment_locked)
@@ -198,7 +203,7 @@ function ProxyPoolPanel({
                 e == null || e({
                     message: je instanceof Error ? je.message : "加载供应商授权失败",
                     tone: "err"
-                }), q(!1), ke(null)
+                }), setGrantError(je instanceof Error ? je.message : "加载供应商授权失败")
             } finally {
                 Hr(!1)
             }
@@ -567,12 +572,12 @@ function ProxyPoolPanel({
         }], Et = Math.max(1, Math.ceil(m / PROXY_PAGE_SIZE));
     return n.jsxs("div", {
         className: "space-y-3",
-        children: [n.jsxs("div", {
+        children: [loadError && o.length > 0 && n.jsx(LoadError, { compact: true, message: loadError, onRetry: () => void Fr(), retrying: g }), n.jsxs("div", {
             className: "flex items-center justify-between",
             children: [n.jsxs("div", {
                 className: "flex items-center gap-3 text-[12.5px] text-[var(--ink-3)]",
                 children: [n.jsx("span", {
-                    children: g ? "加载中…" : `共 ${m} 个出站代理（本页 ${o.length}）`
+                    children: g && !poolLoaded ? n.jsx(SkeletonText, { width: "15em" }) : `共 ${m} 个出站代理（本页 ${o.length}）`
                 }), le.size > 0 && n.jsxs("span", {
                     className: "flex items-center gap-2 text-[var(--ink-2)]",
                     children: [n.jsxs("span", {
@@ -711,7 +716,7 @@ function ProxyPoolPanel({
                     children: "重置筛选"
                 })
             })]
-        }), r.canToggleGlobalProxySwitch && n.jsx("div", {
+        }), r.canToggleGlobalProxySwitch && (g && !poolLoaded ? n.jsx(SkeletonRegion, { label: "正在加载代理绑定限制", children: n.jsx(SkeletonForm, { fields: 1, columns: 1 }) }) : !poolLoaded && loadError ? null : n.jsx("div", {
             className: "border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
             children: n.jsxs("div", {
                 className: "flex flex-wrap items-end gap-3",
@@ -734,7 +739,7 @@ function ProxyPoolPanel({
                     children: Ut ? "保存中…" : "保存限制"
                 })]
             })
-        }), cr.run && n.jsx(ProxyRunProgress, {
+        })), cr.run && n.jsx(ProxyRunProgress, {
             run: cr.run,
             stopping: cr.stopping,
             onStop: () => {
@@ -749,6 +754,9 @@ function ProxyPoolPanel({
             children: n.jsx(ConsoleTable, {
                 rows: o,
                 columns: pt,
+                loading: g && !poolLoaded,
+                error: loadError,
+                onRetry: () => void Fr(),
                 emptyLabel: "暂无出站代理。"
             })
         }), Et > 1 && n.jsxs("div", {
@@ -826,7 +834,7 @@ http://user:pass@4.5.6.7:8080`
                     children: "取消"
                 }), n.jsx(ConsoleButton, {
                     variant: "primary",
-                    disabled: xt || ht,
+                    disabled: xt || ht || !!grantError,
                     onClick: Cr,
                     children: ht ? "保存中…" : "保存分配"
                 })]
@@ -834,10 +842,7 @@ http://user:pass@4.5.6.7:8080`
             children: [n.jsx(FieldLabel, {
                 label: `供应商 · 已选 ${it.length}`,
                 hint: "同一代理可分配给多个供应商。取消勾选只移除共享使用授权，不会删除代理或影响代理原所有者。",
-                children: xt ? n.jsx("div", {
-                    className: "py-4 text-[13px] text-[var(--ink-3)]",
-                    children: "加载中…"
-                }) : wt.length === 0 ? n.jsx("div", {
+                children: xt ? n.jsx(DataPanelSkeleton, { label: "正在加载供应商授权", columns: 2, rows: 4 }) : grantError ? n.jsx(LoadError, { message: grantError, onRetry: () => pe && void Xt(pe) }) : wt.length === 0 ? n.jsx("div", {
                     className: "py-4 text-[13px] text-[var(--ink-3)]",
                     children: "暂无可分配供应商。"
                 }) : n.jsx("div", {
@@ -1031,15 +1036,18 @@ http://user:pass@4.5.6.7:8080`
 function ProxyErrorsPanel({
     onToast: e
 }: ProxyPanelProps) {
+    const [settingsError, setSettingsError] = p.useState<string | null>(null);
+    const [summaryError, setSummaryError] = p.useState<string | null>(null);
     const [t, r] = p.useState<ProxyErrorSettings | null>(null), [s, i] = p.useState("basic"), [a, o] = p.useState("7"), [u, d] = p.useState(!1), [h, m] = p.useState("24h"), [x, g] = p.useState(""), [B, _] = p.useState(""), [b, y] = p.useState<ProxyErrorSummary | null>(null), [j, k] = p.useState(!1), D = useNavigate(), O = p.useCallback(async () => {
         try {
+            setSettingsError(null);
             const G = await proxyErrorsResources.listSettings();
             r(G), i(G.level), o(String(G.retention_days))
         } catch (G) {
             e == null || e({
                 message: G instanceof Error ? G.message : "加载代理错误日志设置失败",
                 tone: "err"
-            })
+            }); setSettingsError(G instanceof Error ? G.message : "加载设置失败")
         }
     }, [e]), N = p.useCallback(() => {
         const G = new URLSearchParams({
@@ -1047,14 +1055,14 @@ function ProxyErrorsPanel({
         });
         return x && G.set("category", x), B && G.set("source", B), G
     }, [h, x, B]), S = p.useCallback(async () => {
-        k(!0);
+        k(!0); setSummaryError(null);
         try {
             y(await proxyErrorsResources.listSummaryValue(N()))
         } catch (G) {
             e == null || e({
                 message: G instanceof Error ? G.message : "加载代理错误汇总失败",
                 tone: "err"
-            })
+            }); setSummaryError(G instanceof Error ? G.message : "加载代理错误汇总失败")
         } finally {
             k(!1)
         }
@@ -1161,7 +1169,7 @@ function ProxyErrorsPanel({
         }];
     return n.jsxs("section", {
         className: "space-y-3",
-        children: [n.jsxs("header", {
+        children: [summaryError && b && n.jsx(LoadError, { compact: true, message: summaryError, onRetry: () => void S(), retrying: j }), n.jsxs("header", {
             children: [n.jsx("h2", {
                 className: "font-semibold tracking-tight text-[20px] text-[var(--ink)]",
                 children: "代理错误日志"
@@ -1169,7 +1177,7 @@ function ProxyErrorsPanel({
                 className: "text-[13px] text-[var(--ink-3)] mt-1",
                 children: "普通记录只累计每个代理的失败次数和最后一条错误；详细记录会额外保存每次代理失败的明细，用于按代理聚合排查。"
             })]
-        }), n.jsxs("div", {
+        }), !t ? settingsError ? n.jsx(LoadError, { message: settingsError, onRetry: () => void O() }) : n.jsx(SkeletonRegion, { label: "正在加载代理错误设置", children: n.jsx(SkeletonForm, { fields: 2 }) }) : n.jsxs("div", {
             className: "border border-[var(--rule)] bg-[var(--surface)] p-3 rounded-2xl shadow-[var(--shadow-xs)]",
             children: [n.jsxs("div", {
                 className: "flex flex-wrap items-end gap-4",
@@ -1264,13 +1272,16 @@ function ProxyErrorsPanel({
                     id: G.proxy_id
                 })),
                 columns: z,
+                loading: j || !b && !summaryError,
+                error: summaryError,
+                onRetry: () => void S(),
                 onRowClick: (G: ProxyErrorSummaryRow) => D(proxyErrorPath(G.proxy_id), {
                     state: {
                         name: G.proxy_name,
                         endpoint: `${G.proxy_host}:${G.proxy_port}`
                     }
                 }),
-                emptyLabel: j ? "加载中…" : "该时间窗口内没有代理错误明细。"
+                emptyLabel: "该时间窗口内没有代理错误明细。"
             })
         })]
     })

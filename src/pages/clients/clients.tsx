@@ -10,6 +10,7 @@ import { ConsoleButton } from '../../components/console-buttons.tsx';
 import { ConsoleBadge, SegmentedControl, ConsoleTable, FieldLabel, ConsoleInput } from '../../components/console-controls.tsx';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import { ConsoleModal } from '../../components/console-overlays.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 
 export interface ClientView extends ClientRecord {owner_username?: string | null;owner_email?: string | null;token_preview?: string | null;group_name?: string | null}
 export interface ClientToastValue {message: string;tone: string}
@@ -22,6 +23,12 @@ export interface ClipboardEnvironment {navigator?: {clipboard?: {writeText?(text
 export function ClientsPage() {
     const [page, setPage] = p.useState(1);
     const [total, setTotal] = p.useState(0);
+    const [loaded, setLoaded] = p.useState(false), [pendingLoaded, setPendingLoaded] = p.useState(false), [groupsLoaded, setGroupsLoaded] = p.useState(false);
+    const [loadError, setLoadError] = p.useState("");
+    const [pendingError, setPendingError] = p.useState("");
+    const [pendingLoading, setPendingLoading] = p.useState(true);
+    const [groupsLoading, setGroupsLoading] = p.useState(true);
+    const [groupsError, setGroupsError] = p.useState("");
     const listRequest = p.useRef<AbortController | null>(null);
     const e = useAuth(le => le.user),
         t = (e == null ? void 0 : e.role) === "admin",
@@ -47,29 +54,38 @@ export function ClientsPage() {
             listRequest.current?.abort();
             const controller = new AbortController();
             listRequest.current = controller;
+            u(true); setLoadError("");
             try {
                 const le = await clientResources.page(page, 100, controller.signal);
-                if (!controller.signal.aborted) { s(le.items ?? []); setTotal(le.total ?? 0); if (le.page !== page) setPage(le.page); }
-            } catch {
-                if (!controller.signal.aborted) s([])
+                if (!controller.signal.aborted) { setLoaded(true); s(le.items ?? []); setTotal(le.total ?? 0); if (le.page !== page) setPage(le.page); }
+            } catch (cause) {
+                if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "令牌加载失败")
+            } finally {
+                if (!controller.signal.aborted) u(false)
             }
-        }, [page]),
+        }, [page, e?.id]),
         H = p.useCallback(async () => {
-            if (t) try {
+            if (!t) { setPendingLoading(false); return; }
+            setPendingLoading(true); setPendingError("");
+            try {
                 const le = await clientResources.pending();
-                a(Array.isArray(le) ? le : [])
-            } catch {
-                a([])
+                a(Array.isArray(le) ? le : []); setPendingLoaded(true)
+            } catch (cause) {
+                setPendingError(cause instanceof Error ? cause.message : "待审核令牌加载失败")
+            } finally {
+                setPendingLoading(false)
             }
-        }, [t]),
+        }, [t, e?.id]),
         re = p.useCallback(async () => {
+            setGroupsLoading(true); setGroupsError("");
             try {
                 const le = await personalResources.groups();
-                W(Array.isArray(le == null ? void 0 : le.items) ? le.items! : [])
-            } catch {
-                W([])
-            }
-        }, []);
+                W(Array.isArray(le == null ? void 0 : le.items) ? le.items! : []); setGroupsLoaded(true)
+            } catch (cause) {
+                setGroupsError(cause instanceof Error ? cause.message : "调度组加载失败");
+            } finally { setGroupsLoading(false); }
+        }, [e?.id]);
+    p.useLayoutEffect(() => { s([]); a([]); W([]); setTotal(0); setLoaded(false); setPendingLoaded(false); setGroupsLoaded(false); }, [e?.id]);
     p.useEffect(() => {
         let disposed = false;
         u(!0);
@@ -306,6 +322,7 @@ export function ClientsPage() {
         }];
     return n.jsxs("div", {
         className: "max-w-[1280px] mx-auto space-y-6",
+        "aria-busy": d === "pending" ? pendingLoading : o,
         children: [n.jsx(ClientToast, {
             toast: m,
             onClose: () => x(null)
@@ -337,14 +354,14 @@ export function ClientsPage() {
                     label: i.length > 0 ? `待审核 (${i.length})` : "待审核"
                 }]
             })
-        }), o ? n.jsx("div", {
-            className: "text-[14px] text-[var(--mute)]",
-            children: "Loading…"
-        }) : d === "pending" && t ? n.jsx("div", {
+        }), (d === "pending" ? pendingError && i.length > 0 : loadError && r.length > 0) && <LoadError message={d === "pending" ? pendingError : loadError} onRetry={() => void (d === "pending" ? H() : L())} compact />, d === "pending" && t ? n.jsx("div", {
             className: "border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]",
             children: n.jsx(ConsoleTable, {
                 rows: i,
                 columns: Z,
+                loading: pendingLoading && !pendingLoaded,
+                error: pendingError,
+                onRetry: () => void H(),
                 emptyLabel: "没有待审核的客户端。"
             })
         }) : n.jsx("div", {
@@ -352,6 +369,9 @@ export function ClientsPage() {
             children: n.jsx(ConsoleTable, {
                 rows: r,
                 columns: De,
+                loading: o && !loaded,
+                error: loadError,
+                onRetry: () => void L(),
                 emptyLabel: "还没有客户端，点击右上角创建。"
             })
         }), d !== "pending" && total > 100 && <div className="flex items-center justify-between gap-2 text-[13px] text-[var(--ink-3)]"><span>第 {page} / {Math.max(1, Math.ceil(total / 100))} 页 · 共 {total} 条</span><div className="flex items-center gap-2"><ConsoleButton size="sm" variant="ghost" disabled={o || page <= 1} onClick={() => setPage(value => value - 1)}>上一页</ConsoleButton><ConsoleButton size="sm" variant="ghost" disabled={o || page * 100 >= total} onClick={() => setPage(value => value + 1)}>下一页</ConsoleButton></div></div>, n.jsx(ConsoleModal, {
@@ -403,6 +423,10 @@ export function ClientsPage() {
         }), n.jsx(ClientEditor, {
             client: $,
             groups: V,
+            groupsLoading,
+            groupsLoaded,
+            groupsError,
+            onRetryGroups: () => void re(),
             onClose: () => Y(null),
             onSaved: (le: string) => {
                 x({
@@ -703,9 +727,13 @@ export function ClientTokenReveal({
 export function ClientEditor({
     client: e,
     groups: t,
+    groupsLoading = false,
+    groupsLoaded = false,
+    groupsError = "",
+    onRetryGroups,
     onClose: r,
     onSaved: s
-}: {client: ClientView | null; groups: GroupRecord[]; onClose(): void; onSaved(message: string): void}) {
+}: {client: ClientView | null; groups: GroupRecord[]; groupsLoading?: boolean; groupsLoaded?: boolean; groupsError?: string; onRetryGroups?(): void; onClose(): void; onSaved(message: string): void}) {
     const [i, a] = p.useState(""), [o, u] = p.useState("auto"), [d, h] = p.useState(""), [m, x] = p.useState("override"), [g, B] = p.useState("0"), [_, b] = p.useState("0"), [y, j] = p.useState("off"), [k, D] = p.useState(""), [O, N] = p.useState(!1), [S, E] = p.useState("");
     if (p.useEffect(() => {
             e && (a(e.name), u(e.group_id ?? "auto"), h(e.quota_usd === null || e.quota_usd === void 0 || e.quota_usd === "" ? "" : String(e.quota_usd)), B(String(Number(e.quota_5h_usd ?? 0))), b(String(Number(e.quota_7d_usd ?? 0))), j(e.ip_allowlist_mode ?? "off"), D((e.allowed_ips ?? []).join(`
@@ -744,6 +772,7 @@ export function ClientEditor({
             }
         })(),
         R = async () => {
+            if (groupsLoading || groupsError) return;
             const K: ClientPatch = {};
             if (i.trim() && i.trim() !== e.name && (K.name = i.trim()), o !== (e.group_id ?? "auto") && (K.group_id = o === "auto" ? null : o), G.error) {
                 E(G.error);
@@ -799,7 +828,7 @@ export function ClientEditor({
             }), n.jsx(ConsoleButton, {
                 variant: "primary",
                 onClick: R,
-                disabled: O,
+                disabled: O || groupsLoading || !!groupsError,
                 children: O ? "保存中…" : "保存"
             })]
         }),
@@ -815,7 +844,7 @@ export function ClientEditor({
             }), n.jsx(FieldLabel, {
                 label: "调度组",
                 hint: "决定请求落到哪个 OAuth 账号池,不同分组成本倍率不同",
-                children: n.jsxs("select", {
+                children: groupsLoading && !groupsLoaded ? <DataPanelSkeleton label="加载调度组" formFields={1} rows={0} /> : groupsError ? <LoadError message={groupsError} onRetry={onRetryGroups} compact /> : n.jsxs("select", {
                     value: o,
                     onChange: (K: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => u(K.target.value),
                     className: "w-full px-3 py-1.5 text-[14px] bg-[var(--surface)] border border-[var(--rule)] rounded text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]",
@@ -911,8 +940,9 @@ export function ClientIpEditor({
     onTextChange: i
 }: ClientIpEditorProps) {
     const [a, o] = p.useState<ClientIpResult | null>(null);
+    const [reload, setReload] = p.useState(0);
     p.useEffect(() => {
-        let y = !1;
+        let y = !1; o(null);
         return clientResources.ips(e).then(j => {
             y || o({
                 clientId: e,
@@ -928,7 +958,7 @@ export function ClientIpEditor({
         }), () => {
             y = !0
         }
-    }, [e]);
+    }, [e, reload]);
     const u = (a == null ? void 0 : a.clientId) !== e,
         d = u ? [] : a!.rows,
         h = u ? "" : a!.error,
@@ -996,16 +1026,7 @@ export function ClientIpEditor({
                     })]
                 }), n.jsx("div", {
                     className: "max-h-[220px] overflow-auto",
-                    children: u ? n.jsx("div", {
-                        className: "px-3 py-2 text-[13px] text-[var(--mute)]",
-                        children: "加载中…"
-                    }) : h ? n.jsx("div", {
-                        className: "px-3 py-2 text-[13px]",
-                        style: {
-                            color: "var(--err)"
-                        },
-                        children: h
-                    }) : d.length === 0 ? n.jsx("div", {
+                    children: u ? <DataPanelSkeleton label="加载调用 IP" columns={3} rows={3} /> : h ? <LoadError message={h} onRetry={() => setReload(value => value + 1)} compact /> : d.length === 0 ? n.jsx("div", {
                         className: "px-3 py-2 text-[13px] text-[var(--mute)]",
                         children: "暂无记录。网关约每 30 秒写入一次，升级后才开始统计。"
                     }) : n.jsxs("table", {

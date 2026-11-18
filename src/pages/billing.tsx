@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { personalResources } from '../api/extended-resources.ts';
 import { ConsoleBadge, ConsoleTable } from '../components/console-controls.tsx';
@@ -7,15 +7,20 @@ import type { BillingPayment, BillingResponse } from './billing/billing-types.ts
 import { WalletSummary } from './billing/wallet.tsx';
 import { BillingMetric, BillingSection, DailyBillingChart } from './billing/billing-components.tsx';
 import { billingDate, billingMoney, billingTimestamp, isQuotaPlan, paymentStatusLabel, paymentTone, planTypeLabel, subscriptionStatusLabel, subscriptionTone } from './billing/billing-formatters.ts';
+import { DataPanelSkeleton, LoadError } from '../components/skeleton.tsx';
 
 export function BillingPage() {
   const [billing, setBilling] = useState<BillingResponse | null>(null);
   const [error, setError] = useState<ReactNode>(null);
-  useEffect(() => {
-    personalResources.listBilling().then(setBilling).catch((cause: { message?: ReactNode }) => setError(cause.message || 'Failed to load billing'));
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try { setBilling(await personalResources.listBilling()); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '账单加载失败'); }
+    finally { setLoading(false); }
   }, []);
-  if (error) return <div className="max-w-[1280px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">账单</h1><p className="text-[14px] text-[var(--mute)] mt-1">额度 · 订阅 · 充值流水</p></header><div className="p-6 border border-[var(--rule)] bg-[var(--surface)] text-[14px] text-[var(--err)] rounded-2xl shadow-[var(--shadow-xs)]">{'加载失败：'}{error}</div></div>;
-  if (!billing) return <div className="max-w-[1280px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">账单</h1><p className="text-[14px] text-[var(--mute)] mt-1">额度 · 订阅 · 充值流水</p></header><div className="text-[14px] text-[var(--mute)]">加载中…</div></div>;
+  useEffect(() => { void load(); }, [load]);
+  if (!billing) return <div className="max-w-[1280px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">账单</h1><p className="text-[14px] text-[var(--mute)] mt-1">额度 · 订阅 · 充值流水</p></header>{error ? <LoadError message={error} onRetry={() => void load()} retrying={loading} /> : <DataPanelSkeleton label="加载账单" cards={3} chartHeight={220} columns={5} />}</div>;
   const active = billing.activeSubscriptions ?? (billing.activeSubscription ? [billing.activeSubscription] : []);
   const { balance } = billing;
   const daily = billing.dailyUsage ?? [];
@@ -32,6 +37,7 @@ export function BillingPage() {
   ];
   return <div className="max-w-[1280px] mx-auto space-y-8">
     <header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">账单</h1><p className="text-[14px] text-[var(--mute)] mt-1">额度 · 订阅 · 充值流水</p></header>
+    {error && <LoadError message={error} onRetry={() => void load()} retrying={loading} compact />}
     <WalletSummary wallet={billing.wallet} />
     <BillingSection title="最近 30 天">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6"><BillingMetric label="30 天消耗" value={`$ ${spend.toFixed(2)}`} emphasize hint="按 USD 记账（基于模型调用成本）" /><BillingMetric label="30 天充值" value={`¥ ${topups.toFixed(2)}`} hint="已支付订单金额合计" /><BillingMetric label="日均消耗" value={`$ ${average.toFixed(2)}`} hint="30 天总消耗 ÷ 30" /></div>

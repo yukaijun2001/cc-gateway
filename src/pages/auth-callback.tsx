@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from '../locale/locale.tsx';
 import { useAuth } from '../store/preserved-console.ts';
+import { DataPanelSkeleton } from '../components/skeleton.tsx';
 
 export function AuthCallbackPage() {
   const translate = useTranslation();
@@ -28,6 +29,6 @@ export function AuthCallbackPage() {
       <a href="/auth" className="text-[var(--accent)] text-[14px] font-medium hover:underline underline-offset-2">{translate('auth.backToSignIn')}</a>
     </div>
   </div> : <div className="flex min-h-screen items-center justify-center bg-[var(--canvas)] p-4">
-    <p className="text-[var(--ink-3)] text-[14px]">{translate('auth.signingIn')}</p>
+    <div className="w-full max-w-[440px] space-y-5 rounded-2xl border border-[var(--rule)] bg-[var(--surface)] p-8"><p className="text-[var(--ink-3)] text-[14px]">{translate('auth.signingIn')}</p><DataPanelSkeleton label={translate('auth.signingIn')} formFields={2} rows={0} /></div>
   </div>;
 }

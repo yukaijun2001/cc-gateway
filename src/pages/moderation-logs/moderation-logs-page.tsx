@@ -1,4 +1,5 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { ModerationLog, ModerationFilter, ModerationCursor, ModerationLogsResult } from './moderation-log-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
@@ -79,6 +80,8 @@ function Hre() {
             A = !0
         }
     }, [k, D, y]);
+    if (!g || m && d.items.length === 0) return <div className="max-w-[1600px] mx-auto p-6 space-y-5"><h1 className="text-[24px] font-semibold">审核日志</h1><DataPanelSkeleton label="正在加载审核日志" columns={10} rows={8} /></div>;
+    if (!m && _ && d.items.length === 0) return <div className="max-w-[1600px] mx-auto p-6 space-y-5"><h1 className="text-[24px] font-semibold">审核日志</h1><LoadError message={_} onRetry={() => j(value => value + 1)} /></div>;
     const O = () => {
             s({
                 ...e

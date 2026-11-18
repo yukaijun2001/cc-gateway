@@ -1,5 +1,6 @@
 import * as p from 'react';
 import {Fragment} from 'react';
+import {ChartSkeleton, DataPanelSkeleton, LoadError, SkeletonRegion, SkeletonTableRows, SkeletonText} from '../../components/skeleton.tsx';
 import {useAuth as Or} from '../../store/preserved-console.ts';
 import {isVendor as si,canManageVendors as wk,isVendorAdministrator as Eu} from '../../permissions/console-access.ts';
 import {personalResources,vendorsResources} from '../../api/extended-resources.ts';
@@ -14,6 +15,10 @@ import type {UsageWindow,UsageMetric,UsageBucket,UsageClient,UsageLog,UsageRespo
 import {SK,kK,Qh,BA,Jp,Dk,y4,EK,DK,OK,yA,AK,w4,Kr,nl,TK,PK,MK,LK,RK} from './usage-helpers.ts';
 export function createUsagePage({Components}: UsageDependencies) {
 function UsagePage() {
+    const [statsLoaded, setStatsLoaded] = p.useState(false), [detailsLoaded, setDetailsLoaded] = p.useState(false), [clientsLoaded, setClientsLoaded] = p.useState(false), [vendorsLoaded, setVendorsLoaded] = p.useState(false);
+    const [statsReload, setStatsReload] = p.useState(0);
+    const [filterReload, setFilterReload] = p.useState(0), [clientsLoading, setClientsLoading] = p.useState(true), [vendorsLoading, setVendorsLoading] = p.useState(true), [clientsError, setClientsError] = p.useState(""), [vendorsError, setVendorsError] = p.useState("");
+    const dataScope = p.useRef("");
     const activeLogRequest = p.useRef<AbortController | null>(null);
     const e = Or(q => q.user),
         t = (e == null ? void 0 : e.role) === "admin",
@@ -39,19 +44,25 @@ function UsagePage() {
         [X, L] = p.useState(""),
         [H, re] = p.useState<UsageLog[]>([]),
         [ue, ye] = p.useState<LogCursor | null>(null),
-        [Me, Re] = p.useState(!1),
+        [Me, Re] = p.useState(!0),
         [We, _e] = p.useState(new Set<string>);
     p.useEffect(() => {
+        let active = true; setClientsLoading(true); setClientsError("");
         clientResources.listIncludingDeleted().then(q => {
             const pe = Array.isArray(q) ? q : Array.isArray(q == null ? void 0 : q.items) ? q.items : [];
-            I(pe!.map(ke => ({
+            if (!active) return;
+            setClientsLoaded(true); I(pe!.map(ke => ({
                 id: ke.id,
                 name: ke.deleted_at ? `${ke.name} (已删除)` : ke.name
             })))
-        }).catch(() => I([]))
-    }, []), p.useEffect(() => {
-        s && vendorsResources.list<{items?: AccountVendor[]}>().then(q => y(q.items ?? [])).catch(() => y([]))
-    }, [s]), p.useEffect(() => {
+        }).catch(cause => { if (active) setClientsError(cause instanceof Error ? cause.message : "客户端筛选加载失败"); }).finally(() => { if (active) setClientsLoading(false); });
+        return () => { active = false; };
+    }, [filterReload, e?.id]), p.useEffect(() => {
+        if (!s) { setVendorsLoading(false); return; }
+        let active = true; setVendorsLoading(true); setVendorsError("");
+        vendorsResources.list<{items?: AccountVendor[]}>().then(q => { if (active) { y(q.items ?? []); setVendorsLoaded(true); } }).catch(cause => { if (active) setVendorsError(cause instanceof Error ? cause.message : "供应商筛选加载失败"); }).finally(() => { if (active) setVendorsLoading(false); });
+        return () => { active = false; };
+    }, [s, filterReload, e?.id]), p.useEffect(() => {
         r && I(q => {
             const pe = new Map(q.map(ke => [ke.id, ke]));
             for (const ke of R) pe.has(ke.client_id) || pe.set(ke.client_id, {
@@ -64,20 +75,24 @@ function UsagePage() {
     const Te = p.useMemo(() => Dk(a), [a]),
         De = z ? S : "",
         Z = z ? M : "";
+    p.useLayoutEffect(() => { K([]); re([]); ye(null); setStatsLoaded(false); setDetailsLoaded(false); Y(true); Re(true); }, [e?.id, B]);
+    p.useLayoutEffect(() => { I([]); y([]); setClientsLoaded(false); setVendorsLoaded(false); }, [e?.id]);
     p.useEffect(() => {
+        const scope = `${e?.id || ""}:${B}`;
+        if (dataScope.current !== scope) { dataScope.current = scope; K([]); }
         Y(!0), W("");
         let q = !0;
         const pe = EK(Te, h, x, De, Z, B);
         return personalResources.usage<UsageResponse>(pe).then(ke => {
-            q && K(ke.buckets ?? [])
+            if (q) { K(ke.buckets ?? []); setStatsLoaded(true); }
         }).catch(ke => {
-            q && (K([]), W(ke instanceof Error ? ke.message : "用量查询失败"))
+            q && W(ke instanceof Error ? ke.message : "用量查询失败")
         }).finally(() => {
             q && Y(!1)
         }), () => {
             q = !1
         }
-    }, [Te, h, x, B, De, Z]);
+    }, [Te, h, x, B, De, Z, statsReload, e?.id]);
     const le = p.useCallback(async (q: LogCursor | null) => {
         if (q && activeLogRequest.current) return;
         activeLogRequest.current?.abort();
@@ -100,18 +115,18 @@ function UsagePage() {
                 if (!q) return ke.items ?? [];
                 const seen = new Set(wt.map(item => item.id || item.trace_id));
                 return [...wt, ...(ke.items ?? []).filter(item => !seen.has(item.id || item.trace_id))];
-            }); ye(ke.cursor ?? null)
+            }); ye(ke.cursor ?? null); setDetailsLoaded(true)
         } catch (ke) {
             if (!controller.signal.aborted) {
                 L(ke instanceof Error ? ke.message : "明细查询失败");
-                if (!q) { re([]); ye(null); }
+                if (!q) ye(null);
             }
         } finally {
             if (activeLogRequest.current === controller) { activeLogRequest.current = null; Re(!1); }
         }
-    }, [Te, h, x, B, De, Z]);
+    }, [Te, h, x, B, De, Z, e?.id]);
     p.useEffect(() => {
-        _e(new Set<string>); re([]); ye(null); void le(null);
+        _e(new Set<string>); ye(null); void le(null);
         return () => { activeLogRequest.current?.abort(); activeLogRequest.current = null; };
     }, [le]);
     const Ue = x !== "" && u === "tokens",
@@ -216,16 +231,16 @@ function UsagePage() {
             kt = document.createElement("a");
         kt.href = URL.createObjectURL(wt), kt.download = `usage-logs-${Date.now()}.csv`, kt.click(), URL.revokeObjectURL(kt.href)
     }
-    return <div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"用量"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"折线趋势 + 分模型占比"}</p>}</div>}{<div className={"flex items-center gap-3 flex-wrap"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<UsageWindow> value={a} options={SK} onChange={ve} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"指标"}</span>}{<SegmentedControl<UsageMetric> value={u} options={kK} onChange={d} />}</div>}</div>}</header>}{(V || X) && <div role={"alert"} className={"rounded border border-[var(--err)] p-3 text-sm text-[var(--err)]"}>{V || X}</div>}{<ConsoleToolbar>{s && <FieldLabel label={"供应商"} className={"min-w-[280px]"}>{<Components.$B aria-label={"搜索供应商"} value={B} onChange={_} emptyLabel={"仅我的账号"} searchPlaceholder={"搜索供应商"} options={[...i && (e != null && e.id) ? [{
+    return <div className={"max-w-[1280px] mx-auto space-y-6"} aria-busy={$ || Me}>{<header className={"flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"用量"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"折线趋势 + 分模型占比"}</p>}</div>}{<div className={"flex items-center gap-3 flex-wrap"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<UsageWindow> value={a} options={SK} onChange={ve} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"指标"}</span>}{<SegmentedControl<UsageMetric> value={u} options={kK} onChange={d} />}</div>}</div>}</header>}{V && R.length > 0 && <LoadError message={V} onRetry={() => setStatsReload(value => value + 1)} retrying={$} compact />}{X && H.length > 0 && <LoadError message={X} onRetry={() => void le(null)} retrying={Me} compact />}{<ConsoleToolbar>{s && <FieldLabel label={"供应商"} className={"min-w-[280px]"}>{vendorsLoading && !vendorsLoaded ? <DataPanelSkeleton label="加载供应商筛选" formFields={1} rows={0} /> : vendorsError ? <LoadError message={vendorsError} onRetry={() => setFilterReload(value => value + 1)} compact /> : <Components.$B aria-label={"搜索供应商"} value={B} onChange={_} emptyLabel={"仅我的账号"} searchPlaceholder={"搜索供应商"} options={[...i && (e != null && e.id) ? [{
                         value: e.id,
                         label: "仅我的账号",
                         identity: "供应商管理员",
                         parent: "无上级"
-                    }] : [], ...b.map(q => py(q))]} />}</FieldLabel>}{<FieldLabel label={"客户端"}>{<ConsoleSelect value={h} onChange={q => m(q.target.value)}>{<option value={""}>{"全部"}</option>}{P.map(q => <option value={q.id} key={q.id}>{q.name}</option>)}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"模型"}>{<ConsoleSelect value={x} onChange={q => g(q.target.value)}>{<option value={""}>{"全部"}</option>}{<option value={"claude-opus-4-7"}>{"Opus 4.7"}</option>}{<option value={"claude-sonnet-4-6"}>{"Sonnet 4.6"}</option>}{<option value={"claude-haiku-4-5-20251001"}>{"Haiku 4.5"}</option>}</ConsoleSelect>}</FieldLabel>}{<div className={"ml-auto"}>{<ConsoleButton variant={"ghost"} onClick={mt}>{"导出 CSV"}</ConsoleButton>}</div>}</ConsoleToolbar>}{<section className={"grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5"}>{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 flex flex-col rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{Ue ? `Token 分类 — ${x}` : `${u==="count"?"请求数":"Token"} — 按${Te.granularity==="hour"?"小时":"天"}`}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{$ ? "加载中…" : `${R.length} 条`}</span>}</div>}{Ze.series.length === 0 ? <div className={"flex-1 min-h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]"}>{"暂无数据"}</div> : <div className={"flex-1 min-h-0"}>{<StackedUsageChart series={Ze.series} xLabels={Ze.xAxis} height={240} formatX={q => OK(q, Te.granularity)} />}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{"模型占比"}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{u === "count" ? "按请求数" : "按 Token"}</span>}</div>}{<Components.f4 slices={$e} size={180} layout={"vertical"} centerLabel={"合计"} centerValue={yA(Qe)} formatValue={yA} />}</div>}</section>}{<section>{<div className={"flex flex-wrap items-end justify-between gap-3 mb-2"}>{<div>{<h2 className={"text-[14px] font-medium"}>{"明细"}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{Me && H.length === 0 ? "加载中..." : `${H.length} 条`}</span>}</div>}{<div className={"flex flex-wrap items-end justify-end gap-2"}>{<div className={"min-w-[116px] rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{"区间消费"}</div>}{<div className={"mt-0.5 text-[14px] font-medium tabular-nums"}>{$ ? "..." : V ? "—" : nl(Ct)}</div>}</div>}{<FieldLabel label={"开始时间"}>{<ConsoleInput type={"datetime-local"} step={1} value={k} onChange={q => D(q.target.value)} onKeyDown={q => {
+                    }] : [], ...b.map(q => py(q))]} />}</FieldLabel>}{<FieldLabel label={"客户端"}>{clientsLoading && !clientsLoaded ? <DataPanelSkeleton label="加载客户端筛选" formFields={1} rows={0} /> : clientsError ? <LoadError message={clientsError} onRetry={() => setFilterReload(value => value + 1)} compact /> : <ConsoleSelect value={h} onChange={q => m(q.target.value)}>{<option value={""}>{"全部"}</option>}{P.map(q => <option value={q.id} key={q.id}>{q.name}</option>)}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"模型"}>{<ConsoleSelect value={x} onChange={q => g(q.target.value)}>{<option value={""}>{"全部"}</option>}{<option value={"claude-opus-4-7"}>{"Opus 4.7"}</option>}{<option value={"claude-sonnet-4-6"}>{"Sonnet 4.6"}</option>}{<option value={"claude-haiku-4-5-20251001"}>{"Haiku 4.5"}</option>}</ConsoleSelect>}</FieldLabel>}{<div className={"ml-auto"}>{<ConsoleButton variant={"ghost"} onClick={mt}>{"导出 CSV"}</ConsoleButton>}</div>}</ConsoleToolbar>}{<section className={"grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5"}>{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 flex flex-col rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{Ue ? `Token 分类 — ${x}` : `${u==="count"?"请求数":"Token"} — 按${Te.granularity==="hour"?"小时":"天"}`}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{$ && !statsLoaded ? "加载中…" : V && R.length === 0 ? "未加载" : `${R.length} 条`}</span>}</div>}{$ && !statsLoaded ? <SkeletonRegion label="加载用量趋势"><ChartSkeleton height={240} /></SkeletonRegion> : V && R.length === 0 ? <LoadError message={V} onRetry={() => setStatsReload(value => value + 1)} /> : Ze.series.length === 0 ? <div className={"flex-1 min-h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]"}>{"暂无数据"}</div> : <div className={"flex-1 min-h-0"}>{<StackedUsageChart series={Ze.series} xLabels={Ze.xAxis} height={240} formatX={q => OK(q, Te.granularity)} />}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{"模型占比"}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{u === "count" ? "按请求数" : "按 Token"}</span>}</div>}{$ && !statsLoaded ? <SkeletonRegion label="加载模型占比"><ChartSkeleton height={240} /></SkeletonRegion> : V && R.length === 0 ? <LoadError message={V} onRetry={() => setStatsReload(value => value + 1)} /> : <Components.f4 slices={$e} size={180} layout={"vertical"} centerLabel={"合计"} centerValue={yA(Qe)} formatValue={yA} />}</div>}</section>}{<section>{<div className={"flex flex-wrap items-end justify-between gap-3 mb-2"}>{<div>{<h2 className={"text-[14px] font-medium"}>{"明细"}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{Me && !detailsLoaded ? "加载中..." : X && H.length === 0 ? "未加载" : `${H.length} 条`}</span>}</div>}{<div className={"flex flex-wrap items-end justify-end gap-2"}>{<div className={"min-w-[116px] rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{"区间消费"}</div>}{<div className={"mt-0.5 text-[14px] font-medium tabular-nums"}>{$ && !statsLoaded ? <SkeletonText width="4em" /> : V && R.length === 0 ? "—" : nl(Ct)}</div>}</div>}{<FieldLabel label={"开始时间"}>{<ConsoleInput type={"datetime-local"} step={1} value={k} onChange={q => D(q.target.value)} onKeyDown={q => {
                                 q.key === "Enter" && Ut()
                             }} className={"w-[190px]"} />}</FieldLabel>}{<FieldLabel label={"结束时间"}>{<ConsoleInput type={"datetime-local"} step={1} value={O} onChange={q => N(q.target.value)} onKeyDown={q => {
                                 q.key === "Enter" && Ut()
-                            }} className={"w-[190px]"} />}</FieldLabel>}{<ConsoleButton variant={"primary"} size={"sm"} className={"h-[31px]"} onClick={Ut}>{"搜索"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} className={"h-[31px]"} onClick={ct}>{"重置"}</ConsoleButton>}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] rounded overflow-hidden"}>{H.length === 0 && !Me ? <div className={"p-6 text-center text-[var(--ink-3)] text-[13px]"}>{X ? "明细未加载成功，请重试查询。" : "该时间段没有数据。"}</div> : <div className={"w-full overflow-x-auto"}>{<table className={"w-full border-collapse text-[13px]"}>{<thead>{<tr className={"border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]"}>{<th className={"px-3 py-2 w-8"} />}{<th className={"px-3 py-2 whitespace-nowrap"}>{"时间"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"客户端"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"调用 IP"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"模型"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"状态"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Input"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Output"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"缓存写"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"缓存读"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"消费"}</th>}</tr>}</thead>}{<tbody>{H.map(q => {
+                            }} className={"w-[190px]"} />}</FieldLabel>}{<ConsoleButton variant={"primary"} size={"sm"} className={"h-[31px]"} onClick={Ut}>{"搜索"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} className={"h-[31px]"} onClick={ct}>{"重置"}</ConsoleButton>}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] rounded overflow-hidden"}>{H.length === 0 && !Me && X ? <LoadError message={X} onRetry={() => void le(null)} /> : H.length === 0 && (detailsLoaded || !Me) ? <div className={"p-6 text-center text-[var(--ink-3)] text-[13px]"}>{X ? "明细未加载成功，请重试查询。" : "该时间段没有数据。"}</div> : <div className={"w-full overflow-x-auto"}>{<table className={"w-full border-collapse text-[13px]"}>{<thead>{<tr className={"border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]"}>{<th className={"px-3 py-2 w-8"} />}{<th className={"px-3 py-2 whitespace-nowrap"}>{"时间"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"客户端"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"调用 IP"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"模型"}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{"状态"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Input"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Output"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"缓存写"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"缓存读"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"消费"}</th>}</tr>}</thead>}{<tbody>{Me && !detailsLoaded && <SkeletonTableRows columns={11} rows={6} />}{H.map(q => {
                                 const pe = q.id || q.trace_id,
                                     ke = We.has(pe),
                                     wt = RK(q),

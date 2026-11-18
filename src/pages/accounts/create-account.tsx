@@ -8,6 +8,7 @@ import { isAccountPolicyHidden as jk, isAccountPolicyHiddenError as UB } from '.
 import { ConsoleButton, ConsoleCheckbox } from '../../components/console-buttons.tsx';
 import { FieldLabel, ConsoleInput, ConsoleSelect, ConsoleBadge, SegmentedControl } from '../../components/console-controls.tsx';
 import { ConsoleModal } from '../../components/console-overlays.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { JsonObject } from '../../api/resource-transport.ts';
 import type { CreateAccountProps, CreateAccountDependencies, ImportProxy, ProxyPreview, ProxyAssignment, CreatePolicyTemplate, CreateDisguiseTemplate, AccountCreationSuccess, ImportResult, ImportResultItem, OverwriteDetail } from './create-account-types.ts';
 export function createCreateAccountDialog(dependencies: CreateAccountDependencies) {
@@ -23,6 +24,15 @@ function CreateAccountDialog({
     accountPolicyVisible: u,
     accountPolicyEditable: d = u
 }: CreateAccountProps) {
+    const [disguiseLoaded, setDisguiseLoaded] = p.useState(false);
+    const [policyLoaded, setPolicyLoaded] = p.useState(false);
+    const [disguiseError, setDisguiseError] = p.useState<string | null>(null);
+    const [policyError, setPolicyError] = p.useState<string | null>(null);
+    const [referencesRevision, setReferencesRevision] = p.useState(0);
+    const [proxyError, setProxyError] = p.useState<string | null>(null);
+    const [proxyRevision, setProxyRevision] = p.useState(0);
+    const [proxyBackend, setProxyBackend] = p.useState<string | null>(null);
+    const [previewError, setPreviewError] = p.useState<string | null>(null);
     const [h, m] = p.useState(1), [x, g] = p.useState("oauth_native"), [B, _] = p.useState("anthropic"), [b, y] = p.useState("direct"), [j, k] = p.useState(""), [D, O] = p.useState<ImportProxy[]>([]), [N, S] = p.useState(""), [E, M] = p.useState(!1), [A, z] = p.useState(() => new Set<string>), [G, R] = p.useState<ProxyPreview|null>(null), [K, P] = p.useState<ProxyAssignment[]>([]), [I, $] = p.useState(!1), [Y, V] = p.useState(""), [W, X] = p.useState(""), L = Vk({
         resumeLatest: !1,
         onFinished: ee => {
@@ -41,38 +51,39 @@ function CreateAccountDialog({
     }, [x, i]);
     const di = b === "manual" ? N : "";
     p.useEffect(() => {
-        if (!e) return;
-        let ee = !1;
+        if (!e) { setDisguiseLoaded(false); setDisguiseError(null); return; }
+        let ee = !1; setDisguiseError(null);
         return disguiseTemplatesResources.list().then(Ae => {
             if (ee) return;
             const Xe = Ae.items ?? [];
-            br(Xe)
-        }).catch(() => {
-            ee || br([])
+            br(Xe); setDisguiseLoaded(true)
+        }).catch(cause => {
+            if (!ee) setDisguiseError(cause instanceof Error ? cause.message : "CC 伪装模板加载失败")
         }), () => {
             ee = !0
         }
-    }, [e]), p.useEffect(() => {
+    }, [e, referencesRevision]), p.useEffect(() => {
         if (!e) {
+            setPolicyLoaded(false); setPolicyError(null);
             Fr.current = !1;
             return
         }
-        let ee = !1;
+        let ee = !1; setPolicyError(null);
         return policyTemplatesResources.list().then(Ae => {
             if (ee) return;
             jk(Ae) && yd();
             const Xe = Ae.items ?? [];
-            mr(Xe);
+            mr(Xe); setPolicyLoaded(true);
             const Ve = tee(Xe);
             Ve && !Fr.current && (Fr.current = !0, Dn(Ve))
-        }).catch(() => {
-            ee || mr([])
+        }).catch(cause => {
+            if (!ee) setPolicyError(cause instanceof Error ? cause.message : "策略模板加载失败")
         }), () => {
             ee = !0
         }
-    }, [e]), p.useEffect(() => {
+    }, [e, referencesRevision]), p.useEffect(() => {
         if (!e) return;
-        let ee = !1;
+        let ee = !1; setProxyError(null); M(true);
         const Ae = window.setTimeout(() => {
             const Xe = di.trim(),
                 Ve = new URLSearchParams({
@@ -83,9 +94,9 @@ function CreateAccountDialog({
             Xe && Ve.set("q", Xe);
             const nn = Ve.toString();
             M(!0), outboundProxiesResources.listValue(nn).then(en => {
-                ee || O(fj(en.proxies ?? [], je))
-            }).catch(() => {
-                ee || O([])
+                if (!ee) { O(fj(en.proxies ?? [], je)); setProxyBackend(je); }
+            }).catch(cause => {
+                if (!ee) setProxyError(cause instanceof Error ? cause.message : "代理列表加载失败")
             }).finally(() => {
                 ee || M(!1)
             })
@@ -93,7 +104,7 @@ function CreateAccountDialog({
         return () => {
             ee = !0, window.clearTimeout(Ae)
         }
-    }, [e, di, je]), p.useEffect(() => {
+    }, [e, di, je, proxyRevision]), p.useEffect(() => {
         !tr && B === "openai" && _("anthropic"), ne === "oauth" && B === "openai" && re !== "new" && ue("new")
     }, [ne, tr, B, re]), p.useEffect(() => {
         (re === "setup_token" || re === "access_token" || re === "si_token" || re === "session_key_si") && (B !== "anthropic" || Je) && (xs(), ue("new"))
@@ -122,12 +133,12 @@ function CreateAccountDialog({
         zr(Ae => new Set([...Ae].filter(Xe => ee.has(Xe))))
     }, [xn]), p.useEffect(() => {
         if (!(e && ne === "oauth" && (re === "session_key" || re === "session_key_si") && b === "auto" && Zr.length > 0)) {
-            R(null), P([]), X("");
+            R(null), P([]), X(""); setPreviewError(null); $(!1);
             return
         }
-        let Ae = !1;
+        let Ae = !1; $(!0); setPreviewError(null);
         const Xe = window.setTimeout(() => {
-            $(!0), X(""), oauthAccountsResources.createImportBySessionKeyProxyPreview({
+            setPreviewError(null); $(!0), X(""), oauthAccountsResources.createImportBySessionKeyProxyPreview({
                     session_key_count: Zr.length,
                     inference_backend: je
                 }).then(Ve => {
@@ -135,7 +146,7 @@ function CreateAccountDialog({
                 const nn = gT(Ve, je);
                 R(nn), P(nn.assignments), nn.proxy_pool_size === 0 && X("没有可用自动代理")
             }).catch(Ve => {
-                Ae || (R(null), P([]), gt(Ve instanceof Error ? Ve.message : "生成预绑定失败"))
+                if (!Ae) setPreviewError(Ve instanceof Error ? Ve.message : "生成预绑定失败")
             }).finally(() => {
                 Ae || $(!1)
             })
@@ -587,7 +598,7 @@ function CreateAccountDialog({
     }
     async function jl() {
         if (Zr.length !== 0) {
-            $(!0), X("");
+            setPreviewError(null); $(!0), X("");
             try {
                 const ee = await oauthAccountsResources.createImportBySessionKeyProxyPreview({
                             session_key_count: Zr.length,
@@ -596,7 +607,7 @@ function CreateAccountDialog({
                     Ae = gT(ee, je);
                 R(Ae), P(Ae.assignments), Ae.proxy_pool_size === 0 && X("没有可用自动代理")
             } catch (ee) {
-                R(null), P([]), gt(ee instanceof Error ? ee.message : "生成预绑定失败")
+                setPreviewError(ee instanceof Error ? ee.message : "生成预绑定失败")
             } finally {
                 $(!1)
             }
@@ -673,6 +684,7 @@ function CreateAccountDialog({
     } else Ei = <Fragment>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={() => m(4)}>{"← 上一步"}</ConsoleButton>}{Zi ? <ConsoleButton variant={"primary"} size={"sm"} onClick={cs}>{"完成"}</ConsoleButton> : <ConsoleButton variant={"primary"} size={"sm"} onClick={() => {
                 gt(""), m(4)
             }}>{"重试"}</ConsoleButton>}</Fragment>;
+    if (!disguiseLoaded || !policyLoaded) return <ConsoleModal open={e} onClose={ea} title="新建账号">{disguiseError || policyError ? <LoadError title="账号配置加载失败" message={[disguiseError, policyError].filter(Boolean).join("；")} onRetry={() => setReferencesRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载账号配置" rows={0} formFields={6} />}</ConsoleModal>;
     return <Fragment>{<ConsoleModal open={e} onClose={() => {
                 Jt || ea()
             }} title={"新建账号"} footer={Ei}>{<div className={"flex items-center justify-center gap-2 pb-3 text-[12.5px] flex-wrap"}>{[1, 2, 3, 4, 5].map((ee, Ae) => {
@@ -709,7 +721,7 @@ function CreateAccountDialog({
                                 label: "自动"
                             }]} value={b} onChange={ee => {
                                 ee !== b && xs(), y(ee), ee !== "manual" && k(""), ee !== "auto" && (R(null), P([]), X(""))
-                            }} />}{b === "manual" && <div className={"flex flex-col gap-2"}>{<ConsoleInput value={N} onChange={ee => S(ee.target.value)} placeholder={"搜索名称 / host / username"} />}{<div className={"border border-[var(--rule)] rounded bg-[var(--surface)] max-h-56 overflow-auto"}>{E ? <div className={"px-2.5 py-2 text-[12.5px] text-[var(--ink-3)]"}>{"加载中…"}</div> : D.length === 0 ? <div className={"px-2.5 py-2 text-[12.5px] text-[var(--ink-3)]"}>{"暂无匹配代理"}</div> : D.map(ee => {
+                            }} />}{b === "manual" && <div className={"flex flex-col gap-2"}>{<ConsoleInput value={N} onChange={ee => S(ee.target.value)} placeholder={"搜索名称 / host / username"} />}{<div className={"border border-[var(--rule)] rounded bg-[var(--surface)] max-h-56 overflow-auto"}>{proxyError && <LoadError compact message={proxyError} onRetry={() => setProxyRevision(value => value + 1)} retrying={E} />}{proxyBackend !== je && !proxyError ? <DataPanelSkeleton label="正在加载可绑定代理" columns={3} rows={4} /> : proxyBackend !== je ? null : D.length === 0 ? <div className={"px-2.5 py-2 text-[12.5px] text-[var(--ink-3)]"}>{"暂无匹配代理"}</div> : D.map(ee => {
                                     const Ae = j === ee.id,
                                         Xe = A.has(ee.id),
                                         Ve = xT(ee),
@@ -729,7 +741,7 @@ function CreateAccountDialog({
                                 }} placeholder={"完整回调 URL 或 code#state"} rows={3} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow resize-y"} />}</FieldLabel>}</Fragment>}{xr && <Fragment>{<div className={"border border-[var(--rule)] rounded bg-[var(--mute-bg)] px-3 py-2 text-[12.5px] text-[var(--ink-2)]"}>{sr ? "导入 sk-ant-si 短期会话凭证，到期时间自动读取，无需 RT。启用的账号会在到期前约 5 分钟自动尝试续期，也可在账号详情手动尝试；上游不支持时需导入新凭证。每行填写“账号名 | Token”，只填 Token 时自动编号。保存前会使用所选代理或直连测试一次，失败不创建账号。" : "手动模式直接保存已经生成的 sk-ant-oat01，不经过 PKCE，也不会把它当作 Refresh Token。每行填写“账号名 | Token”；只填 Token 时自动编号。保存前会使用所选代理或直连测试一次，失败不创建账号。"}</div>}{<FieldLabel label={`${lr} Token`} hint={sr ? "支持最多 500 行。请粘贴完整原始凭证；已过期或格式错误的 Token 会被拒绝。" : "支持最多 500 行；例如：account-01 | sk-ant-oat01-…。页面和接口结果只显示掩码。"}>{<textarea value={sr ? Ut : ve} onChange={ee => sr ? ct(ee.target.value) : dt(ee.target.value)} placeholder={sr ? "account-01 | sk-ant-si-…" : `account-01 | sk-ant-oat01-…
 account-02 | sk-ant-oat01-…`} rows={8} spellCheck={!1} autoComplete={"off"} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_color-mix(in_oklch,var(--accent)_25%,transparent)] transition-shadow resize-y"} />}</FieldLabel>}{!sr && <FieldLabel label={"到期时间"} hint={"CLI 不会随 Token 输出到期时间；默认按导入日起 1 年，可按实际生成时间调早。"}>{<ConsoleInput type={"datetime-local"} value={mt} onChange={ee => q(ee.target.value)} />}</FieldLabel>}{<div className={`text-[12.5px] ${Pr.invalidLines.length>0?"text-[var(--err)]":"text-[var(--ink-3)]"}`}>{"已识别 "}{Pr.entries.length}{" 个 "}{lr}{Pr.invalidLines.length > 0 ? `；格式错误行：${Pr.invalidLines.join("、")}` : sr ? "；按账号 UUID 和组织 UUID 判断重复，供应商绑定沿用原有规则。" : "；重复 Token 会由服务端逐条报告，不会重复建号。"}</div>}</Fragment>}{re === "import" && <Fragment>{<FieldLabel label={"账号名"}>{<ConsoleInput value={le} onChange={ee => Ue(ee.target.value)} placeholder={"Main pool / Team A…"} />}</FieldLabel>}{<FieldLabel label={"refresh_token"} hint={"未填写 AT 时兑换并验证 RT；填写 AT 时直接使用 AT，RT 可留空。"}>{<ConsoleInput value={Ze} onChange={ee => $e(ee.target.value)} placeholder={"rt_…"} />}</FieldLabel>}{<FieldLabel label={"access_token（可选）"} hint={"使用 AT 时先通过所选代理或直连发起一次模型测试；失败不创建账号。RT 留空则无法自动续期。"}>{<ConsoleInput value={Qe} onChange={ee => Ct(ee.target.value)} placeholder={"填写 AT 直接导入；留空则使用 RT"} />}</FieldLabel>}</Fragment>}{(re === "session_key" || re === "session_key_si") && <Fragment>{re === "session_key_si" && <p className={"text-[12.5px] text-[var(--ink-2)]"}>{"SK 授权后自动换取 SI，并保存续期授权。账号需具备远控权限；转换失败时不会更新原账号。"}</p>}{<FieldLabel label={"SK / Session Key"} hint={"支持多行、空格或逗号分隔；会自动去重。"}>{<textarea value={it} onChange={ee => Cn(ee.target.value)} placeholder={"sk-ant-sid..."} rows={7} className={"border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5 text-[13px] text-[var(--ink)] rounded focus:outline-none focus:border-[var(--ink)] focus:shadow-[0_0_0_3px_rgba(26,26,26,0.06)] transition-shadow resize-y"} />}</FieldLabel>}{<FieldLabel label={"账号名前缀（可选）"}>{<ConsoleInput value={xt} onChange={ee => Hr(ee.target.value)} placeholder={"claude-"} />}</FieldLabel>}{<div className={"text-[12.5px] text-[var(--ink-3)]"}>{"已识别 "}{Zr.length}{" 个 SK；导入会校验授权额度、自动换取 OAuth token，并绑定第 4 步选择的 CC 伪装模板。"}</div>}{b === "auto" && <div className={"border border-[var(--rule)] bg-[var(--surface)] flex flex-col gap-3 p-3 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between gap-3 flex-wrap"}>{<div className={"flex flex-col gap-0.5"}>{<span className={"text-[12.5px] text-[var(--ink-2)]"}>{"预计绑定"}</span>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{I ? "生成中..." : `已匹配 ${K.length}/${Zr.length} 个 SK，可用代理池 ${(G==null?void 0:G.proxy_pool_size)??0} 个`}</span>}</div>}{<div className={"flex items-center gap-2"}>{<ConsoleButton type={"button"} variant={"default"} size={"sm"} disabled={I || Zr.length === 0} onClick={jl}>{"刷新预绑定"}</ConsoleButton>}{<ConsoleButton type={"button"} variant={"ghost"} size={"sm"} disabled={H} onClick={Fn}>{H ? "测试中" : "测试全部 IP"}</ConsoleButton>}</div>}</div>}{L.run && L.active && <Components.Yk compact={!0} run={L.run} stopping={L.stopping} onStop={() => {
                                     Ri()
-                                }} />}{W && <div className={"text-[12.5px] text-[var(--ink-2)]"}>{W}</div>}{<ConsoleInput value={Y} onChange={ee => V(ee.target.value)} placeholder={"搜索可替换 IP / 名称 / 已绑定账号"} />}{<div className={"max-h-72 overflow-auto border border-[var(--rule)] rounded"}>{K.length === 0 ? <div className={"px-2.5 py-3 text-[12.5px] text-[var(--ink-3)]"}>{I ? "加载中..." : "暂无可用预绑定代理"}</div> : <table className={"w-full text-left text-[12.5px]"}>{<tbody>{K.map(ee => {
+                                }} />}{W && <div className={"text-[12.5px] text-[var(--ink-2)]"}>{W}</div>}{<ConsoleInput value={Y} onChange={ee => V(ee.target.value)} placeholder={"搜索可替换 IP / 名称 / 已绑定账号"} />}{<div className={"max-h-72 overflow-auto border border-[var(--rule)] rounded"}>{previewError && <LoadError compact message={previewError} onRetry={() => void jl()} retrying={I} />}{!G && I ? <DataPanelSkeleton label="正在生成预绑定代理预览" columns={4} rows={4} /> : K.length === 0 ? <div className={"px-2.5 py-3 text-[12.5px] text-[var(--ink-3)]"}>{previewError ? "未能读取预绑定代理" : "暂无可用预绑定代理"}</div> : <table className={"w-full text-left text-[12.5px]"}>{<tbody>{K.map(ee => {
                                             const Ae = K.filter(Ve => Ve.proxy.id === ee.proxy.id).length,
                                                 Xe = ee.proxy.bound_accounts ?? [];
                                             return <tr className={"border-b border-[var(--rule)] last:border-b-0 align-top"} key={`${ee.index}-${ee.proxy.id}`}>{<td className={"px-2 py-2 text-[var(--ink-3)] whitespace-nowrap"}>{"#"}{ee.index + 1}</td>}{<td className={"px-2 py-2 min-w-[120px] text-[var(--ink-2)]"}>{cee(Zr[ee.index] ?? "")}</td>}{<td className={"px-2 py-2"}>{<div className={"flex flex-col gap-1"}>{<span className={"text-[var(--ink)] break-all"}>{ee.proxy.display_url}</span>}{<span className={"text-[var(--ink-3)]"}>{hee(ee.proxy, Ae)}{ee.proxy.last_health_latency_ms === null ? "" : `，${ee.proxy.last_health_latency_ms}ms`}</span>}{Xe.length > 0 && <span className={"text-[var(--ink-3)] break-all"}>{Xe.slice(0, 3).map(Ve => `${Ve.name}(${Ve.status})`).join(" / ")}{Xe.length > 3 ? ` / +${Xe.length-3}` : ""}</span>}</div>}</td>}{<td className={"px-2 py-2 text-right whitespace-nowrap"}>{<ConsoleButton type={"button"} variant={"ghost"} size={"sm"} onClick={() => jo(ee.index)}>{"换一个"}</ConsoleButton>}</td>}</tr>

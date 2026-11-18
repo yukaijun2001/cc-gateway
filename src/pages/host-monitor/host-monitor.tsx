@@ -1,4 +1,5 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
@@ -75,21 +76,23 @@ function Gye({
 }
 function qye() {
     const [e, t] = p.useState<NetworkQualityReport|null>(null), [r, s] = p.useState<string|null>(null);
+    const [networkRevision, setNetworkRevision] = p.useState(0), [networkLoading, setNetworkLoading] = p.useState(true);
     p.useEffect(() => {
         let g = !1;
         const B = () => {
+            setNetworkLoading(true);
             monitoringResources.networkQuality().then(b => {
                 g || (t(b), s(null))
             }).catch(b => {
                 g || s((b == null ? void 0 : b.message) ?? "加载失败")
-            })
+            }).finally(() => { if (!g) setNetworkLoading(false); })
         };
         B();
         const _ = setInterval(B, Rye);
         return () => {
             g = !0, clearInterval(_)
         }
-    }, []);
+    }, [networkRevision]);
     const i = (e == null ? void 0 : e.ping) ?? null,
         a = p.useMemo(() => ((i == null ? void 0 : i.results) ?? []).map((g, B) => ({
             address: g.address,
@@ -144,6 +147,7 @@ function qye() {
                 worstRtt: b.length > 0 ? Math.max(...b) : null
             }
         }, [i]);
+    if (!e) return <section className="space-y-4"><h2 className="text-[18px] font-semibold">网络质量</h2>{r && !networkLoading ? <LoadError message={r} onRetry={() => setNetworkRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载网络质量" cards={4} columns={6} rows={4} chartHeight={180} />}</section>;
     return <section className={"space-y-4"}>{<div className={"flex items-baseline justify-between gap-4"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"网络质量"}</h2>}{(e == null ? void 0 : e.available) && <span className={"text-[12px] text-[var(--ink-3)]"}>{"ping "}{CI(e!.pingIntervalMs)}{" · traceroute "}{CI(e!.tracerouteIntervalMs)}</span>}</div>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{r}</div>}{e && !e.available && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"网络质量监控未启用。它与上方宿主机指标共用同一个开关：部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 即可开始探测。"}</div>}{(e == null ? void 0 : e.available) && !i && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"尚无探测数据，等待首轮采样完成。"}</div>}{x && <MetricGrid cols={4} items={[{
                 label: "目标可达",
                 value: `${x.healthy}/${x.total}`,
@@ -881,6 +885,7 @@ function zw(e:string, t:Array<{value:string}>, r:string): string {
 }
 function cbe() {
     const [e, t] = p.useState<HostMetricsReport|null>(null), [r, s] = p.useState<string|null>(null), [i, a] = p.useState(!0), [o, u] = p.useState(() => zw(SI, wI, abe)), [d, h] = p.useState(() => zw(kI, jI, "overview")), [m, x] = p.useState(() => zw(EI, NI, obe));
+    const [hostRevision, setHostRevision] = p.useState(0);
     p.useEffect(() => {
         window.localStorage.setItem(SI, o)
     }, [o]), p.useEffect(() => {
@@ -891,6 +896,7 @@ function cbe() {
         let y = !1;
         const j = Number(o) * 1e3,
             k = () => {
+                a(true);
                 monitoringResources.hostMetrics(j).then(O => {
                     y || (t(O), s(null), a(!1))
                 }).catch(O => {
@@ -902,7 +908,7 @@ function cbe() {
         return () => {
             y = !0, clearInterval(D)
         }
-    }, [o]);
+    }, [o, hostRevision]);
     const g = (e == null ? void 0 : e.current) ?? null,
         B = p.useMemo(() => {
             const y = (e == null ? void 0 : e.series) ?? [],
@@ -911,6 +917,7 @@ function cbe() {
         }, [e, m]),
         _ = (g == null ? void 0 : g.host) ?? null,
         b = p.useMemo(() => ibe(_, B), [_, B]);
+    if (!e) return <div className="max-w-[1200px] mx-auto space-y-6"><h1 className="text-[26px] font-semibold">宿主机监控</h1>{r && !i ? <LoadError message={r} onRetry={() => setHostRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载宿主机监控" cards={4} chartHeight={260} columns={6} rows={5} />}</div>;
     return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<header className={"flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"宿主机监控"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{_?.scope_note || "CPU · 内存 · 磁盘 IO · 网络 · TCP · 资源压力 · Docker 容器占用 · 网络质量"}</p>}</div>}{<div className={"flex items-center gap-4 shrink-0"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={m} onChange={x} options={NI} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"刷新"}</span>}{<SegmentedControl<string> value={o} onChange={u} options={wI} />}</div>}</div>}</header>}{r && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{r}</div>}{i && !e && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{e && !(_ != null && _.available) && <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"宿主机监控未启用。需要在部署时叠加 docker-compose.host-monitor.yml 并设置 HOST_METRICS_ENABLED=true 才能采集数据。"}</div>}{(_ == null ? void 0 : _.available) && <Fragment>{<HostAlerts alerts={b} />}{<SegmentedControl<string> value={d} onChange={h} options={jI} />}{d === "overview" && <HostOverview host={_!} series={B} />}{d === "cpu" && <HostCpuPanel host={_!} series={B} />}{d === "memory" && <HostMemoryPanel host={_!} series={B} />}{d === "disk" && <HostDiskPanel host={_!} series={B} />}{d === "network" && <HostNetworkPanel host={_!} series={B} />}{d === "containers" && (g!.containers.available ? <HostContainers containers={g!.containers.containers} /> : <div className={"border border-[var(--rule)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--ink-3)]"}>{"容器指标不可用（docker.sock 未挂载或连接失败）。"}</div>)}</Fragment>}{<NetworkQuality />}</div>
 }
 const ube = 3e3 * 1e3;
@@ -934,7 +941,7 @@ function dbe() {
     }, [a, o]);
     return p.useEffect(() => (u(), () => {
         i.current !== null && (clearInterval(i.current), i.current = null)
-    }), [u]), <div className={"flex flex-col -mx-4 -mb-4 sm:-mx-7 sm:-mb-7 -mt-16 md:-mt-7"} style={{
+    }), [u]), e === 'loading' ? <div className="space-y-4"><h1 className="text-[26px] font-semibold">Kibana</h1><DataPanelSkeleton label="正在建立 Kibana 会话" cards={0} columns={5} rows={6} chartHeight={280} /><p className="text-[13px] text-[var(--ink-3)]">正在建立 Kibana 会话，成功后才会加载工作台。</p></div> : <div className={"flex flex-col -mx-4 -mb-4 sm:-mx-7 sm:-mb-7 -mt-16 md:-mt-7"} style={{
             height: "100vh"
         }}>{e === "loading" && <div className={"flex flex-col items-center justify-center flex-1 gap-3"}>{<div className={"w-5 h-5 border-2 border-[var(--ink-3)] border-t-[var(--ink)] rounded-full animate-spin"} />}{<p className={"text-[14px] text-[var(--ink-3)]"}>{"正在建立 Kibana 会话…"}</p>}</div>}{e === "error" && <div className={"flex flex-col items-center justify-center flex-1 gap-4"}>{<div className={"max-w-sm w-full border border-[var(--err)] rounded p-5 space-y-3"}>{<p className={"text-[14px] font-medium text-[var(--err)]"}>{"Kibana 会话建立失败"}</p>}{r && <p className={"text-[13px] text-[var(--ink-3)] break-words"}>{r}</p>}{<ConsoleButton variant={"primary"} onClick={() => void u()}>{"重试"}</ConsoleButton>}</div>}</div>}{e === "ready" && <iframe src={"/admin/kibana/"} title={"Kibana"} className={"flex-1 w-full border-0"} allow={"fullscreen"} />}</div>
 }

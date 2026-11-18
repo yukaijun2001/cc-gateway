@@ -6,28 +6,26 @@ import { subscriptionsResources, personalResources } from '../api/extended-resou
 import { WalletSummary } from './billing/wallet.tsx';
 import type { Wallet } from './billing/billing-types.ts';
 import type { Plan, PlanSubscription, PendingPlanOrder } from './plan-types.ts';
+import { DataPanelSkeleton, LoadError, SkeletonRegion, SkeletonText } from '../components/skeleton.tsx';
 
 export function PlansPage() {
     var _, b;
     const [e, t] = p.useState<Plan[]>([]), [r, s] = p.useState<PlanSubscription[]>([]), [i, a] = p.useState<Wallet>(emptyPlanWallet), [o, u] = p.useState(!0), d = useNavigate();
-    p.useEffect(() => {
-        Promise.all([subscriptionsResources.plans().catch(() => []), subscriptionsResources.current().catch(() => []), personalResources.dashboardWeek().catch(() => ({
-            wallet: emptyPlanWallet
-        }))]).then(([y, j, k]) => {
-            t(Array.isArray(y) ? y : []), Array.isArray(j) ? s(j) : s(j ? [j] : []), a((k == null ? void 0 : k.wallet) ?? emptyPlanWallet)
-        }).finally(() => u(!1))
+    const [loaded, setLoaded] = p.useState(false), [loadError, setLoadError] = p.useState("");
+    const load = p.useCallback(async () => {
+        u(true); setLoadError("");
+        try {
+            const [y, j, k] = await Promise.all([subscriptionsResources.plans(), subscriptionsResources.current(), personalResources.dashboardWeek()]);
+            t(Array.isArray(y) ? y : []); s(Array.isArray(j) ? j : j ? [j] : []); a(k.wallet ?? emptyPlanWallet); setLoaded(true);
+        } catch (cause) { setLoadError(cause instanceof Error ? cause.message : "套餐加载失败"); }
+        finally { u(false); }
     }, []);
+    p.useEffect(() => { void load(); }, [load]);
     const h = (y: PlanSubscription) => {
         const j = e.find(k => k.name === y.plan_name && k.type === y.plan_type);
         j && d(`/checkout/${j.id}`)
     };
-    if (o) return n.jsx("div", {
-        className: "flex items-center justify-center h-64",
-        children: n.jsx("div", {
-            className: "text-[14px] text-[var(--ink-3)]",
-            children: "loading …"
-        })
-    });
+    if (!loaded) return <div className="max-w-[1280px] mx-auto space-y-8"><header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">套餐方案</h1><p className="text-[14px] text-[var(--ink-3)] mt-1">选择适合的套餐, 立即开始使用</p></header>{loadError ? <LoadError message={loadError} onRetry={() => void load()} retrying={o} /> : <DataPanelSkeleton label="加载套餐方案" cards={4} formFields={4} rows={0} />}</div>;
     const m = e.filter(y => y.type === "quota"),
         x = e.filter(y => y.type === "pool"),
         g = (_ = x.find(y => y.recommended)) == null ? void 0 : _.id,
@@ -42,7 +40,7 @@ export function PlansPage() {
                 className: "text-[14px] text-[var(--ink-3)] mt-1",
                 children: "选择适合的套餐, 立即开始使用"
             })]
-        }), n.jsx(PendingOrdersNotice, {}), n.jsx(WalletSummary, {
+        }), loadError && <LoadError message={loadError} onRetry={() => void load()} retrying={o} compact />, n.jsx(PendingOrdersNotice, {}), n.jsx(WalletSummary, {
             wallet: i,
             onRecharge: () => {
                 const y = r.find(k => k.plan_type === "quota" && k.status === "active");
@@ -126,9 +124,17 @@ export function PlansPage() {
 
 export function PendingOrdersNotice() {
     const [e, t] = p.useState<PendingPlanOrder[]>([]), r = useNavigate();
+    const [loaded, setLoaded] = p.useState(false);
+    const [loading, setLoading] = p.useState(true), [error, setError] = p.useState("");
+    const load = p.useCallback(async () => {
+        setLoading(true); setError("");
+        try { const result = await subscriptionsResources.pending(); t(result.pending ?? []); setLoaded(true); }
+        catch (cause) { setError(cause instanceof Error ? cause.message : "待支付订单加载失败"); }
+        finally { setLoading(false); }
+    }, []);
     return p.useEffect(() => {
-        subscriptionsResources.pending().then(s => t(s.pending ?? [])).catch(() => t([]))
-    }, []), e.length === 0 ? null : n.jsxs("div", {
+        void load();
+    }, [load]), error ? <LoadError message={error} onRetry={() => void load()} retrying={loading} compact /> : loading && !loaded ? <SkeletonRegion label="加载待支付订单" className="rounded border border-[var(--rule)] px-4 py-3"><SkeletonText width="45%" /></SkeletonRegion> : e.length === 0 ? null : n.jsxs("div", {
         className: "border border-[var(--warn)] bg-[var(--surface)] rounded px-4 py-3 flex items-center gap-3 flex-wrap",
         children: [n.jsx(PlanBadge, {
             tone: "warn",

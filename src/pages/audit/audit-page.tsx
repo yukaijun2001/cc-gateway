@@ -1,4 +1,5 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { AuditRecord, AuditFilter } from './audit-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
@@ -221,7 +222,8 @@ function BP(e: unknown) {
     }
 }
 function vne() {
-    const [e, t] = p.useState<AuditFilter>(Qv), [r, s] = p.useState<AuditFilter>(Qv), [i, a] = p.useState<AuditRecord[]>([]), [o, u] = p.useState(0), [d, h] = p.useState(0), [m, x] = p.useState(!1), [g, B] = p.useState<string | null>(null), [_, b] = p.useState<AuditRecord | null>(null), y = p.useMemo(() => JSON.stringify(r), [r]);
+    const [e, t] = p.useState<AuditFilter>(Qv), [r, s] = p.useState<AuditFilter>(Qv), [i, a] = p.useState<AuditRecord[]>([]), [o, u] = p.useState(0), [d, h] = p.useState(0), [m, x] = p.useState(!0), [g, B] = p.useState<string | null>(null), [_, b] = p.useState<AuditRecord | null>(null), y = p.useMemo(() => JSON.stringify(r), [r]);
+    const [loaded, setLoaded] = p.useState(false);
     async function j(N: number, S: boolean) {
         x(!0), B(null);
         try {
@@ -232,7 +234,7 @@ function vne() {
             const A = gne(r.until);
             A && E.set("until", A);
             const z = await monitoringResources.audit(E.toString());
-            u(z.total), h(N + z.items.length), a(S ? z.items : [...i, ...z.items])
+            u(z.total), h(N + z.items.length), a(S ? z.items : [...i, ...z.items]), setLoaded(true)
         } catch (E) {
             B(E instanceof Error ? E.message : "加载失败")
         } finally {
@@ -282,6 +284,7 @@ function vne() {
             className: "whitespace-nowrap text-[12.5px] text-[var(--ink-3)]",
             render: N => N.ip ?? "-"
         }];
+    if (!loaded) return <div className="max-w-[1300px] mx-auto p-6 space-y-5"><header><h1 className="text-[24px] font-semibold">审计日志</h1></header>{g && !m ? <LoadError message={g} onRetry={() => void j(0, true)} /> : <DataPanelSkeleton label="正在加载审计日志" columns={6} rows={8} />}</div>;
     return <div className={"max-w-[1300px] mx-auto p-6 space-y-5"}>{<header>{<h1 className={"text-[24px] font-semibold text-[var(--ink)]"}>{"审计日志"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"管理员操作全量记录（操作人 / 动作 / 资源 / 时间窗）。"}</p>}</header>}{<div className={"flex gap-6"}>{<aside className={"w-[260px] shrink-0 self-start sticky top-4 border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-4 text-[13px] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"过滤条件"}</h3>}{<FieldLabel label={"操作人"}>{<ConsoleInput value={e.actor} onChange={N => t({
                             ...e,
                             actor: N.target.value

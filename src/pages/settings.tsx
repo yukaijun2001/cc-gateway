@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { profileResources } from '../api/extended-resources.ts';
 import { ConsoleButton } from '../components/console-buttons.tsx';
 import { ConsoleInput, FieldLabel } from '../components/console-controls.tsx';
+import { Skeleton, SkeletonRegion } from '../components/skeleton.tsx';
 import { LocaleToggle } from '../locale/locale.tsx';
 import { useAuth } from '../store/preserved-console.ts';
 
@@ -90,7 +91,7 @@ export function SettingsPage() {
     </section>
     {user?.totp_enabled === true && <section className="border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]">
       <div><h2 className="text-[14px] text-[var(--ink-2)]">Authenticator 绑定</h2><p className="mt-1 text-[13px] text-[var(--mute)]">最高管理员账号可在另一部手机上扫描同一个二维码；原手机上的动态码不会失效。</p></div>
-      {!enrollment ? <ConsoleButton variant="default" onClick={() => void showEnrollment()} disabled={enrollmentBusy}>{enrollmentBusy ? '读取中…' : '显示绑定二维码'}</ConsoleButton> : <div className="space-y-3"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><p className="text-[12px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[12.5px] text-[var(--err)]">请只在受控环境展示二维码或密钥，绑定完成后关闭本页面。</p></div>}
+      {enrollmentBusy && !enrollment && <SkeletonRegion label="正在读取绑定二维码"><Skeleton className="h-[240px] w-[240px] rounded-lg" /></SkeletonRegion>}{!enrollment ? <ConsoleButton variant="default" onClick={() => void showEnrollment()} disabled={enrollmentBusy}>{enrollmentBusy ? '读取中…' : '显示绑定二维码'}</ConsoleButton> : <div className="space-y-3"><img src={enrollment.qr_code} alt="Authenticator 绑定二维码" className="w-[240px] h-[240px]" /><p className="text-[12px] font-mono break-all text-[var(--ink-3)]">手动密钥：{enrollment.secret}</p><p className="text-[12.5px] text-[var(--err)]">请只在受控环境展示二维码或密钥，绑定完成后关闭本页面。</p></div>}
     </section>}
     <section className="border border-[var(--rule)] bg-[var(--surface)] p-5 space-y-4 rounded-2xl shadow-[var(--shadow-xs)]">
       <h2 className="text-[14px] text-[var(--ink-2)]">偏好</h2>
