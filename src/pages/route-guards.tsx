@@ -1,10 +1,11 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../store/preserved-console.ts';
+import { ConsoleShellSkeleton } from '../shell/shell-skeleton.tsx';
 import { canAccessAdminConsole, canManageVendors, canViewAccountPool, isPlatformAdministrator, isSignedIn, isVendor } from '../permissions/console-access.ts';
 
 export function RequireSession() {
   const { user, loading } = useAuth();
-  return loading ? <div className="flex items-center justify-center h-screen text-[14px] text-[var(--mute)]">Loading…</div> : user ? <Outlet /> : <Navigate to="/auth" replace />;
+  return loading ? <ConsoleShellSkeleton /> : user ? <Outlet /> : <Navigate to="/auth" replace />;
 }
 export function RequireGuest() {
   const { user, loading } = useAuth();

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { personalResources } from '../api/extended-resources.ts';
 import { ConsoleBadge, ConsoleTable, MetricGrid, SegmentedControl } from '../components/console-controls.tsx';
 import { StackedUsageChart } from '../components/console-interactive-charts.tsx';
+import { ChartSkeleton, LoadError, Skeleton, SkeletonRegion, SkeletonText } from '../components/skeleton.tsx';
 import { WalletSummary } from './billing/wallet.tsx';
 import { buildModelTrend, dashboardWindows, formatDashboardBucket, formatDashboardNumber, RankedUsageList, ReportFreshness } from './overview-helpers.tsx';
 import type { DashboardReport } from './overview-types.ts';
@@ -24,7 +25,29 @@ export function OverviewPage() {
   }, [window, revision]);
   const counts = useMemo(() => report ? buildModelTrend(report.modelTrend, 'count') : null, [report]);
   const tokens = useMemo(() => report ? buildModelTrend(report.modelTrend, 'tokens') : null, [report]);
-  if (!report) return <div className="text-[14px] text-[var(--mute)]" role="status">{loading ? '加载中…' : error || '统计暂不可用'}{!loading && <button type="button" className="ml-3 underline" onClick={() => setRevision(value => value + 1)}>刷新统计</button>}</div>;
+  if (!report) {
+    // First load mirrors the real page; a failure with nothing to show becomes an error with retry.
+    const header = <header className="flex items-start justify-between gap-4">
+      <div><h1 className="text-[26px] font-semibold tracking-tight">总览</h1><p className="text-[14px] text-[var(--mute)] mt-1">{dashboardWindows[window] ?? window}{'使用情况'}</p></div>
+      <SegmentedControl<string> value={window} onChange={setWindow} options={[{ value: '24h', label: '24h' }, { value: '7d', label: '7d' }, { value: '30d', label: '30d' }]} />
+    </header>;
+    if (error && !loading) return <div className="max-w-[1280px] mx-auto space-y-7">{header}<LoadError title="统计加载失败" message={error} onRetry={() => setRevision(value => value + 1)} /></div>;
+    return <SkeletonRegion label="正在加载总览" className="max-w-[1280px] mx-auto space-y-7">
+      {header}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3"><span className="inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] opacity-50">正在获取统计…</span></div>
+      <div className="border border-[var(--rule)] bg-[var(--surface)] rounded p-4"><div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-4 md:gap-5 items-stretch"><Skeleton className="min-h-[177px] rounded-2xl" /><span className="hidden md:block w-6" /><Skeleton className="min-h-[177px] rounded-2xl" /></div></div>
+      <MetricGrid items={['请求数', '成功率', '被拦截', 'Token 消耗'].map(label => ({ label, value: <SkeletonText width="3.5em" /> }))} />
+      {['模型请求趋势', '模型消耗趋势'].map(title => <section key={title} className="border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]">
+        <div className="flex items-baseline justify-between mb-3"><h2 className="text-[14px] font-medium">{title}</h2><span className="text-[12.5px] text-[var(--ink-3)]"><SkeletonText width="7em" /></span></div>
+        <ChartSkeleton height={246} />
+      </section>)}
+      <div className="grid md:grid-cols-2 gap-6">{['Top 客户端', 'Top 模型'].map(title => <section key={title}>
+        <div className="flex items-center justify-between mb-3"><h2 className="text-[14px] font-medium">{title}</h2><SegmentedControl<string> value="count" onChange={() => undefined} options={[{ value: 'count', label: '请求数' }, { value: 'tokens', label: 'Token' }]} /></div>
+        <ul className="space-y-2 text-[13px]">{[100, 72, 51, 34, 20].map(width => <li key={width} className="flex items-center gap-3"><span className="w-[40%]"><SkeletonText width="70%" /></span><div className="flex-1 h-[6px] bg-[var(--rule-2)] rounded-[6px] overflow-hidden"><Skeleton className="h-full" style={{ width: `${width}%` }} /></div><span className="w-14 text-right"><SkeletonText width="2.5em" /></span></li>)}</ul>
+      </section>)}</div>
+      <section><h2 className="text-[14px] font-medium mb-2">最近被拦截</h2><ConsoleTable<{ id: string }> rows={[]} loading skeletonRows={3} columns={['时间', '客户端', '模型', '原因', '来源'].map(header => ({ key: header, header, render: () => null }))} /></section>
+    </SkeletonRegion>;
+  }
   const windowLabel = dashboardWindows[report.window];
   return <div className="max-w-[1280px] mx-auto space-y-7">
     <header className="flex items-start justify-between gap-4">

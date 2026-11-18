@@ -194,6 +194,38 @@
   - 卡片宽度不足 420px 时整体缩放，暗色主题使用 token 配色。
 - 登录逻辑、接口、二次验证流程都没有改动。
 
+### 4.6 加载骨架与失败重试（2026-11-18）
+
+通用组件在 `src/components/skeleton.tsx`，样式是 `styles/console.css` 里 `@layer components` 中的 `.cg-skeleton`。
+
+- 组件：
+  - `SkeletonText`：文字行骨架条，放在带真实文字样式的元素里，行高和真实文字一致；
+  - `Skeleton`：块状骨架，用于头像、徽章、图表；
+  - `SkeletonRegion`：给读屏器的 `role=status`；
+  - `SkeletonTableRows`；`ChartSkeleton`；
+  - `LoadError`：错误信息加“重试”按钮。
+- `ConsoleTable` 新增 `loading`、`skeletonRows`、`skeletonRowHeight`、`error`、`onRetry`：
+  - 只在没有任何行时生效：首次加载显示真实表头加骨架行，失败显示 `LoadError`；
+  - 刷新时保留旧数据，不切回骨架。
+- 规则：
+  - 骨架只在首次加载、还没有数据时出现；
+  - 失败且没有数据时，骨架必须换成 `LoadError`，不能一直停在骨架；
+  - 失败但已有数据时，保留数据，在上方给提示；
+  - 统计数字在加载前用骨架，失败时用 “—”，不能显示 0 这类假数据；
+  - 新增骨架要量一下：用浏览器对比骨架和加载后各标题的位置，差值应为 0。CLS 对整块替换不敏感，不能只看 CLS。
+- 已接入的页面：
+  - 控制台外壳：`shell/shell-skeleton.tsx`，会话确认前显示，替代原来的整屏 “Loading…”；
+  - 总览：管理端 `admin-overview.tsx`，用户端 `overview.tsx`；
+  - 账号池：
+    - 统计块、Opus/Fable 用量面板、计数文字都有骨架；
+    - 卡片骨架是 `AccountCardSkeleton`；
+    - 列表模式用表格骨架；
+    - 卡片内的用量窗口和模型用量在加载时显示行内骨架；
+    - 详情抽屉用 `AccountDetailsSkeleton`，失败显示 `LoadError` 加重试；
+  - 请求日志：管理端 `admin-logs.tsx`（行高 72px），用户端 `request-logs.tsx`；
+  - 用户与客户端：`admin-users.tsx`。
+- 其余页面还没接入，按上面的规则逐页推广。
+
 ## 5. 改动文件清单
 
 - 样式：`src/index.css`、`src/styles/{base,console,contrast,theme,utilities}.css`
