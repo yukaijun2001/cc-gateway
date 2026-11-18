@@ -109,7 +109,7 @@ function encode(row: DomainRow, entity: Entity, ordinal: number): Record<string,
   };
 }
 
-export async function readCollection(client: PoolClient, name: string, id: string | null = null): Promise<DomainRow[]> {
+export async function readCollection(client: PoolClient, name: string, id: string | null = null, includeCredentials = true): Promise<DomainRow[]> {
   const entity = entityFor(name);
   if (id !== null && !UUID_RE.test(id)) return [];
   const result = await client.query(`SELECT * FROM ${quote(entity.table)}${id === null ? '' : ' WHERE id = $1'} ORDER BY ordinal, id`, id === null ? [] : [id]);
@@ -123,12 +123,29 @@ export async function readCollection(client: PoolClient, name: string, id: strin
       if (row) ((row[field] ||= []) as string[]).push(link[targetCol]);
     }
   }
-  if (entity.credentials) {
+  if (entity.credentials && includeCredentials) {
     const credentials = await client.query(`SELECT * FROM oauth_credentials${id === null ? '' : ' WHERE account_id = $1'}`, id === null ? [] : [id]);
     for (const credential of credentials.rows) {
       const row = byId.get(credential.account_id);
       if (row) for (const field of CREDENTIAL_FIELDS) if (credential.field_names.includes(field)) row[field] = credential[field];
     }
+  }
+  return rows;
+}
+
+export async function readAccountPage(client: PoolClient, orderedIds: string[], offset: number, limit: number): Promise<DomainRow[]> {
+  const entity = entityFor('oauthAccounts');
+  const result = await client.query(`SELECT a.* FROM unnest($1::uuid[]) WITH ORDINALITY AS selected(id, position)
+    JOIN oauth_accounts a ON a.id = selected.id ORDER BY selected.position LIMIT $2 OFFSET $3`, [orderedIds, limit, offset]);
+  const rows = result.rows.map((row: DatabaseRow) => decode(row, entity));
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const storedById = new Map(result.rows.map((row: DatabaseRow) => [row.id, row]));
+  const ids = rows.map(row => row.id);
+  for (const row of rows) if (!Object.hasOwn(row, 'group_ids') && storedById.get(row.id)?.field_names.includes('group_ids')) row.group_ids = [];
+  const links = await client.query('SELECT parent_id, group_id FROM oauth_account_groups WHERE parent_id = ANY($1::uuid[]) ORDER BY ordinal', [ids]);
+  for (const link of links.rows) {
+    const row = byId.get(link.parent_id);
+    if (row) ((row.group_ids ||= []) as string[]).push(link.group_id);
   }
   return rows;
 }

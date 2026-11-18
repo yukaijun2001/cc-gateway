@@ -1,4 +1,4 @@
-import type {AccountCostWindows} from '../../components/console-widgets.tsx';
+import type {AccountCostWindows, AccountModelUsageResult, AccountModelUsageSeed} from '../../components/console-widgets.tsx';
 import type { AccountSlot, AccountSlotEvent, AccountSessionSlotsProps, AccountDisguisePanelProps, AccountDisguiseStatus, DisguiseTemplate, AccountDockerPanelProps, ReauthorizeAccountProps } from './account-detail-panels-types.ts';
 import type { ComponentType, ReactNode } from 'react';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
@@ -27,7 +27,10 @@ export interface AccountDetailsData {
   skip_log: { at: string; reason: string; count: number }[];
   recent_errors: DetailError[];
   recent_errors_has_more?: boolean;
+  failure_history_deferred?: boolean;
+  model_usage?: AccountModelUsageResult;
 }
+export interface AccountFailureHistory { recent_errors: DetailError[]; recent_errors_has_more?: boolean }
 export interface SessionSlotsData { max_sessions: number | null; slots: AccountSlot[]; history?: AccountSlotEvent[] }
 export interface TokenMetadata { changed?: boolean; masked?: string | null; [field: string]: unknown }
 export interface RefreshAccountResult { validity_extended?: boolean; force_refresh?: boolean; reused_db_token?: boolean; access_token?: TokenMetadata; refresh_token?: TokenMetadata; expires_at?: string | null }
@@ -51,7 +54,7 @@ export interface AccountDetailsComponents {
 }
 export interface AccountDetailsDependencies {
  Components: AccountDetailsComponents;
- W4(ids: string[], owner: string, enabled: boolean, revision: number): ModelUsageSummary;
+ W4(ids: string[], owner: string, enabled: boolean, revision: number, seed?: AccountModelUsageSeed): ModelUsageSummary;
  Qr: AccountPolicy; La: DetailOptions;
  HZ(account: DetailAccount): AccountPolicy; zZ(auth: string, value?: DetailOptions): DetailOptions;
  fj(proxies: DetailProxy[], backend: string): DetailProxy[];

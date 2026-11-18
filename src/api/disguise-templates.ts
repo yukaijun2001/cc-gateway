@@ -4,7 +4,7 @@ import type { ResourceTransport, JsonValue, JsonObject, ResourceSegment } from '
 /** DisguiseTemplates endpoints; caller-owned DTO/query serialization is preserved. */
 export function createDisguiseTemplatesApi({ requestJson }: ResourceTransport) {
   return {
-    list: <T = {items?: CreateDisguiseTemplate[]}>() => requestJson<T>("/admin/cc-disguise-templates"),
+    list: <T = {items?: CreateDisguiseTemplate[]}>(signal?: AbortSignal) => signal ? requestJson<T>("/admin/cc-disguise-templates", { signal }) : requestJson<T>("/admin/cc-disguise-templates"),
     listSystemDefault: <T = JsonValue>() => requestJson<T>("/admin/cc-disguise-templates/system/default"),
     getById: <T = JsonValue>(id1: ResourceSegment) => requestJson<T>(`/admin/cc-disguise-templates/${id1}`),
     updateById: (id1: ResourceSegment, body: JsonObject) => requestJson<JsonValue>(`/admin/cc-disguise-templates/${id1}`, { method: 'PATCH', body: JSON.stringify(body) }),

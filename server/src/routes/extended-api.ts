@@ -10,6 +10,9 @@ import { CLAUDE_PROVIDER, isClaudeInferenceBackend, isClaudeOAuthAccount, isClau
 import { startClaudeAuthorization, exchangeClaudeAuthorization, reauthorizeClaudeAccount, importClaudeBatch, refreshClaudeAccount, readClaudeObservation, validateOnboardingInput, resolveAccountProxy } from '../domain/claude-onboarding.js';
 import { systemRewriteUpdates } from '../domain/console-system-rewrite.js';
 import { accountCostWindows, accountConsoleView, accountDetailDto, accountDetailStats, accountListDto, accountPatchDto, sessionSlotsView, consoleSubscription, consoleUsageRows, todaySummary, effectiveCapacity, modelUsage, filterConsoleAccounts, usageWindowEntry } from '../domain/console-data.js';
+import { accountPoolSummary, accountWindowReport, accountDetailCostWindows, accountDetailModelUsage, aggregatedAccountDto, aggregatedAccountView, aggregatedModelUsage, aggregatedTodaySummary } from '../domain/account-pool-report.js';
+import { emptyAccountUsageAggregate } from '../db/account-usage-aggregates.js';
+import type { AccountUsageAggregate, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { hashPassword } from '../services/backend-service.js';
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from '../domain/oauth-token-import.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
@@ -335,12 +338,13 @@ function policyWriteDenied(user: Row) {
   return accountPolicyWriteError(user);
 }
 
-function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],user: Row | null=null,groups: Row[]=[]) {
+function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],user: Row | null=null,groups: Row[]=[],aggregate?: AccountUsageAggregate) {
  const canSeePolicy=accountPolicyVisible(user);
- const view=accountConsoleView(publicOAuthAccount(account),rows,templates);
+ const view=aggregate?aggregatedAccountView(account,aggregate,templates):accountConsoleView(publicOAuthAccount(account),rows,templates);
  if(isAccountPoolObserver(user)) view.can_manage=false;
  const shaped=canSeePolicy?view:hidePolicyFields(view);
  const account_: BackendRecord=accountDetailDto(shaped,account,{groups,templates,rows});
+ if(aggregate) Object.assign(account_,{total_requests:String(Math.max(0,Math.trunc(aggregate.all.requests))),total_tokens:String(Math.max(0,Math.trunc(aggregate.all.tokens))),total_cost:aggregate.all.cost.toFixed(4)});
  // Policy scalars only exist for operators that may read the account policy;
  // the observed vendor-admin detail carries the 41-key contract above.
  if(canSeePolicy){
@@ -354,7 +358,7 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
   account:account_,
   ...(canSeePolicy?{policy:account.policy??view.policy??null}:{}),
   account_policy_visible:canSeePolicy,
-  cost_windows:accountCostWindows(account,rows),
+  cost_windows:aggregate?accountDetailCostWindows(aggregate):accountCostWindows(account,rows),
   errors:Array.isArray(account.errors)?account.errors:[],
   recent_errors: [],
   skip_log:Array.isArray(account.skip_log)?account.skip_log:[],
@@ -363,15 +367,20 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  };
 }
 
-// Every number in the detail drawer is derived from this account's own rows
-// (totals, cost windows, recent errors), so only those rows are read instead of
-// the complete request history of every account.
-async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null) {
- const [rows, templates, groups, failures] = await Promise.all([
-  consoleUsageRows(store, { accountIds: [String(account.id)] }), store.collection("disguiseTemplates"), store.collection("groups"),
-  accountFailureHistory(store, String(account.id)),
+// Totals are all-time; time windows and model usage retain their existing bounds.
+// Exceptional legacy amounts still use the established JavaScript normalizer.
+async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null, includeFailureHistory = true) {
+ const id=String(account.id),at=Date.now();
+ const usage=async()=>{
+  const aggregate=store.accountUsageAggregates?await store.accountUsageAggregates({since:null,now:at,accountIds:[id]}):null;
+  return {aggregate,rows:aggregate?[]:await consoleUsageRows(store,{accountIds:[id]})};
+ };
+ const [{aggregate,rows}, templates, groups, failures] = await Promise.all([
+  usage(), store.collection("disguiseTemplates"), store.collection("groups"),
+  includeFailureHistory?accountFailureHistory(store,id):Promise.resolve({recent_errors:[],recent_errors_has_more:false,failure_history_deferred:true}),
  ]);
- return { ...oauthDetail(account, rows, templates, user, groups), ...failures };
+ const models=aggregate?accountDetailModelUsage(aggregate,id):modelUsage(rows.filter(row=>Date.parse(String(row.created_at))>=at-30*86400000),[id]);
+ return { ...oauthDetail(account, rows, templates, user, groups,aggregate?aggregate.accounts[id]??emptyAccountUsageAggregate():undefined), ...failures,model_usage:models };
 }
 
 async function oauthApi(ctx: ExtendedContext, p: string) {
@@ -474,12 +483,49 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     const allowedDeeper = tail[0]! === "usage-windows" && tail.length === 2 && tail[1]! === "all";
     if (!allowedDeeper) return json(res, 403, { error: "Not available for vendor accounts" });
   }
-  const accounts = (await store.collection("oauthAccounts")).filter((item) => isSupportedClaudeAccount(item));
-  const owners = await vendorOwnerIds(store as unknown as VendorScopeStore, u);
+  const reportingRoute = req.method === 'GET' && (!tail.length || ['today-summary', 'model-usage', 'usage-windows', 'effective-capacity', 'pool-summary'].includes(tail[0]!));
+  const accountRoute = tail.length > 0 && !actionNames.has(tail[0]!);
+  const accounts = accountRoute ? [] : (await (reportingRoute && store.accountDirectory ? store.accountDirectory() : store.collection("oauthAccounts"))).filter((item) => isSupportedClaudeAccount(item)) as Row[];
+  const owners = accountRoute ? new Set<string>(u?.id ? [String(u.id)] : []) : await vendorOwnerIds(store as unknown as VendorScopeStore, u);
+  const readAggregates = async (): Promise<AccountUsageAggregates | null> => {
+    if (!store.accountUsageAggregates) return null;
+    const at = Date.now();
+    return store.accountUsageAggregates({ since: new Date(at - 30 * 86400000).toISOString(), now: at });
+  };
 
   if (!tail.length && req.method === "GET") {
     const all = accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners));
     const readOnly = isAccountPoolObserver(u);
+    const aggregate = await readAggregates();
+    if (aggregate) {
+      const [templates, groups] = await Promise.all([store.collection('disguiseTemplates'), store.collection('groups')]);
+      const policyVisible = accountPolicyVisible(u);
+      const views = all.map(account => aggregatedAccountView(account, aggregate.accounts[String(account.id)], templates));
+      const filtered = filterConsoleAccounts(views, url.searchParams) as Row[];
+      const paginated = url.searchParams.get('page_mode') === '1';
+      const rawPage = Number(url.searchParams.get('page') || 1);
+      const page = Number.isFinite(rawPage) ? Math.max(1, Math.trunc(rawPage)) : 1;
+      const requestedSize = Number(url.searchParams.get('page_size') || url.searchParams.get('limit') || 20);
+      const pageSize = [20, 50, 100].includes(requestedSize) ? requestedSize : [20, 50, 100].reduce((best, size) => Math.abs(size - requestedSize) < Math.abs(best - requestedSize) ? size : best, 20);
+      const offset = paginated ? (page - 1) * pageSize : 0;
+      const selected = paginated ? filtered.slice(offset, offset + pageSize) : filtered;
+      const hydrated = store.accountPage && paginated ? await store.accountPage(filtered.map(row => String(row.id)), offset, pageSize) : all;
+      const byId = new Map(hydrated.map(account => [account.id, account]));
+      const shaped = selected.map(row => {
+        const account = byId.get(row.id) ?? row;
+        const managed = readOnly ? { ...row, can_manage: false } : row;
+        const visible = policyVisible ? managed : hidePolicyFields(managed);
+        const dto: BackendRecord = aggregatedAccountDto(visible, account, aggregate.accounts[String(row.id)], groups, templates);
+        if (policyVisible) for (const key of POLICY_ONLY_FIELDS) if (visible[key] !== undefined && dto[key] === undefined) dto[key] = visible[key];
+        return dto;
+      });
+      const models = aggregatedModelUsage(aggregate, (selected.length ? selected : views).map(row => String(row.id)));
+      if (!paginated) return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models });
+      const today = aggregatedTodaySummary(all.map(account => aggregate.accounts[String(account.id)]), aggregate.capturedAt);
+      return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models,
+        summary: accountPoolSummary(views, today.total_cost),
+        pagination: { page, page_size: pageSize, total_rows: filtered.length, total_pages: Math.max(1, Math.ceil(filtered.length / pageSize)), from: filtered.length ? offset + 1 : 0, to: Math.min(page * pageSize, filtered.length) } });
+    }
     const usageRows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
     const templates=await store.collection("disguiseTemplates");
     const policyVisible=accountPolicyVisible(u);
@@ -572,6 +618,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     const captured = await replicaSummary(store, "models", u);
     if (captured && !url.searchParams.has("ids")) return json(res, 200, captured);
     const modelAccounts=accounts.filter(v=>!v.deleted_at&&accountVisible(v,u,owners)&&(!url.searchParams.get("ids")||url.searchParams.get("ids")!.split(",").includes(v.id!)));
+    const aggregate = await readAggregates();
+    if (aggregate) return json(res, 200, aggregatedModelUsage(aggregate, modelAccounts.map(account => String(account.id))));
     return json(res,200,modelUsage(await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: modelAccounts.map(v=>String(v.id)) }),modelAccounts.map(v=>v.id)));
   }
   if (tail[0]! === "usage-windows" && req.method === "GET") {
@@ -596,7 +644,6 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     // target answers 404 for a single unknown id and 409 + rejected_account_ids
     // when a batch mixes resolvable and unresolvable ids.  `all` ignores the
     // ids filter entirely (target returns the full report, not a subset).
-    const usageRowsForIds = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: (tail[1]! === "all" ? visible : requestedIds).map(String) });
     const knownIds = new Set(accounts.filter((item) => !item.deleted_at && accountVisible(item, u, owners)).map((item) => item.id));
     if (tail[1]! !== "all" && requestedIds.length) {
       const rejected = [...new Set(requestedIds.filter((id) => !knownIds.has(id)))];
@@ -604,6 +651,12 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       if (rejected.length) return json(res, 409, { error: "Account not found", rejected_account_ids: rejected });
     }
     const selected = tail[1]! === "all" ? visible : visible.filter((item) => requestedIds.includes(item.id!));
+    const aggregate = await readAggregates();
+    if (aggregate) {
+      const usage_windows = Object.fromEntries(selected.map(account => [account.id, accountWindowReport(aggregate.accounts[String(account.id)])]));
+      return json(res, 200, { usage_windows, ...(tail[1]! === 'all' ? { total_accounts: selected.length } : {}), generated_at: new Date(aggregate.capturedAt).toISOString(), report_stale: false });
+    }
+    const usageRowsForIds = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: selected.map(account => String(account.id)) });
     const usageRows = usageRowsForIds;
     const usage_windows = Object.fromEntries(selected.map((item) => [item.id, usageWindowEntry(item,usageRows)]));
     // Observed payloads (2026-10-25):
@@ -616,6 +669,16 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   if (tail[0]! === "today-summary" && req.method === "GET") {
     const captured = await replicaSummary(store, "today", u);
     if (captured && !url.searchParams.has("since") && !url.searchParams.has("until")) return json(res, 200, captured);
+    const aggregate = await readAggregates();
+    if (aggregate) {
+      const visibleAccounts = accounts.filter(account => !account.deleted_at && accountVisible(account, u, owners));
+      const included = isAdmin(u) ? [...Object.values(aggregate.accounts), aggregate.unassigned]
+        : isAccountPoolObserver(u) ? Object.values(aggregate.accounts)
+        : [...visibleAccounts.map(account => aggregate.accounts[String(account.id)]), aggregate.unassignedByUser[String(u.id)]];
+      const summary = aggregatedTodaySummary(included, aggregate.capturedAt);
+      const { generated_at, ...value } = summary;
+      return json(res, 200, { ...value, report_generated_at: generated_at, report_stale: false });
+    }
     const rows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() }), ownerByAccount=new Map<unknown, unknown>(accounts.map(a=>[a.id,a.owner_user_id]));
     const selected=rows.filter(v=>{
       if(isAdmin(u)) return true;
@@ -982,7 +1045,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     //                         PUT  cc-template
     //                         DELETE disguise-template
     const vendorAllowed = (method: string, action: string, rest: string, segments: number) => {
-      if (action === "session-slots" || action === "disguise-status") return method === "GET" && segments === 2;
+      if (action === "session-slots" || action === "disguise-status" || action === "failure-history") return method === "GET" && segments === 2;
       if (action === "cc-template") return method === "PUT" && segments === 2;
       if (action === "disguise-template") return method === "DELETE" && segments === 2;
       if (action === "reauthorize") {
@@ -997,7 +1060,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
       return json(res, 403, { error: "Not available for vendor accounts" });
     }
   }
-  if (tail.length === 1 && req.method === "GET") return json(res, 200, await oauthDetailFor(store,account,u));
+  if (tail.length === 1 && req.method === "GET") return json(res, 200, await oauthDetailFor(store,account,u,url.searchParams.get('include_failure_history')!=='0'));
+  if (tail.length === 2 && tail[1] === 'failure-history' && req.method === 'GET') return json(res,200,await accountFailureHistory(store,String(account.id)));
   if (tail.length === 1 && req.method === "PATCH") {
     const b = await readOAuthJson();
     // 2026-10-25 目标站 PATCH /admin/oauth-accounts/{id}（供应商管理员）实测顺序：

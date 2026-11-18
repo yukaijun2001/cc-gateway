@@ -1,7 +1,9 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
+import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { HistoryQuery } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -59,6 +61,7 @@ export class PostgresStore {
   loaded: boolean;
   initPromise: Promise<this> | null;
   private historyReads = new Map<string, { revision: string; expires: number; rows: Promise<DomainRow[]> }>();
+  private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
@@ -216,6 +219,31 @@ export class PostgresStore {
 
   async clientPage(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }) {
     return this.#snapshot(client => readClientPage(client, options));
+  }
+
+  async accountDirectory() {
+    return this.#snapshot(client => readCollection(client, 'oauthAccounts', null, false));
+  }
+
+  async accountPage(orderedIds: string[], offset: number, limit: number) {
+    return this.#snapshot(client => readAccountPage(client, orderedIds, offset, limit));
+  }
+
+  async accountUsageAggregates(options: AccountUsageAggregateOptions): Promise<AccountUsageAggregates | null> {
+    return this.#snapshot(async client => {
+      const result = await client.query(`SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') AS revision FROM history_read_revisions`);
+      const revision = String(result.rows[0]?.revision ?? '');
+      const time = Date.now();
+      const midnight = new Date(options.now); midnight.setHours(0, 0, 0, 0);
+      const key = JSON.stringify([options.accountIds ? [...options.accountIds].sort() : null, options.userId ?? null, options.since === null ? 'all-time' : options.now - Date.parse(options.since), midnight.getTime()]);
+      const cached = this.accountReports.get(key);
+      if (cached && cached.revision === revision && cached.expires > time) return cached.value;
+      if (this.accountReports.size >= 8) this.accountReports.clear();
+      const entry = { revision, expires: Number.POSITIVE_INFINITY, value: readAccountUsageAggregates(client, options) };
+      this.accountReports.set(key, entry);
+      try { const report = await entry.value; entry.expires = Date.now() + 1000; return report; }
+      catch (error) { if (this.accountReports.get(key) === entry) this.accountReports.delete(key); throw error; }
+    });
   }
 
   async requestLogDetail(id: string) { return this.#snapshot(client => readRequestLogDetail(client, id)); }

@@ -5,6 +5,7 @@ import type { GroupRecord } from '../../api/groups.ts';
 import type { ResourceTransport, JsonObject, JsonValue } from '../../api/resource-transport.ts';
 import type { AccountModelUsageData } from './account-display-types.ts';
 import type { ConsoleUser } from '../../store/console-state.ts';
+import type { AccountModelUsageResult } from '../../components/console-widgets.tsx';
 import type { AccountRow, AccountSort, AccountPolicy } from './account-types.ts';
 export type { AccountPolicy } from './account-types.ts';
 export interface AccountUsageWindows { [window: string]: number | string | null | undefined }
@@ -12,7 +13,7 @@ export interface AccountRecord extends AccountRow { provider: string; health_sta
 export interface AccountOwner { id?: string; username?: string; email?: string | null; status?: string; vendor_role?: string; parent_vendor_name?: string | null }
 export interface AccountListSummary { rpm: number; daily_cost: number; concurrent: number; available_accounts: number; cooldown_accounts: number; total_rows: number }
 export interface AccountPagination { page: number; page_size: number; total_rows: number; total_pages: number; from: number; to: number }
-export interface AccountListResponse { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean }
+export interface AccountListResponse { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean; model_usage?: AccountModelUsageResult }
 export interface AccountTodaySummary { total_cost?: number; total_cost_7d?: number; total_cost_30d?: number; avg_multiplier?: number; cache_hit_rate_upstream?: number; cache_hit_rate_client?: number; report_stale?: boolean; report_generated_at?: string | null }
 export interface ScopedSummary { scope: string; value: AccountTodaySummary }
 export interface ScopedLoading { scope: string; loading: boolean; error: string | null }
@@ -53,7 +54,7 @@ export interface AccountsPageDependencies {
  Xp: number; See(): string; kee(): string[]; Qr: AccountPolicy; xy: string; La: AccountOptions; i6: string; a6: string; l6: string[];
  Bee(input: {pending: boolean; lastStartedAt: number; now: number}): boolean; Eee: number;
  fV(value: unknown, fallback: number): number;
- W4(ids: string[], owner: string, enabled: boolean, revision: number): ModelUsageSummary;
+ W4(ids: string[], owner: string, enabled: boolean, revision: number, seed?: {key: string; value: AccountModelUsageResult}): ModelUsageSummary;
  uV(rows: AccountRecord[], options: {query: string; statusFilter: string; recoveryWindow: string; fableRecoveryWindow: string}): AccountRecord[];
  pV(rows: AccountRecord[], sort: AccountSort): AccountRecord[];
  vV(rows: AccountRecord[], page: number, size: number): {rows: AccountRecord[]; page: number; pageSize: number; totalRows: number; totalPages: number; from: number; to: number};

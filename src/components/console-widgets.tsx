@@ -12,7 +12,8 @@ export interface DonutChartProps {slices:DonutSlice[];size?:number;strokeWidth?:
 export interface RewriteEditorProps {enabled:boolean;rules:string;onChange(enabled:boolean,rules:string):void}
 interface RewritePreview {before:string;after:string;hits:string}
 export interface AccountModelUsageResult {accounts:Record<string,AccountModelUsageData>;summary:AccountModelUsageData|null;generated_at:string|null}
-interface ModelUsageState {key:string;value:AccountModelUsageResult|null;loading:boolean;error:string;message:string}
+export interface AccountModelUsageSeed {key:string;value:AccountModelUsageResult}
+interface ModelUsageState {key:string;value:AccountModelUsageResult|null;loading:boolean;error:string;message:string;revision:number}
 export type AccountCostWindows=Record<`${'req'|'tokens'|'cost_official'|'cost'|'cache_credit_loss'}_${'5h'|'7d'|'30d'}`,number>;
 export function VendorSelect({
     value: e,
@@ -182,14 +183,28 @@ export function SystemRewriteEditor({
                     i(g.target.value), o(null)
                 }} />}{<ConsoleButton type={"button"} size={"sm"} variant={"ghost"} disabled={!!h} onClick={x}>{"预览替换"}</ConsoleButton>}{u && <p role={"alert"} className={"text-[var(--err)] text-[13px]"}>{u}</p>}{a && <div className={"space-y-2 text-[13px]"} aria-live={"polite"}>{<p>{a.hits}</p>}{<div className={"grid gap-2 sm:grid-cols-2"}>{<div>{"原文"}{<pre className={"max-h-[240px] overflow-auto whitespace-pre-wrap border border-[var(--rule)] p-2"}>{a.before}</pre>}</div>}{<div>{"替换后"}{<pre className={"max-h-[240px] overflow-auto whitespace-pre-wrap border border-[var(--rule)] p-2"}>{a.after}</pre>}</div>}</div>}</div>}</details>}</div>
 }
-export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number) {
+export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number,seed?:AccountModelUsageSeed|null) {
     const i = `${t}:${e.join(",")}`,
         a = p.useRef(s),
         [o, u] = p.useState<ModelUsageState|null>(null);
+    const latestState = p.useRef(o);
+    latestState.current = o;
+    const refreshedScope = p.useRef<{key:string;revision:number}|null>(null);
+    const seededValue = seed?.key === i ? seed.value : null;
+    const refreshing = s !== a.current || refreshedScope.current?.key === i && refreshedScope.current.revision === s;
+    const initialValue = r && !refreshing ? seededValue : null;
     p.useEffect(() => {
         if (!r) return;
         const h = s !== a.current;
+        if (h) refreshedScope.current = { key: i, revision: s };
         a.current = s;
+        const refreshRequested = refreshedScope.current?.key === i && refreshedScope.current.revision === s;
+        if (initialValue && !refreshRequested) {
+            u({ key: i, value: initialValue, loading: false, error: "", message: "", revision: s });
+            return;
+        }
+        const previous = latestState.current;
+        if (refreshRequested && previous?.key === i && previous.revision === s && !previous.loading) return;
         let m = !1;
         const x = new AbortController;
         return u(B => ({
@@ -197,12 +212,13 @@ export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number) {
             value: (B == null ? void 0 : B.key) === i ? B!.value : null,
             loading: !0,
             error: "",
-            message: ""
+            message: "",
+            revision: s
         })), (async () => {
             try {
                 const B = new URLSearchParams({
                     ids: e.join(","),
-                    ...h ? {
+                    ...refreshRequested ? {
                         refresh: "1"
                     } : {}
                 });
@@ -213,7 +229,8 @@ export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number) {
                     value: _,
                     loading: !1,
                     error: "",
-                    message: h ? "已获取可用统计，数据时间见下方。" : ""
+                    message: refreshRequested ? "已获取可用统计，数据时间见下方。" : "",
+                    revision: s
                 })
             } catch (B) {
                 m || u(_ => ({
@@ -221,23 +238,24 @@ export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number) {
                     value: (_ == null ? void 0 : _.key) === i ? _!.value : null,
                     loading: !1,
                     error: B instanceof Error ? B.message : "用量获取失败，请稍后手动重试",
-                    message: ""
+                    message: "",
+                    revision: s
                 }))
             }
         })(), () => {
             m = !0, x.abort()
         }
-    }, [i, r, s]);
+    }, [i, r, s, initialValue]);
     const d = r && (o == null ? void 0 : o.key) === i ? o : null;
     return {
-        ...(d == null ? void 0 : d.value) ?? {
+        ...initialValue ?? (d == null ? void 0 : d.value) ?? {
             accounts: {},
             summary: null,
             generated_at: null
         },
-        loading: r && (!d || d.loading),
-        error: (d == null ? void 0 : d.error) ?? "",
-        message: (d == null ? void 0 : d.message) ?? ""
+        loading: r && !initialValue && (!d || d.revision !== s || d.loading),
+        error: initialValue ? "" : (d == null ? void 0 : d.error) ?? "",
+        message: initialValue ? "" : (d == null ? void 0 : d.message) ?? ""
     }
 }
 export function AccountUsageHistory({
