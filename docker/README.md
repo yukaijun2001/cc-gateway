@@ -158,7 +158,11 @@ git pull --ff-only origin baota
 
 `STORAGE_BACKEND=postgres` executes numbered SQL migrations from `server/src/db/migrations/` during initialization. Business entities use separate relational tables: users, groups, api_keys, oauth_accounts, oauth_credentials, model_pricing, usage_records, request_logs and settings. A failed migration prevents readiness; it is never reported as a successful empty database.
 
-Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际用途包括运行时指标快照（1 秒 TTL）和跨 Gateway 实例的认证限流计数。readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际用途包括账号池/账号详情/用量统计的共享聚合报表、运行时指标快照（1 秒 TTL）和跨 Gateway 实例的认证限流计数。readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+
+账号报表使用既有 Redis 连接自动启用，无需新增环境变量或数据库迁移。每次读取先检查 PostgreSQL 历史版本，再复用进程内/Redis 聚合；新账单、历史修改或删除提交后，下一次读取不会命中旧版本。缓存键隔离数据库实例、schema、账号/用户范围、时间窗口和时区，只保存数字统计，不存凭据、账号资料、权限结果或完整请求内容。账号状态、归属、策略和会话仍实时读取。
+
+报表新鲜度为采集时刻起 1 秒，Redis 命中不重新续期；计算本身已超过有效期的结果不会写入共享缓存。单份报表超过 2MiB 时也不写入。Redis 报表读/写各最多等待 100ms，故障后退避 5 秒并回到 PostgreSQL。该回退仅限统计报表，不改变认证限流在 Redis 故障时返回503的现有规则，也不让 readiness 把故障报告为健康。
 
 | 卷 | 内容 |
 | --- | --- |

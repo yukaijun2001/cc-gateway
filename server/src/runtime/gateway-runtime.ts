@@ -109,9 +109,13 @@ const configuredAuthMethods = String(process.env.LOCAL_AUTH_METHODS || "magic_co
   .split(",").map((method) => method.trim()).filter((method) => ["magic_code", "password_login", "password_register"].includes(method));
 const CAPTURED = { "auth/methods": { methods: [...new Set(configuredAuthMethods)] }, "public/console-identifier": { value: "" } };
 const REPLICA_SNAPSHOT_DIR = process.env.REPLICA_SNAPSHOT_DIR || "";
+// Share numeric account reports across replicas using the existing Redis client.
+// Auth admission retains its own fail-closed behavior if Redis is unavailable.
+const cache = createConfiguredCache({ env: process.env });
 const store = createConfiguredStore({
   dataFile: DATA_FILE,
   env: process.env,
+  cache,
   // A snapshot is opt-in so ordinary development and all isolated tests keep
   // their empty local state. On a fresh DATA_FILE, the captured public DTOs
   // make the console immediately resemble the inspected target instance.
@@ -120,7 +124,6 @@ const store = createConfiguredStore({
 // Redis is an optional cache seam. In the production Compose profile it is
 // configured and initialized at startup, making dependency failures visible
 // before nginx begins routing traffic; local tests safely use NullCache.
-const cache = createConfiguredCache({ env: process.env });
 const authAdmission = new AuthAdmission('incrementWindow' in cache ? cache : {}, process.env.NODE_ENV === 'production');
 const backend = new BackendService(store, {
   env: {
