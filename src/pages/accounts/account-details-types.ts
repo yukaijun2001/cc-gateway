@@ -1,4 +1,4 @@
-import type {AccountCostWindows} from '../../components/console-widgets.tsx';
+import type {AccountCostWindows, AccountModelUsageResult, AccountModelUsageSeed} from '../../components/console-widgets.tsx';
 import type { AccountSlot, AccountSlotEvent, AccountSessionSlotsProps, AccountDisguisePanelProps, AccountDisguiseStatus, DisguiseTemplate, AccountDockerPanelProps, ReauthorizeAccountProps } from './account-detail-panels-types.ts';
 import type { ComponentType, ReactNode } from 'react';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
@@ -8,6 +8,8 @@ import type { AccountRequestOptions } from './request-options-types.ts';
 import type { AccountRow, AccountStats, AccountSubscription, AccountPolicy, AccountWindow } from './account-types.ts';
 import type { AccountRecord, ModelUsageSummary } from './page-types.ts';
 import type { ArchiveAccountsDialogProps, RefreshTokenDialogProps, PolicyEditorProps, RequestOptionsEditorProps } from './dialogs.tsx';
+import type { AccountReportMetadata } from '../../api/account-report-types.ts';
+import type { AccountModelUsageData } from './account-display-types.ts';
 export interface DetailNotice { scope: string; tone: string; message: string }
 export type DetailOptions = AccountRequestOptions;
 export interface DetailProxy { id: string; name: string; bound_account_limit?: number; bound_account_count?: number; [key: string]: unknown }
@@ -20,19 +22,26 @@ export interface DetailAccount extends AccountRecord {
   si_token_info?: { account_uuid?: string; organization_uuid?: string; workspace_uuid?: string; session_id?: string; environment_kind?: string; role?: string; issued_at?: string; expires_at: string } | null;
   si_auto_refresh_available?: boolean; si_auto_refresh_error?: string | null;
 }
-export interface AccountDetailsData {
+export interface AccountDetailsData extends AccountReportMetadata {
   account: DetailAccount; account_policy_visible?: boolean;
   stats: AccountStats & { daily_req: number; daily_tok: number; daily_cost: number; concurrent: number; rpm: number; tpm: number; active_sessions: number; cooldown_remaining_seconds: number; claude_utilization_updated_at?: string | null; openai_codex_usage_updated_at?: string | null };
   cost_windows?: AccountCostWindows | null;
   skip_log: { at: string; reason: string; count: number }[];
   recent_errors: DetailError[];
   recent_errors_has_more?: boolean;
+  failure_history_deferred?: boolean;
+  model_usage?: AccountModelUsageResult;
 }
+export interface AccountFailureHistory { recent_errors: DetailError[]; recent_errors_has_more?: boolean }
 export interface SessionSlotsData { max_sessions: number | null; slots: AccountSlot[]; history?: AccountSlotEvent[] }
 export interface TokenMetadata { changed?: boolean; masked?: string | null; [field: string]: unknown }
 export interface RefreshAccountResult { validity_extended?: boolean; force_refresh?: boolean; reused_db_token?: boolean; access_token?: TokenMetadata; refresh_token?: TokenMetadata; expires_at?: string | null }
 export interface ReauthorizedAccountResult { oauth_flow?: string; credential_changed?: boolean; usage_fetched?: boolean; account: { status: string; token_revision?: number } }
-export interface AccountDetailsProps { accountId: string | null; readOnly?: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend?: boolean; groupSelectionRequired?: boolean }
+export interface AccountDetailSnapshot {
+  account: AccountRecord; modelUsage?: AccountModelUsageData | null; modelUsageGeneratedAt?: string | null;
+  report?: AccountReportMetadata | null; identityRevision: number; actorId: string; scopeKey: string;
+}
+export interface AccountDetailsProps { accountId: string | null; readOnly?: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend?: boolean; groupSelectionRequired?: boolean; initialSnapshot?: AccountDetailSnapshot | null }
 export interface DetailTabProps { active?: boolean; onClick?(): void; children?: ReactNode }
 export interface AccountDetailsComponents {
   Oh: ComponentType<{label: string; value: ReactNode}>;
@@ -51,7 +60,7 @@ export interface AccountDetailsComponents {
 }
 export interface AccountDetailsDependencies {
  Components: AccountDetailsComponents;
- W4(ids: string[], owner: string, enabled: boolean, revision: number): ModelUsageSummary;
+ W4(ids: string[], owner: string, enabled: boolean, revision: number, seed?: AccountModelUsageSeed): ModelUsageSummary;
  Qr: AccountPolicy; La: DetailOptions;
  HZ(account: DetailAccount): AccountPolicy; zZ(auth: string, value?: DetailOptions): DetailOptions;
  fj(proxies: DetailProxy[], backend: string): DetailProxy[];

@@ -7,6 +7,7 @@ type MonitoringStore = Omit<BackendRepository, 'read' | 'collection' | 'transact
   transact<T>(operation: (state: MonitoringState) => T | Promise<T>): Promise<T>;
 };
 import { randomUUID } from "node:crypto";
+import { setImmediate as yieldMonitoring } from 'node:timers/promises';
 import { makeId, nowIso } from "./schema.js";
 import { kafkaPublish, kafkaPublishEvent, openSecret, sealSecret } from "./integrations.js";
 import { transportRequest } from "./proxy-transport.js";
@@ -164,6 +165,11 @@ async function extraArray(store: MonitoringStore, key: string): Promise<Monitori
   }
   const state = await stateOf(store);
   return Array.isArray(state[key]) ? clone(state[key]) : [];
+}
+
+async function reportArray(store: MonitoringStore, key: string): Promise<MonitoringRow[]> {
+  const state = store.readCollections ? await store.readCollections([key]) : await store.read();
+  return Array.isArray(state[key]) ? clone(state[key] as MonitoringRow[]) : [];
 }
 
 async function moderationArray(store: MonitoringStore) {
@@ -383,7 +389,7 @@ async function requestLogRows(store: MonitoringStore, query: { since?: string | 
     supplied || (store.historyWindow ? store.historyWindow("logs", query) : collection(store, "logs")),
     collection(store, "users"),
     collection(store, "clients"),
-    collection(store, "oauthAccounts"),
+    store.accountDirectory ? store.accountDirectory().then(rows => rows as MonitoringRow[]) : collection(store, "oauthAccounts"),
     collection(store, "groups"),
   ]);
   const userById = new Map(users.map((row) => [row.id, row]));
@@ -622,52 +628,90 @@ function scalarSettingWrite(key: string, body: MonitoringRow) {
   return { value: body.value };
 }
 
-async function handleMetrics({ store, res, json, params }: Pick<MonitoringHandlerContext, "res" | "json" | "params"> & { store: MonitoringStore }) {
-  for (const key of ["from", "since", "date_from", "to", "until", "date_to"]) {
-    if (params.has(key) && !Number.isFinite(Date.parse(params.get(key)!))) return send(json, res, 400, { error: "invalid_time_range", message: `${key} must be a valid timestamp` });
-  }
-  const { from, to } = windowBounds(params);
-  let rows, accounts;
-  try { [rows, accounts] = await Promise.all([store.historyWindow ? store.historyWindow("logs", { since: new Date(from).toISOString(), until: new Date(to).toISOString() }) : store.collection("logs"), store.collection("oauthAccounts")]); }
-  catch { return send(json, res, 503, { error: "metrics_store_unavailable", message: "指标数据读取失败，请检查数据库连接后重试。" }); }
-  const accountById = new Map(accounts.map((account) => [account.id, account]));
-  const source = rows.filter((row) => {
-    const t = rowTime(row);
-    return t > 0 && t >= from && t <= to;
-  }).map((raw): MonitoringLog => {
+interface MetricSample {
+  at: number; model: string; account: string; status: number; blocked: boolean; source: unknown;
+  reason: string; cancelled: boolean; streaming: boolean; latency: number | null; firstToken: number | null; n: number;
+}
+
+async function metricSamples(rows: MonitoringRow[], accounts: MonitoringRow[]): Promise<MetricSample[]> {
+  const accountById = new Map(accounts.map(account => [account.id, account]));
+  const samples: MetricSample[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    if (index > 0 && index % 512 === 0) await yieldMonitoring();
+    const raw = rows[index]!;
+    const at = rowTime(raw);
+    if (at <= 0) continue;
     const row = normalizedLog(raw);
     const accountId = row.oauth_account_id || row.account_id;
     const account = accountById.get(accountId);
     const recordedName = raw.oauth_account_name || raw.account_name || raw.oauthAccountName;
-    return { ...row, oauth_account_name: (recordedName && recordedName !== "—" ? recordedName : null) || account?.name || account?.email || accountId || "—" };
-  });
-  const total = source.length;
-  const blocked = source.filter((row) => row.blocked || row.block_source === "gw").length;
-  const upstream = source.filter((row) =>
-    !isClientCancellation(row) && !row.blocked && (row.block_source === "up" || row.response_status >= 400)
-  ).length;
-  const ok = source.filter((row) => row.response_status >= 200 && row.response_status < 300 && !row.blocked).length;
-  const byReason = new Map<string, { reason: string; source: unknown; n: number }>();
-  for (const row of source.filter((item) => !isClientCancellation(item) && (item.blocked || item.response_status >= 400))) {
-    const sourceName = row.block_source || (row.blocked ? "gw" : "up");
-    const reason = String(row.block_reason || (sourceName === "gw" ? "blocked" : "upstream_error"));
-    const key = `${reason}\0${sourceName}`;
-    const prior = byReason.get(key) || { reason, source: sourceName, n: 0 };
-    prior.n += 1;
-    byReason.set(key, prior);
+    samples.push({ at, model: String(row.request_model || 'unknown'),
+      account: String((recordedName && recordedName !== '—' ? recordedName : null) || account?.name || account?.email || accountId || '—'),
+      status: row.response_status, blocked: row.blocked, source: row.block_source,
+      reason: String(row.block_reason || (row.block_source === 'gw' ? 'blocked' : 'upstream_error')),
+      cancelled: isClientCancellation(row), streaming: row.streaming === true, latency: row.latency_ms, firstToken: row.first_token_ms,
+      n: numeric(row.n, 1) });
   }
-  const successful = source.filter((row) => !row.blocked && row.response_status >= 200 && row.response_status < 300 && Number.isFinite(row.latency_ms) && row.latency_ms! >= 0);
-  const streaming = source.filter((row) => !row.blocked && row.response_status >= 200 && row.response_status < 300 && row.streaming === true && Number.isFinite(row.first_token_ms) && row.first_token_ms! >= 0);
-  const grouped = (items: MonitoringLog[], key: string, field: string) => {
-    const map = new Map<string, unknown[]>();
-    for (const row of items) {
-      const label = String(row[key] || "unknown");
-      if (!map.has(label)) map.set(label, []);
-      map.get(label)!.push(row[field]);
-    }
-    return [...map.entries()].map(([label, values]) => ({ model: label, p50: percentile(values, .5), p95: percentile(values, .95), n: values.length }));
+  return samples;
+}
+
+function metricDistribution(values: number[]) {
+  values.sort((left, right) => left - right);
+  const at = (fraction: number) => {
+    if (!values.length) return null;
+    const index = (values.length - 1) * fraction, low = Math.floor(index), high = Math.ceil(index);
+    return low === high ? values[low]! : values[low]! + (values[high]! - values[low]!) * (index - low);
   };
-  return send(json, res, 200, {
+  return { p50: at(.5), p95: at(.95), n: values.length };
+}
+
+async function loadMetrics(store: MonitoringStore, params: URLSearchParams, prepared?: MetricSample[]): Promise<{ status: number; body: unknown }> {
+  for (const key of ["from", "since", "date_from", "to", "until", "date_to"]) {
+    if (params.has(key) && !Number.isFinite(Date.parse(params.get(key)!))) return { status: 400, body: { error: "invalid_time_range", message: `${key} must be a valid timestamp` } };
+  }
+  const { from, to } = windowBounds(params);
+  let samples = prepared;
+  try {
+    if (!samples) {
+      const [rows, accounts] = await Promise.all([store.historyWindow ? store.historyWindow('logs', { since: new Date(from).toISOString(), until: new Date(to).toISOString() }) : store.collection('logs'), store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts')]);
+      samples = await metricSamples(rows, accounts);
+    }
+  }
+  catch { return { status: 503, body: { error: "metrics_store_unavailable", message: "指标数据读取失败，请检查数据库连接后重试。" } }; }
+  let total = 0, blocked = 0, upstream = 0, ok = 0;
+  const byReason = new Map<string, { reason: string; source: unknown; n: number }>();
+  const latency: number[] = [], firstToken: number[] = [];
+  const latencyByModel = new Map<string, number[]>(), firstByModel = new Map<string, number[]>();
+  const models = new Map<string, number>(), accounts = new Map<string, number>();
+  const addSample = (map: Map<string, number[]>, model: string, value: number) => {
+    const values = map.get(model) ?? []; values.push(value); map.set(model, values);
+  };
+  for (let index = 0; index < samples.length; index++) {
+    if (index > 0 && index % 1024 === 0) await yieldMonitoring();
+    const row = samples[index]!;
+    if (row.at < from || row.at > to) continue;
+    total++;
+    if (row.blocked || row.source === 'gw') blocked++;
+    if (!row.cancelled && !row.blocked && (row.source === 'up' || row.status >= 400)) upstream++;
+    const success = row.status >= 200 && row.status < 300 && !row.blocked;
+    if (success) ok++;
+    if (!row.cancelled && (row.blocked || row.status >= 400)) {
+      const sourceName = row.source || (row.blocked ? 'gw' : 'up');
+      const key = `${row.reason}\0${sourceName}`;
+      const prior = byReason.get(key) || { reason: row.reason, source: sourceName, n: 0 };
+      prior.n++; byReason.set(key, prior);
+    }
+    if (success && Number.isFinite(row.latency) && row.latency! >= 0) {
+      latency.push(row.latency!); addSample(latencyByModel, row.model, row.latency!);
+    }
+    if (success && row.streaming && Number.isFinite(row.firstToken) && row.firstToken! >= 0) {
+      firstToken.push(row.firstToken!); addSample(firstByModel, row.model, row.firstToken!);
+    }
+    models.set(row.model, (models.get(row.model) ?? 0) + row.n);
+    accounts.set(row.account, (accounts.get(row.account) ?? 0) + row.n);
+  }
+  const grouped = (map: Map<string, number[]>) => [...map].map(([model, values]) => ({ model, ...metricDistribution(values) }));
+  return { status: 200, body: {
     window: params.get("window") || params.get("range") || "24h",
     since: new Date(from).toISOString(),
     until: new Date(to).toISOString(),
@@ -681,26 +725,28 @@ async function handleMetrics({ store, res, json, params }: Pick<MonitoringHandle
       byReason: [...byReason.values()].sort((a, b) => b.n - a.n),
     },
     latency: {
-      p50: percentile(successful.map((row) => row.latency_ms), .5),
-      p95: percentile(successful.map((row) => row.latency_ms), .95),
-      n: successful.length,
-      byModel: grouped(successful, "request_model", "latency_ms"),
+      ...metricDistribution(latency),
+      byModel: grouped(latencyByModel),
     },
     firstToken: {
-      p50: percentile(streaming.map((row) => row.first_token_ms), .5),
-      p95: percentile(streaming.map((row) => row.first_token_ms), .95),
-      n: streaming.length,
-      byModel: grouped(streaming, "request_model", "first_token_ms"),
+      ...metricDistribution(firstToken),
+      byModel: grouped(firstByModel),
     },
     volume: {
-      byModel: metricRows(source, "request_model"),
-      byAccount: metricRows(source, "oauth_account_name"),
+      byModel: [...models].map(([label, n]) => ({ label, n })),
+      byAccount: [...accounts].map(([label, n]) => ({ label, n })),
     },
-  });
+  } };
 }
 
-async function handleModeration({ store, res, json, params }: Pick<MonitoringHandlerContext, "res" | "json" | "params"> & { store: MonitoringStore }) {
-  let rows = (await moderationArray(store)).map((row) => ({
+async function loadModeration(store: MonitoringStore, params: URLSearchParams) {
+  const [canonical, legacy] = await Promise.all([store.collection(EXTRA.moderation), reportArray(store, EXTRA.legacyModeration)]);
+  const seen = new Set<string>();
+  let rows = [...canonical, ...legacy].filter(row => {
+    const key = String(row?.id || `${row?.trace_id || row?.traceId || ''}:${row?.created_at || row?.createdAt || ''}:${row?.decision || ''}`);
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).map((row) => ({
     id: row.id || randomUUID(),
     created_at: row.created_at || nowIso(),
     decision: row.decision || "allow",
@@ -733,27 +779,37 @@ async function handleModeration({ store, res, json, params }: Pick<MonitoringHan
   }
   const items = rows.slice(0, limit);
   const last = items.at(-1);
-  return send(json, res, 200, { items, limit, has_more: rows.length > items.length, next_cursor: rows.length > items.length && last ? { at: last.created_at, id: last.id } : null });
+  return { items, limit, has_more: rows.length > items.length, next_cursor: rows.length > items.length && last ? { at: last.created_at, id: last.id } : null };
 }
 
-async function handleUsageKeys({ store, res, json, params }: Pick<MonitoringHandlerContext, "res" | "json" | "params"> & { store: MonitoringStore }) {
+async function loadUsageKeys(store: MonitoringStore, params: URLSearchParams) {
   const { from, to } = windowBounds(params);
   const [clients, usageRows] = await Promise.all([
-    collection(store, "clients"),
+    store.collection("clients"),
     consoleUsageRows(store, { since: new Date(from).toISOString(), until: new Date(to).toISOString() }),
   ]);
-  const filteredRows = usageRows.map(normalizedLog).filter((row) => {
-    const t = rowTime(row);
-    return !t || (t >= from && t <= to);
-  });
   const q = String(params.get("q") || "").trim().toLowerCase();
   const requestedStatus = String(params.get("status") || "all");
+  const byClient = new Map<unknown, { requests: number; tokens: number; cost: number; latest: MonitoringRow | null }>();
+  for (let index = 0; index < usageRows.length; index++) {
+    if (index > 0 && index % 512 === 0) await yieldMonitoring();
+    const row = normalizedLog(usageRows[index]!);
+    const at = rowTime(row);
+    if (at && (at < from || at > to)) continue;
+    for (const id of new Set([row.client_id, row.clientId])) {
+      const own = byClient.get(id) ?? { requests: 0, tokens: 0, cost: 0, latest: null };
+      own.requests += numeric(row.request_count, 1);
+      own.tokens += numeric(row.total_tokens, 0);
+      own.cost += numeric(row.cost_usd, 0);
+      if (!own.latest || at > rowTime(own.latest) || at === rowTime(own.latest) && String(row.id).localeCompare(String(own.latest.id)) > 0) own.latest = { id: row.id, created_at: row.created_at };
+      byClient.set(id, own);
+    }
+  }
   const rows = clients.filter((client) => {
     if (q && ![client.name, client.username, client.email, client.id].some((value) => String(value || "").toLowerCase().includes(q))) return false;
     return requestedStatus === "all" || requestedStatus === "" || String(client.status || "active") === requestedStatus;
   }).map((client) => {
-    const own = filteredRows.filter((row) => row.client_id === client.id || row.clientId === client.id);
-    const sortedOwn = [...own].sort((a, b) => rowTime(b) - rowTime(a) || String(b.id).localeCompare(String(a.id)));
+    const own = byClient.get(client.id);
     return {
       id: client.id,
       name: client.name || client.id,
@@ -761,10 +817,10 @@ async function handleUsageKeys({ store, res, json, params }: Pick<MonitoringHand
       email: client.email || "",
       username: client.username || "",
       status: client.status || "active",
-      request_count: own.reduce((sum, row) => sum + numeric(row.request_count, 1), 0),
-      total_tokens: own.reduce((sum, row) => sum + numeric(row.total_tokens, 0), 0),
-      total_cost: own.reduce((sum, row) => sum + numeric(row.cost_usd, 0), 0),
-      last_used_at: sortedOwn[0]?.created_at || client.last_used_at || null,
+      request_count: own?.requests ?? 0,
+      total_tokens: own?.tokens ?? 0,
+      total_cost: own?.cost ?? 0,
+      last_used_at: own?.latest?.created_at || client.last_used_at || null,
       created_at: client.created_at || nowIso(),
     };
   });
@@ -789,7 +845,7 @@ async function handleUsageKeys({ store, res, json, params }: Pick<MonitoringHand
   const { page, limit } = pageParams(params, 50);
   const start = (page - 1) * limit;
   const items = rows.slice(start, start + limit);
-  return send(json, res, 200, {
+  return {
     summary: {
       total_keys: rows.length,
       total_requests: rows.reduce((sum, row) => sum + row.request_count, 0),
@@ -801,15 +857,15 @@ async function handleUsageKeys({ store, res, json, params }: Pick<MonitoringHand
     page,
     pages: Math.max(1, Math.ceil(rows.length / limit)),
     limit,
-  });
+  };
 }
 
-async function handleAudit({ store, res, json, params }: Pick<MonitoringHandlerContext, "res" | "json" | "params"> & { store: MonitoringStore }) {
+async function loadAudit(store: MonitoringStore, params: URLSearchParams) {
   const [base, existing, users, vendors] = await Promise.all([
-    extraArray(store, EXTRA.audit),
-    collection(store, "auditLogs"),
-    collection(store, "users"),
-    collection(store, "vendors"),
+    reportArray(store, EXTRA.audit),
+    store.collection("auditLogs"),
+    store.collection("users"),
+    store.collection("vendors"),
   ]);
   const actors = new Map([...users, ...vendors].map((row) => [row.id, row]));
   const deduped = new Map<string, MonitoringRow>();
@@ -844,7 +900,7 @@ async function handleAudit({ store, res, json, params }: Pick<MonitoringHandlerC
   rows.sort((a, b) => rowTime(b) - rowTime(a) || String(b.id).localeCompare(String(a.id)));
   const limit = Math.min(1000, Math.max(1, integer(params.get("limit"), 50)));
   const offset = Math.max(0, integer(params.get("offset"), 0));
-  return send(json, res, 200, { total: rows.length, items: rows.slice(offset, offset + limit), limit, offset });
+  return { total: rows.length, items: rows.slice(offset, offset + limit), limit, offset };
 }
 
 function requestLogFilters(params: URLSearchParams) {
@@ -884,20 +940,10 @@ function requestLogMatches(row: MonitoringLog, filters: ReturnType<typeof reques
     && (!filters.blockReasons || filters.blockReasons.includes(String(row.block_reason || "")));
 }
 
-async function handleRequestLogs({ store, req, res, json, error, readJson, params, actorId }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore; actorId: unknown }) {
-  if (req.method === 'DELETE') {
-    const deleted = await store.transact(state => {
-      const deleted = state.logs.length, at = nowIso();
-      preserveClearedFailureUsage(state, at);
-      state.logs = [];
-      state.auditLogs.push({ id: makeId(), actor_user_id: actorId ?? null, action: 'clear_request_logs', resource: 'request_logs',
-        details: { deleted, usage_records_retained: true }, created_at: at, updated_at: at });
-      return deleted;
-    });
-    return send(json, res, 200, { ok: true, deleted });
-  }
+async function loadRequestLogs(store: MonitoringStore, params: URLSearchParams) {
   const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 50)));
-  const since = params.get("since") || params.get("created_at");
+  const since = params.get("since") || params.get("created_at")
+    || (params.get('range') === '24h' ? new Date(Date.now() - 86400000).toISOString() : null);
   const until = params.get("until");
   const exact = params.get("created_at");
   const exactMs = exact ? Date.parse(exact) : NaN;
@@ -911,12 +957,33 @@ async function handleRequestLogs({ store, req, res, json, error, readJson, param
     cursorAt: params.get("cursor_at"),
     cursorId: params.get("cursor_id") || params.get("cursor"),
   };
-  let rows = await requestLogRows(store, query);
+  let rows = await requestLogRows(store, query, store.historyWindow ? undefined : await store.collection('logs'));
   rows = rows.filter(row => requestLogMatches(row, filters));
-  if (!store.historyWindow) rows = rowsAfterCursor(rows, params.get("cursor_at"), params.get("cursor_id") || params.get("cursor"));
+  if (!store.historyWindow) {
+    const start = query.since ? Date.parse(query.since) : NaN, end = query.until ? Date.parse(query.until) : NaN;
+    rows = rows.filter(row => (!Number.isFinite(start) || rowTime(row) >= start) && (!Number.isFinite(end) || rowTime(row) <= end))
+      .sort((left, right) => rowTime(right) - rowTime(left) || String(right.id).localeCompare(String(left.id)));
+    rows = rowsAfterCursor(rows, params.get("cursor_at"), params.get("cursor_id") || params.get("cursor"));
+  }
   const items = rows.slice(0, limit).map(row => withoutRequestDetail(row));
   const next = rows.length > items.length && items.length ? { createdAt: items.at(-1)!.created_at, id: items.at(-1)!.id } : null;
-  if (req.method === "GET") return send(json, res, 200, { logs: items, items, cursor: next });
+  return { logs: items, items, cursor: next };
+}
+
+async function handleRequestLogs({ store, req, res, json, error, readJson, params, actorId }: Pick<MonitoringHandlerContext, "req" | "res" | "json" | "error" | "readJson" | "params"> & { store: MonitoringStore; actorId: unknown }) {
+  if (req.method === 'DELETE') {
+    const deleted = await store.transact(state => {
+      const deleted = state.logs.length, at = nowIso();
+      preserveClearedFailureUsage(state, at);
+      state.logs = [];
+      state.auditLogs.push({ id: makeId(), actor_user_id: actorId ?? null, action: 'clear_request_logs', resource: 'request_logs',
+        details: { deleted, usage_records_retained: true }, created_at: at, updated_at: at });
+      return deleted;
+    });
+    preparedMonitoring.get(store)?.invalidate();
+    return send(json, res, 200, { ok: true, deleted });
+  }
+  if (req.method === 'GET') return send(json, res, 200, await loadRequestLogs(store, params));
   return fail(error, res, 405, "method_not_allowed", "Unsupported request log transition"), true;
 }
 
@@ -975,7 +1042,7 @@ async function alertMetricSnapshot(store: MonitoringStore, rule: MonitoringRow) 
   const [accounts, groups, rows] = await Promise.all([
     store.collection("oauthAccounts"),
     store.collection("groups"),
-    rule.metric === "rpm" ? consoleUsageRows(store) : [],
+    rule.metric === "rpm" ? consoleUsageRows(store, { since: new Date(Date.now() - 60_000).toISOString() }) : [],
   ]);
   const groupIds = new Set(groups.map((group) => String(group.id)));
   if (rule.scope_type === "group" && (!rule.scope_id || !groupIds.has(String(rule.scope_id)))) return { status: "unavailable", value: null, reason: "scope_not_found" };
@@ -1352,33 +1419,10 @@ async function handleAlerts({ store, req, res, json, error, readJson, params, pa
   const action = parts[4];
   if (!["rules", "channels", "deliveries", "summary"].includes(kind!)) return false;
   const method = methodOf(req);
-  if (kind === "summary" && method === "GET") {
-    await evaluateAlertRules(store);
-    const rules = (await extraArray(store, EXTRA.rules)).map(normalizeRule);
-    const deliveries = (await extraArray(store, EXTRA.deliveries)).map(normalizeDelivery);
-    const summary = {
-      normal: rules.filter((row) => row.current_state === "normal").length,
-      pending: rules.filter((row) => row.current_state === "pending").length,
-      firing: rules.filter((row) => row.current_state === "firing").length,
-      unacknowledged: rules.filter((row) => row.current_state === "firing" && !row.ack_at).length,
-      data_unavailable: rules.filter((row) => row.data_status !== "ok").length,
-      failed_deliveries: deliveries.filter((row) => row.status === "failed").length,
-    };
-    return send(json, res, 200, { summary });
-  }
+  if (!id && method === 'GET') return send(json, res, 200, await loadAlerts(store, kind!, params));
   const key = kind === "rules" ? EXTRA.rules : kind === "channels" ? EXTRA.channels : EXTRA.deliveries;
-  if (kind === "rules" && method === "GET") await evaluateAlertRules(store);
   const rawRows = await extraArray(store, key);
   let rows = rawRows.map<MonitoringRow>(kind === "rules" ? normalizeRule : kind === "channels" ? channelView : (row) => deliveryView(normalizeDelivery(row)));
-  if (!id && method === "GET") {
-    // The shipped alerts page requests `?limit=100`; keep the captured DTO
-    // shape while honoring that bound for persisted delivery history.
-    if (kind === "deliveries") {
-      const limit = Math.min(1000, Math.max(1, integer(params.get("limit") || params.get("page_size"), 100)));
-      rows = rows.slice(0, limit);
-    }
-    return send(json, res, 200, { items: rows });
-  }
   if (!id && ["POST", "PUT", "PATCH"].includes(method)) {
     const body = await bodyOf(req, readJson, res, json);
     if (body == null) return true;
@@ -1660,19 +1704,8 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
   if (pathname === "/admin/system-monitor/cache" && method === "GET") return send(json, res, 200, await readCacheMonitor(store, { hours: params.get("hours") }));
   if (pathname === "/admin/system-monitor/network" && method === "GET") return send(json, res, 200, networkMonitorView());
   if (pathname === "/admin/account-lifecycle" && method === "GET") {
-    const [accounts, logs, groups] = await Promise.all([
-      collection(store, "oauthAccounts"),
-      collection(store, "logs"),
-      collection(store, "groups"),
-    ]);
     try {
-      return send(json, res, 200, accountLifecycleView({
-        accounts,
-        logs,
-        groups,
-        from: params.get("from"),
-        to: params.get("to"),
-      }));
+      return send(json, res, 200, await loadAccountLifecycle(store, params));
     } catch (cause) {
       return fail(error, res, errorFields(cause).status || 400, errorFields(cause).code || "invalid_time_range", errorFields(cause).message), true;
     }
@@ -1825,6 +1858,157 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
  * Mount point.  Return true when the endpoint was consumed; return false so
  * the caller can continue to its ordinary resource router.
  */
+async function loadAlerts(store: MonitoringStore, kind: string, params: URLSearchParams) {
+  if (kind === 'summary') {
+    const [rawRules, rawDeliveries] = await Promise.all([reportArray(store, EXTRA.rules), reportArray(store, EXTRA.deliveries)]);
+    const rules = rawRules.map(normalizeRule), deliveries = rawDeliveries.map(normalizeDelivery);
+    return { summary: {
+      normal: rules.filter(row => row.current_state === 'normal').length,
+      pending: rules.filter(row => row.current_state === 'pending').length,
+      firing: rules.filter(row => row.current_state === 'firing').length,
+      unacknowledged: rules.filter(row => row.current_state === 'firing' && !row.ack_at).length,
+      data_unavailable: rules.filter(row => row.data_status !== 'ok').length,
+      failed_deliveries: deliveries.filter(row => row.status === 'failed').length,
+    } };
+  }
+  const key = kind === 'rules' ? EXTRA.rules : kind === 'channels' ? EXTRA.channels : EXTRA.deliveries;
+  const rawRows = await reportArray(store, key);
+  let items = rawRows.map<MonitoringRow>(kind === 'rules' ? normalizeRule : kind === 'channels' ? channelView : row => deliveryView(normalizeDelivery(row)));
+  if (kind === 'deliveries') items = items.slice(0, Math.min(1000, Math.max(1, integer(params.get('limit') || params.get('page_size'), 100))));
+  return { items };
+}
+
+async function loadAccountLifecycle(store: MonitoringStore, params: URLSearchParams) {
+  const now = Date.now();
+  const days = params.get('range') === '30d' ? 30 : params.get('range') === '7d' ? 7 : null;
+  const [accounts, logs, groups] = await Promise.all([
+    store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts'), store.collection('logs'), store.collection('groups'),
+  ]);
+  return accountLifecycleView({ accounts, logs, groups,
+    from: days ? new Date(now - days * 86400000).toISOString() : params.get('from'),
+    to: days ? new Date(now).toISOString() : params.get('to'), now });
+}
+
+interface PreparedMonitoringRead { capturedAt: number; body: unknown }
+interface PreparedMonitoringDefinition { path: string; load(): Promise<unknown>; intervalMs: number }
+export interface PreparedMonitoringReads {
+  start(): void;
+  refresh(): Promise<void>;
+  stop(): Promise<void>;
+  invalidate(): void;
+  latest(pathname: string, params: URLSearchParams): PreparedMonitoringRead | null;
+}
+const preparedMonitoring = new WeakMap<BackendRepository, PreparedMonitoringReads>();
+const preparedKey = (pathname: string, params: URLSearchParams) => {
+  const sorted = new URLSearchParams(params); sorted.sort();
+  return pathname + '?' + sorted.toString();
+};
+
+/** Explicit display loaders, bounded to default views, owned by one repository lifecycle. */
+export function createPreparedMonitoringReads(repository: BackendRepository, cache: MonitoringContext['cache'] = null): PreparedMonitoringReads {
+  const existing = preparedMonitoring.get(repository);
+  if (existing) return existing;
+  const store = repository as MonitoringStore;
+  const snapshots = new Map<string, PreparedMonitoringRead>();
+  let metricSource: Promise<MetricSample[]> | null = null;
+  const definitions: PreparedMonitoringDefinition[] = [];
+  const register = (path: string, load: (params: URLSearchParams) => Promise<unknown>, intervalMs = 15_000) => {
+    const url = new URL(path, 'http://gateway.local');
+    definitions.push({ path: preparedKey(url.pathname, url.searchParams), load: () => load(url.searchParams), intervalMs });
+  };
+  for (const window of ['1h', '24h', '7d', '30d']) register(`/admin/metrics?window=${window}`, async params => {
+    metricSource ??= Promise.all([
+      store.historyWindow ? store.historyWindow('logs', { since: new Date(Date.now() - 30 * 86400000).toISOString() }) : store.collection('logs'),
+      store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts'),
+    ]).then(([rows, accounts]) => metricSamples(rows, accounts));
+    const result = await loadMetrics(store, params, await metricSource);
+    if (result.status !== 200) throw new Error('metrics_unavailable');
+    return result.body;
+  });
+  register('/admin/usage/keys?direction=desc&limit=50&page=1&range=today&sort=cost', params => loadUsageKeys(store, params));
+  register('/admin/audit?limit=50&offset=0', params => loadAudit(store, params));
+  register('/admin/moderation-logs?limit=50', params => loadModeration(store, params));
+  register('/admin/request-logs?mode=cursor&limit=50&range=24h', params => loadRequestLogs(store, params), 10_000);
+  for (const range of ['7d', '30d']) register(`/admin/account-lifecycle?range=${range}`, params => loadAccountLifecycle(store, params));
+  register('/admin/host-metrics', () => hostMetricsView({ cache }), 3000);
+  register('/admin/network-quality', () => networkQualityView(), Math.max(5000, Number(process.env.NETWORK_QUALITY_PING_INTERVAL_MS) || 60_000));
+  for (const hours of ['3', '24']) register(`/admin/system-monitor/cache?hours=${hours}`, params => readCacheMonitor(store, { hours: params.get('hours') }));
+  for (const kind of ['summary', 'rules', 'channels']) register(`/admin/alerts/${kind}`, params => loadAlerts(store, kind, params));
+  register('/admin/alerts/deliveries?limit=100', params => loadAlerts(store, 'deliveries', params));
+  const keys = new Set(definitions.map(definition => definition.path));
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let pending: Promise<void> | null = null;
+  let running = false;
+  let epoch = 0;
+  const attempts = new Map<string, { next: number; failures: number; revision?: string }>();
+  const refresh = () => {
+    if (pending) return pending;
+    const generation = epoch;
+    const task = (async () => {
+      const version = repository.consoleReadVersion ? await repository.consoleReadVersion().catch(() => null) : null;
+      const revision = version ? JSON.stringify(version) : undefined;
+      let index = 0;
+      await Promise.all([0, 1].map(async () => {
+        while (generation === epoch && index < definitions.length) {
+          const definition = definitions[index++]!;
+          const attempt = attempts.get(definition.path);
+          if (attempt && Date.now() < attempt.next) continue;
+          const previous = snapshots.get(definition.path);
+          const dynamic = /host-metrics|network-quality|alerts\//.test(definition.path);
+          if (!dynamic && revision && attempt?.revision === revision && previous && Date.now() - previous.capturedAt < 60_000) {
+            attempts.set(definition.path, { ...attempt, next: Math.min(previous.capturedAt + 60_000, Date.now() + definition.intervalMs) });
+            continue;
+          }
+          await yieldMonitoring();
+          if (generation !== epoch) break;
+          const capturedAt = Date.now();
+          try {
+            const body = await definition.load();
+            if (generation !== epoch) continue;
+            if (Buffer.byteLength(JSON.stringify(body)) > 2 * 1024 * 1024) throw new Error('prepared_report_too_large');
+            snapshots.set(definition.path, { capturedAt, body });
+            attempts.set(definition.path, { next: Date.now() + definition.intervalMs, failures: 0, revision });
+          } catch {
+            if (generation !== epoch) continue;
+            const failures = Math.min((attempt?.failures ?? 0) + 1, 5);
+            attempts.set(definition.path, { next: Date.now() + Math.min(60_000, 5000 * 2 ** (failures - 1)), failures });
+          }
+        }
+      }));
+    })();
+    pending = task;
+    void task.finally(() => { if (pending === task) { pending = null; metricSource = null; } });
+    return task;
+  };
+  const schedule = () => {
+    if (!running) return;
+    const now = Date.now();
+    const next = Math.min(...definitions.map(definition => attempts.get(definition.path)?.next ?? now));
+    timer = setTimeout(async () => { timer = null; await refresh(); schedule(); }, Math.max(250, next - now));
+    timer.unref();
+  };
+  const model: PreparedMonitoringReads = {
+    start() { if (running) return; running = true; void refresh().then(schedule); },
+    refresh,
+    async stop() { running = false; epoch++; if (timer) clearTimeout(timer); timer = null; await pending; snapshots.clear(); attempts.clear(); preparedMonitoring.delete(repository); },
+    invalidate() { epoch++; snapshots.clear(); attempts.clear(); },
+    latest(pathname, params) {
+      let key = preparedKey(pathname, params);
+      if (pathname === '/admin/host-metrics' && [...params.keys()].every(name => name === 'intervalMs')) key = '/admin/host-metrics?';
+      if (!keys.has(key)) return null;
+      const snapshot = snapshots.get(key);
+      const now = Date.now();
+      const definition = definitions.find(candidate => candidate.path === key)!;
+      const maxAge = Math.max(repository.consoleReadVersion ? 90_000 : 30_000, definition.intervalMs * 2);
+      if (!snapshot || snapshot.capturedAt > now || now - snapshot.capturedAt >= maxAge
+        || new Date(snapshot.capturedAt).toDateString() !== new Date(now).toDateString()) return null;
+      return { capturedAt: snapshot.capturedAt, body: structuredClone(snapshot.body) };
+    },
+  };
+  preparedMonitoring.set(repository, model);
+  return model;
+}
+
 export async function handleMonitoringApi({ req, res, u, url, store: repository, cache = null, json, error, readJson, text }: MonitoringContext) {
   const store = repository as MonitoringStore;
   const pathname = pathOf(url);
@@ -1840,7 +2024,11 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
   }
   if (/^\/admin\/request-logs(?:\/|$)/.test(pathname) && u.role !== 'admin') return fail(error, res, 403, 'forbidden', 'Platform administrator role required'), true;
   const params = paramsOf(url);
-  if (pathname === "/admin/metrics" && method === "GET") { await handleMetrics({ store, res, json, params }); return true; }
+  if (method === 'GET' && u.role === 'admin') {
+    const hit = preparedMonitoring.get(repository)?.latest(pathname, params);
+    if (hit) { send(json, res, 200, hit.body); return true; }
+  }
+  if (pathname === "/admin/metrics" && method === "GET") { const result = await loadMetrics(store, params); send(json, res, result.status, result.body); return true; }
   if (pathname === "/admin/request-logs" && (method === "GET" || method === "DELETE")) { await handleRequestLogs({ store, req, res, json, error, readJson, params, actorId: u.id }); return true; }
   if (/^\/admin\/request-logs\/[^/]+$/.test(pathname) && method === "GET") {
     const id = decodeURIComponent(pathname.split("/").pop()!);
@@ -1854,9 +2042,9 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
     }
     return true;
   }
-  if (pathname === "/admin/moderation-logs" && method === "GET") { await handleModeration({ store, res, json, params }); return true; }
-  if (pathname === "/admin/usage/keys" && method === "GET") { await handleUsageKeys({ store, res, json, params }); return true; }
-  if (pathname === "/admin/audit" && method === "GET") { await handleAudit({ store, res, json, params }); return true; }
+  if (pathname === "/admin/moderation-logs" && method === "GET") { send(json, res, 200, await loadModeration(store, params)); return true; }
+  if (pathname === "/admin/usage/keys" && method === "GET") { send(json, res, 200, await loadUsageKeys(store, params)); return true; }
+  if (pathname === "/admin/audit" && method === "GET") { send(json, res, 200, await loadAudit(store, params)); return true; }
   if (pathname.startsWith("/admin/alerts/")) {
     const handled = await handleAlerts({ store, req, res, json, error, readJson, params, pathname });
     return handled === false ? false : true;

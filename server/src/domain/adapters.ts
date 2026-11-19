@@ -1,7 +1,14 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
+import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
+import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
+import type { AccountReportCache } from './account-report-cache.js';
+import { AccountReportSnapshots, aggregateNormalizedAccountReports } from './account-report-snapshots.js';
+import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
+import { consoleUsageRows } from './console-data.js';
 import type { HistoryQuery } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -13,7 +20,7 @@ import { pathToFileURL } from 'node:url';
 // moving this file must not change dependency resolution or add a second copy.
 const runtimeRequire = createRequire(new URL('../../../src/package.json', import.meta.url));
 type Seed = unknown;
-export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig }
+export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig; accountReportCache?: AccountReportCache | null }
 export interface RedisClient {
   eval?(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
   isOpen: boolean;
@@ -59,16 +66,34 @@ export class PostgresStore {
   loaded: boolean;
   initPromise: Promise<this> | null;
   private historyReads = new Map<string, { revision: string; expires: number; rows: Promise<DomainRow[]> }>();
+  private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
+  private accountReportSharedCache: SharedAccountReportCache | null;
+  private accountSnapshots: AccountReportSnapshots;
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
     poolOptions = {},
+    accountReportCache = null,
   }: PostgresStoreOptions = {}) {
     if (!connectionString && !pool) throw new StoreError("missing_database_url", "DATABASE_URL is required for PostgreSQL persistence");
     this.connectionString = connectionString;
     this.seed = seed;
     this.pool = pool;
     this.poolOptions = poolOptions;
+    this.accountReportSharedCache = accountReportCache ? new SharedAccountReportCache(accountReportCache) : null;
+    this.accountSnapshots = new AccountReportSnapshots({
+      readVersion: () => this.#snapshot(client => this.#accountReportVersion(client)),
+      load: now => this.#snapshot(async client => {
+        const identity = await this.#accountReportVersion(client);
+        let report = await readAccountUsageAggregates(client, { since: null, now });
+        if (!report) {
+          const rows = await consoleUsageRows({ collection: name => readCollection(client, name),
+            historyWindow: (name, options = {}) => readHistoryWindow(client, name, options) });
+          report = aggregateNormalizedAccountReports(rows, now);
+        }
+        return { ...identity, report };
+      }),
+    }, { cache: accountReportCache, pollIntervalMs: 3000, refreshIntervalMs: 5000, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
   }
@@ -218,6 +243,78 @@ export class PostgresStore {
     return this.#snapshot(client => readClientPage(client, options));
   }
 
+  consoleReadVersion() {
+    return this.#snapshot(async client => {
+      const result = await client.query(`SELECT m.id::text AS dataset_id, c.revision::text AS configuration,
+        (SELECT string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name) FROM history_read_revisions) AS history,
+        current_database() AS database_name, current_schemas(false) AS schemas,
+        inet_server_addr()::text AS address, inet_server_port() AS port
+        FROM gateway_metadata m CROSS JOIN console_read_revision c WHERE m.singleton AND c.singleton`);
+      const row = result.rows[0];
+      if (!row) throw new Error('Console read revision is unavailable');
+      return { namespace: accountReportHash([row.dataset_id, row.database_name, row.schemas, row.address, row.port]),
+        configuration: String(row.configuration), history: String(row.history) };
+    });
+  }
+
+  async accountDirectory() {
+    return this.#snapshot(client => readCollection(client, 'oauthAccounts', null, false));
+  }
+
+  async accountPage(orderedIds: string[], offset: number, limit: number) {
+    return this.#snapshot(client => readAccountPage(client, orderedIds, offset, limit));
+  }
+
+  async #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> {
+    const result = await client.query(`SELECT
+      (SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') FROM history_read_revisions) AS revision,
+      current_database() AS database_name, current_schemas(false) AS schemas,
+      inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
+      (SELECT id::text FROM gateway_metadata WHERE singleton = true) AS dataset_id`);
+    const value = result.rows[0];
+    return { revision: String(value?.revision ?? ''), namespace: accountReportHash([value?.database_name, value?.schemas,
+      value?.server_address, value?.server_port, value?.dataset_id]) };
+  }
+
+  accountUsageSnapshot(options: AccountUsageAggregateOptions) {
+    const status = this.accountSnapshots.status();
+    return status.running || status.capturedAt !== null ? this.accountSnapshots.latest(options) : Promise.resolve(null);
+  }
+  startAccountReportSnapshots(): void { this.accountSnapshots.start(); }
+  async stopAccountReportSnapshots(): Promise<void> { await this.accountSnapshots.stop(); }
+  refreshAccountReportSnapshots(force = false): Promise<void> { return this.accountSnapshots.refresh(force); }
+  accountReportSnapshotStatus(): AccountReportSnapshotStatus { return this.accountSnapshots.status(); }
+  subscribeAccountReportSnapshots(listener: (status: AccountReportSnapshotStatus) => void): () => void { return this.accountSnapshots.subscribe(listener); }
+
+  async accountUsageAggregates(options: AccountUsageAggregateOptions): Promise<AccountUsageAggregates | null> {
+    const scope = accountReportScope(options);
+    if (scope === null) return null;
+    return this.#snapshot(async client => {
+      const { revision, namespace } = await this.#accountReportVersion(client);
+      const time = Date.now();
+      const key = `${namespace}:${scope}`;
+      const cached = this.accountReports.get(key);
+      if (cached && cached.revision === revision && cached.expires > time) {
+        const pending = cached.expires === Number.POSITIVE_INFINITY;
+        const report = await cached.value;
+        if (report === null || pending && report.capturedAt <= options.now || accountReportFresh(report, options.now)) return report;
+      }
+      if (this.accountReports.size >= 8) this.accountReports.clear();
+      const identity = { namespace, scope, revision };
+      const value = async () => {
+        const shared = await this.accountReportSharedCache?.read(identity, options.now);
+        if (shared) return shared;
+        const report = await readAccountUsageAggregates(client, options);
+        if (report) await this.accountReportSharedCache?.write(identity, report);
+        return report;
+      };
+      const entry = { revision, expires: Number.POSITIVE_INFINITY, value: value() };
+      this.accountReports.set(key, entry);
+      try { const report = await entry.value; entry.expires = (report?.capturedAt ?? options.now) + ACCOUNT_REPORT_CACHE_TTL_MS; return report; }
+      catch (error) { if (this.accountReports.get(key) === entry) this.accountReports.delete(key); throw error; }
+    });
+  }
+
   async requestLogDetail(id: string) { return this.#snapshot(client => readRequestLogDetail(client, id)); }
 
   async clientUsage(ids: string[]) { return this.#snapshot(client => readClientUsage(client, ids)); }
@@ -268,7 +365,9 @@ export class PostgresStore {
   }
 
   async close() {
+    await this.stopAccountReportSnapshots();
     this.historyReads.clear();
+    this.accountReports.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
     this.loaded = false;
   }
@@ -322,6 +421,18 @@ export class RedisCache {
     return value;
   }
 
+  async setIfNewer(key: string, value: unknown, ttlMs: number, capturedAt: number): Promise<unknown> {
+    await this.init();
+    if (!this.client?.eval || this.client.isReady === false) throw new Error('Redis snapshot writer is unavailable');
+    // A slow prior producer cannot replace a more recent completed snapshot.
+    return this.client.eval(`local old=redis.call('GET',KEYS[1]); if old then local ok,v=pcall(cjson.decode,old);
+      if ok and type(v)=='table' and type(v.report)=='table' and type(v.report.capturedAt)=='number'
+        and v.report.capturedAt>tonumber(ARGV[1]) then return 0 end end;
+      redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return 1`, {
+      keys: [this.#key(key)], arguments: [String(capturedAt), JSON.stringify(value), String(Math.max(1, Math.floor(ttlMs)))],
+    });
+  }
+
   async del(key: unknown) {
     await this.init();
     return this.client!.del(this.#key(key));
@@ -356,13 +467,14 @@ export class NullCache {
   async close() {}
 }
 
-export function createConfiguredStore({ dataFile, seed = null, env = process.env }: { dataFile?: string; seed?: Seed; env?: NodeJS.ProcessEnv } = {}) {
+export function createConfiguredStore({ dataFile, seed = null, env = process.env, cache = null }: { dataFile?: string; seed?: Seed; env?: NodeJS.ProcessEnv; cache?: AccountReportCache | null } = {}) {
   // File persistence is retained only for isolated development/regression tests.
   // Production always requires the relational PostgreSQL repository.
   const backend = String(env.STORAGE_BACKEND || env.PERSISTENCE_BACKEND || (env.DATABASE_URL ? "postgres" : "json")).toLowerCase();
   if (["postgres", "postgresql", "pg"].includes(backend)) {
     return new PostgresStore(env.DATABASE_URL || env.POSTGRES_URL, {
       seed,
+      accountReportCache: cache,
       poolOptions: {
         max: Number(env.POSTGRES_POOL_MAX || 30),
         idleTimeoutMillis: Number(env.POSTGRES_IDLE_TIMEOUT_MS || 30_000),

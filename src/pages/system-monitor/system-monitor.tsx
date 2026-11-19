@@ -1,10 +1,12 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { HostMonitorDependencies, HostSeriesPoint } from '../host-monitor/host-monitor-types.ts';
 import type { CacheBucket, CacheTop, CacheMonitorReport, TcpStats, TcpPeer, TcpView, TcpSeries, TcpSeriesPicker, ProbeResult, NetworkMonitorReport } from './system-monitor-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { SegmentedControl, MetricGrid, ConsoleBadge, ConsoleTable } from '../../components/console-controls.tsx';
 export function createSystemMonitor({Chart}:HostMonitorDependencies) {
 const SM_CACHE_RANGES = [{
@@ -117,16 +119,20 @@ const SmTopClientColumns = smTopColumns("客户端"),
     }];
 function SmCachePanel() {
     const [e, t] = p.useState("3"), [r, s] = p.useState<CacheMonitorReport|null>(null), [a, i] = p.useState<string|null>(null);
+    const [cacheRevision, setCacheRevision] = p.useState(0), [cacheLoading, setCacheLoading] = p.useState(true);
     p.useEffect(() => {
         let m = !1;
+        setCacheLoading(true);
         return monitoringResources.cache(e).then(x => {
             m || (s(x), i(null))
         }).catch(x => {
             m || i((x == null ? void 0 : x.message) ?? "加载失败")
-        }), () => {
+        }).finally(() => { if (!m) setCacheLoading(false); }), () => {
             m = !0
         }
-    }, [e]);
+    }, [e, cacheRevision]);
+    useConsoleHydration([`/admin/system-monitor/cache?hours=${e}`], ([value]) => { s(value as CacheMonitorReport); setCacheLoading(false); });
+    useConsoleRefresh(() => setCacheRevision(value => value + 1));
     const o = !a && (r == null ? void 0 : r.hours) !== Number(e),
         u = p.useMemo(() => ((r == null ? void 0 : r.buckets) ?? []).map(m => ({
             ...m,
@@ -139,6 +145,7 @@ function SmCachePanel() {
             return m.staleMissRate != null && (x.stale = m.staleMissRate * 100), m.freshMissRate != null && (x.fresh = m.freshMissRate * 100), m.write1hShare != null && (x.write1h = m.write1hShare * 100), x
         }), [r]),
         h = r == null ? void 0 : r.waste;
+    if (!r) return <section className="space-y-4">{a && !cacheLoading ? <LoadError title="缓存监控加载失败" message={a} onRetry={() => setCacheRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载缓存监控" cards={4} columns={6} rows={6} chartHeight={220} />}</section>;
     return <section className={"space-y-4"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[13px] text-[var(--ink-3)] max-w-[760px]"}>{"按同一出站会话内距上一次请求的间隔分桶。「完全未命中」指上游缓存读取为 0 且有缓存写入。 间隔≥5 分钟的完全未命中通常是 5m TTL 过期所致。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"范围"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_CACHE_RANGES} />}</div>}</div>}{a && <div className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{a}</div>}{o && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{h && <MetricGrid cols={4} items={[{
                 label: "≥5m 完全未命中",
                 value: smCount(h.staleMissRequests),
@@ -385,21 +392,26 @@ const smPickClient = (e:TcpSeries) => e.client,
 function SmNetworkPanel() {
     var o, u;
     const [e, t] = p.useState("60"), [r, s] = p.useState<NetworkMonitorReport|null>(null), [a, i] = p.useState<string|null>(null);
+    const [networkRevision, setNetworkRevision] = p.useState(0), [networkLoading, setNetworkLoading] = p.useState(true);
+    useConsoleHydration([`/admin/system-monitor/network?windowMinutes=${e}`], ([value]) => { s(value as NetworkMonitorReport); setNetworkLoading(false); });
+    useConsoleRefresh(() => setNetworkRevision(value => value + 1));
+    const initialNetwork = !r ? a && !networkLoading ? <LoadError title="网络链路加载失败" message={a} onRetry={() => setNetworkRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载网络链路" cards={4} columns={6} rows={6} chartHeight={220} /> : null;
     return p.useEffect(() => {
         let d = !1;
         const h = () => {
+            setNetworkLoading(true);
             monitoringResources.network(e).then(x => {
                 d || (s(x), i(null))
             }).catch(x => {
                 d || i((x == null ? void 0 : x.message) ?? "加载失败")
-            })
+            }).finally(() => { if (!d) setNetworkLoading(false); })
         };
         h();
         const m = setInterval(h, SM_NETWORK_REFRESH_MS);
         return () => {
             d = !0, clearInterval(m)
         }
-    }, [e]), <section className={"space-y-6"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[13px] text-[var(--ink-3)]"}>{r != null && r.enabled ? `TCP 每 ${smDuration(r.tcpIntervalMs)} 采样一次。` : ""}{"delivery_rate 分开给出非 app_limited 与全部样本：app_limited 的连接受应用自身节奏限制，只代表链路速率的下限。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_NETWORK_WINDOWS} />}</div>}</div>}{a && <SmNote tone={"err"}>{a}</SmNote>}{!r && !a && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{r && !r.enabled && <SmNote>{"网络链路监控未启用。需要在部署时叠加 docker-compose.system-monitor.yml 并设置 SYSTEM_MONITOR_ENABLED=true 才能采集数据。"}</SmNote>}{(r == null ? void 0 : r.enabled) && <Fragment>{<SmTcpSection title={"客户端 → 网关"} note={`宿主（或指定容器）netns 内本地端口 ${r!.clientPorts.join(", ")} 的已建立连接，按客户端地址聚合，由 tcp-stats-agent 采集。`} view={(o = r!.tcp) == null ? void 0 : o.client} series={r!.tcpSeries} pick={smPickClient} columns={SmPeerColumns} />}{<SmTcpSection title={"网关 → 上游"} note={"gateway 容器 netns 内去往公网或出站代理的连接，按 对端:端口 聚合并标注出口。经代理的连接 RTT 只到代理为止；绑定 TLS 指纹的账号由 tls-sidecar 出站，那部分连接不在这里。"} view={(u = r!.tcp) == null ? void 0 : u.upstream} series={r!.tcpSeries} pick={smPickUpstream} columns={SmPeerEgressColumns} />}{<SmProbeSection data={r!} />}</Fragment>}</section>
+    }, [e, networkRevision]), initialNetwork ?? <section className={"space-y-6"}>{<div className={"flex items-start justify-between gap-4 flex-wrap"}>{<p className={"text-[13px] text-[var(--ink-3)]"}>{r != null && r.enabled ? `TCP 每 ${smDuration(r.tcpIntervalMs)} 采样一次。` : ""}{"delivery_rate 分开给出非 app_limited 与全部样本：app_limited 的连接受应用自身节奏限制，只代表链路速率的下限。"}</p>}{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"窗口"}</span>}{<SegmentedControl<string> value={e} onChange={t} options={SM_NETWORK_WINDOWS} />}</div>}</div>}{a && <SmNote tone={"err"}>{a}</SmNote>}{r && !r.enabled && <SmNote>{"网络链路监控未启用。需要在部署时叠加 docker-compose.system-monitor.yml 并设置 SYSTEM_MONITOR_ENABLED=true 才能采集数据。"}</SmNote>}{(r == null ? void 0 : r.enabled) && <Fragment>{<SmTcpSection title={"客户端 → 网关"} note={`宿主（或指定容器）netns 内本地端口 ${r!.clientPorts.join(", ")} 的已建立连接，按客户端地址聚合，由 tcp-stats-agent 采集。`} view={(o = r!.tcp) == null ? void 0 : o.client} series={r!.tcpSeries} pick={smPickClient} columns={SmPeerColumns} />}{<SmTcpSection title={"网关 → 上游"} note={"gateway 容器 netns 内去往公网或出站代理的连接，按 对端:端口 聚合并标注出口。经代理的连接 RTT 只到代理为止；绑定 TLS 指纹的账号由 tls-sidecar 出站，那部分连接不在这里。"} view={(u = r!.tcp) == null ? void 0 : u.upstream} series={r!.tcpSeries} pick={smPickUpstream} columns={SmPeerEgressColumns} />}{<SmProbeSection data={r!} />}</Fragment>}</section>
 }
 const SM_TABS = [{
     value: "cache",

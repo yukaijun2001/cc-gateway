@@ -1,5 +1,6 @@
 import * as p from 'react';
 import {Fragment} from 'react';
+import {DataPanelSkeleton, LoadError} from '../../components/skeleton.tsx';
 import {campaignsResources} from '../../api/extended-resources.ts';
 import {ConsoleButton,ConsoleCheckbox} from '../../components/console-buttons.tsx';
 import {ConsoleTable,ConsoleBadge,FieldLabel,ConsoleInput,ConsoleSelect,SegmentedControl} from '../../components/console-controls.tsx';
@@ -7,32 +8,36 @@ import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import {ConsoleModal} from '../../components/console-overlays.tsx';
 import {JT,J0,VT,YT,ere} from './campaign-helpers.ts';
 import type {Campaign,CampaignStats,CampaignToastValue} from './campaign-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function CampaignsPage() {
+    const [loaded, setLoaded] = p.useState(false);
+    const [loadError, setLoadError] = p.useState("");
+    const [statsError, setStatsError] = p.useState("");
+    const [statsReload, setStatsReload] = p.useState(0);
     const [e, t] = p.useState("list"), [r, s] = p.useState<Campaign[]>([]), [i, a] = p.useState(!0), [o, u] = p.useState<CampaignToastValue | null>(null), [d, h] = p.useState(!1), [m, x] = p.useState<Campaign | null>(null), [g, B] = p.useState(YT()), [_, b] = p.useState(""), [y, j] = p.useState(!1), [k, D] = p.useState<Campaign | null>(null), [O, N] = p.useState(!1), [S, E] = p.useState(""), [M, A] = p.useState<CampaignStats | null>(null), [z, G] = p.useState(!1), R = p.useCallback(async () => {
+        a(true); setLoadError("");
         try {
             const W = await campaignsResources.list<{campaigns?: Campaign[]}>();
-            s(Array.isArray(W == null ? void 0 : W.campaigns) ? W.campaigns! : [])
+            s(Array.isArray(W == null ? void 0 : W.campaigns) ? W.campaigns! : []); setLoaded(true)
         } catch (W) {
             u({
                 message: W instanceof Error ? W.message : "加载失败",
                 tone: "err"
-            }), s([])
-        }
+            }), setLoadError(W instanceof Error ? W.message : "加载失败")
+        } finally { a(false); }
     }, []);
     p.useEffect(() => {
         R().finally(() => a(!1))
     }, [R]), p.useEffect(() => {
         e === "stats" && !S && r.length > 0 && E(r[0]!.id)
     }, [e, r, S]), p.useEffect(() => {
-        if (e !== "stats" || !S) {
-            A(null);
-            return
-        }
+        if (e !== "stats" || !S) return;
         let W = !1;
+        setStatsError("");
         return G(!0), campaignsResources.listByIdStats<CampaignStats>(S).then(X => {
             W || A(X)
         }).catch(X => {
-            W || (A(null), u({
+            W || (setStatsError(X instanceof Error ? X.message : "加载统计失败"), u({
                 message: X instanceof Error ? X.message : "加载统计失败",
                 tone: "err"
             }))
@@ -41,7 +46,10 @@ export function CampaignsPage() {
         }), () => {
             W = !0
         }
-    }, [e, S]);
+    }, [e, S, statsReload]);
+    useConsoleHydration(['/admin/campaigns'], ([value]) => { s((value as {campaigns?: Campaign[]}).campaigns ?? []); setLoaded(true); a(false); });
+    useConsoleRefresh(R);
+    p.useLayoutEffect(() => { A(null); setStatsError(""); }, [S]);
     const K = () => {
             x(null), B(YT()), b(""), h(!0)
         },
@@ -155,13 +163,13 @@ export function CampaignsPage() {
                     }}>{"统计"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"default"} onClick={() => P(W)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"danger"} onClick={() => D(W)}>{"删除"}</ConsoleButton>}</div>,
             className: "text-right"
         }], []), V = r.find(W => W.id === S) ?? null;
-    return <div className={"max-w-[1200px] mx-auto space-y-6"}>{<CampaignToast toast={o} onClose={() => u(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"推广活动"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"邀请 / 奖励活动配置与统计。创建活动必须设定截止时间与名额上限。"}</p>}</div>}{<div className={"flex items-center gap-2"}>{<SegmentedControl<string> value={e} onChange={t} options={[{
+    return <div className={"max-w-[1200px] mx-auto space-y-6"} aria-busy={i || z}>{<CampaignToast toast={o} onClose={() => u(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"推广活动"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"邀请 / 奖励活动配置与统计。创建活动必须设定截止时间与名额上限。"}</p>}</div>}{<div className={"flex items-center gap-2"}>{<SegmentedControl<string> value={e} onChange={t} options={[{
                         value: "list",
                         label: "活动"
                     }, {
                         value: "stats",
                         label: "统计"
-                    }]} />}{<ConsoleButton variant={"primary"} onClick={K}>{"新建活动"}</ConsoleButton>}</div>}</header>}{i ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : e === "list" ? <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={r} columns={Y} emptyLabel={"暂无活动。点击右上角新建。"} />}</div> : <div className={"space-y-4"}>{<div className={"flex items-center gap-3"}>{<FieldLabel label={"选择活动"} className={"min-w-[280px]"}>{<ConsoleSelect value={S} onChange={W => E(W.target.value)}>{<option value={""}>{"—"}</option>}{r.map(W => <option value={W.id} key={W.id}>{W.name}</option>)}</ConsoleSelect>}</FieldLabel>}{V && <div className={"text-[12.5px] text-[var(--ink-3)] flex items-center gap-2"}>{<ConsoleBadge tone={VT(V.status)}>{V.status}</ConsoleBadge>}{<span>{"截止 "}{J0(V.end_at)}</span>}</div>}</div>}{S ? z ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : M ? <Fragment>{<div className={"grid grid-cols-3 gap-3"}>{<CampaignStatistic label={"邀请码总数"} value={M.total_codes} />}{<CampaignStatistic label={"总使用次数"} value={M.total_uses} />}{<CampaignStatistic label={"已发放奖励"} value={M.total_rewards_issued} />}</div>}{<div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<div className={"px-3 py-2 border-b border-[var(--rule)] text-[12px] text-[var(--ink-3)]"}>{"Top 邀请人"}</div>}{<ConsoleTable rows={M.top_inviters.map((W, X) => ({
+                    }]} />}{<ConsoleButton variant={"primary"} onClick={K}>{"新建活动"}</ConsoleButton>}</div>}</header>}{loadError && r.length > 0 && <LoadError message={loadError} onRetry={() => void R()} compact />}{e === "list" ? <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={r} columns={Y} loading={i && !loaded} error={loadError} onRetry={() => void R()} emptyLabel={"暂无活动。点击右上角新建。"} />}</div> : <div className={"space-y-4"}>{i && !loaded && <DataPanelSkeleton label="加载活动列表" formFields={1} rows={0} />}{<div className={"flex items-center gap-3"}>{<FieldLabel label={"选择活动"} className={"min-w-[280px]"}>{<ConsoleSelect value={S} onChange={W => E(W.target.value)}>{<option value={""}>{"—"}</option>}{r.map(W => <option value={W.id} key={W.id}>{W.name}</option>)}</ConsoleSelect>}</FieldLabel>}{V && <div className={"text-[12.5px] text-[var(--ink-3)] flex items-center gap-2"}>{<ConsoleBadge tone={VT(V.status)}>{V.status}</ConsoleBadge>}{<span>{"截止 "}{J0(V.end_at)}</span>}</div>}</div>}{loadError && r.length === 0 && <LoadError message={loadError} onRetry={() => void R()} />}{statsError && M && <LoadError message={statsError} onRetry={() => setStatsReload(value => value + 1)} retrying={z} compact />}{S ? statsError && !M ? <LoadError message={statsError} onRetry={() => setStatsReload(value => value + 1)} /> : !M ? <DataPanelSkeleton label="加载活动统计" cards={3} columns={3} /> : M ? <Fragment>{<div className={"grid grid-cols-3 gap-3"}>{<CampaignStatistic label={"邀请码总数"} value={M.total_codes} />}{<CampaignStatistic label={"总使用次数"} value={M.total_uses} />}{<CampaignStatistic label={"已发放奖励"} value={M.total_rewards_issued} />}</div>}{<div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<div className={"px-3 py-2 border-b border-[var(--rule)] text-[12px] text-[var(--ink-3)]"}>{"Top 邀请人"}</div>}{<ConsoleTable rows={M.top_inviters.map((W, X) => ({
                             id: `${X}-${W.user}`,
                             ...W
                         }))} columns={[{

@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { ConsoleButton } from '../../components/console-buttons.tsx';
 import { ConsoleBadge, ConsoleInput, FieldLabel } from '../../components/console-controls.tsx';
 import { ConsoleModal as ConsoleDialog } from '../../components/console-overlays.tsx';
+import { DataPanelSkeleton, LoadError, SkeletonForm, SkeletonRegion } from '../../components/skeleton.tsx';
 import { oauthAccountsResources } from '../../api/extended-resources.ts';
 import { dockerConsoleResources } from '../../api/resources.ts';
 import { accountLastUsed as fo } from './account-helpers.ts';
@@ -80,10 +81,11 @@ function AccountDisguisePanel({
     onBind: s,
     busy: i,
     notice: a,
-    onNoticeClose: o
-}: AccountDisguisePanelProps) {
+    onNoticeClose: o,
+    onRetry
+}: AccountDisguisePanelProps & { onRetry?(): void }) {
     const [u, d] = p.useState("");
-    if (!e) return <div className={"text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div>;
+    if (!e) return a ? <LoadError message={a.message} onRetry={onRetry} /> : <DataPanelSkeleton label="正在加载账号伪装配置" cards={1} rows={0} formFields={1} />;
     if (e.status === "no_identity") return <div className={"text-[13px] text-[var(--ink-3)]"}>{"账号未同步身份信息，无法启用伪装"}</div>;
     const h = e.status === "learned" && !!e.template_id,
         m = t ?? [],
@@ -91,7 +93,7 @@ function AccountDisguisePanel({
         g = e.template_source ? Rk(e.template_source) : null;
     return <div className={"space-y-4 text-[13px]"}>{h ? <div className={"border border-[var(--rule)] bg-[var(--mute-bg)] p-3 space-y-2 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center gap-2 flex-wrap"}>{<span className={"font-medium text-[var(--ink)]"}>{e.template_name ?? (x == null ? void 0 : x.name) ?? "未命名"}</span>}{g && <ConsoleBadge tone={g.tone}>{g.label}</ConsoleBadge>}{(x == null ? void 0 : x.is_default) && <ConsoleBadge tone={"info"}>{"默认"}</ConsoleBadge>}</div>}{e.template_description && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{e.template_description}</div>}{<div className={"flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-[var(--ink-2)]"}>{e.source_ua && <span>{"UA: "}{e.source_ua}</span>}{e.learned_at && <span>{"学习于 "}{fo(e.learned_at)}</span>}{<span>{"工具 "}{e.tools_count ?? 0}</span>}{<span>{"system 块 "}{e.system_blocks_count ?? 0}</span>}</div>}{e.tool_names && e.tool_names.length > 0 && <div className={"flex flex-wrap gap-1"}>{e.tool_names.map(B => <span className={"text-[12px] bg-[var(--surface)] border border-[var(--rule)] px-1.5 py-0.5 rounded"} key={B}>{B}</span>)}</div>}</div> : <div className={"text-[13px]"} style={{
                 color: "var(--err)"
-            }}>{"尚未绑定模板 · 上游将拒绝转发（防止指纹泄漏），请立即手动绑定"}</div>}{<div>{a && <div className={"mb-2"}>{<Components.id notice={a} onClose={o} />}</div>}{<div className={"text-[12px] font-semibold text-[var(--ink-3)] mb-1.5"}>{h ? "切换为已存模板" : "绑定已存模板"}</div>}{t === null ? <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"加载模板中…"}</div> : m.length === 0 ? <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"暂无可用模板"}</div> : <div className={"flex items-center gap-2"}>{<select value={u} onChange={B => d(B.target.value)} disabled={i} className={"flex-1 h-8 px-2 border border-[var(--rule)] bg-[var(--surface)] text-[13px] rounded"}>{<option value={""}>{"选择模板…"}</option>}{m.map(B => <option value={B.id} disabled={B.id === e.template_id} key={B.id}>{gy(B, e.template_id)}</option>)}</select>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => u && s(u)} disabled={i || !u || u === e.template_id}>{"绑定"}</ConsoleButton>}</div>}</div>}{h && <div>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={r} disabled={i}>{"解除绑定"}</ConsoleButton>}</div>}</div>
+            }}>{"尚未绑定模板 · 上游将拒绝转发（防止指纹泄漏），请立即手动绑定"}</div>}{<div>{a && <div className={"mb-2"}>{<Components.id notice={a} onClose={o} />}</div>}{<div className={"text-[12px] font-semibold text-[var(--ink-3)] mb-1.5"}>{h ? "切换为已存模板" : "绑定已存模板"}</div>}{t === null ? <SkeletonRegion label="正在加载可绑定模板"><SkeletonForm fields={1} columns={1} /></SkeletonRegion> : m.length === 0 ? <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"暂无可用模板"}</div> : <div className={"flex items-center gap-2"}>{<select value={u} onChange={B => d(B.target.value)} disabled={i} className={"flex-1 h-8 px-2 border border-[var(--rule)] bg-[var(--surface)] text-[13px] rounded"}>{<option value={""}>{"选择模板…"}</option>}{m.map(B => <option value={B.id} disabled={B.id === e.template_id} key={B.id}>{gy(B, e.template_id)}</option>)}</select>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => u && s(u)} disabled={i || !u || u === e.template_id}>{"绑定"}</ConsoleButton>}</div>}</div>}{h && <div>{<ConsoleButton variant={"ghost"} size={"sm"} onClick={r} disabled={i}>{"解除绑定"}</ConsoleButton>}</div>}</div>
 }
 function AccountDockerPanel({
     accountId: e

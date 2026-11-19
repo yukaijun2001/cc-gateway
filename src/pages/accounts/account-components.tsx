@@ -3,12 +3,13 @@ import type { ReactNode } from 'react';
 import { ConsoleButton, ConsoleCheckbox } from '../../components/console-buttons.tsx';
 import { ConsoleBadge } from '../../components/console-controls.tsx';
 import { GroupBadge } from '../../components/group-badge.tsx';
+import { Skeleton, SkeletonText } from '../../components/skeleton.tsx';
 import type { AccountRecord } from './page-types.ts';
 import type { AccountCardProps, AccountMetricProps, AccountModelUsageData, AccountUsageSummaryProps } from './account-display-types.ts';
 import { accountFableUsage, accountPlanLabel, accountTypeLabel, accountBackend, accountBackendLabel, accountStatusTone, accountStatusLabel, accountHealthLabel, accountLastUsed, accountDuration, accountTimestamp, accountMoney, accountLimitBadge } from './account-helpers.ts';
 import { accountAvatarColor, accountCostRequestLabel, accountCreatedDate, accountFableAccess, accountFableWindowLabel, accountModelGeneratedAt, accountModelMoney, accountProviderArtwork, accountResetLabel, accountUsageColor, accountUsagePercent, accountWindowColors, dockerArtworkColor, dockerArtworkPath, isExpiredAccessOnly } from './account-display-helpers.ts';
 
-export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true }: AccountCardProps) {
+export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true, usageLoading = false, modelUsageLoading = false }: AccountCardProps) {
   const utilization = row.stats.claude_utilization, openai = row.provider === 'openai', openaiOauth = openai && row.auth_kind === 'oauth', codexUsage = row.stats.openai_codex_usage;
   const fable = accountFableUsage(utilization);
   const memberships = (Array.isArray(row.group_ids) && row.group_ids.length > 0 ? row.group_ids : row.group_id ? [row.group_id] : []).map(id => {
@@ -52,10 +53,10 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
         <AccountUsageBar label="Fable 5" percentage={accountUsagePercent(fable)} color={accountWindowColors.fable} valueLabel={accountFableAccess(row.stats, row.subscription_info) ?? (fable ? undefined : accountFableWindowLabel(fable))} />
         <AccountUsageBar label="Sonnet" percentage={accountUsagePercent(utilization?.seven_day_sonnet)} color={accountWindowColors.sonnet} />
       </div>}
-      <AccountUsageWindowsDisplay row={row} />
+      <AccountUsageWindowsDisplay row={row} loading={usageLoading} />
       <div className="grid grid-cols-2 gap-3 border-t border-[var(--rule)] pt-2">
-        <div><div className="text-[12px] text-[var(--ink-3)]">Opus 已用额度</div><AccountModelUsage usage={modelUsage} model="opus" generatedAt={modelUsageGeneratedAt} /></div>
-        <div><div className="text-[12px] text-[var(--ink-3)]">Fable 已用额度</div><AccountModelUsage usage={modelUsage} model="fable" generatedAt={modelUsageGeneratedAt} /></div>
+        <div><div className="text-[12px] text-[var(--ink-3)]">Opus 已用额度</div><AccountModelUsage usage={modelUsage} model="opus" generatedAt={modelUsageGeneratedAt} loading={modelUsageLoading} /></div>
+        <div><div className="text-[12px] text-[var(--ink-3)]">Fable 已用额度</div><AccountModelUsage usage={modelUsage} model="fable" generatedAt={modelUsageGeneratedAt} loading={modelUsageLoading} /></div>
       </div>
       <AccountRuntimeStatus row={row} policyVisible={accountPolicyVisible} />
       <AccountThroughput row={row} />
@@ -64,20 +65,23 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
     {onReauthorize && <div className="absolute bottom-3 right-3"><ConsoleButton variant="default" size="sm" onClick={onReauthorize}>重新授权</ConsoleButton></div>}
   </div>;
 }
-export function AccountModelUsage({ usage, model, generatedAt }: { usage?: AccountModelUsageData | null; model: string; generatedAt?: string | null }) {
+export function AccountModelUsage({ usage, model, generatedAt, loading = false }: { usage?: AccountModelUsageData | null; model: string; generatedAt?: string | null; loading?: boolean }) {
+  // While loading, reserve the two detail lines the loaded value will have so the card does not grow.
+  if (loading && !usage) return <div className="min-w-[130px] space-y-1" aria-hidden="true"><div className="text-[13px]"><SkeletonText width="4.5em" /></div><div className="text-[12px] space-y-0.5"><div><SkeletonText width="5em" /></div><div><SkeletonText width="9em" /></div></div></div>;
   return <div className="min-w-[130px] space-y-1 tabular-nums" title={accountModelGeneratedAt(generatedAt)}><div className="text-[13px] text-[var(--ink)]">{accountModelMoney(usage?.today[model])}<span className="ml-1 text-[12px] text-[var(--ink-3)]">今日</span></div>{usage && <div className="text-[12px] text-[var(--ink-3)] space-y-0.5"><div>{'5h '}{accountModelMoney(usage.five_hour[model])}</div><div>{'7d '}{accountModelMoney(usage.seven_day[model])}{' · 30d '}{accountModelMoney(usage.thirty_day[model])}</div></div>}</div>;
 }
 export function AccountUsageSummary({ usage, generatedAt, onRefresh, loading = false, error, message, scopeLabel }: AccountUsageSummaryProps) {
   return <div data-model-usage-summary={true} className="overflow-hidden rounded border border-[var(--rule)] bg-[var(--surface)]">
     {onRefresh && <ConsoleButton type="button" size="sm" className="m-3" disabled={loading} aria-busy={loading} onClick={onRefresh}>{loading ? '获取中…' : '获取 Opus / Fable 用量'}</ConsoleButton>}
     {error ? <p role="alert" className="px-4 pb-2 text-xs text-[var(--err)]">{error}{generatedAt ? '，仍显示上次统计。' : ''}</p> : message && <p role="status" className="px-4 pb-2 text-xs text-[var(--ink-3)]">{message}</p>}
-    <div className="grid grid-cols-2">{['opus', 'fable'].map(model => <div key={model} className="px-4 py-3 border-r last:border-r-0 border-[var(--rule)]"><div className="text-[12.5px] text-[var(--ink-3)]">{'今日 '}{model === 'opus' ? 'Opus' : 'Fable'}{' 已用额度'}</div><div className="mt-1 text-[22px] tabular-nums">{accountModelMoney(usage?.today[model])}</div><div className="mt-1 text-[12px] text-[var(--ink-3)]">{'5h '}{accountModelMoney(usage?.five_hour[model])}{' · 7d '}{accountModelMoney(usage?.seven_day[model])}{' · 30d '}{accountModelMoney(usage?.thirty_day[model])}</div></div>)}</div>
+    <div className="grid grid-cols-2">{['opus', 'fable'].map(model => <div key={model} className="px-4 py-3 border-r last:border-r-0 border-[var(--rule)]"><div className="text-[12.5px] text-[var(--ink-3)]">{'今日 '}{model === 'opus' ? 'Opus' : 'Fable'}{' 已用额度'}</div>{loading && !usage ? <><div className="mt-1 text-[22px]"><SkeletonText width="4em" /></div><div className="mt-1 text-[12px]"><SkeletonText width="13em" /></div></> : <><div className="mt-1 text-[22px] tabular-nums">{accountModelMoney(usage?.today[model])}</div><div className="mt-1 text-[12px] text-[var(--ink-3)]">{'5h '}{accountModelMoney(usage?.five_hour[model])}{' · 7d '}{accountModelMoney(usage?.seven_day[model])}{' · 30d '}{accountModelMoney(usage?.thirty_day[model])}</div></>}</div>)}</div>
     <p className="px-4 pb-2 text-[12px] text-[var(--ink-3)]">{'账号消耗金额（缓存补偿前） · '}{accountModelGeneratedAt(generatedAt)}</p>
     {scopeLabel && <p className="px-4 pb-2 text-[12px] text-[var(--ink-3)]">{scopeLabel}</p>}
   </div>;
 }
-export function AccountUsageWindowsDisplay({ row, compact = false }: { row: AccountRecord; compact?: boolean }) {
+export function AccountUsageWindowsDisplay({ row, compact = false, loading = false }: { row: AccountRecord; compact?: boolean; loading?: boolean }) {
   const windows = row.usage_windows;
+  if (loading && !windows) return <div aria-hidden="true" className={compact ? 'flex flex-col gap-0.5 text-[12px] leading-4' : 'grid grid-cols-3 gap-2 rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[12px]'}>{['5h', '7d', '30d'].map(label => <span key={label} className="truncate"><span className="text-[var(--ink-2)]">{label}</span>{' '}<SkeletonText width="5.5em" className="cg-skeleton-inset" /></span>)}</div>;
   const five = windows ? accountCostRequestLabel(windows.cost_5h, windows.req_5h) : '未加载';
   const seven = windows ? accountCostRequestLabel(windows.cost_7d, windows.req_7d) : '未加载';
   const thirty = windows ? accountCostRequestLabel(windows.cost_30d, windows.req_30d) : '未加载';
@@ -128,4 +132,28 @@ export function DockerLogo({ size = 20, className = '' }: { size?: number; class
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
   const percent = Math.min(100, Math.max(0, percentage ?? 0)), fill = accountUsageColor(percent, color);
   return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;
+}
+
+/** Placeholder with the same structure and line heights as AccountCard. */
+export function AccountCardSkeleton() {
+  const bar = (key: string) => <div key={key}><div className="flex justify-between text-[12px] mb-1"><SkeletonText width="2.5em" /><SkeletonText width="3em" /></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full" /></div>;
+  const inset = 'cg-skeleton-inset';
+  return <div aria-hidden="true" className="relative h-full border border-[var(--rule)] bg-[var(--surface)] rounded-lg p-3 flex flex-col gap-3">
+    <Skeleton className="absolute right-3 top-3 w-6 h-6 rounded-full" />
+    <div className="flex items-start gap-2 min-w-0 pr-8">
+      <Skeleton className="w-7 h-7 rounded-[8px] shrink-0" />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap"><span className="text-[14px] font-semibold"><SkeletonText width="7.5em" /></span><Skeleton className="h-6 w-11 rounded-full" /><Skeleton className="h-6 w-14 rounded-full" /><Skeleton className="h-6 w-10 rounded-full" /></div>
+        <div className="text-[12.5px]"><SkeletonText width="13em" /></div>
+        <div className="text-[12px]"><SkeletonText width="7em" /></div>
+        <div className="mt-1 flex flex-wrap gap-1"><Skeleton className="h-6 w-16 rounded-full" /></div>
+      </div>
+    </div>
+    <div className="grid grid-cols-2 gap-x-3 gap-y-2">{['5h', '7d', 'fable', 'sonnet'].map(bar)}</div>
+    <div className="grid grid-cols-3 gap-2 rounded-md bg-[var(--mute-bg)] px-2 py-1.5 text-[12px]">{[0, 1, 2].map(index => <span key={index}><SkeletonText width="85%" className={inset} /></span>)}</div>
+    <div className="grid grid-cols-2 gap-3 border-t border-[var(--rule)] pt-2">{['opus', 'fable'].map(model => <div key={model}><div className="text-[12px]"><SkeletonText width="6em" /></div><AccountModelUsage model={model} loading /></div>)}</div>
+    <div className="flex items-center justify-between gap-2 text-[12.5px]"><SkeletonText width="5em" /><SkeletonText width="7em" /></div>
+    <div className="grid grid-cols-3 gap-2 text-[12.5px]">{[0, 1, 2].map(index => <div key={index} className="flex flex-col items-start bg-[var(--rule-2)] rounded px-2 py-1"><span className="text-[12px]"><SkeletonText width="2.5em" className={inset} /></span><span className="text-[14px] leading-tight"><SkeletonText width="2em" className={inset} /></span></div>)}</div>
+    <div className="pt-2 border-t border-[var(--rule-2)] flex items-center justify-between text-[12.5px]"><SkeletonText width="4em" /><SkeletonText width="5em" /><SkeletonText width="3.5em" /></div>
+  </div>;
 }

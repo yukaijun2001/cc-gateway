@@ -4,6 +4,7 @@ import { Terminal as yZ } from '@xterm/xterm';
 import { PreservedFit as hY } from '../../terminal/fit.ts';
 import { ConsoleBadge } from '../../components/console-controls.tsx';
 import { ConsoleButton } from '../../components/console-buttons.tsx';
+import { DataPanelSkeleton, LoadError, Skeleton, SkeletonRegion, SkeletonText } from '../../components/skeleton.tsx';
 import { dockerConsoleResources } from '../../api/resources.ts';
 import type { ConsoleSessionRecord, ConsoleLogRecord, LogQuery } from '../../api/docker-console.ts';
 export type ConsoleTab='sessions'|'pty'|'repl'|'logs';
@@ -198,7 +199,9 @@ export function shortSessionId(e:string) {
 }
 export function createDockerConsolePanels({copyText:Tf}:DockerConsoleDependencies) {
 function useConsoleLogs(e:string,t:string) {
-    const [r, s] = p.useState<LogMode>("srv"), [i, a] = p.useState<ConsoleLogRecord[]>([]), [o, u] = p.useState<string|null>(null), [d, h] = p.useState<ConsoleLogRecord|null>(null), [m, x] = p.useState<Record<string,string>>({}), [g, B] = p.useState(!1), [_, b] = p.useState(!1), [y, j] = p.useState(!1), [k, D] = p.useState(!1), [O, N] = p.useState<string|null>(null), [S, E] = p.useState(!1), M = getLogModule(r), A = p.useRef({
+    const scopeGeneration = p.useRef(0);
+    const [errorSource, setErrorSource] = p.useState<'list' | 'more' | 'detail' | null>(null);
+    const [r, s] = p.useState<LogMode>("srv"), [i, a] = p.useState<ConsoleLogRecord[]>([]), [o, u] = p.useState<string|null>(null), [d, h] = p.useState<ConsoleLogRecord|null>(null), [m, x] = p.useState<Record<string,string>>({}), [g, B] = p.useState(!1), [_, b] = p.useState(!0), [y, j] = p.useState(!1), [k, D] = p.useState(!1), [O, N] = p.useState<string|null>(null), [S, E] = p.useState(!1), M = getLogModule(r), A = p.useRef({
         items: i,
         filter: m,
         mode: r,
@@ -218,6 +221,7 @@ function useConsoleLogs(e:string,t:string) {
             return Y
         }, []),
         G = p.useCallback(async () => {
+            const generation = scopeGeneration.current;
             const {
                 session: $,
                 mode: Y
@@ -226,52 +230,58 @@ function useConsoleLogs(e:string,t:string) {
                 b(!0), N(null), E(!1);
                 try {
                     const V = await _0(e, $, getLogModule(Y).path, z());
+                    if (generation !== scopeGeneration.current) return;
                     a(V), E(V.length === 0)
                 } catch (V) {
-                    N(V instanceof Error ? V.message : String(V)), a([])
+                    if (generation === scopeGeneration.current) { N(V instanceof Error ? V.message : String(V)); setErrorSource('list'); }
                 } finally {
-                    b(!1)
+                    if (generation === scopeGeneration.current) b(!1)
                 }
             }
         }, [e, z]),
         R = p.useCallback(async () => {
+            const generation = scopeGeneration.current;
             const {
                 items: $,
                 session: Y,
                 mode: V
             } = A.current;
             if (!(y || S || !Y || $.length === 0)) {
-                j(!0);
+                j(!0); N(null);
                 try {
                     const W = logRecordId($[$.length - 1]!),
                         X = await _0(e, Y, getLogModule(V).path, z({
                             before: W
                         }));
+                    if (generation !== scopeGeneration.current) return;
                     X.length === 0 ? E(!0) : a(L => [...L, ...X].slice(-LOG_LIMIT))
                 } catch (W) {
-                    N(W instanceof Error ? W.message : String(W))
+                    if (generation === scopeGeneration.current) { N(W instanceof Error ? W.message : String(W)); setErrorSource('more'); }
                 } finally {
-                    j(!1)
+                    if (generation === scopeGeneration.current) j(!1)
                 }
             }
         }, [e, S, y, z]),
         K = p.useCallback(async ($:string) => {
+            const generation = scopeGeneration.current;
             const {
                 session: Y,
                 mode: V
             } = A.current;
             if (Y) {
-                D(!0), h(null);
+                D(!0), h(null), N(null);
                 try {
-                    h(await YV(e, Y, getLogModule(V).path, $))
+                    const detail = await YV(e, Y, getLogModule(V).path, $);
+                    if (generation === scopeGeneration.current) { h(detail); N(null); }
                 } catch (W) {
-                    N(W instanceof Error ? W.message : String(W))
+                    if (generation === scopeGeneration.current) { N(W instanceof Error ? W.message : String(W)); setErrorSource('detail'); }
                 } finally {
-                    D(!1)
+                    if (generation === scopeGeneration.current) D(!1)
                 }
             }
         }, [e]),
         P = p.useCallback(async () => {
+            const generation = scopeGeneration.current;
             const {
                 items: $,
                 session: Y,
@@ -284,6 +294,7 @@ function useConsoleLogs(e:string,t:string) {
                         X = await _0(e, Y, getLogModule(V).path, z({
                             since: W
                         }));
+                    if (generation !== scopeGeneration.current) return;
                     X.length > 0 && a(L => {
                         const H = [...X, ...L];
                         return H.length > LOG_LIMIT && E(!1), H.slice(0, LOG_LIMIT)
@@ -293,7 +304,7 @@ function useConsoleLogs(e:string,t:string) {
                         return (!(H != null && H.status !== "pending" && H.status != null) || X.some(ue => logRecordId(ue) === L)) && K(L), L
                     })
                 } catch (W) {
-                    N(W instanceof Error ? W.message : String(W))
+                    if (generation === scopeGeneration.current) { N(W instanceof Error ? W.message : String(W)); setErrorSource('list'); }
                 }
             }
         }, [e, G, K, z]),
@@ -301,8 +312,10 @@ function useConsoleLogs(e:string,t:string) {
             u($), K($)
         }, [K]);
     return p.useEffect(() => {
-        u(null), h(null), a([]), G()
-    }, [r, t, m]), p.useEffect(() => {
+        scopeGeneration.current += 1;
+        u(null), h(null), a([]), j(false), D(false), void G();
+        return () => { scopeGeneration.current += 1; };
+    }, [e, r, t, m, G]), p.useEffect(() => {
         x({})
     }, [r]), p.useEffect(() => {
         if (!g) return;
@@ -326,6 +339,7 @@ function useConsoleLogs(e:string,t:string) {
         loadingMore: y,
         loadingDetail: k,
         error: O,
+        retry: () => errorSource === 'detail' && o ? K(o) : errorSource === 'more' ? R() : G(),
         exhausted: S,
         load: G,
         loadMore: R,
@@ -358,12 +372,14 @@ function LogRowSummary({
 function useLogField(e:string,t:string,r:string,s:unknown) {
     const i = isLogBlob(s) ? s : null,
         a = (i == null ? void 0 : i.$ref) ?? null,
+        [revision, setRevision] = p.useState(0),
         [o, u] = p.useState<{text:string|null;error:string|null}>({
             text: null,
             error: null
         });
     return p.useEffect(() => {
         if (a === null) return;
+        u({ text: null, error: null });
         let h = !0;
         return QV(e, t, a).then(m => {
             h && u({
@@ -378,20 +394,23 @@ function useLogField(e:string,t:string,r:string,s:unknown) {
         }), () => {
             h = !1
         }
-    }, [e, t, a, r]), i ? {
+    }, [e, t, a, r, revision]), i ? {
         text: o.text,
         error: o.error,
         pending: o.text === null && o.error === null,
+        retry: () => setRevision(value => value + 1),
         len: i.len
     } : s == null ? {
         text: null,
         error: null,
         pending: !1,
+        retry: () => undefined,
         len: null
     } : {
         text: (typeof s == "string" ? formatLogText(s, r) : JSON.stringify(s, null, 2)!),
         error: null,
         pending: !1,
+        retry: () => undefined,
         len: null
     }
 }
@@ -405,6 +424,7 @@ function LogField({
         text: i,
         error: a,
         pending: o,
+        retry,
         len: u
     } = useLogField(e, t, r, s), [d, h] = p.useState("idle"), m = p.useRef<number|null>(null);
     p.useEffect(() => () => {
@@ -420,7 +440,7 @@ function LogField({
             m.current !== null && window.clearTimeout(m.current), m.current = window.setTimeout(() => h("idle"), 1500)
         }
     }, [i]);
-    return <div className={"mb-2"}>{<div className={"flex items-center gap-2 mb-1"}>{<div className={"text-[12px] text-[var(--ink-3)] flex-1 truncate"}>{r}</div>}{<button type={"button"} onClick={() => void x()} disabled={i === null} className={"text-[12px] px-1.5 py-0.5 rounded border border-[var(--rule)] text-[var(--ink-3)] hover:bg-[var(--mute-bg)] hover:text-[var(--ink-2)] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors"}>{d === "ok" ? "已复制" : d === "fail" ? "失败" : "复制"}</button>}</div>}{a !== null && <div className={"text-[12.5px] text-[var(--err)]"}>{"取内容失败："}{a}</div>}{a === null && o && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"载入中…"}{u != null && ` (${u}B)`}</div>}{a === null && !o && i === null && <span className={"text-[12.5px] text-[var(--ink-3)]"}>{"—"}</span>}{a === null && !o && i !== null && <pre className={"text-[12px] leading-relaxed whitespace-pre-wrap break-all max-h-[45vh] overflow-auto bg-[var(--mute-bg)] rounded p-2 text-[var(--ink-2)]"}>{i}</pre>}</div>
+    return <div className={"mb-2"}>{<div className={"flex items-center gap-2 mb-1"}>{<div className={"text-[12px] text-[var(--ink-3)] flex-1 truncate"}>{r}</div>}{<button type={"button"} onClick={() => void x()} disabled={i === null} className={"text-[12px] px-1.5 py-0.5 rounded border border-[var(--rule)] text-[var(--ink-3)] hover:bg-[var(--mute-bg)] hover:text-[var(--ink-2)] disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors"}>{d === "ok" ? "已复制" : d === "fail" ? "失败" : "复制"}</button>}</div>}{a !== null && <LoadError compact message={a} onRetry={retry} />}{a === null && o && <DataPanelSkeleton label={`正在读取内容${u != null ? `（${u}B）` : ""}`} columns={1} rows={4} />}{a === null && !o && i === null && <span className={"text-[12.5px] text-[var(--ink-3)]"}>{"—"}</span>}{a === null && !o && i !== null && <pre className={"text-[12px] leading-relaxed whitespace-pre-wrap break-all max-h-[45vh] overflow-auto bg-[var(--mute-bg)] rounded p-2 text-[var(--ink-2)]"}>{i}</pre>}</div>
 }
 function ConsoleLogsPanel({
     accountId: e,
@@ -442,11 +462,11 @@ function ConsoleLogsPanel({
                         ...r.filter,
                         [o.key]: d.target.value
                     })} className={"text-[12.5px] px-2 py-1 rounded border border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-2)] w-[160px]"} key={o.key} />
-            })}{<label className={"flex items-center gap-1 text-[12px] text-[var(--ink-3)] cursor-pointer"}>{<input type={"checkbox"} checked={r.auto} onChange={o => r.setAuto(o.target.checked)} />}{"自动刷新"}</label>}{<button type={"button"} onClick={() => void r.refresh()} disabled={r.loading} className={"text-[12px] px-2 py-1 rounded border border-[var(--rule)] text-[var(--ink-2)] hover:bg-[var(--mute-bg)] disabled:opacity-50"}>{"刷新"}</button>}{<span className={"text-[12px] text-[var(--ink-3)] tabular-nums"}>{r.items.length}{" 条"}</span>}</div>}{r.error && <div className={"text-[12.5px] text-[var(--err)] shrink-0"}>{r.error}</div>}{<div className={"grid grid-cols-2 gap-3 flex-1 min-h-0"}>{<div ref={s} onScroll={i} className={"min-h-0 overflow-auto rounded border border-[var(--rule)]"}>{r.loading && r.items.length === 0 && <div className={"p-3 text-[12.5px] text-[var(--ink-3)]"}>{"载入中…"}</div>}{!r.loading && r.items.length === 0 && <div className={"p-3 text-[12.5px] text-[var(--ink-3)] whitespace-pre-line"}>{r.module.empty}</div>}{r.items.map(o => {
+            })}{<label className={"flex items-center gap-1 text-[12px] text-[var(--ink-3)] cursor-pointer"}>{<input type={"checkbox"} checked={r.auto} onChange={o => r.setAuto(o.target.checked)} />}{"自动刷新"}</label>}{<button type={"button"} onClick={() => void r.refresh()} disabled={r.loading} className={"text-[12px] px-2 py-1 rounded border border-[var(--rule)] text-[var(--ink-2)] hover:bg-[var(--mute-bg)] disabled:opacity-50"}>{"刷新"}</button>}{<span className={"text-[12px] text-[var(--ink-3)] tabular-nums"}>{r.items.length}{" 条"}</span>}</div>}{r.error && <LoadError compact message={r.error} onRetry={() => void r.retry()} retrying={r.loading || r.loadingDetail} />}{<div className={"grid grid-cols-2 gap-3 flex-1 min-h-0"}>{<div ref={s} onScroll={i} className={"min-h-0 overflow-auto rounded border border-[var(--rule)]"}>{r.loading && r.items.length === 0 && <DataPanelSkeleton label="正在加载容器日志" rows={8} columns={3} />}{!r.loading && !r.error && r.items.length === 0 && <div className={"p-3 text-[12.5px] text-[var(--ink-3)] whitespace-pre-line"}>{r.module.empty}</div>}{r.items.map(o => {
                     const u = logRecordId(o),
                         d = r.selectedId === u;
                     return <button type={"button"} onClick={() => r.select(u)} className={`w-full text-left px-2 py-1.5 flex items-center gap-2 text-[12.5px] border-b border-[var(--rule)] transition-colors ${d?"bg-[var(--surface-2)]":"hover:bg-[var(--mute-bg)]"}`} key={u}>{<span className={"text-[var(--ink-3)] tabular-nums shrink-0"}>{logTimeLabel(o.time)}</span>}{<LogRowSummary mode={r.mode} row={o} />}</button>
-                })}{r.loadingMore && <div className={"p-2 text-[12.5px] text-[var(--ink-3)]"}>{"载入更多…"}</div>}{r.exhausted && r.items.length > 0 && <div className={"p-2 text-[12px] text-[var(--ink-3)] text-center"}>{"— 到底了 —"}</div>}</div>}{<div className={"min-h-0 overflow-auto rounded border border-[var(--rule)] p-2"}>{r.selectedId === null && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"选一条看详情"}</div>}{r.loadingDetail && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"载入中…"}</div>}{!r.loadingDetail && r.detail && a.map(([o, u]) => <LogField accountId={e} session={t} name={o} value={u} key={`${r.selectedId}:${o}`} />)}</div>}</div>}</div>
+                })}{r.loadingMore && <div className={"p-2 text-[12.5px] text-[var(--ink-3)]"}>{"载入更多…"}</div>}{r.exhausted && r.items.length > 0 && <div className={"p-2 text-[12px] text-[var(--ink-3)] text-center"}>{"— 到底了 —"}</div>}</div>}{<div className={"min-h-0 overflow-auto rounded border border-[var(--rule)] p-2"}>{r.selectedId === null && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"选一条看详情"}</div>}{r.loadingDetail && <DataPanelSkeleton label="正在加载容器日志详情" rows={4} columns={1} formFields={2} />}{!r.loadingDetail && r.detail && a.map(([o, u]) => <LogField accountId={e} session={t} name={o} value={u} key={`${r.selectedId}:${o}`} />)}</div>}</div>}</div>
 }
 function TerminalPanel({
     accountId: e,
@@ -466,6 +486,7 @@ function TerminalPanel({
     return p.useEffect(() => {
         const _ = s.current;
         if (!_) return;
+        d('connecting'); m(null);
         const b = new yZ({
                 convertEol: !1,
                 cursorBlink: r === "pty",
@@ -562,7 +583,7 @@ function TerminalPanel({
         }
     }, [e, t, r, x]), <div className={"flex flex-col gap-2 flex-1 min-h-0"}>{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"w-[6px] h-[6px] rounded-full shrink-0"} style={{
                     background: u === "open" ? "var(--ok)" : u === "connecting" ? "var(--warn)" : "var(--err)"
-                }} />}{<span className={"text-[12px] text-[var(--ink-3)]"}>{CONNECTION_LABELS[u]}</span>}{u !== "open" && <button type={"button"} onClick={B} className={"text-[12px] px-2 py-[2px] rounded border border-[var(--rule)] text-[var(--ink-2)] hover:bg-[var(--mute-bg)]"}>{"重连"}</button>}</div>}{h && <div className={"text-[12.5px] text-[var(--err)] leading-relaxed shrink-0"}>{h}</div>}{<div className={"relative flex-1 min-h-0 rounded border border-[var(--rule)] overflow-hidden bg-[#0b0d10]"}>{<div ref={s} className={"absolute inset-0"} />}</div>}</div>
+                }} />}{<span className={"text-[12px] text-[var(--ink-3)]"}>{CONNECTION_LABELS[u]}</span>}{u !== "open" && <button type={"button"} onClick={B} className={"text-[12px] px-2 py-[2px] rounded border border-[var(--rule)] text-[var(--ink-2)] hover:bg-[var(--mute-bg)]"}>{"重连"}</button>}</div>}{h && <div className={"text-[12.5px] text-[var(--err)] leading-relaxed shrink-0"}>{h}</div>}{<div className={"relative flex-1 min-h-0 rounded border border-[var(--rule)] overflow-hidden bg-[#0b0d10]"}>{<div ref={s} className={"absolute inset-0"} />}{u === "connecting" && <SkeletonRegion label="正在连接容器终端" className="absolute inset-0 pointer-events-none space-y-3 bg-[#0b0d10] p-4"><SkeletonText width="45%" /><Skeleton className="h-3 w-2/3 cg-skeleton-inset" /><Skeleton className="h-3 w-1/2 cg-skeleton-inset" /></SkeletonRegion>}</div>}</div>
 }
 function SessionCard({
     session: e,
@@ -579,19 +600,24 @@ function SessionCard({
 function DockerConsole({
     accountId: e
 }:DockerConsoleProps) {
+    const sessionGeneration = p.useRef(0);
     const [t, r] = p.useState<ConsoleTab>("sessions"), [s, i] = p.useState<ConsoleSessionRecord[]|null>(null), [a, o] = p.useState<string|null>(null), [u, d] = p.useState(!1), [h, m] = p.useState<string|null>(null), x = p.useCallback(async () => {
+        const generation = sessionGeneration.current;
+        m(null);
         try {
             const b = (await qV(e)).sessions ?? [];
+            if (generation !== sessionGeneration.current) return;
             i(b), m(null), o(y => {
                 var j, k;
                 return y && b.some(D => D.gatewaySessionId === y) ? y : ((j = b.find(D => D.ready)) == null ? void 0 : j.gatewaySessionId) ?? ((k = b[0]) == null ? void 0 : k.gatewaySessionId) ?? null
             })
         } catch (_) {
-            i([]), m(_ instanceof Error ? _.message : String(_))
+            if (generation === sessionGeneration.current) m(_ instanceof Error ? _.message : String(_))
         }
     }, [e]);
     p.useEffect(() => {
-        x()
+        sessionGeneration.current += 1; i(null); o(null); void x();
+        return () => { sessionGeneration.current += 1; };
     }, [x]), p.useEffect(() => {
         if (t !== "sessions" || u) return;
         const _ = setInterval(() => {
@@ -616,7 +642,7 @@ ${j}`)) {
             }
         }, [e, x]),
         B = (s == null ? void 0 : s.filter(_ => _.ready)) ?? [];
-    return <div className={"flex h-full min-h-0 flex-col"}>{<div className={"flex items-center justify-between pb-3 shrink-0"}>{<div className={"text-[12.5px] text-[var(--ink-2)]"}>{"容器控制台"}</div>}{<div className={"flex gap-1"}>{CONSOLE_TABS.map(_ => <button type={"button"} onClick={() => r(_.value)} className={`text-[12px] px-2 py-1 rounded border transition-colors ${t===_.value?"border-[var(--ink)] bg-[var(--ink)] text-[var(--bg)]":"border-[var(--rule)] text-[var(--ink-3)] hover:bg-[var(--mute-bg)]"}`} key={_.value}>{_.label}</button>)}</div>}</div>}{h && <div className={"text-[12.5px] text-[var(--err)] mb-2 leading-relaxed shrink-0"}>{h}{<div className={"text-[var(--ink-3)] mt-1"}>{"若提示 docker_console_unavailable：容器尚未创建，或部署未开"}{<span className={"font-mono"}>{" CLAUDE_DOCKER_CONSOLE_ENABLED"}</span>}{"（改这个开关需重建容器）。"}</div>}</div>}{s !== null && s.length === 0 && !h && <div className={"text-[12.5px] text-[var(--ink-3)] shrink-0"}>{"该账号当前没有容器会话。"}</div>}{t === "sessions" && <div className={"flex-1 min-h-0 overflow-auto"}>{s == null ? void 0 : s.map(_ => <SessionCard session={_} busy={u} onRestart={() => void g("restart", _)} onRemove={() => void g("remove", _)} key={_.gatewaySessionId} />)}</div>}{t !== "sessions" && <div className={"flex flex-1 min-h-0 flex-col"}>{B.length > 1 && <div className={"flex items-center gap-2 mb-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"会话"}</span>}{<select value={a ?? ""} onChange={_ => o(_.target.value)} className={"text-[12.5px] px-2 py-1 rounded border border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-2)]"}>{B.map(_ => <option value={_.gatewaySessionId} key={_.gatewaySessionId}>{"#"}{_.index}{" · "}{shortSessionId(_.gatewaySessionId)}</option>)}</select>}</div>}{a === null || B.length === 0 ? <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"没有就绪的会话可连接。"}</div> : t === "logs" ? <ConsoleLogsPanel accountId={e} session={a} /> : <Fragment>{t === "pty" && <div className={"text-[12px] text-[var(--warn)] mb-2 leading-relaxed shrink-0"}>{"终端是对容器内 claude 进程的**完全交互控制**；REPL 可在其中执行任意 JS。 操作会被记入审计日志。"}</div>}{<TerminalPanel accountId={e} session={a} kind={t === "pty" ? "pty" : "repl"} />}</Fragment>}</div>}</div>
+    return <div className={"flex h-full min-h-0 flex-col"}>{<div className={"flex items-center justify-between pb-3 shrink-0"}>{<div className={"text-[12.5px] text-[var(--ink-2)]"}>{"容器控制台"}</div>}{<div className={"flex gap-1"}>{CONSOLE_TABS.map(_ => <button type={"button"} onClick={() => r(_.value)} className={`text-[12px] px-2 py-1 rounded border transition-colors ${t===_.value?"border-[var(--ink)] bg-[var(--ink)] text-[var(--bg)]":"border-[var(--rule)] text-[var(--ink-3)] hover:bg-[var(--mute-bg)]"}`} key={_.value}>{_.label}</button>)}</div>}</div>}{h && <div className={"text-[12.5px] text-[var(--err)] mb-2 leading-relaxed shrink-0"}><LoadError compact message={h} onRetry={() => void x()} />{<div className={"text-[var(--ink-3)] mt-1"}>{"若提示 docker_console_unavailable：容器尚未创建，或部署未开"}{<span className={"font-mono"}>{" CLAUDE_DOCKER_CONSOLE_ENABLED"}</span>}{"（改这个开关需重建容器）。"}</div>}</div>}{s !== null && s.length === 0 && !h && <div className={"text-[12.5px] text-[var(--ink-3)] shrink-0"}>{"该账号当前没有容器会话。"}</div>}{s === null && !h && <DataPanelSkeleton label="正在加载容器会话" columns={3} rows={5} />}{t === "sessions" && <div className={"flex-1 min-h-0 overflow-auto"}>{s == null ? void 0 : s.map(_ => <SessionCard session={_} busy={u} onRestart={() => void g("restart", _)} onRemove={() => void g("remove", _)} key={_.gatewaySessionId} />)}</div>}{t !== "sessions" && s !== null && <div className={"flex flex-1 min-h-0 flex-col"}>{B.length > 1 && <div className={"flex items-center gap-2 mb-2 shrink-0"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{"会话"}</span>}{<select value={a ?? ""} onChange={_ => o(_.target.value)} className={"text-[12.5px] px-2 py-1 rounded border border-[var(--rule)] bg-[var(--surface)] text-[var(--ink-2)]"}>{B.map(_ => <option value={_.gatewaySessionId} key={_.gatewaySessionId}>{"#"}{_.index}{" · "}{shortSessionId(_.gatewaySessionId)}</option>)}</select>}</div>}{a === null || B.length === 0 ? <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"没有就绪的会话可连接。"}</div> : t === "logs" ? <ConsoleLogsPanel accountId={e} session={a} /> : <Fragment>{t === "pty" && <div className={"text-[12px] text-[var(--warn)] mb-2 leading-relaxed shrink-0"}>{"终端是对容器内 claude 进程的**完全交互控制**；REPL 可在其中执行任意 JS。 操作会被记入审计日志。"}</div>}{<TerminalPanel accountId={e} session={a} kind={t === "pty" ? "pty" : "repl"} />}</Fragment>}</div>}</div>
 }
 return {DockerConsole,SessionCard,TerminalPanel,ConsoleLogsPanel,LogField,LogRowSummary,useConsoleLogs,useLogField};
 }

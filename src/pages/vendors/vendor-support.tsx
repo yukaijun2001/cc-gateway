@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {SkeletonForm, SkeletonRegion} from '../../components/skeleton.tsx';
 import type {VendorRecord,VendorQuery,VendorPolicyManage,VendorToast,VendorCreationCounts} from './vendor-types.ts';
 import type {AccountModelUsageData} from '../accounts/account-display-types.ts';
 export function createVendorSupport({my,nj}:{my(role?:string):string;nj:Record<string,string>}){
@@ -286,7 +287,7 @@ function _B({
 }
 
 function yB() {
-    return <div className={"rounded-[8px] border border-dashed border-[var(--rule)] px-3 py-4 text-center text-[12.5px] text-[var(--ink-3)]"}>{"加载中…"}</div>
+    return <SkeletonRegion label="加载可选配置" className="rounded-[8px] border border-dashed border-[var(--rule)] px-3 py-4"><SkeletonForm fields={3} /></SkeletonRegion>
 }
 
 function bB({

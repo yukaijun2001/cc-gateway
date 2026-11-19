@@ -1,4 +1,6 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { AuditRecord, AuditFilter } from './audit-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
@@ -221,8 +223,12 @@ function BP(e: unknown) {
     }
 }
 function vne() {
-    const [e, t] = p.useState<AuditFilter>(Qv), [r, s] = p.useState<AuditFilter>(Qv), [i, a] = p.useState<AuditRecord[]>([]), [o, u] = p.useState(0), [d, h] = p.useState(0), [m, x] = p.useState(!1), [g, B] = p.useState<string | null>(null), [_, b] = p.useState<AuditRecord | null>(null), y = p.useMemo(() => JSON.stringify(r), [r]);
+    const requestSequence = p.useRef(0), requestActive = p.useRef(false), appendActive = p.useRef(false);
+    const [e, t] = p.useState<AuditFilter>(Qv), [r, s] = p.useState<AuditFilter>(Qv), [i, a] = p.useState<AuditRecord[]>([]), [o, u] = p.useState(0), [d, h] = p.useState(0), [m, x] = p.useState(!0), [g, B] = p.useState<string | null>(null), [_, b] = p.useState<AuditRecord | null>(null), y = p.useMemo(() => JSON.stringify(r), [r]);
+    const [loaded, setLoaded] = p.useState(false);
     async function j(N: number, S: boolean) {
+        const sequence = ++requestSequence.current;
+        requestActive.current = true; appendActive.current = !S;
         x(!0), B(null);
         try {
             const E = new URLSearchParams;
@@ -232,16 +238,28 @@ function vne() {
             const A = gne(r.until);
             A && E.set("until", A);
             const z = await monitoringResources.audit(E.toString());
-            u(z.total), h(N + z.items.length), a(S ? z.items : [...i, ...z.items])
+            if (sequence !== requestSequence.current) return;
+            u(z.total), h(N + z.items.length), a(S ? z.items : [...i, ...z.items]), setLoaded(true)
         } catch (E) {
-            B(E instanceof Error ? E.message : "加载失败")
+            if (sequence === requestSequence.current) B(E instanceof Error ? E.message : "加载失败")
         } finally {
-            x(!1)
+            if (sequence === requestSequence.current) { requestActive.current = false; appendActive.current = false; x(!1); }
         }
     }
     p.useEffect(() => {
         j(0, !0)
     }, [y]);
+    const cachedQuery = new URLSearchParams({limit:String(mne),offset:'0'});
+    if (r.actor.trim()) cachedQuery.set('actor',r.actor.trim());
+    if (r.action) cachedQuery.set('action',r.action);
+    if (r.resource_type) cachedQuery.set('resource_type',r.resource_type);
+    if (xne(r.since)) cachedQuery.set('since',xne(r.since));
+    if (gne(r.until)) cachedQuery.set('until',gne(r.until));
+    useConsoleHydration([`/admin/audit?${cachedQuery}`], ([value]) => {
+        if (requestActive.current || appendActive.current || d > mne) return;
+        const result = value as {items:AuditRecord[];total:number}; a(result.items); u(result.total); h(result.items.length); setLoaded(true); x(false);
+    });
+    useConsoleRefresh(() => !requestActive.current && d <= mne ? j(0,true) : undefined);
     const k = () => {
             s({
                 ...e
@@ -282,6 +300,7 @@ function vne() {
             className: "whitespace-nowrap text-[12.5px] text-[var(--ink-3)]",
             render: N => N.ip ?? "-"
         }];
+    if (!loaded) return <div className="max-w-[1300px] mx-auto p-6 space-y-5"><header><h1 className="text-[24px] font-semibold">审计日志</h1></header>{g && !m ? <LoadError message={g} onRetry={() => void j(0, true)} /> : <DataPanelSkeleton label="正在加载审计日志" columns={6} rows={8} />}</div>;
     return <div className={"max-w-[1300px] mx-auto p-6 space-y-5"}>{<header>{<h1 className={"text-[24px] font-semibold text-[var(--ink)]"}>{"审计日志"}</h1>}{<p className={"mt-1 text-[14px] text-[var(--ink-3)]"}>{"管理员操作全量记录（操作人 / 动作 / 资源 / 时间窗）。"}</p>}</header>}{<div className={"flex gap-6"}>{<aside className={"w-[260px] shrink-0 self-start sticky top-4 border border-[var(--rule)] bg-[var(--surface)] p-4 space-y-4 text-[13px] max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl shadow-[var(--shadow-xs)]"}>{<h3 className={"text-[12px] text-[var(--ink-3)]"}>{"过滤条件"}</h3>}{<FieldLabel label={"操作人"}>{<ConsoleInput value={e.actor} onChange={N => t({
                             ...e,
                             actor: N.target.value

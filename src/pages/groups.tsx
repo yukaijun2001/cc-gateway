@@ -8,24 +8,33 @@ import { ConsoleBadge, ConsoleTable, FieldLabel, ConsoleInput } from '../compone
 import type { ConsoleColumn } from '../components/console-controls.tsx';
 import { ConsoleModal } from '../components/console-overlays.tsx';
 import { GroupBadge, groupColors } from '../components/group-badge.tsx';
+import { LoadError } from '../components/skeleton.tsx';
+import { useConsoleHydration, useConsoleRefresh } from '../api/use-console-read.ts';
 
 interface GroupToastValue {message: string; tone: 'ok' | 'err'}
 
 export function GroupsPage() {
+    const [loaded, setLoaded] = p.useState(false);
+    const [loadError, setLoadError] = p.useState<string | null>(null);
     const [e, t] = p.useState<GroupRecord[]>([]), [r, s] = p.useState(!0), [i, a] = p.useState<GroupToastValue | null>(null), [o, u] = p.useState(() => new Set<string>), [d, h] = p.useState(!1), [m, x] = p.useState<GroupRecord | null>(null), [g, B] = p.useState(""), [_, b] = p.useState(""), [y, j] = p.useState("1.000"), [k, D] = p.useState(""), [O, N] = p.useState(""), [S, E] = p.useState(!1), [M, A] = p.useState<GroupRecord | null>(null), [z, G] = p.useState(!1), R = p.useCallback(async () => {
+        s(true); setLoadError(null);
         try {
             const W = await groupResources.list();
-            t(Array.isArray(W == null ? void 0 : W.items) ? W.items! : [])
+            t(Array.isArray(W == null ? void 0 : W.items) ? W.items! : []); setLoaded(true)
         } catch (W) {
             a({
                 message: W instanceof Error ? W.message : "加载失败",
                 tone: "err"
-            }), t([])
+            }), setLoadError(W instanceof Error ? W.message : "加载失败")
+        } finally {
+            s(false)
         }
     }, []);
     p.useEffect(() => {
         R().finally(() => s(!1))
     }, [R]);
+    useConsoleHydration(['/admin/groups'], ([value]) => { t((value as { items?: GroupRecord[] }).items ?? []); setLoaded(true); s(false); });
+    useConsoleRefresh(R);
     const K = () => {
             x(null), B(""), b(""), j("1.000"), D(""), N(""), h(!0)
         },
@@ -193,6 +202,7 @@ export function GroupsPage() {
         }];
     return n.jsxs("div", {
         className: "max-w-[1040px] mx-auto space-y-6",
+        "aria-busy": r,
         children: [n.jsx(GroupToast, {
             toast: i,
             onClose: () => a(null)
@@ -212,14 +222,14 @@ export function GroupsPage() {
                 onClick: K,
                 children: "新建组"
             })]
-        }), r ? n.jsx("div", {
-            className: "text-[14px] text-[var(--mute)]",
-            children: "Loading…"
-        }) : n.jsx("div", {
+        }), loadError && e.length > 0 && n.jsx(LoadError, { message: loadError, onRetry: () => void R(), compact: true }), n.jsx("div", {
             className: "border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]",
             children: n.jsx(ConsoleTable, {
                 rows: e,
                 columns: V,
+                loading: r && !loaded,
+                error: loadError,
+                onRetry: () => void R(),
                 emptyLabel: "暂无账号组。"
             })
         }), n.jsx(ConsoleModal, {

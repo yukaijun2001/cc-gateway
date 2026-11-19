@@ -1,5 +1,6 @@
 import type { ComponentProps, CSSProperties, Key, ReactNode } from 'react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { LoadError, SkeletonRegion, SkeletonTableRows } from './skeleton.tsx';
 
 export interface SegmentedOption<T extends Key> { value: T; label: ReactNode }
 export interface SegmentedControlProps<T extends Key> {
@@ -78,8 +79,25 @@ export interface ConsoleTableProps<Row extends ConsoleTableRow> {
   onRowClick?(row: Row): void;
   emptyLabel?: ReactNode;
   density?: string;
+  /** First load: real headers over skeleton rows. Ignored once rows exist (refreshes keep the old rows). */
+  loading?: boolean;
+  skeletonRows?: number;
+  /** Height of a loaded row when cells wrap to several lines, so the skeleton reserves the same space. */
+  skeletonRowHeight?: number;
+  /** Failure with nothing to show: error and retry replace the skeleton. */
+  error?: ReactNode;
+  onRetry?(): void;
 }
-export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRowClick, emptyLabel = 'No rows.', density = 'default' }: ConsoleTableProps<Row>) {
+export function ConsoleTable<Row extends ConsoleTableRow>({ rows, columns, onRowClick, emptyLabel = 'No rows.', density = 'default', loading = false, skeletonRows = 8, skeletonRowHeight, error, onRetry }: ConsoleTableProps<Row>) {
+  if (rows.length === 0 && loading) return <SkeletonRegion label="正在加载表格" className="w-full overflow-x-auto">
+    <table className="w-full border-collapse text-[13.5px]">
+      <thead><tr className="border-b border-[var(--rule)] bg-[var(--surface-2)] text-left text-[12.5px] font-medium text-[var(--ink-3)]">
+        {columns.map(column => <th key={column.key} className={`px-4 py-2.5 whitespace-nowrap ${column.className ?? ''}`} style={column.style}>{column.header}</th>)}
+      </tr></thead>
+      <tbody><SkeletonTableRows columns={columns.length} rows={skeletonRows} rowHeight={skeletonRowHeight} cellClassName={density === 'comfortable' ? 'px-4 py-4' : 'px-4 py-3'} /></tbody>
+    </table>
+  </SkeletonRegion>;
+  if (rows.length === 0 && error) return <LoadError className="m-3" message={error} onRetry={onRetry} />;
   if (rows.length === 0) return <div className="p-8 text-center text-[var(--ink-3)] text-[13.5px]">{emptyLabel}</div>;
   if (rows.length > 200) return <VirtualConsoleTable rows={rows} columns={columns} onRowClick={onRowClick} density={density} />;
   const padding = density === 'comfortable' ? 'px-4 py-4' : 'px-4 py-3';

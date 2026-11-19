@@ -158,7 +158,15 @@ git pull --ff-only origin baota
 
 `STORAGE_BACKEND=postgres` executes numbered SQL migrations from `server/src/db/migrations/` during initialization. Business entities use separate relational tables: users, groups, api_keys, oauth_accounts, oauth_credentials, model_pricing, usage_records, request_logs and settings. A failed migration prevents readiness; it is never reported as a successful empty database.
 
-Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际用途包括运行时指标快照（1 秒 TTL）和跨 Gateway 实例的认证限流计数。readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+Redis 启用密码认证和 AOF 持久化，使用 `redis-data` 卷；它不是业务状态的权威存储。当前实际用途包括账号池/账号详情/用量统计的共享聚合报表、运行时指标快照（1 秒 TTL）和跨 Gateway 实例的认证限流计数。readiness 会对 Redis 发起真实 PING。数据库/缓存不可用时不会返回健康的 readiness。
+
+账号报表使用既有 Redis 连接自动启用，无需新增环境变量或数据库迁移。默认运行后台快照：启动即预热，每2秒检查历史版本、每5秒更新滚动窗口；打开账号池/详情时先读取已完成的数字快照，不在用户请求中重新聚合历史。新账单提交后，旧统计可短暂先展示并标记“统计更新中”，后台更新后通过 `/api/admin/oauth-accounts/events` SSE 通知页面静默读取新数据。统计时间会展示在页面上。实时状态、归属和权限仍逐次读取，不从数字快照继承。
+
+展示快照与严格短缓存使用不同键：`claude-console:account-snapshot:v1:` 保存最多5分钟、同统计日的最后成功快照，`claude-console:account-report:v2:` 保留原有按历史revision失效的1秒精确缓存。冷启动尚无快照、快照跨日/超过5分钟或历史数据不能安全投影时，回到原精确查询路径。缓存键隔离数据库实例、schema、账号/用户范围、时间窗口和时区，只保存数字统计，不存凭据、账号资料、权限结果或完整请求内容。
+
+报表新鲜度为采集时刻起 1 秒，Redis 命中不重新续期；计算本身已超过有效期的结果不会写入共享缓存。单份报表超过 2MiB 时也不写入。Redis 报表读/写各最多等待 100ms，故障后退避 5 秒并回到 PostgreSQL。该回退仅限统计报表，不改变认证限流在 Redis 故障时返回503的现有规则，也不让 readiness 把故障报告为健康。
+
+SSE沿用已登录会话，凭据放请求头/同源Cookie，不放URL；只发送版本与采集时间，不发送任何账号数据。默认15秒心跳并重新验证会话/权限/授权状态；页面隐藏时断开、恢复时重连，最后一个页面订阅卸载后释放连接。Nginx现有管理API代理已关闭缓冲，保留SSE心跳即可，不需要开放新端口或更换中间件。
 
 | 卷 | 内容 |
 | --- | --- |

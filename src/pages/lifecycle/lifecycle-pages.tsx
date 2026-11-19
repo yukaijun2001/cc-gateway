@@ -1,4 +1,6 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import {Fragment} from 'react';
 import {useFeatures} from '../../store/preserved-console.ts';
 import {ConsoleButton,ConsoleCheckbox} from '../../components/console-buttons.tsx';
@@ -10,6 +12,7 @@ const Bk=()=>useFeatures(s=>s.enabled);
 export function createLifecyclePages({Su}:LifecycleDependencies){
 const Components={Su};
 function $te() {
+    const hasLoadedMappings = p.useRef(false);
     const e = Bk(),
         [t, r] = p.useState<ModelMapping[]>([]),
         [s, i] = p.useState(!0),
@@ -23,20 +26,26 @@ function $te() {
         [D, O] = p.useState(""),
         [N, S] = p.useState(!1),
         [E, M] = p.useState<ModelMapping|null>(null),
+        [loadError, setLoadError] = p.useState<string|null>(null),
         A = p.useCallback(async () => {
+            if (!hasLoadedMappings.current) i(true);
+            setLoadError(null);
             try {
                 const I = await modelMappingsResources.list<{items?:ModelMapping[]}>();
-                r(I.items ?? [])
+                r(I.items ?? []); hasLoadedMappings.current = true
             } catch (I) {
+                setLoadError(I instanceof Error ? I.message : "加载模型映射失败");
                 o({
                     message: I instanceof Error ? I.message : "加载失败",
                     tone: "err"
                 })
-            }
+            } finally { i(false); }
         }, []);
     p.useEffect(() => {
         A().finally(() => i(!1))
     }, [A]);
+    useConsoleHydration(['/admin/claude-openai-model-mappings'], ([value]) => { r((value as {items?:ModelMapping[]}).items ?? []); hasLoadedMappings.current = true; i(false); });
+    useConsoleRefresh(A,e);
     const z = () => {
             d(null), g(""), _(""), y("medium"), k(!0), O(""), m(!0)
         },
@@ -101,10 +110,12 @@ function $te() {
             className: "text-right",
             render: (I:ModelMapping) => <div className={"flex justify-end gap-1.5"}>{<ConsoleButton size={"sm"} onClick={() => G(I)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"danger"} onClick={() => M(I)}>{"删除"}</ConsoleButton>}</div>
         }];
+    if (e && !t.length && (s || loadError)) return <div className="max-w-[1200px] mx-auto space-y-5"><h1 className="text-[26px] font-semibold">模型映射</h1>{loadError && !s ? <LoadError message={loadError} onRetry={() => void A()} /> : <DataPanelSkeleton label="正在加载模型映射" columns={5} rows={6} />}</div>;
     return e ? <div className={"max-w-[1040px] mx-auto space-y-6"}>{<MappingToast toast={a} onClose={() => o(null)} />}{<header className={"flex items-start justify-between gap-4"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"GPT模型映射"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"按下游 Claude 模型前缀最长匹配。OpenAI OAuth 账号转换为 Codex 上游模型和推理强度；OpenAI API Key 账号应用模型替换。"}</p>}</div>}{<ConsoleButton variant={"primary"} onClick={z}>{"新建映射"}</ConsoleButton>}</header>}{s ? <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div> : <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<ConsoleTable rows={t} columns={P} emptyLabel={"暂无模型映射。"} />}</div>}{<ConsoleModal open={h} title={u ? `编辑 ${u.source_model_pattern}` : "新建模型映射"} onClose={() => m(!1)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => m(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={N} onClick={R}>{N ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<FieldLabel label={"Claude 下游模型前缀"} hint={"例如 claude-sonnet-5；带日期的模型会按前缀匹配"}>{<ConsoleInput value={x} onChange={I => g(I.target.value)} placeholder={"claude-sonnet-5"} />}</FieldLabel>}{<FieldLabel label={"OpenAI 上游模型"}>{<ConsoleInput value={B} onChange={I => _(I.target.value)} placeholder={"gpt-5.6-terra"} />}</FieldLabel>}{<FieldLabel label={"Reasoning effort"}>{<select value={b} onChange={I => y(I.target.value)} className={"w-full h-9 px-3 rounded border bg-[var(--surface)] text-[14px] border-[var(--rule)]"}>{Ite.map(I => <option value={I} key={I}>{I}</option>)}</select>}</FieldLabel>}{<label className={"flex items-center gap-2 text-[14px]"}>{<input type={"checkbox"} checked={j} onChange={I => k(I.target.checked)} />}{" 启用此映射"}</label>}{D && <p className={"text-[13px] text-[var(--err)]"}>{D}</p>}</div>}</ConsoleModal>}{<ConsoleModal open={!!E} title={"删除模型映射"} onClose={() => M(null)} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => M(null)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"danger"} onClick={K}>{"删除"}</ConsoleButton>}</Fragment>}>{<p className={"text-[14px]"}>{"确定删除 "}{<code>{E == null ? void 0 : E.source_model_pattern}</code>}{" 的映射吗？"}</p>}</ConsoleModal>}</div> : <div className={"max-w-[1040px] mx-auto space-y-6"}>{<header>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"GPT模型映射"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"OpenAI 功能已关闭，上号和模型映射均不可用。"}</p>}</header>}</div>
 }
 
 function ene() {
+    const [appliedPreset, setAppliedPreset] = p.useState('7d');
     const e = p.useMemo(() => Qre(), []),
         [t, r] = p.useState("7d"),
         [s, i] = p.useState(e.from),
@@ -117,12 +128,14 @@ function ene() {
         [j, k] = p.useState<string|null>(null);
     p.useEffect(() => {
         const M = new AbortController;
-        return monitoringResources.lifecycle<LifecycleResponse>(u!, M.signal).then(A => g(A)).catch(A => {
+        return monitoringResources.lifecycle<LifecycleResponse>(u!, M.signal, appliedPreset).then(A => g(A)).catch(A => {
             A instanceof Error && A.name === "AbortError" || k(A instanceof Error ? A.message : "加载账号生命周期数据失败")
         }).finally(() => {
             M.signal.aborted || y(!1)
         }), () => M.abort()
     }, [u, h]);
+    useConsoleHydration(appliedPreset === 'custom' ? [] : [`/admin/account-lifecycle?range=${appliedPreset}`], ([value]) => { g(value as LifecycleResponse); y(false); });
+    useConsoleRefresh(() => m(value => value + 1));
     const D = p.useMemo(() => ((x == null ? void 0 : x.groups) ?? []).map(M => ({
             ...M,
             id: O6(M.group_id)
@@ -136,8 +149,9 @@ function ene() {
             k("请选择有效的开始和结束时间，且开始时间必须早于结束时间。");
             return
         }
-        y(!0), k(null), g(null), _(null), d(M), m(A => A + 1)
+        setAppliedPreset(t); y(!0), k(null), _(null), d(M), m(A => A + 1)
     }
+    if (!x) return <div className="max-w-[1280px] mx-auto space-y-6"><h1 className="text-[26px] font-semibold">账号生命周期</h1>{j && !b ? <LoadError message={j} onRetry={() => { y(true); k(null); m(value => value + 1); }} /> : <DataPanelSkeleton label="正在加载生命周期" cards={7} columns={6} rows={6} />}</div>;
     const E = [{
         key: "group",
         header: "分组",

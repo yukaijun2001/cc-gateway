@@ -11,7 +11,7 @@ import type { ResourceTransport, JsonValue, JsonObject, ResourceSegment } from '
 /** Monitoring endpoints; caller-owned DTO/query serialization is preserved. */
 export function createMonitoringApi({ requestJson }: ResourceTransport) {
   return {
-    lifecycle: <T=JsonValue>(range: { from: string; to: string }, signal: AbortSignal) => requestJson<T>(`/admin/account-lifecycle?${new URLSearchParams({ from: range.from, to: range.to }).toString()}`, { signal }),
+    lifecycle: <T=JsonValue>(range: { from: string; to: string }, signal: AbortSignal, preset?: string) => requestJson<T>(`/admin/account-lifecycle?${new URLSearchParams(preset && ['7d','30d'].includes(preset) ? {range:preset} : { from: range.from, to: range.to }).toString()}`, { signal }),
     overview: (query: ResourceSegment) => requestJson<AdminOverviewReport>(`/admin/overview?${query}`),
     requestLogs: (query: ResourceSegment) => requestJson<AdminRequestLogsResult>(`/admin/request-logs?${query}`),
     getRequestLogsByIdCreatedAtValue: (id1: ResourceSegment, query2: ResourceSegment) => requestJson<AdminRequestLog>(`/admin/request-logs/${id1}?created_at=${query2}`),

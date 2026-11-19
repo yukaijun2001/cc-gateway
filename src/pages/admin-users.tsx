@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useConsoleHydration, useConsoleRefresh } from '../api/use-console-read.ts';
 import type { ComponentType, ReactNode } from 'react';
 import { clientResources, groupResources, userResources } from '../api/resources.ts';
 import type { ClientRecord } from '../api/clients.ts';
@@ -6,6 +7,7 @@ import type { GroupRecord } from '../api/groups.ts';
 import type { UserRecord } from '../api/users.ts';
 import { ConsoleButton } from '../components/console-buttons.tsx';
 import { ConsoleBadge, ConsoleInput, ConsoleSelect, ConsoleToolbar, FieldLabel } from '../components/console-controls.tsx';
+import { LoadError, Skeleton, SkeletonText } from '../components/skeleton.tsx';
 
 export const USERS_PAGE_SIZE = 50;
 export interface UserWithClients extends UserRecord { clients?: ClientRecord[] | null }
@@ -209,42 +211,64 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
   }
 
   function UsersPage() {
+    const requestSequence = useRef(0);
     const [users, setUsers] = useState<UserWithClients[]>([]);
     const [groups, setGroups] = useState<GroupRecord[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState(false);
     const [toast, setToast] = useState<UserToast | null>(null);
     const reload = useCallback(async () => {
-      setLoading(true);
+      const sequence = ++requestSequence.current;
+      setLoading(true); setLoadError(null);
       try {
         const query = new URLSearchParams({ expand: 'clients', page: String(page), limit: String(USERS_PAGE_SIZE) });
         if (search.trim()) query.set('search', search.trim());
         const [response, availableGroups] = await Promise.all([userResources.list(query.toString()), groupResources.list()]);
-        setUsers((response.users ?? []) as UserWithClients[]); setTotal(response.total ?? 0); setGroups(availableGroups.items ?? []);
+        if (sequence !== requestSequence.current) return;
+        setUsers((response.users ?? []) as UserWithClients[]); setTotal(response.total ?? 0); setGroups(availableGroups.items ?? []); setLoaded(true);
       } catch (error) {
-        setToast({ message: error instanceof Error ? error.message : '加载失败', tone: 'err' }); setUsers([]);
-      } finally { setLoading(false); }
+        if (sequence === requestSequence.current) setLoadError(error instanceof Error ? error.message : '加载失败');
+      } finally { if (sequence === requestSequence.current) setLoading(false); }
     }, [page, search]);
-    useEffect(() => { reload(); }, [reload]);
+    useEffect(() => { reload(); return () => { requestSequence.current++; }; }, [reload]);
+    const hydrationQuery = new URLSearchParams({ expand: 'clients', page: String(page), limit: String(USERS_PAGE_SIZE) });
+    if (search.trim()) hydrationQuery.set('search', search.trim());
+    useConsoleHydration([`/admin/users?${hydrationQuery}`, '/admin/groups'], ([usersValue, groupsValue]) => {
+      const value = usersValue as {users?: UserWithClients[]; total?: number};
+      setUsers(value.users ?? []); setTotal(value.total ?? 0); setGroups((groupsValue as {items?: GroupRecord[]}).items ?? []); setLoaded(true); setLoading(false);
+    });
+    useConsoleRefresh(reload);
     useEffect(() => { setPage(1); }, [search]);
     const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
     return <div className="max-w-[1200px] mx-auto space-y-6">
       <header>
         <h1 className="text-[26px] font-semibold tracking-tight">用户与客户端</h1>
-        <p className="text-[14px] text-[var(--mute)] mt-1">{'管理账号状态、角色与 client 分组 · 共 '}{total}{' 个用户'}</p>
+        <p className="text-[14px] text-[var(--mute)] mt-1">{'管理账号状态、角色与 client 分组 · 共 '}{loaded ? total : <SkeletonText width="2em" />}{' 个用户'}</p>
       </header>
       <ConsoleToolbar><FieldLabel label="搜索"><ConsoleInput value={search} onChange={event => setSearch(event.target.value)} placeholder="邮箱或用户名…" className="w-[240px]" /></FieldLabel></ConsoleToolbar>
+      {/* With rows on screen the failed refresh is reported above them; an empty table shows it in place. */}
+      {loadError && users.length > 0 && <LoadError compact title="刷新失败" message={loadError} onRetry={() => void reload()} retrying={loading} />}
       <div className="border border-[var(--rule)] rounded-2xl bg-[var(--surface)] shadow-[var(--shadow-xs)] overflow-x-auto">
-        <table className="w-full border-collapse text-[13.5px] min-w-[760px]">
+        <table aria-busy={loading} className="w-full border-collapse text-[13.5px] min-w-[760px]">
           <thead><tr className="border-b border-[var(--rule)] bg-[var(--surface-2)] text-left text-[12.5px] font-medium text-[var(--ink-3)]">
             <th className="px-4 py-2.5">邮箱</th><th className="px-4 py-2.5">用户名</th><th className="px-4 py-2.5">角色</th><th className="px-4 py-2.5">状态</th><th className="px-4 py-2.5">Clients</th><th className="pl-4 pr-5 py-2.5 text-right">操作</th>
           </tr></thead>
           <tbody>
             {users.map(user => <UserClientRow key={user.id} user={user} groups={groups} onChange={reload} onError={message => setToast({ message, tone: 'err' })} />)}
-            {users.length === 0 && !loading && <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--ink-3)]">没有用户。</td></tr>}
-            {users.length === 0 && loading && <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--ink-3)]">加载中…</td></tr>}
+            {users.length === 0 && !loading && !loadError && <tr><td colSpan={6} className="px-3 py-8 text-center text-[var(--ink-3)]">没有用户。</td></tr>}
+            {users.length === 0 && !loading && loadError && <tr><td colSpan={6} className="p-3"><LoadError title="用户列表加载失败" message={loadError} onRetry={() => void reload()} /></td></tr>}
+            {users.length === 0 && loading && Array.from({ length: 8 }, (_, row) => <tr key={row} aria-hidden="true" className="border-b border-[var(--rule)] last:border-b-0">
+              <td className="px-4 py-3"><SkeletonText width={`${10 + (row * 3) % 6}em`} /></td>
+              <td className="px-4 py-3"><SkeletonText width={`${5 + (row * 2) % 4}em`} /></td>
+              <td className="px-4 py-3"><Skeleton className="h-6 w-14 rounded-full" /></td>
+              <td className="px-4 py-3"><Skeleton className="h-6 w-12 rounded-full" /></td>
+              <td className="px-4 py-3"><SkeletonText width="1.2em" /></td>
+              <td className="pl-4 pr-5 py-3"><div className="flex gap-1.5 justify-end">{[12, 12, 12].map((width, index) => <Skeleton key={index} className="h-8 rounded-[9px]" style={{ width: width * 4 }} />)}</div></td>
+            </tr>)}
           </tbody>
         </table>
       </div>

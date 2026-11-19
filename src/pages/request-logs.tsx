@@ -1,4 +1,5 @@
 import * as p from 'react';
+import { LoadError, SkeletonRegion, SkeletonTableRows } from '../components/skeleton.tsx';
 import * as n from 'react/jsx-runtime';
 import type { ChangeEvent, ReactNode } from 'react';
 import { clientResources } from '../api/resources.ts';
@@ -7,6 +8,8 @@ import { ConsoleToolbar, FieldLabel, ConsoleSelect, ConsoleBadge } from '../comp
 import { ConsoleButton, ConsoleToggle } from '../components/console-buttons.tsx';
 import type { RequestLog, LogCursor } from './request-log-types.ts';
 import { mergeRequestLogPage } from './request-log-pagination.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../api/use-console-read.ts';
+import type {RequestLogResult} from './request-log-types.ts';
 
 export function RequestLogsPage() {
     const [loadError, setLoadError] = p.useState<string | null>(null);
@@ -55,6 +58,14 @@ export function RequestLogsPage() {
         t([]); s(null); B({}); firstAddedId.current = null; void _(!0);
         return () => { activeRequest.current?.abort(); activeRequest.current = null; };
     }, [o, d]);
+    const firstQuery = new URLSearchParams({limit:'50'});
+    if (o) firstQuery.set('client_id',o);
+    if (d) firstQuery.set('blocked','true');
+    useConsoleHydration([`/me/logs?${firstQuery}`], ([value]) => {
+        if (activeRequest.current || e.length > 50) return;
+        const page = mergeRequestLogPage([], value as RequestLogResult, null); t(page.items); s(page.cursor); a(false);
+    });
+    useConsoleRefresh(() => !activeRequest.current && e.length <= 50 ? _(true) : undefined);
     p.useLayoutEffect(() => {
         if (!firstAddedId.current) return;
         firstAddedRow.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
@@ -96,9 +107,14 @@ export function RequestLogsPage() {
                 checked: d,
                 onChange: (y: ChangeEvent<HTMLInputElement>) => h(y.target.checked)
             })]
-        }), e.length === 0 ? n.jsx("div", {
+        }), e.length === 0 ? i ? <SkeletonRegion label="正在加载请求日志" className="overflow-x-auto">
+            <table className="w-full border-collapse text-[13px]">
+                <thead><tr className="border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]">{['', '时间', '客户端', '模型', '状态', '延迟', '首 token', 'Token 用量', '流式'].map((header, index) => <th key={index} className={`px-3 py-2 ${index === 0 ? 'w-6' : ''} ${index >= 5 && index <= 7 ? 'text-right' : ''}`}>{header}</th>)}</tr></thead>
+                <tbody><SkeletonTableRows columns={9} rows={10} cellClassName="px-3 py-2.5" widths={['0.6em', '9em', '6em', '9em', '3em', '3em', '3em', '5em', '2em']} /></tbody>
+            </table>
+        </SkeletonRegion> : loadError ? <LoadError className="m-3" title="请求日志加载失败" message={loadError} onRetry={() => void _(!0)} /> : n.jsx("div", {
             className: "p-6 text-center text-[var(--ink-3)] text-[13px]",
-            children: i ? "加载中…" : loadError ? "日志尚未加载成功。" : "没有日志。"
+            children: "没有日志。"
         }) : n.jsxs("table", {
             id: tableId,
             'aria-busy': i,
@@ -194,10 +210,10 @@ export function RequestLogsPage() {
             <p role="status" aria-atomic="true" className="text-[13px] text-[var(--ink-3)]">
                 {pageMessage && `${pageMessage} · `}已加载 {e.length} 条{e.length > 0 && !r && !i && !loadError ? ' · 已全部加载' : ''}
             </p>
-            {loadError && <div role="alert" className="rounded border border-[var(--err)] p-3 text-[13px] text-[var(--err)]">{loadError}</div>}
+            {loadError && e.length > 0 && <div role="alert" className="rounded border border-[var(--err)] p-3 text-[13px] text-[var(--err)]">{loadError}</div>}
             <div className="flex items-center justify-center gap-2">
                 {i && <progress aria-label="正在加载请求日志" className="h-1 w-24" />}
-                {(r || loadError) && <ConsoleButton type="button" variant="ghost" disabled={i} aria-controls={tableId} aria-busy={i} onClick={() => void _(e.length === 0)}>
+                {(r || (loadError && e.length > 0)) && <ConsoleButton type="button" variant="ghost" disabled={i} aria-controls={tableId} aria-busy={i} onClick={() => void _(e.length === 0)}>
                     {i ? '加载中…' : loadError ? '重试加载' : '加载更多'}
                 </ConsoleButton>}
                 {loadError && e.length > 0 && <ConsoleButton type="button" variant="ghost" disabled={i} onClick={() => void _(!0)}>重新加载</ConsoleButton>}

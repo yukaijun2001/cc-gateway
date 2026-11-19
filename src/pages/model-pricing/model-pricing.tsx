@@ -1,5 +1,6 @@
 import * as p from 'react';
 import {Fragment} from 'react';
+import {LoadError, SkeletonText} from '../../components/skeleton.tsx';
 import {invoicesResources} from '../../api/extended-resources.ts';
 import {ConsoleButton,ConsoleToggle,ConsoleCheckbox} from '../../components/console-buttons.tsx';
 import {ConsoleBadge,FieldLabel,ConsoleInput,ConsoleSelect} from '../../components/console-controls.tsx';
@@ -8,13 +9,22 @@ import {ConsoleTable} from '../../components/console-controls.tsx';
 import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import type {ModelPricing,ModelPricingDraft,BillingFailure,ModelPricingDependencies} from './model-pricing-types.ts';
 import {KT,S6,WT} from './model-pricing-helpers.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createModelPricingPage({At}: ModelPricingDependencies) {
 function ModelPricingPage() {
+    const [loaded, setLoaded] = p.useState(false);
+    const [failuresLoading, setFailuresLoading] = p.useState(false), [failuresError, setFailuresError] = p.useState("");
+    const loadFailures = p.useCallback(async () => {
+        setFailuresLoading(true); setFailuresError("");
+        try { const result = await invoicesResources.listBillingEvaluationFailures<{failures: BillingFailure[]}>(); D(result.failures.map(row => ({...row, id: row.trace_id}))); }
+        catch (cause) { setFailuresError(cause instanceof Error ? cause.message : "加载待核对计费失败"); }
+        finally { setFailuresLoading(false); }
+    }, []);
     const [e, t] = p.useState<ModelPricing[]>([]), [r, s] = p.useState(!0), [i, a] = p.useState<string | null>(null), [o, u] = p.useState<ModelPricing | null>(null), [d, h] = p.useState(!1), [m, x] = p.useState(WT), [g, B] = p.useState(!1), [_, b] = p.useState('{"p":100000,"c":1000,"len":100000,"cr":0,"cc":0,"cc1h":0}'), [y, j] = p.useState(""), [k, D] = p.useState<BillingFailure[] | null>(null), O = p.useCallback(async () => {
         s(!0), a(null);
         try {
             const P = await invoicesResources.listModelPricing<{model_pricing?: ModelPricing[]}>();
-            t(P.model_pricing ?? [])
+            t(P.model_pricing ?? []); setLoaded(true)
         } catch (P) {
             a((P as {message?: string} | null)?.message ?? "加载失败")
         } finally {
@@ -24,6 +34,8 @@ function ModelPricingPage() {
     p.useEffect(() => {
         O()
     }, [O]);
+    useConsoleHydration(['/admin/invoices/model-pricing'], ([value]) => { t((value as {model_pricing?:ModelPricing[]}).model_pricing ?? []); setLoaded(true); s(false); });
+    useConsoleRefresh(O);
 
     function N() {
         u(null), h(!0), x(WT)
@@ -185,17 +197,7 @@ function ModelPricingPage() {
         header: "",
         render: P => <div className={"flex items-center gap-1 whitespace-nowrap"}>{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => S(P)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} className={"text-[var(--err)]"} disabled={P.source === "license"} title={P.source === "license" ? "授权中心发布的费率，请在价格中心停用" : void 0} onClick={() => z(P)}>{"删除"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 条定价记录"}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={async () => {
-                        try {
-                            const P = await invoicesResources.listBillingEvaluationFailures<{failures: BillingFailure[]}>();
-                            D(P.failures.map(I => ({
-                                ...I,
-                                id: I.trace_id
-                            })))
-                        } catch (P) {
-                            await At.alert((P as {message?: string} | null)?.message ?? "加载待核对计费失败")
-                        }
-                    }}>{"待核对计费"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={N}>{"新建定价"}</ConsoleButton>}</div>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{r ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={K} emptyLabel={"暂无定价。"} />}</div>}{<ConsoleModal open={k !== null} onClose={() => D(null)} title={"待核对计费（最近 100 条）"} size={"lg"}>{<p className={"mb-3 text-xs"}>{"这些请求的费用尚未最终结算。请根据请求用量、预扣金额和原规则核对；修正规则不会自动再次扣费。"}</p>}{<ConsoleTable rows={k ?? []} columns={[{
+    return <div className={"space-y-3"} aria-busy={r}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{r && !loaded ? <SkeletonText width="3em" /> : i && e.length === 0 ? "—" : e.length}{" 条定价记录"}</div>}{<div className={"flex gap-2"}>{<ConsoleButton size={"sm"} onClick={() => { D([]); void loadFailures(); }}>{"待核对计费"}</ConsoleButton>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={N}>{"新建定价"}</ConsoleButton>}</div>}</div>}{i && e.length > 0 && <LoadError message={i} onRetry={() => void O()} compact />}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{<ConsoleTable rows={e} columns={K} loading={r && !loaded} error={i} onRetry={() => void O()} emptyLabel={"暂无定价。"} />}</div>}{<ConsoleModal open={k !== null} onClose={() => D(null)} title={"待核对计费（最近 100 条）"} size={"lg"}>{<p className={"mb-3 text-xs"}>{"这些请求的费用尚未最终结算。请根据请求用量、预扣金额和原规则核对；修正规则不会自动再次扣费。"}</p>}{<ConsoleTable rows={k ?? []} loading={failuresLoading} error={failuresError} onRetry={() => void loadFailures()} columns={[{
                     key: "trace_id",
                     header: "请求",
                     render: P => <span className={"font-mono text-xs"}>{P.trace_id}</span>

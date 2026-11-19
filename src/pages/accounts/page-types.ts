@@ -5,15 +5,18 @@ import type { GroupRecord } from '../../api/groups.ts';
 import type { ResourceTransport, JsonObject, JsonValue } from '../../api/resource-transport.ts';
 import type { AccountModelUsageData } from './account-display-types.ts';
 import type { ConsoleUser } from '../../store/console-state.ts';
+import type { AccountModelUsageResult } from '../../components/console-widgets.tsx';
 import type { AccountRow, AccountSort, AccountPolicy } from './account-types.ts';
+import type { AccountReportMetadata } from '../../api/account-report-types.ts';
+import type { AccountDetailsProps } from './account-details-types.ts';
 export type { AccountPolicy } from './account-types.ts';
 export interface AccountUsageWindows { [window: string]: number | string | null | undefined }
 export interface AccountRecord extends AccountRow { provider: string; health_status: string; oauth_credential_kind?: string | null; options?: AccountRequestOptions; max_sessions: number; max_retries: number; weight?: number; max_daily_cost?: number; req_24h: number; ok_24h: number; limited_24h: number; recovery_attempts?: number; usage_windows?: AccountUsageWindows; recent_request?: { is_root?: boolean; request_family?: string; shape_profile?: string; operation_id?: string; method?: string; streaming?: boolean; path?: string } | null; stats: AccountRow['stats'] & { errors?: number; cooldown_remaining_seconds: number; disguise?: { learned?: boolean; tools_count?: number } } }
 export interface AccountOwner { id?: string; username?: string; email?: string | null; status?: string; vendor_role?: string; parent_vendor_name?: string | null }
 export interface AccountListSummary { rpm: number; daily_cost: number; concurrent: number; available_accounts: number; cooldown_accounts: number; total_rows: number }
 export interface AccountPagination { page: number; page_size: number; total_rows: number; total_pages: number; from: number; to: number }
-export interface AccountListResponse { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean }
-export interface AccountTodaySummary { total_cost?: number; total_cost_7d?: number; total_cost_30d?: number; avg_multiplier?: number; cache_hit_rate_upstream?: number; cache_hit_rate_client?: number; report_stale?: boolean; report_generated_at?: string | null }
+export interface AccountListResponse extends AccountReportMetadata { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean; model_usage?: AccountModelUsageResult }
+export interface AccountTodaySummary extends AccountReportMetadata { total_cost?: number; total_cost_7d?: number; total_cost_30d?: number; avg_multiplier?: number; cache_hit_rate_upstream?: number; cache_hit_rate_client?: number }
 export interface ScopedSummary { scope: string; value: AccountTodaySummary }
 export interface ScopedLoading { scope: string; loading: boolean; error: string | null }
 export interface AccountPoolSummary { can_view_pool_accounts?: boolean; global: { rpm: number; concurrent: number }; pool: { available_accounts: number }; own: { available_accounts: number } }
@@ -35,10 +38,10 @@ export interface AccountPageComponents {
   da: ComponentType<{label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: string; onClick?(): void; title?: string}>;
   dx: ComponentType<{usage?: ModelUsage | null; generatedAt?: string | null; loading: boolean; error?: string | null; message?: string | null; scopeLabel: string; onRefresh(): void}>;
   $B: ComponentType<{'aria-label'?: string; value: string; onChange(value: string): void; emptyLabel: string; searchPlaceholder: string; options: OwnerOption[]}>;
-  Tee: ComponentType<{row: AccountRecord; modelUsage?: ModelUsage; modelUsageGeneratedAt?: string | null; groups: GroupRecord[]; onOpen(): void; onReauthorize?: () => void; selectable: boolean; selected: boolean; onSelect(value: boolean): void; accountPolicyVisible: boolean}>;
+  Tee: ComponentType<{row: AccountRecord; modelUsage?: ModelUsage; modelUsageGeneratedAt?: string | null; modelUsageLoading?: boolean; usageLoading?: boolean; groups: GroupRecord[]; onOpen(): void; onReauthorize?: () => void; selectable: boolean; selected: boolean; onSelect(value: boolean): void; accountPolicyVisible: boolean}>;
   r6: ComponentType<{open: boolean; accountId: string; accountName: string; provider: string; credentialKind: string | null; inferenceBackend: string; onClose(): void; onSuccess(): void}>;
   JF: ComponentType<{accounts: ArchiveAccount[]; mode: string; busy: boolean; onClose(): void; onConfirm(value: boolean): Promise<void>}>;
-  GZ: ComponentType<{accountId: string | null; readOnly: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend: boolean; groupSelectionRequired: boolean}>;
+  GZ: ComponentType<AccountDetailsProps>;
   fee: ComponentType<{open: boolean; onClose(): void; onSuccess(): void; groups: GroupRecord[]; canSwitchBackend: boolean; groupSelectionRequired: boolean; vendorLimitedPolicy: boolean; accountPolicyVisible: boolean; accountPolicyEditable: boolean}>;
   $4: ComponentType<{enabled: boolean; rules: string; onChange(enabled: boolean, rules: string): void}>;
   Aee: ComponentType<{open: boolean; selectedRows: AccountRecord[]; authKind: string; backend: string; provider: string; policy: AccountPolicy; options: AccountOptions; busy: boolean; onPolicyChange(value: AccountPolicy): void; onOptionsChange(value: AccountOptions): void; onClose(): void; onSave(): void; groups: GroupRecord[]; groupOverride: boolean; groupIds: string[]; groupSelectionRequired: boolean; groupError: string; vendorLimited: boolean; onGroupOverrideChange(value: boolean): void; onToggleGroup(value: string): void}>;
@@ -53,7 +56,7 @@ export interface AccountsPageDependencies {
  Xp: number; See(): string; kee(): string[]; Qr: AccountPolicy; xy: string; La: AccountOptions; i6: string; a6: string; l6: string[];
  Bee(input: {pending: boolean; lastStartedAt: number; now: number}): boolean; Eee: number;
  fV(value: unknown, fallback: number): number;
- W4(ids: string[], owner: string, enabled: boolean, revision: number): ModelUsageSummary;
+ W4(ids: string[], owner: string, enabled: boolean, revision: number, seed?: {key: string; value: AccountModelUsageResult}): ModelUsageSummary;
  uV(rows: AccountRecord[], options: {query: string; statusFilter: string; recoveryWindow: string; fableRecoveryWindow: string}): AccountRecord[];
  pV(rows: AccountRecord[], sort: AccountSort): AccountRecord[];
  vV(rows: AccountRecord[], page: number, size: number): {rows: AccountRecord[]; page: number; pageSize: number; totalRows: number; totalPages: number; from: number; to: number};

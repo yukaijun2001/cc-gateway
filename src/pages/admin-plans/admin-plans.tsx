@@ -1,5 +1,6 @@
 import * as p from 'react';
 import {Fragment} from 'react';
+import {LoadError, SkeletonText} from '../../components/skeleton.tsx';
 import {plansResources} from '../../api/extended-resources.ts';
 import {userResources} from '../../api/resources.ts';
 import type {UserRecord} from '../../api/users.ts';
@@ -9,13 +10,15 @@ import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import {ConsoleModal} from '../../components/console-overlays.tsx';
 import {qT,qv,Kv,Wv,Vte,Xte} from './admin-plans-helpers.ts';
 import type {AdminPlan,AdminSubscription,BalanceDraft,SubscriptionGrant,AdminPlansDependencies} from './admin-plans-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createAdminPlansPages({At,Components}: AdminPlansDependencies) {
 function AdminPlansPage() {
+    const [loaded, setLoaded] = p.useState(false);
     const [e, t] = p.useState<AdminPlan[]>([]), [r, s] = p.useState(!0), [i, a] = p.useState<string | null>(null), [o, u] = p.useState<AdminPlan | null>(null), [d, h] = p.useState(!1), [m, x] = p.useState(qT), [g, B] = p.useState(!1), _ = p.useCallback(async () => {
         s(!0), a(null);
         try {
             const S = await plansResources.list<AdminPlan[]>();
-            t(Array.isArray(S) ? S : [])
+            t(Array.isArray(S) ? S : []); setLoaded(true)
         } catch (S) {
             a((S as {message?: string} | null)?.message ?? "加载失败")
         } finally {
@@ -25,6 +28,8 @@ function AdminPlansPage() {
     p.useEffect(() => {
         _()
     }, [_]);
+    useConsoleHydration(['/admin/plans'], ([value]) => { t(Array.isArray(value) ? value as AdminPlan[] : []); setLoaded(true); s(false); });
+    useConsoleRefresh(_);
 
     function b() {
         u(null), h(!0), x(qT)
@@ -155,7 +160,7 @@ function AdminPlansPage() {
         header: "",
         render: S => <div className={"flex gap-1"}>{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => y(S)}>{"编辑"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => O(S)}>{S.enabled ? "停用" : "启用"}</ConsoleButton>}{<ConsoleButton size={"sm"} variant={"ghost"} onClick={() => D(S)}>{"删除"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个套餐"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={b}>{"新建套餐"}</ConsoleButton>}</div>}{i && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{i}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{r ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={N} emptyLabel={"暂无套餐。"} />}</div>}{<ConsoleModal open={o !== null || d} onClose={j} title={o ? `编辑 ${o.name}` : "新建套餐"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={j}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.name} onClick={k}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput value={m.name} onChange={S => x({
+    return <div className={"space-y-3"} aria-busy={r}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{r && !loaded ? <SkeletonText width="3em" /> : i && e.length === 0 ? "—" : e.length}{" 个套餐"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={b}>{"新建套餐"}</ConsoleButton>}</div>}{i && e.length > 0 && <LoadError message={i} onRetry={() => void _()} compact />}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{<ConsoleTable rows={e} columns={N} loading={r && !loaded} error={i} onRetry={() => void _()} emptyLabel={"暂无套餐。"} />}</div>}{<ConsoleModal open={o !== null || d} onClose={j} title={o ? `编辑 ${o.name}` : "新建套餐"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={j}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={g || !m.name} onClick={k}>{g ? "保存中…" : "保存"}</ConsoleButton>}</Fragment>}>{<div className={"grid grid-cols-2 gap-3"}>{<FieldLabel label={"名称"}>{<ConsoleInput value={m.name} onChange={S => x({
                             ...m,
                             name: S.target.value
                         })} />}</FieldLabel>}{<FieldLabel label={"类型"}>{<ConsoleSelect value={m.type} onChange={S => x({
@@ -209,6 +214,7 @@ function AdminPlansPage() {
                         })} />}</div>}</div>}</ConsoleModal>}</div>
 }
 function AdminSubscriptionsPage() {
+    const [loaded, setLoaded] = p.useState(false);
     const [e, t] = p.useState<AdminSubscription[]>([]), [r, s] = p.useState<AdminPlan[]>([]), [i, a] = p.useState<UserRecord[]>([]), [o, u] = p.useState(!0), [d, h] = p.useState<string | null>(null), [m, x] = p.useState(!1), [g, B] = p.useState({
         user_id: "",
         plan_id: "",
@@ -218,7 +224,7 @@ function AdminSubscriptionsPage() {
         u(!0), h(null);
         try {
             const [E, M, A] = await Promise.all([plansResources.listSubscriptions<AdminSubscription[]>(), plansResources.list<AdminPlan[]>(), userResources.list("limit=200")]);
-            t(Array.isArray(E) ? E : []), s(Array.isArray(M) ? M : []), a(A.users ?? [])
+            t(Array.isArray(E) ? E : []), s(Array.isArray(M) ? M : []), a(A.users ?? []); setLoaded(true)
         } catch (E) {
             h((E as {message?: string} | null)?.message ?? "加载失败")
         } finally {
@@ -228,6 +234,8 @@ function AdminSubscriptionsPage() {
     p.useEffect(() => {
         k()
     }, [k]);
+    useConsoleHydration(['/admin/plans/subscriptions'], ([value]) => { t(Array.isArray(value) ? value as AdminSubscription[] : []); setLoaded(true); u(false); });
+    useConsoleRefresh(k);
     async function D() {
         if (!(!g.user_id || !g.plan_id)) {
             j(!0);
@@ -307,7 +315,7 @@ function AdminSubscriptionsPage() {
                     note: ""
                 })}>{"调余额"}</ConsoleButton>}{E.status === "active" && <ConsoleButton size={"sm"} variant={"ghost"} onClick={() => O(E)}>{"撤销"}</ConsoleButton>}</div>
     }];
-    return <div className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{e.length}{" 个活跃订阅"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} onClick={() => x(!0)}>{"手动授予"}</ConsoleButton>}</div>}{d && <div className={"border border-[var(--err)] text-[var(--err)] text-[13px] px-3 py-2 rounded"}>{d}</div>}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{o ? <div className={"p-6 text-center text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div> : <ConsoleTable rows={e} columns={S} emptyLabel={"暂无订阅。"} />}</div>}{<ConsoleModal open={m} onClose={() => x(!1)} title={"手动授予订阅"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => x(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={y || !g.user_id || !g.plan_id} onClick={D}>{y ? "处理中…" : "授予"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<FieldLabel label={"用户"}>{<ConsoleSelect value={g.user_id} onChange={E => B({
+    return <div className={"space-y-3"} aria-busy={o}>{<div className={"flex items-center justify-between"}>{<div className={"text-[13px] text-[var(--ink-3)]"}>{"共 "}{o && !loaded ? <SkeletonText width="3em" /> : d && e.length === 0 ? "—" : e.length}{" 个活跃订阅"}</div>}{<ConsoleButton variant={"primary"} size={"sm"} disabled={o || !!d} onClick={() => x(!0)}>{"手动授予"}</ConsoleButton>}</div>}{d && e.length > 0 && <LoadError message={d} onRetry={() => void k()} compact />}{<div className={"border border-[var(--rule)] rounded-[12px] overflow-hidden"}>{<ConsoleTable rows={e} columns={S} loading={o && !loaded} error={d} onRetry={() => void k()} emptyLabel={"暂无订阅。"} />}</div>}{<ConsoleModal open={m} onClose={() => x(!1)} title={"手动授予订阅"} footer={<Fragment>{<ConsoleButton variant={"ghost"} onClick={() => x(!1)}>{"取消"}</ConsoleButton>}{<ConsoleButton variant={"primary"} disabled={y || !g.user_id || !g.plan_id} onClick={D}>{y ? "处理中…" : "授予"}</ConsoleButton>}</Fragment>}>{<div className={"space-y-3"}>{<FieldLabel label={"用户"}>{<ConsoleSelect value={g.user_id} onChange={E => B({
                             ...g,
                             user_id: E.target.value
                         })}>{<option value={""}>{"选择…"}</option>}{i.map(E => <option value={E.id} key={E.id}>{E.username}{" ("}{E.email}{")"}</option>)}</ConsoleSelect>}</FieldLabel>}{<FieldLabel label={"套餐"}>{<ConsoleSelect value={g.plan_id} onChange={E => B({

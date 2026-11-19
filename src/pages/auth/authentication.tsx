@@ -8,6 +8,7 @@ import { resolveAuthMode } from './auth-mode.ts';
 import type { AuthMode } from './auth-mode.ts';
 import { consoleApi } from '../../api/client.ts';
 import { AuthProgress, AuthEmailIcon, AuthLoadingDot } from './auth-controls.tsx';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { OtpCapsule } from './otp-capsule.tsx';
 import { AuthScene, AuthCard, AuthBubbles, AuthGo, authActionClass, authPrimaryButtonClass, authInputClass, authErrorClass } from './auth-scene.tsx';
 export const defaultAuthSupportEmail = "Claude";
@@ -18,6 +19,8 @@ export async function loadAuthSupportEmail() {
     } catch {return "";}
 }
 export function AuthenticationPage() {
+    const [methodsError, setMethodsError] = p.useState<string | null>(null);
+    const [methodsRevision, setMethodsRevision] = p.useState(0);
     const e = useTranslation(),
         [t] = useSearchParams(),
         r = t.get("step"),
@@ -63,13 +66,16 @@ export function AuthenticationPage() {
         }, []);
     p.useEffect(() => {
         let pe = !0;
-        return re().catch(() => ["magic_code"]).then(ke => {
+        N(!1); setMethodsError(null);
+        return re().then(ke => {
             if (!pe) return;
             s === "magic" && ke.includes("magic_code") || s === "password-login" && ke.includes("password_login") || s === "password-register" && ke.includes("password_register") || (ke.includes("magic_code") ? u("magic") : ke.includes("password_login") ? u("password-login") : ke.includes("password_register") && u("password-register")), N(!0)
+        }).catch(cause => {
+            if (pe) setMethodsError(cause instanceof Error ? cause.message : '登录方式读取失败');
         }), () => {
             pe = !1
         }
-    }, [re, s]), p.useEffect(() => {
+    }, [re, s, methodsRevision]), p.useEffect(() => {
         let pe = !0;
         return loadAuthSupportEmail().then(ke => {
             pe && ke.trim() && K(ke.trim())
@@ -201,7 +207,7 @@ export function AuthenticationPage() {
         actions = <><button onClick={() => _e("/admin-login")} className={authActionClass} title={e("auth.adminLogin")}><svg width={"14"} height={"14"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"}><rect x={"4"} y={"10"} width={"16"} height={"11"} rx={"2.5"} /><path d={"M8 10V7a4 4 0 0 1 8 0v3"} /></svg>{e("auth.adminLogin")}</button><LocaleToggle className={authActionClass} /></>;
     if (twoFactor) return <AuthScene brand={R} actions={actions}><AuthCard error={M} busy={z} celebrateKey={twoFactorVerified ? "2fa-ok" : "2fa"} shakeOnError={!1}><div className={"auth-step space-y-5"}><div><h1 className={"text-[22px] font-semibold tracking-tight text-[var(--ink)] mb-1.5"}>{twoFactor.setup ? '绑定 Authenticator' : '二次验证'}</h1>{twoFactor.setup ? <p className={"text-[14px] text-[var(--ink-2)]"}>首次登录请扫描二维码，然后输入手机 Authenticator 显示的 6 位验证码。</p> : <p className={"text-[14px] text-[var(--ink-2)]"}>请输入 Authenticator 当前显示的 6 位验证码。</p>}</div>{twoFactor.setup && twoFactor.qr_code && <img src={twoFactor.qr_code} alt={"Authenticator 绑定二维码"} className={"w-[240px] h-[240px] mx-auto rounded-[12px] bg-white p-2"} />}{twoFactor.setup && twoFactor.secret && <p className={"text-[12px] font-mono break-all text-[var(--ink-3)]"}>手动密钥：{twoFactor.secret}</p>}<OtpCapsule onVerify={verifyTwoFactor} onAccepted={() => setTwoFactorVerified(!0)} onVerified={finishTwoFactor} onError={A} />{M && <p className={authErrorClass}>{M}</p>}<button type={"button"} disabled={z || twoFactorVerified} onClick={() => { setTwoFactor(null); A(''); }} className={"w-full text-[13px] text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors disabled:opacity-40"}>返回密码登录</button></div></AuthCard></AuthScene>;
     return <AuthScene brand={R} actions={actions} footer={e("brand.poweredBy")}><AuthCard error={M} busy={z} celebrateKey={o === "magic" && d !== "email" ? d : ""} shakeOnError={!(o === "magic" && d === "verify" && $)}><div className={"auth-step"} key={X}>
-        {!O && <div className={"text-[14px] text-[var(--ink-3)] text-center py-12"}><AuthBubbles label={e("common.loading")} /></div>}
+        {!O && (methodsError ? <LoadError message={methodsError} onRetry={() => setMethodsRevision(value => value + 1)} /> : <DataPanelSkeleton label={e("common.loading")} formFields={2} rows={0} />)}
         {O && mt.length === 0 && <div className={`${authErrorClass} p-4`}>{e("auth.noAuthMethods")}</div>}
         {O && mt.length > 0 && <Fragment>
             {mt.length > 1 && <div className={"grid gap-0.5 mb-7 p-[3px] bg-[var(--muted)] border border-[var(--rule)] rounded-full"} style={{ gridTemplateColumns: `repeat(${mt.length}, minmax(0, 1fr))` }}>{mt.map(pe => <button type={"button"} onClick={() => Ze(pe.mode)} className={`h-8 rounded-full text-[13px] transition-[color,background-color,box-shadow,transform] active:scale-95 ${o === pe.mode ? "bg-[var(--surface)] text-[var(--ink)] font-semibold shadow-[var(--shadow-sm)]" : "text-[var(--ink-3)] font-medium hover:text-[var(--ink)]"}`} key={pe.mode}>{pe.label}</button>)}</div>}

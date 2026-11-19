@@ -1,4 +1,6 @@
 import * as p from 'react';
+import {useConsoleHydration} from '../../api/use-console-read.ts';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import { licenseResources, systemResources } from '../../api/resources.ts';
 import { settingsResources, monitoringResources } from '../../api/extended-resources.ts';
@@ -20,6 +22,8 @@ export function createSystemPage(dependencies: SystemPageDependencies) {
 const { Components, AB, AP, Ane, DP, EP, Ene, Fne, Gne, Hne, IP, Ine, L6, LP, Lne, M6, Mne, NP, Nne, OP, PP, Pne, R6, Rne, SP, TB, TP, Tf, Tne, Une, Zv, a1, c1, cS, cu, dS, eB, fS, fp, fs, gp, hp, i1, kP, l1, mS, mp, o1, oS, ou, pp, s1, sf, uS, vx, xp, zne, $ne } = dependencies;
 function SystemPage() {
     var lt, Vt, Bs, rn, Ca, Ka, Xf;
+    const [settingsLoaded, setSettingsLoaded] = p.useState(false), [settingsLoading, setSettingsLoading] = p.useState(true), [settingsError, setSettingsError] = p.useState<string|null>(null);
+    const [workerLoading, setWorkerLoading] = p.useState(true), [workerError, setWorkerError] = p.useState<string|null>(null);
     const [licenseServerUrl, setLicenseServerUrl] = p.useState("");
     const [licenseWarning, setLicenseWarning] = p.useState<string | null>(null);
     const emptyLicenseConfig = { public_key: "", issuer: "", audience: "", server_url: "", api_key: "", clear_api_key: false, timeout_ms: "8000", clock_skew_sec: "60" };
@@ -78,6 +82,7 @@ function SystemPage() {
         return value == null || typeof value === "object" ? fallback : value
     }, configText = (row: SettingRecord | undefined, fallback: string | boolean) => String(configValue(row, fallback)), ra = p.useCallback(async () => {
         var fe, Ke;
+        setSettingsLoading(true); setSettingsError(null);
         try {
             const ut = await settingsResources.list(),
                 sn = ut.find(rr => rr.key === "cny_to_usd_rate"),
@@ -135,8 +140,9 @@ function SystemPage() {
             Zr(Ao), Nr(Ao);
             const ql = ut.find(rr => rr.key === "auth_enabled_methods"),
                 sm = DP(configText(ql, JSON.stringify(["magic_code"])));
-            jl(sm), Ri(sm), cs((ql == null ? void 0 : ql.updated_at) ?? null)
-        } catch {}
+            jl(sm), Ri(sm), cs((ql == null ? void 0 : ql.updated_at) ?? null), setSettingsLoaded(true)
+        } catch (cause) { setSettingsError(cause instanceof Error ? cause.message : '系统配置读取失败'); }
+        finally { setSettingsLoading(false); }
     }, []);
     p.useEffect(() => {
         ra()
@@ -460,6 +466,7 @@ function SystemPage() {
             Wt(!1)
         }
     }, qa = p.useCallback(async () => {
+        s(true); a(null);
         try {
             const fe = await monitoringResources.systemInfo();
             t(fe), a(null)
@@ -473,11 +480,12 @@ function SystemPage() {
         qa()
     }, [qa]);
     const tn = p.useCallback(async () => {
+        j(true); D(null);
         try {
             const fe = await monitoringResources.systemComponents();
             b(fe), D(null)
         } catch (fe) {
-            b(null), D(fe instanceof Error ? fe.message : "加载失败")
+            D(fe instanceof Error ? fe.message : "加载失败")
         } finally {
             j(!1)
         }
@@ -486,11 +494,12 @@ function SystemPage() {
         tn()
     }, [tn]);
     const na = p.useCallback(async () => {
+        E(true); A(null);
         try {
             const fe = licenseDto(await l9());
             N(fe), A(null), setLicenseServerUrl(current => current || (typeof fe.licenseServerUrl === "string" ? fe.licenseServerUrl : ""))
         } catch (fe) {
-            N(null), A(c1(fe))
+            A(c1(fe))
         } finally {
             E(!1)
         }
@@ -642,20 +651,21 @@ function SystemPage() {
             L(!1)
         }
     }, So = p.useCallback(async () => {
+        x(true); B(null);
         try {
             const fe = await systemResources.gateway();
             u(fe), B(null)
         } catch (fe) {
-            u(null), B(fe instanceof Error ? fe.message : "加载失败")
+            B(fe instanceof Error ? fe.message : "加载失败")
         } finally {
             x(!1)
         }
     }, []), Sl = p.useCallback(async () => {
+        setWorkerLoading(true); setWorkerError(null);
         try {
             h(await d9())
-        } catch {
-            h(null)
-        }
+        } catch (cause) { setWorkerError(cause instanceof Error ? cause.message : 'Gateway worker 配置读取失败'); }
+        finally { setWorkerLoading(false); }
     }, []);
     p.useEffect(() => {
         So(), Sl(), tn()
@@ -712,6 +722,29 @@ function SystemPage() {
             re(!1)
         }
     };
+    useConsoleHydration(['/admin/system/info', '/admin/system/components', '/admin/system/gateway', '/admin/system/gateway/workers'], ([info, components, gateway, workers]) => {
+        t(info as SystemRuntimeInfo); b(components as SystemComponents); u(gateway as GatewayConfiguration); h(workers as GatewayWorkers); s(false); j(false); x(false); setWorkerLoading(false);
+    });
+    const initialPending = !settingsLoaded || !e || !_ || !o || !O || !licenseConfig || !d;
+    const initialLoading = !settingsLoaded && settingsLoading || !e && r || !_ && y || !o && m || !O && S || !licenseConfig && licenseConfigLoading || !d && workerLoading;
+    const initialError = !settingsLoaded && settingsError || !e && i || !_ && k || !o && g || !O && M || !licenseConfig && licenseConfigError || !d && workerError;
+    if (initialPending && e && _ && o && d) return <div className="max-w-[1200px] mx-auto space-y-6">
+      <header><h1 className="text-[26px] font-semibold">系统</h1><p className="mt-1 text-[14px] text-[var(--mute)]">运行信息 · 授权状态 · 系统配置</p></header>
+      <section className="space-y-3"><h2 className="font-semibold text-[18px]">运行信息</h2><MetricGrid cols={5} items={[
+        { label: 'Version', value: licenseText(e.version) }, { label: 'Commit', value: e.commit?.slice(0, 8) || '—' },
+        { label: 'Node', value: licenseText(e.nodeVersion) }, { label: 'Uptime', value: $ne(e.uptimeSec) },
+        { label: 'Worker', value: String(d.workers ?? d.configuredWorkers ?? '—') },
+      ]} /></section>
+      <section className="space-y-3"><h2 className="font-semibold text-[18px]">运行组件</h2><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">{_.components.map(component =>
+        <div key={component.key} className="border border-[var(--rule)] p-3 bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)]">
+          <div className="flex items-center justify-between gap-3"><span>{component.label}</span><ConsoleBadge tone={Une(component.status)}>{zne(component.status)}</ConsoleBadge></div>
+          {component.latency_ms !== null && <div className="mt-2 text-[12.5px] text-[var(--ink-3)]">{component.latency_ms}ms</div>}
+          {(component.detail || component.error) && <div className="mt-2 text-[13px] break-all">{component.error || component.detail}</div>}
+        </div>)}</div></section>
+      {initialError && !initialLoading ? <LoadError title="系统配置加载失败" message={initialError} onRetry={() => void Promise.all([ra(), na(), readLicenseConfig()])} />
+        : <DataPanelSkeleton label="正在读取系统配置" cards={0} columns={0} rows={0} formFields={8} />}
+    </div>;
+    if (initialPending && !(e && _ && o && d)) return <div className="max-w-[1200px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold">系统</h1><p className="mt-1 text-[14px] text-[var(--mute)]">运行信息 · 授权状态 · 系统配置</p></header>{initialError && !initialLoading ? <LoadError title="系统信息加载失败" message={initialError} onRetry={() => void Promise.all([ra(), qa(), tn(), So(), Sl(), na(), readLicenseConfig()])} /> : <DataPanelSkeleton label="正在读取系统配置" cards={5} columns={4} rows={0} formFields={8} />}</div>;
     return <div className={"max-w-[1200px] mx-auto space-y-10"}>{<SystemToastView toast={Te} onClose={() => De(null)} />}{<header>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"系统"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"运行信息 · 授权状态 · 系统配置"}</p>}</header>}{<section className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"flex items-center gap-2"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"运行信息"}</h2>}{e && <ConsoleBadge tone={e.deployment === "gwbk" ? "warn" : "info"}>{e.deployment}</ConsoleBadge>}</div>}{<ConsoleButton variant={"primary"} disabled={H} onClick={qe}>{H ? "重载中…" : "重载配置"}</ConsoleButton>}</div>}{r && <div className={"text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div>}{i && <div className={"border border-[color-mix(in_oklab,var(--err)_18%,transparent)] bg-[var(--err-weak)] rounded-[10px] p-3 text-[13px] text-[var(--err)]"}>{i}</div>}{e && <MetricGrid cols={5} items={[{
                     label: "Version",
                     value: <span className={"text-[20px]"}>{licenseText(e.version)}</span>

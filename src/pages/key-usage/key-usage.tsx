@@ -1,5 +1,6 @@
 import * as p from 'react';
 import {Fragment} from 'react';
+import {ChartSkeleton, DataPanelSkeleton, LoadError, SkeletonRegion, SkeletonTableRows, SkeletonText} from '../../components/skeleton.tsx';
 import {useTranslation as yk} from '../../locale/locale.tsx';
 import {publicKeyUsageResources} from '../../api/public-key-usage.ts';
 import {ConsoleButton} from '../../components/console-buttons.tsx';
@@ -12,6 +13,10 @@ import {Jp,Dk,y4} from '../usage/usage-helpers.ts';
 import {j4,S4,bA,FK,$K,HK,UK,zK,GK,Zh,wA,qK,jA,KK,N4,Wr,sl,WK,JK,VK,YK} from './key-usage-helpers.ts';
 export function createKeyUsagePage({Components}: KeyUsageDependencies) {
 function KeyUsagePage() {
+    const [timelineLoaded, setTimelineLoaded] = p.useState(false), [detailsLoaded, setDetailsLoaded] = p.useState(false);
+    const timelineRequest = p.useRef(0), detailRequest = p.useRef(0);
+    const [timelineError, setTimelineError] = p.useState("");
+    const [detailError, setDetailError] = p.useState("");
     const e = yk(),
         [t, r] = p.useState(""),
         [s, i] = p.useState(!1),
@@ -39,6 +44,7 @@ function KeyUsagePage() {
         [We, _e] = p.useState(new Set<string>),
         [Te, De] = p.useState(!1);
     p.useEffect(() => () => {
+        timelineRequest.current += 1; detailRequest.current += 1;
         b.current && clearInterval(b.current)
     }, []), p.useEffect(() => {
         y.current = B
@@ -54,14 +60,14 @@ function KeyUsagePage() {
                 const rt = await Ne.json().catch(() => ({}));
                 Z($K(rt)), d(e("keyUsage.error429"))
             } else d(e("keyUsage.errorGeneric"))
-        }, Ue = async (Ne: p.FormEvent) => {
-            if (Ne.preventDefault(), !(a || B > 0)) {
+        }, Ue = async (Ne?: p.FormEvent) => {
+            if (Ne?.preventDefault(), !(a || B > 0)) {
                 d(""), m(null), o(!0);
                 try {
                     const rt = await publicKeyUsageResources.lookup({token: t});
                     if (rt.status === 200) {
                         const jt = await rt.json();
-                        m(jt), g(t)
+                        L(true); Re(true); setTimelineLoaded(false); setDetailsLoaded(false); W([]); re([]); setTimelineError(""); setDetailError(""); m(jt), g(t)
                     } else await le(rt)
                 } catch {
                     d(e("keyUsage.errorGeneric"))
@@ -71,7 +77,8 @@ function KeyUsagePage() {
             }
         }, Ze = p.useMemo(() => Dk(j), [j]), $e = $ ? R : "", Qe = $ ? P : "", Ct = p.useCallback(async () => {
             if (!x || y.current > 0) return;
-            L(!0);
+            const request = ++timelineRequest.current;
+            L(!0); setTimelineError("");
             const Ne = HK({
                 token: x,
                 range: Ze,
@@ -81,18 +88,20 @@ function KeyUsagePage() {
             });
             try {
                 const rt = await publicKeyUsageResources.timeline(Ne);
+                if (request !== timelineRequest.current) return;
                 if (rt.status === 200) {
                     const jt = await rt.json();
-                    W(jt.buckets ?? [])
-                } else W([]), await le(rt)
+                    if (request === timelineRequest.current) { W(jt.buckets ?? []); setTimelineLoaded(true); }
+                } else { await le(rt); setTimelineError(e("keyUsage.errorGeneric")); }
             } catch {
-                W([]), d(e("keyUsage.errorGeneric"))
+                if (request === timelineRequest.current) setTimelineError(e("keyUsage.errorGeneric"))
             } finally {
-                L(!1)
+                if (request === timelineRequest.current) L(!1)
             }
         }, [x, Ze, N, $e, Qe]), ve = p.useCallback(async (Ne: LogCursor | null) => {
             if (!x || y.current > 0) return;
-            Re(!0);
+            const request = ++detailRequest.current;
+            Re(!0); setDetailError("");
             const rt = UK({
                 token: x,
                 range: Ze,
@@ -103,14 +112,16 @@ function KeyUsagePage() {
             });
             try {
                 const jt = await publicKeyUsageResources.logs(rt);
+                if (request !== detailRequest.current) return;
                 if (jt.status === 200) {
                     const Yt = await jt.json();
-                    re(Bt => Ne ? [...Bt, ...Yt.items ?? []] : Yt.items ?? []), ye(Yt.cursor ?? null)
-                } else Ne || re([]), ye(null), await le(jt)
+                    if (request !== detailRequest.current) return;
+                    re(Bt => Ne ? [...Bt, ...Yt.items ?? []] : Yt.items ?? []), ye(Yt.cursor ?? null); setDetailsLoaded(true)
+                } else { await le(jt); setDetailError(e("keyUsage.errorGeneric")); }
             } catch {
-                Ne || re([]), ye(null), d(e("keyUsage.errorGeneric"))
+                if (request === detailRequest.current) setDetailError(e("keyUsage.errorGeneric"))
             } finally {
-                Re(!1)
+                if (request === detailRequest.current) Re(!1)
             }
         }, [x, Ze, N, $e, Qe]), dt = p.useCallback(async () => {
             if (!(!x || Te || y.current > 0)) {
@@ -225,6 +236,7 @@ function KeyUsagePage() {
     }
 
     function Cn() {
+        timelineRequest.current += 1; detailRequest.current += 1; setTimelineLoaded(false); setDetailsLoaded(false); setTimelineError(""); setDetailError("");
         g(""), m(null), r(""), d(""), W([]), re([]), ye(null), _e(new Set<string>), S(""), k("24h"), O("tokens");
         const Ne = Jp();
         A(Ne.start), G(Ne.end), K(Ne.start), I(Ne.end), Y(!0)
@@ -258,17 +270,17 @@ function KeyUsagePage() {
         },
         zt = a || B > 0 || t.length === 0,
         Wt = B > 0 ? `${e("keyUsage.query")} (${B})` : e(a ? "common.loading" : "keyUsage.query");
-    return !h || !x ? <div className={"min-h-screen flex items-center justify-center bg-[var(--canvas)] p-4 py-10"}>{<div className={"w-full max-w-xl px-7 py-9 sm:px-8 sm:py-10 bg-[var(--surface)] rounded-[20px] border border-[var(--rule)] shadow-[var(--shadow-sm)]"}>{<div className={"w-10 h-10 rounded-[11px] bg-[var(--ink)] shadow-[var(--shadow-sm)] flex items-center justify-center mb-6"}>{<svg width={"18"} height={"18"} viewBox={"0 0 24 24"} fill={"none"} stroke={"var(--bg)"} strokeWidth={"2.5"} strokeLinecap={"round"} strokeLinejoin={"round"}>{<path d={"M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"} />}</svg>}</div>}{<h1 className={"text-[20px] font-semibold tracking-tight text-[var(--ink)] mb-1"}>{e("keyUsage.title")}</h1>}{<p className={"text-[14px] text-[var(--ink-3)] mb-7"}>{e("keyUsage.subtitle")}</p>}{<form onSubmit={Ue} className={"flex flex-col gap-4"}>{<div className={"relative"}>{<input type={s ? "text" : "password"} autoFocus={!0} value={t} onChange={Ne => r(Ne.target.value.trim())} placeholder={e("keyUsage.tokenPlaceholder")} className={YK + " pr-16"} autoComplete={"off"} data-1p-ignore={!0} data-lpignore={"true"} data-bwignore={!0} data-form-type={"other"} />}{<button type={"button"} onClick={() => i(Ne => !Ne)} className={"absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"}>{e(s ? "keyUsage.hide" : "keyUsage.show")}</button>}</div>}{u && <p className={"text-[13.5px] text-[var(--err)] bg-[var(--err-weak)] border border-[color-mix(in_oklab,var(--err)_18%,transparent)] rounded-[10px] px-3 py-2"}>{u}</p>}{<button type={"submit"} disabled={zt} className={"w-full h-10 rounded-[10px] bg-[var(--primary)] text-[14px] font-semibold text-[var(--primary-foreground)] shadow-[var(--shadow-sm)] transition-[filter,opacity] hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"}>{Wt}</button>}</form>}</div>}</div> : <div className={"bg-background min-h-screen py-8 px-4"}>{<div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"sticky top-0 z-20 -mx-4 px-4 py-4 bg-background border-b border-[var(--rule)] flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{e("keyUsage.title")}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{e("keyUsage.subtitle")}</p>}</div>}{<div className={"flex items-center gap-3 flex-wrap"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.dashboardWindow")}</span>}{<SegmentedControl<UsageWindow> value={j} options={GK} onChange={ke} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.dashboardMetric")}</span>}{<SegmentedControl<UsageMetric> value={D} options={zK(e)} onChange={O} />}</div>}{<ConsoleButton variant={"default"} onClick={dt} disabled={Te || B > 0} title={e("keyUsage.refresh")}>{<svg width={"14"} height={"14"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"} className={Te ? "animate-spin" : ""}>{<path d={"M21 12a9 9 0 1 1-2.64-6.36"} />}{<polyline points={"21 3 21 9 15 9"} />}</svg>}{e("keyUsage.refresh")}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={Cn}>{e("keyUsage.backToLookup")}</ConsoleButton>}</div>}</header>}{u && <p className={"text-[13.5px] text-[var(--err)] bg-[var(--err-weak)] border border-[color-mix(in_oklab,var(--err)_18%,transparent)] rounded-[10px] px-3 py-2"}>{u}</p>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] px-4 py-3 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between"}>{<span className={"text-[14px] font-semibold text-[var(--ink)]"}>{h.client.name}</span>}{<span className={"text-[13px] text-[var(--ink-3)]"}>{e("keyUsage.status")}{": "}{h.client.status}</span>}</div>}{<div className={"text-[13px] text-[var(--ink-3)] mt-1"}>{e("keyUsage.createdAt")}{": "}{new Date(h.client.created_at!).toLocaleString()}</div>}</div>}{<div className={"grid grid-cols-1 sm:grid-cols-3 gap-3"}>{Hr.map(({
+    return !h || !x ? <div className={"min-h-screen flex items-center justify-center bg-[var(--canvas)] p-4 py-10"}>{<div className={"w-full max-w-xl px-7 py-9 sm:px-8 sm:py-10 bg-[var(--surface)] rounded-[20px] border border-[var(--rule)] shadow-[var(--shadow-sm)]"}>{<div className={"w-10 h-10 rounded-[11px] bg-[var(--ink)] shadow-[var(--shadow-sm)] flex items-center justify-center mb-6"}>{<svg width={"18"} height={"18"} viewBox={"0 0 24 24"} fill={"none"} stroke={"var(--bg)"} strokeWidth={"2.5"} strokeLinecap={"round"} strokeLinejoin={"round"}>{<path d={"M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"} />}</svg>}</div>}{<h1 className={"text-[20px] font-semibold tracking-tight text-[var(--ink)] mb-1"}>{e("keyUsage.title")}</h1>}{<p className={"text-[14px] text-[var(--ink-3)] mb-7"}>{e("keyUsage.subtitle")}</p>}{<form onSubmit={Ue} className={"flex flex-col gap-4"}>{<div className={"relative"}>{<input type={s ? "text" : "password"} autoFocus={!0} value={t} onChange={Ne => r(Ne.target.value.trim())} placeholder={e("keyUsage.tokenPlaceholder")} className={YK + " pr-16"} autoComplete={"off"} data-1p-ignore={!0} data-lpignore={"true"} data-bwignore={!0} data-form-type={"other"} />}{<button type={"button"} onClick={() => i(Ne => !Ne)} className={"absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"}>{e(s ? "keyUsage.hide" : "keyUsage.show")}</button>}</div>}{u && <LoadError message={u} onRetry={() => void Ue()} retrying={a} compact />}{<button type={"submit"} disabled={zt} className={"w-full h-10 rounded-[10px] bg-[var(--primary)] text-[14px] font-semibold text-[var(--primary-foreground)] shadow-[var(--shadow-sm)] transition-[filter,opacity] hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"}>{Wt}</button>}</form>}{a && <DataPanelSkeleton label="查询 Key 用量" cards={3} chartHeight={180} rows={0} />}</div>}</div> : <div className={"bg-background min-h-screen py-8 px-4"}>{<div className={"max-w-[1280px] mx-auto space-y-6"} aria-busy={X || Me || Te}>{<header className={"sticky top-0 z-20 -mx-4 px-4 py-4 bg-background border-b border-[var(--rule)] flex items-start justify-between gap-4 flex-wrap"}>{<div>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{e("keyUsage.title")}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{e("keyUsage.subtitle")}</p>}</div>}{<div className={"flex items-center gap-3 flex-wrap"}>{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.dashboardWindow")}</span>}{<SegmentedControl<UsageWindow> value={j} options={GK} onChange={ke} />}</div>}{<div className={"flex items-center gap-2"}>{<span className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.dashboardMetric")}</span>}{<SegmentedControl<UsageMetric> value={D} options={zK(e)} onChange={O} />}</div>}{<ConsoleButton variant={"default"} onClick={dt} disabled={Te || B > 0} title={e("keyUsage.refresh")}>{<svg width={"14"} height={"14"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"2"} strokeLinecap={"round"} strokeLinejoin={"round"} className={Te ? "animate-spin" : ""}>{<path d={"M21 12a9 9 0 1 1-2.64-6.36"} />}{<polyline points={"21 3 21 9 15 9"} />}</svg>}{e("keyUsage.refresh")}</ConsoleButton>}{<ConsoleButton variant={"ghost"} onClick={Cn}>{e("keyUsage.backToLookup")}</ConsoleButton>}</div>}</header>}{u && <LoadError message={u} onRetry={() => void dt()} retrying={Te} compact />}{<div className={"border border-[var(--rule)] bg-[var(--surface)] px-4 py-3 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between"}>{<span className={"text-[14px] font-semibold text-[var(--ink)]"}>{h.client.name}</span>}{<span className={"text-[13px] text-[var(--ink-3)]"}>{e("keyUsage.status")}{": "}{h.client.status}</span>}</div>}{<div className={"text-[13px] text-[var(--ink-3)] mt-1"}>{e("keyUsage.createdAt")}{": "}{new Date(h.client.created_at!).toLocaleString()}</div>}</div>}{<div className={"grid grid-cols-1 sm:grid-cols-3 gap-3"}>{Hr.map(({
                     key: Ne,
                     label: rt
                 }) => {
                     const jt = h.windows[Ne];
                     return <div className={"border border-[var(--rule)] bg-[var(--surface)] px-4 py-3 rounded-2xl shadow-[var(--shadow-xs)]"} key={Ne}>{<div className={"text-[14px] font-semibold text-[var(--ink)] mb-2"}>{rt}</div>}{<dl className={"flex flex-col gap-1.5 text-[13px]"}>{<div className={"flex items-center justify-between"}>{<dt className={"text-[var(--ink-3)]"}>{e("keyUsage.requests")}</dt>}{<dd className={"text-[var(--ink)] tabular-nums"}>{bA(jt.requests)}</dd>}</div>}{<div className={"flex items-center justify-between"}>{<dt className={"text-[var(--ink-3)]"}>{e("keyUsage.tokens")}</dt>}{<dd className={"text-[var(--ink)] tabular-nums"}>{bA(jt.tokens)}</dd>}</div>}{<div className={"flex items-center justify-between"}>{<dt className={"text-[var(--ink-3)]"}>{e("keyUsage.cost")}</dt>}{<dd className={"text-[var(--ink)] tabular-nums"}>{S4(jt.cost)}</dd>}</div>}{<div className={"flex items-center justify-between"}>{<dt className={"text-[var(--ink-3)]"}>{e("keyUsage.remaining")}</dt>}{<dd className={"text-[var(--ink)] tabular-nums"}>{ht(jt)}</dd>}</div>}</dl>}</div>
-                })}</div>}{<ConsoleToolbar>{<FieldLabel label={e("keyUsage.filterModel")}>{<ConsoleSelect value={N} onChange={Ne => S(Ne.target.value)}>{<option value={""}>{e("keyUsage.filterModelAll")}</option>}{<option value={"claude-opus-4-7"}>{"Opus 4.7"}</option>}{<option value={"claude-sonnet-4-6"}>{"Sonnet 4.6"}</option>}{<option value={"claude-haiku-4-5-20251001"}>{"Haiku 4.5"}</option>}</ConsoleSelect>}</FieldLabel>}{<div className={"ml-auto"}>{<ConsoleButton variant={"ghost"} onClick={xt}>{e("keyUsage.exportCsv")}</ConsoleButton>}</div>}</ConsoleToolbar>}{<section className={"grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5"}>{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 flex flex-col rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{Ut ? e("keyUsage.tokenBreakdownTitle", N) : `${e(D==="count"?"keyUsage.metricRequests":"keyUsage.metricTokens")} — ${Ze.granularity==="hour"?e("keyUsage.byHour"):e("keyUsage.byDay")}`}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{X ? e("keyUsage.loading") : e("keyUsage.entriesCount", V.length)}</span>}</div>}{ct.series.length === 0 ? <div className={"flex-1 min-h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]"}>{e("keyUsage.noData")}</div> : <div className={"flex-1 min-h-0"}>{<StackedUsageChart series={ct.series} xLabels={ct.xAxis} height={240} formatX={Ne => qK(Ne, Ze.granularity)} />}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{e("keyUsage.pieTitle")}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{e(D === "count" ? "keyUsage.pieByCount" : "keyUsage.pieByTokens")}</span>}</div>}{<Components.f4 slices={mt} size={180} layout={"vertical"} centerLabel={e("keyUsage.totalLabel")} centerValue={jA(q)} formatValue={jA} />}</div>}</section>}{<section>{<div className={"flex flex-wrap items-end justify-between gap-3 mb-2"}>{<div>{<h2 className={"text-[14px] font-medium"}>{e("keyUsage.detailsTitle")}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{Me && H.length === 0 ? e("keyUsage.loading") : e("keyUsage.entriesCount", H.length)}</span>}</div>}{<div className={"flex flex-wrap items-end justify-end gap-2"}>{<div className={"min-w-[116px] rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.periodCost")}</div>}{<div className={"mt-0.5 text-[14px] font-medium tabular-nums"}>{X ? "..." : sl(pe)}</div>}</div>}{<FieldLabel label={e("keyUsage.startTime")}>{<ConsoleInput type={"datetime-local"} step={1} value={M} onChange={Ne => A(Ne.target.value)} onKeyDown={Ne => {
+                })}</div>}{timelineError && V.length > 0 && <LoadError message={timelineError} onRetry={() => void Ct()} retrying={X} compact />}{detailError && H.length > 0 && <LoadError message={detailError} onRetry={() => void ve(null)} retrying={Me} compact />}{<ConsoleToolbar>{<FieldLabel label={e("keyUsage.filterModel")}>{<ConsoleSelect value={N} onChange={Ne => S(Ne.target.value)}>{<option value={""}>{e("keyUsage.filterModelAll")}</option>}{<option value={"claude-opus-4-7"}>{"Opus 4.7"}</option>}{<option value={"claude-sonnet-4-6"}>{"Sonnet 4.6"}</option>}{<option value={"claude-haiku-4-5-20251001"}>{"Haiku 4.5"}</option>}</ConsoleSelect>}</FieldLabel>}{<div className={"ml-auto"}>{<ConsoleButton variant={"ghost"} onClick={xt}>{e("keyUsage.exportCsv")}</ConsoleButton>}</div>}</ConsoleToolbar>}{<section className={"grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5"}>{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 flex flex-col rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{Ut ? e("keyUsage.tokenBreakdownTitle", N) : `${e(D==="count"?"keyUsage.metricRequests":"keyUsage.metricTokens")} — ${Ze.granularity==="hour"?e("keyUsage.byHour"):e("keyUsage.byDay")}`}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{X && !timelineLoaded ? e("keyUsage.loading") : timelineError && V.length === 0 ? "—" : e("keyUsage.entriesCount", V.length)}</span>}</div>}{X && !timelineLoaded ? <SkeletonRegion label="加载 Key 用量趋势"><ChartSkeleton height={240} /></SkeletonRegion> : timelineError && V.length === 0 ? <LoadError message={timelineError} onRetry={() => void Ct()} /> : ct.series.length === 0 ? <div className={"flex-1 min-h-[220px] flex items-center justify-center text-[13px] text-[var(--ink-3)]"}>{e("keyUsage.noData")}</div> : <div className={"flex-1 min-h-0"}>{<StackedUsageChart series={ct.series} xLabels={ct.xAxis} height={240} formatX={Ne => qK(Ne, Ze.granularity)} />}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]"}>{<div className={"flex items-center justify-between mb-3"}>{<h2 className={"text-[14px] font-medium text-[var(--ink)]"}>{e("keyUsage.pieTitle")}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)]"}>{e(D === "count" ? "keyUsage.pieByCount" : "keyUsage.pieByTokens")}</span>}</div>}{X && !timelineLoaded ? <SkeletonRegion label="加载模型占比"><ChartSkeleton height={240} /></SkeletonRegion> : timelineError && V.length === 0 ? <LoadError message={timelineError} onRetry={() => void Ct()} /> : <Components.f4 slices={mt} size={180} layout={"vertical"} centerLabel={e("keyUsage.totalLabel")} centerValue={jA(q)} formatValue={jA} />}</div>}</section>}{<section>{<div className={"flex flex-wrap items-end justify-between gap-3 mb-2"}>{<div>{<h2 className={"text-[14px] font-medium"}>{e("keyUsage.detailsTitle")}</h2>}{<span className={"text-[12.5px] text-[var(--ink-3)] tabular-nums"}>{Me && !detailsLoaded ? e("keyUsage.loading") : detailError && H.length === 0 ? "—" : e("keyUsage.entriesCount", H.length)}</span>}</div>}{<div className={"flex flex-wrap items-end justify-end gap-2"}>{<div className={"min-w-[116px] rounded border border-[var(--rule)] bg-[var(--surface)] px-2.5 py-1.5"}>{<div className={"text-[12px] text-[var(--ink-3)]"}>{e("keyUsage.periodCost")}</div>}{<div className={"mt-0.5 text-[14px] font-medium tabular-nums"}>{X && !timelineLoaded ? <SkeletonText width="4em" /> : timelineError && V.length === 0 ? "—" : sl(pe)}</div>}</div>}{<FieldLabel label={e("keyUsage.startTime")}>{<ConsoleInput type={"datetime-local"} step={1} value={M} onChange={Ne => A(Ne.target.value)} onKeyDown={Ne => {
                                     Ne.key === "Enter" && kt()
                                 }} className={"w-[190px]"} />}</FieldLabel>}{<FieldLabel label={e("keyUsage.endTime")}>{<ConsoleInput type={"datetime-local"} step={1} value={z} onChange={Ne => G(Ne.target.value)} onKeyDown={Ne => {
                                     Ne.key === "Enter" && kt()
-                                }} className={"w-[190px]"} />}</FieldLabel>}{<ConsoleButton variant={"primary"} size={"sm"} className={"h-[31px]"} onClick={kt}>{e("keyUsage.search")}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} className={"h-[31px]"} onClick={it}>{e("keyUsage.reset")}</ConsoleButton>}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] rounded overflow-hidden"}>{H.length === 0 && !Me ? <div className={"p-6 text-center text-[var(--ink-3)] text-[13px]"}>{e("keyUsage.noDataInRange")}</div> : <div className={"w-full overflow-x-auto"}>{<table className={"w-full border-collapse text-[13px]"}>{<thead>{<tr className={"border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]"}>{<th className={"px-3 py-2 w-8"} />}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.colTime")}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.filterModel")}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.status")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Input"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Output"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.colCacheWrite")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.colCacheRead")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.cost")}</th>}</tr>}</thead>}{<tbody>{H.map(Ne => {
+                                }} className={"w-[190px]"} />}</FieldLabel>}{<ConsoleButton variant={"primary"} size={"sm"} className={"h-[31px]"} onClick={kt}>{e("keyUsage.search")}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} className={"h-[31px]"} onClick={it}>{e("keyUsage.reset")}</ConsoleButton>}</div>}</div>}{<div className={"border border-[var(--rule)] bg-[var(--surface)] rounded overflow-hidden"}>{H.length === 0 && !Me && detailError ? <LoadError message={detailError} onRetry={() => void ve(null)} /> : H.length === 0 && (detailsLoaded || !Me) ? <div className={"p-6 text-center text-[var(--ink-3)] text-[13px]"}>{e("keyUsage.noDataInRange")}</div> : <div className={"w-full overflow-x-auto"}>{<table className={"w-full border-collapse text-[13px]"}>{<thead>{<tr className={"border-b border-[var(--rule)] text-left text-[12px] text-[var(--ink-3)]"}>{<th className={"px-3 py-2 w-8"} />}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.colTime")}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.filterModel")}</th>}{<th className={"px-3 py-2 whitespace-nowrap"}>{e("keyUsage.status")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Input"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{"Output"}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.colCacheWrite")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.colCacheRead")}</th>}{<th className={"px-3 py-2 text-right whitespace-nowrap"}>{e("keyUsage.cost")}</th>}</tr>}</thead>}{<tbody>{Me && !detailsLoaded && <SkeletonTableRows columns={9} rows={6} />}{H.map(Ne => {
                                     const rt = Ne.id || Ne.trace_id,
                                         jt = We.has(rt),
                                         Yt = VK(Ne),

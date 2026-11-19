@@ -5,7 +5,7 @@ export interface AccountSlotEvent {slot_index: number;created_at?: string | null
 export interface AccountSessionSlotsProps {slots: AccountSlot[];max: number | null;history: AccountSlotEvent[];policyVisible?: boolean}
 export interface DisguiseTemplate {id: string;name: string;source?: string;is_default?: boolean;tools_count?: number}
 export interface AccountDisguiseStatus {status: string;template_id?: string | null;template_source?: string | null;template_name?: string | null;template_description?: string | null;source_ua?: string | null;learned_at?: string | null;tools_count?: number;system_blocks_count?: number;tool_names?: string[];using_defaults?: boolean}
-export interface AccountDisguisePanelProps {data: AccountDisguiseStatus | null;templates: DisguiseTemplate[] | null;onClear(): void;onBind(id: string): void;busy: boolean;notice: DetailNotice | null;onNoticeClose(): void}
+export interface AccountDisguisePanelProps {data: AccountDisguiseStatus | null;templates: DisguiseTemplate[] | null;onClear(): void;onBind(id: string): void;busy: boolean;notice: DetailNotice | null;onNoticeClose(): void;onRetry?(): void}
 export interface AccountDockerPanelProps {accountId: string}
 export interface ReauthorizeAccountProps {open: boolean;accountId: string;accountName: string;provider: string;credentialKind: string | null;inferenceBackend?: string;onClose(): void;onSuccess(value: ReauthorizedAccountResult): void}
 export interface AccountDetailPanelsDependencies {

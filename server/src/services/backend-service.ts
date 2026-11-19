@@ -1174,7 +1174,7 @@ export class BackendService {
     const client = await this.store.get("clients", id);
     if (!client || client.deleted_at) fail(404, "client_not_found", "Client not found");
     if (!isAdmin(actor) && client.owner_user_id !== actor.id) fail(403, "forbidden", "Client does not belong to this user");
-    const [amounts, group] = await Promise.all([this.clientUsageAmounts(), client.group_id ? this.store.get("groups", client.group_id) : null]);
+    const [amounts, group] = await Promise.all([this.clientUsageAmounts([client]), client.group_id ? this.store.get("groups", client.group_id) : null]);
     return { ...publicClient({ ...client, spend_usd: Math.max(asNumber(client.spend_usd), asNumber(amounts.get(client.id))) }), group_name: group && !group.deleted_at ? group.name ?? null : null };
   }
 

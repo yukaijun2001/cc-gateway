@@ -2,13 +2,16 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { ConsoleTable, MetricGrid } from '../components/console-controls.tsx';
 import { StackedUsageChart } from '../components/console-interactive-charts.tsx';
+import { SkeletonText } from '../components/skeleton.tsx';
 import type { AdminOverviewKpis, AdminOverviewPoint, AdminOverviewTop, AdminRankRow } from './admin-overview-types.ts';
 export function formatAdminMetric(value: unknown) { return Number(value ?? 0).toLocaleString(); }
-export function AdminOverviewMetrics({ kpis }: { kpis: AdminOverviewKpis }) {
-  const cost = typeof kpis.totalCost === 'number' ? `$${kpis.totalCost.toFixed(4)}` : '—';
-  const multiplier = typeof kpis.avgMultiplier === 'number' ? `×${kpis.avgMultiplier.toFixed(3).replace(/\.?0+$/, '')}` : '—';
-  const cache = typeof kpis.cacheHitRate === 'number' ? `${(kpis.cacheHitRate * 100).toFixed(1)}%` : '—';
-  return <div className="space-y-2.5"><MetricGrid cols={3} items={[{ label: '总请求', value: formatAdminMetric(kpis.total) }, { label: '成功率', value: (kpis.successRate * 100).toFixed(1) + '%' }, { label: '被拦截', value: formatAdminMetric(kpis.blocked), tone: kpis.blocked > 0 ? 'warn' : '' }]} /><MetricGrid cols={3} items={[{ label: '活跃账号', value: formatAdminMetric(kpis.activeAccounts) }, { label: '活跃用户', value: formatAdminMetric(kpis.activeUsers) }, { label: '总 Token', value: formatAdminMetric(kpis.totalTokens) }]} /><MetricGrid cols={3} items={[{ label: '计费金额', value: cost }, { label: '平均倍率', value: multiplier }, { label: '缓存命中率', value: cache }]} /></div>;
+export function AdminOverviewMetrics({ kpis }: { kpis: AdminOverviewKpis | null }) {
+  // Before the first report the same tiles render with skeleton values, so the grid never moves.
+  const pending = (width: string) => <SkeletonText width={width} />;
+  const cost = !kpis ? pending('5.5em') : typeof kpis.totalCost === 'number' ? `$${kpis.totalCost.toFixed(4)}` : '—';
+  const multiplier = !kpis ? pending('3em') : typeof kpis.avgMultiplier === 'number' ? `×${kpis.avgMultiplier.toFixed(3).replace(/\.?0+$/, '')}` : '—';
+  const cache = !kpis ? pending('3.5em') : typeof kpis.cacheHitRate === 'number' ? `${(kpis.cacheHitRate * 100).toFixed(1)}%` : '—';
+  return <div className="space-y-2.5"><MetricGrid cols={3} items={[{ label: '总请求', value: kpis ? formatAdminMetric(kpis.total) : pending('4em') }, { label: '成功率', value: kpis ? (kpis.successRate * 100).toFixed(1) + '%' : pending('3.5em') }, { label: '被拦截', value: kpis ? formatAdminMetric(kpis.blocked) : pending('2em'), tone: kpis && kpis.blocked > 0 ? 'warn' : '' }]} /><MetricGrid cols={3} items={[{ label: '活跃账号', value: kpis ? formatAdminMetric(kpis.activeAccounts) : pending('2em') }, { label: '活跃用户', value: kpis ? formatAdminMetric(kpis.activeUsers) : pending('2em') }, { label: '总 Token', value: kpis ? formatAdminMetric(kpis.totalTokens) : pending('6em') }]} /><MetricGrid cols={3} items={[{ label: '计费金额', value: cost }, { label: '平均倍率', value: multiplier }, { label: '缓存命中率', value: cache }]} /></div>;
 }
 export const adminSeriesColors = ['var(--chart-model)', 'var(--chart-blue)', 'var(--chart-green)', 'var(--chart-amber)', 'var(--chart-red)', 'var(--chart-purple)'];
 export function adminSeriesColor(label: string) {
@@ -48,6 +51,13 @@ export function AdminOverviewRankTable({ title, rows, emptyLabel }: { title: Rea
 }
 export function AdminOverviewRankings({ top }: { top: AdminOverviewTop }) {
   return <div className="grid md:grid-cols-2 gap-4"><AdminOverviewRankTable title="Top 用户" rows={top.users ?? []} emptyLabel="无用户数据" /><AdminOverviewRankTable title="Top 模型" rows={top.models ?? []} emptyLabel="无模型数据" /><AdminOverviewRankTable title="Top 客户端" rows={top.clients ?? []} emptyLabel="无客户端数据" /><AdminOverviewRankTable title="Top 拦截原因" rows={top.blocks ?? []} emptyLabel="没有被拦截的请求" /></div>;
+}
+/** Rank tables with their real titles and headers over skeleton rows. */
+export function AdminOverviewRankingsSkeleton() {
+  return <div className="grid md:grid-cols-2 gap-4">{['Top 用户', 'Top 模型', 'Top 客户端', 'Top 拦截原因'].map(title => <section key={title} className="border border-[var(--rule)] bg-[var(--surface)] p-4 rounded-2xl shadow-[var(--shadow-xs)]">
+    <h3 className="text-[12px] text-[var(--ink-3)] mb-3">{title}</h3>
+    <ConsoleTable<{ id: string; label: string; v: number }> rows={[]} loading skeletonRows={5} columns={[{ key: 'label', header: '名称', render: () => null }, { key: 'v', header: '次数', className: 'text-right', render: () => null }]} />
+  </section>)}</div>;
 }
 export const adminOverviewSlices = [{ value: 'time', label: '时间' }, { value: 'group', label: '账号组' }, { value: 'account', label: 'OAuth 账号' }, { value: 'user', label: '用户' }, { value: 'model', label: '模型' }];
 export const adminOverviewGranularities = [{ value: 'day', label: '按天' }, { value: 'hour', label: '按小时' }];

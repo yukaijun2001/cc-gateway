@@ -10,6 +10,7 @@ import type { UserEditorProps } from './admin-users.tsx';
 import { ConsoleDrawer } from '../components/console-overlays.tsx';
 import { ConsoleButton } from '../components/console-buttons.tsx';
 import { ConsoleBadge, FieldLabel, ConsoleSelect, ConsoleInput } from '../components/console-controls.tsx';
+import { DataPanelSkeleton, LoadError } from '../components/skeleton.tsx';
 
 export interface SubscriptionPreviewState {
     loading: boolean;
@@ -78,24 +79,31 @@ return function UserEditor({
     onError: s
 }: UserEditorProps) {
     const [i, a] = p.useState<Plan[]>([]), [o, u] = p.useState<SubscriptionRecord[]>([]), [d, h] = p.useState(!0), [m, x] = p.useState(!1), [g, B] = p.useState<string | false>(""), [_, b] = p.useState(""), [y, j] = p.useState(""), [k, D] = p.useState(""), [O, N] = p.useState<SubscriptionPreviewState | null>(null);
+    const [loaded, setLoaded] = p.useState(false);
+    const [loadError, setLoadError] = p.useState<string | null>(null);
+    const loadGeneration = p.useRef(0);
     async function S() {
         var I, $;
-        h(!0);
+        const generation = ++loadGeneration.current;
+        h(!0); setLoadError(null);
         try {
             const [Y, V] = await Promise.all([plansResources.list(), userResources.subscriptions(e.id)]);
+            if (generation !== loadGeneration.current) return;
+            setLoaded(true);
             a(Array.isArray(Y) ? Y : []), u(V.subscriptions ?? []);
             const W = (V.subscriptions ?? []).filter(L => L.status === "active"),
                 X = W.find(L => L.plan_type === "quota") ?? null;
             D((X == null ? void 0 : X.balance) != null ? String(X!.balance) : ""), B(((I = W[0]) == null ? void 0 : I.plan_id) ?? (Array.isArray(Y) && (($ = Y[0]) == null ? void 0 : $.id)) ?? "")
         } catch (Y) {
-            handleUserOperationError(Y, s)
+            if (generation === loadGeneration.current) setLoadError(Y instanceof Error ? Y.message : '用户详情加载失败');
         } finally {
-            h(!1)
+            if (generation === loadGeneration.current) h(!1)
         }
     }
     p.useEffect(() => {
-        S()
-    }, []);
+        setLoaded(false); u([]); a([]); void S();
+        return () => { loadGeneration.current += 1; };
+    }, [e.id]);
     const E = o.find(I => I.status === "active" && I.plan_type === "quota") ?? null,
         M = o.find(I => I.status === "active" && I.plan_type !== "quota") ?? null;
     async function A(I: string) {
@@ -217,12 +225,9 @@ return function UserEditor({
             onClick: t,
             children: "关闭"
         }),
-        children: [d ? n.jsx("div", {
-            className: "text-[13px] text-[var(--ink-3)]",
-            children: "加载中…"
-        }) : n.jsxs("div", {
+        children: [!loaded && d ? <DataPanelSkeleton label="正在加载用户详情" cards={4} rows={4} columns={3} formFields={4} /> : !loaded && loadError ? <LoadError message={loadError} onRetry={() => void S()} /> : n.jsxs("div", {
             className: "space-y-5",
-            children: [n.jsxs("section", {
+            children: [loadError && <LoadError compact title="刷新失败" message={loadError} retrying={d} onRetry={() => void S()} />, n.jsxs("section", {
                 className: "space-y-2",
                 children: [n.jsx("h3", {
                     className: "text-[12px] text-[var(--ink-3)]",
@@ -627,13 +632,7 @@ return function UserEditor({
                     })]
                 }), n.jsxs("div", {
                     className: "px-5 py-4 max-h-[380px] overflow-y-auto",
-                    children: [O.loading && n.jsx("div", {
-                        className: "py-4 text-center text-[13px] text-[var(--ink-3)]",
-                        children: "正在计算方案…"
-                    }), O.error && n.jsxs("div", {
-                        className: "py-2 px-3 rounded bg-[var(--err)]/5 text-[13px] text-[var(--err)]",
-                        children: ["预览失败：", O.error]
-                    }), O.decision && n.jsxs("div", {
+                    children: [O.loading && <DataPanelSkeleton label="正在计算方案" columns={2} rows={4} />, O.error && <LoadError message={O.error} onRetry={() => void G()} />, O.decision && n.jsxs("div", {
                         className: "space-y-3",
                         children: [n.jsx("p", {
                             className: "text-[13px] text-[var(--ink)] leading-relaxed",

@@ -4,9 +4,11 @@ import type { ReactNode } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { subscriptionsResources } from '../api/extended-resources.ts';
 import type { CheckoutPreview, CheckoutPlan, SubscriptionOrder } from './checkout-types.ts';
+import { DataPanelSkeleton, LoadError } from '../components/skeleton.tsx';
 
 export function createCheckoutPage({alert}: {alert(message: string): Promise<unknown>}) {
 return function CheckoutPage() {
+    const [reload, setReload] = p.useState(0);
     const {
         planId: e
     } = useParams(), [t] = useSearchParams(), r = t.get("resume") || void 0, s = useNavigate(), [i, a] = p.useState<CheckoutPreview | null>(null), [o, u] = p.useState<CheckoutPlan | null>(null), [d, h] = p.useState(!0), [m, x] = p.useState<string | null>(null), [g, B] = p.useState<string | null>(null);
@@ -16,6 +18,7 @@ return function CheckoutPage() {
             return
         }
         let S = !1;
+        a(null); u(null);
         return h(!0), x(null), Promise.all([subscriptionsResources.preview({
                 plan_id: e
             }), subscriptionsResources.plans()]).then(([E, M]) => {
@@ -30,7 +33,7 @@ return function CheckoutPage() {
         }), () => {
             S = !0
         }
-    }, [e]);
+    }, [e, reload]);
     const _ = p.useMemo(() => !i || !i.rate || i.rate <= 0 ? null : i.charge_cny / i.rate, [i]);
     async function b(S: string) {
         if (!(!e || g)) {
@@ -52,24 +55,15 @@ return function CheckoutPage() {
             }
         }
     }
-    if (d) return n.jsx("div", {
+    if (d && !i) return n.jsx("div", {
         className: "mx-auto max-w-[960px] px-4 py-10 text-foreground",
-        children: n.jsx("div", {
-            className: `${checkoutCardClass} p-8 text-center text-muted-foreground`,
-            children: "正在加载订单信息…"
-        })
+        children: <DataPanelSkeleton label="加载订单信息" cards={2} formFields={4} rows={0} />
     });
     if (m || !i) return n.jsx("div", {
         className: "mx-auto max-w-[960px] px-4 py-10 text-foreground",
         children: n.jsxs("div", {
             className: `${checkoutCardClass} p-8 text-center`,
-            children: [n.jsx("div", {
-                className: "mb-2 text-[17px] font-semibold text-[var(--err)]",
-                children: "无法准备该订单"
-            }), n.jsx("div", {
-                className: "mb-6 text-[14px] text-muted-foreground",
-                children: m || "预览数据为空"
-            }), n.jsx("button", {
+            children: [<LoadError title="无法准备该订单" message={m || "预览数据为空"} onRetry={() => setReload(value => value + 1)} retrying={d} />, n.jsx("button", {
                 onClick: () => s("/plans"),
                 className: "inline-flex items-center justify-center h-9 rounded-[10px] bg-[var(--primary)] px-5 text-[14px] font-semibold text-[var(--primary-foreground)] shadow-[var(--shadow-sm)] hover:opacity-90",
                 children: "返回套餐"

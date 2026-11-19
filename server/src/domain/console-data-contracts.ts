@@ -18,6 +18,7 @@ export interface ConsoleObjectView extends ConsoleRecord {
 }
 export interface ConsoleStore {
   collection(name: string): Promise<ConsoleRecord[]>;
+  accountDirectory?(): Promise<ConsoleRecord[]>;
   get?(name: string, id: string): Promise<ConsoleRecord | null>;
   find?(name: string, predicate: (row: ConsoleRecord) => boolean): Promise<ConsoleRecord[]>;
   historyWindow?(name: 'logs' | 'usage', query?: { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; unassignedUserId?: string | null; filters?: Record<string, unknown> | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null }): Promise<ConsoleRecord[]>;

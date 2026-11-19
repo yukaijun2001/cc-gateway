@@ -5,7 +5,7 @@ import { priceModelUsage } from './default-model-pricing.js';
 import { liveGatewaySessions, liveGatewayLeases } from './gateway-sessions.js';
 import type { GatewayRow } from './claude-gateway-contracts.js';
 import { isBlockedRequest, normalizeRequestOutcome } from './request-outcome.js';
-import { personalRequestLogPage } from './personal-request-logs.js';
+import { personalRequestLogPage, personalTodayRange } from './personal-request-logs.js';
 import { isGenericUpstreamMessage, withRequestErrorDiagnostics } from './upstream-error-diagnostics.js';
 
 /** DTOs shared by the four console pages. Counts come from persisted requests. */
@@ -63,18 +63,18 @@ export function usageIdentity(row: ConsoleRecord | null | undefined) {
  // frequently has no trace, so a trace-only key bills that request twice.
  return [row?.user_id||'', row?.client_id||'', account, model, row?.created_at||'', row?.input_tokens??'', row?.output_tokens??'', read, write].join('|');
 }
-interface UsageQuery { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null }
+interface UsageQuery { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; unassignedUserId?: string | null }
 export function consoleUsageRows(store: ConsoleStore, options?: UsageQuery): Promise<NormalizedConsoleLog[]>;
 export function consoleUsageRows<T extends ConsoleRecord>(store: ConsoleStore, options: UsageQuery & { normalize: UsageNormalizer<T> }): Promise<T[]>;
 export function consoleUsageRows(store: ConsoleStore, options?: UsageQuery & { normalize?: UsageNormalizer }): Promise<ConsoleRecord[]>;
-export async function consoleUsageRows(store: ConsoleStore, { normalize = consoleLog, since = null, until = null, userId = null, clientId = null, accountIds = null, limit = null, cursorAt = null, cursorId = null }: { normalize?: UsageNormalizer; since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}): Promise<ConsoleRecord[]> {
+export async function consoleUsageRows(store: ConsoleStore, { normalize = consoleLog, since = null, until = null, userId = null, clientId = null, accountIds = null, unassignedUserId = null, limit = null, cursorAt = null, cursorId = null }: { normalize?: UsageNormalizer; since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; unassignedUserId?: string | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null } = {}): Promise<ConsoleRecord[]> {
  const [clients, groups] = await Promise.all([
   typeof store.collection==='function'?store.collection('clients').catch(()=>[]):[],
   typeof store.collection==='function'?store.collection('groups').catch(()=>[]):[],
  ]);
  const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
  const multiplierByClient=new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
- const query = { since, until, userId, clientId, accountIds, limit, cursorAt, cursorId };
+ const query = { since, until, userId, clientId, accountIds, unassignedUserId, limit, cursorAt, cursorId };
  const rawLogs = store.historyWindow ? await store.historyWindow('logs', query) : await store.collection('logs');
  const rawUsage = store.historyWindow ? await store.historyWindow('usage', query) : await store.collection('usage');
  const seen=new Set<string>();
@@ -506,7 +506,7 @@ export async function handlePublicKeyUsageApi(ctx: PublicKeyUsageApiContext) { r
 export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  const {req,res,url,store,u,json,error}=ctx;const p=url.pathname.replace(/^\/api/,'');
  if(!['/me/logs','/me/usage'].includes(p)||req.method!=='GET')return false;
- const hasRangeFilters=['since','until','created_at','client_id','model','owner_user_id','cursor','cursor_id','cursor_at'].some(key=>url.searchParams.has(key));
+ const hasRangeFilters=['since','until','created_at','preset','client_id','model','owner_user_id','cursor','cursor_id','cursor_at'].some(key=>url.searchParams.has(key));
  if(p==='/me/usage'){
   const captured=await replicaSummary(store,'usage',u);
   if(captured&&(url.searchParams.get('range')==='all'||(!hasRangeFilters&&!url.searchParams.has('range'))))return json(res,200,captured);
@@ -516,24 +516,32 @@ export async function handleConsoleUsageApi(ctx: ConsoleUsageApiContext) {
  if(p==='/me/logs')return personalRequestLogPage(ctx, consoleLog);
  const params=url.searchParams;
  const range=params.get('range');
- const since=params.get('since')||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null);
- const until=params.get('until');
+ const today=personalTodayRange(params);
+ const since=params.get('since')||today?.since||(range==='7d'?new Date(Date.now()-7*86400000).toISOString():range==='30d'?new Date(Date.now()-30*86400000).toISOString():range==='24h'?new Date(Date.now()-86400000).toISOString():null);
+ const until=params.get('until')||today?.until||null;
  const exact=params.get('created_at');
  const historySince=exact||since;
  const historyUntil=exact?new Date(Date.parse(exact)+999).toISOString():until;
- const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:null,limit:null,cursorAt:params.get('cursor_at'),cursorId:params.get('cursor_id')||params.get('cursor')};
- const [allRows,accounts]=await Promise.all([consoleUsageRows(store,usageQuery),store.collection('oauthAccounts')]);
+ const accounts=await (store.accountDirectory?store.accountDirectory():store.collection('oauthAccounts'));
+ const owner=params.get('owner_user_id');
+ const scopedAccounts=u.role==='vendor'||owner?accounts.filter(account=>(u.role!=='vendor'||!account.deleted_at)
+   &&(!owner||account.owner_user_id===owner)&&(u.role!=='vendor'||account.owner_user_id===u.id||u.can_view_pool_accounts===true&&!account.owner_user_id))
+   .map(account=>String(account.id)):null;
+ const unassignedUserId=u.role==='vendor'?(!owner||owner===u.id?String(u.id):null):owner;
+ const usageQuery={since:historySince,until:historyUntil,userId:u.role==='admin'||u.role==='vendor'?null:String(u.id),clientId:params.get('client_id'),accountIds:scopedAccounts,unassignedUserId,limit:null,cursorAt:params.get('cursor_at'),cursorId:params.get('cursor_id')||params.get('cursor')};
+ const allRows=await consoleUsageRows(store,usageQuery);
  const usageClientIds=new Map<unknown, unknown>();
  if(p==='/me/usage'){
   const capturedUsage=await replicaSummary(store,'usage',u);
   for(const bucket of (capturedUsage as ConsoleObjectView | null)?.buckets||[])if(bucket.client_name&&bucket.client_id&&!usageClientIds.has(bucket.client_name))usageClientIds.set(bucket.client_name,bucket.client_id);
  }
  const accountOwners=new Map(accounts.map(row=>[row.id,row.owner_user_id]));
+ const accountById=new Map(accounts.map(row=>[row.id,row]));
  const ownerOf=(row: ConsoleRecord)=>row.account_id||row.oauth_account_id?accountOwners.get(row.account_id||row.oauth_account_id)??null:row.user_id;
  const visibleAccount=(row: ConsoleRecord)=>{
   const accountId=row.account_id||row.oauth_account_id;
   if(!accountId) return ownerOf(row)===u.id;
-  const account=accounts.find(item=>item.id===accountId);
+  const account=accountById.get(accountId);
   if(!account||account.deleted_at) return false;
   // 未勾选“查看总可用账号”时，供应商各级都只能看到自己名下账号的用量。
   return account.owner_user_id===u.id||(u.can_view_pool_accounts===true&&!account.owner_user_id);

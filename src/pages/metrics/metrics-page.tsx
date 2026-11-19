@@ -1,9 +1,11 @@
 import * as p from 'react';
+import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import { useAuth as Or } from '../../store/preserved-console.ts';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { MetricsReport, MetricVolume, MetricDistributionRow } from './metric-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { ReportFreshness } from '../overview-helpers.tsx';
 import { CompactStackedChart } from '../../components/console-interactive-charts.tsx';
 import { SegmentedControl, MetricGrid, ConsoleBadge, ConsoleTable } from '../../components/console-controls.tsx';
@@ -94,11 +96,13 @@ function Wre() {
                 [o]: metrics
             })), h(!1)
         }).catch(j => {
-            y || (s(k => ({ ...k, [o]: null })), x(typeof j?.message === "string" ? j.message : "指标加载失败，请重试"), h(!1))
+            y || (x(typeof j?.message === "string" ? j.message : "指标加载失败，请重试"), h(!1))
         }), () => {
             y = !0
         }
     }, [e, i, o]);
+    useConsoleHydration([`/admin/metrics?window=${e}`], ([value]) => { try { s(previous => ({ ...previous, [o]: checkedMetrics(value) })); h(false); x(null); } catch { /* The ordinary read reports validation errors. */ } });
+    useConsoleRefresh(() => a(value => value + 1));
     const g = p.useMemo(() => {
             if (!u) return null;
             const y = u.errorRate.total;
@@ -156,6 +160,7 @@ function Wre() {
             render: y => <span className={"text-[12.5px] tabular-nums"}>{ha(y.n)}</span>,
             className: "text-right"
         }];
+    if (!u) return <div className="max-w-[1200px] mx-auto space-y-7"><header><h1 className="text-[26px] font-semibold">指标</h1><p className="text-[14px] text-[var(--mute)] mt-1">延迟 · 首 token · 错误分布</p></header>{m && !d ? <LoadError message={m} onRetry={() => a(value => value + 1)} /> : <DataPanelSkeleton label="正在加载指标" cards={5} columns={4} rows={6} chartHeight={190} />}</div>;
     return <div className={"max-w-[1200px] mx-auto space-y-7"}>{<header>{<h1 className={"text-[26px] font-semibold tracking-tight"}>{"指标"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"延迟 · 首 token · 错误分布"}</p>}</header>}{<div className={"flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3"}>{<ReportFreshness report={u} />}{<button type={"button"} disabled={d} onClick={() => a(y => y + 1)} className={"inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] shadow-[var(--shadow-xs)] hover:bg-[var(--muted)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"}>{d ? "正在获取统计…" : m ? "重试统计" : "刷新统计"}</button>}</div>}{<div className={"flex items-center gap-3"}>{<SegmentedControl<string> value={e} onChange={t} options={qre} />}{u && <span className={"text-[12px] text-[var(--ink-3)]"}>{new Date(u.since).toLocaleString()}{" → "}{new Date(u.until).toLocaleString()}</span>}</div>}{m && <div role={"alert"} className={"border border-[var(--err)] bg-[var(--surface)] px-3 py-2 text-[13px] text-[var(--err)]"}>{m}</div>}{d && !u && <div className={"text-[14px] text-[var(--mute)]"}>{"Loading…"}</div>}{u && <Fragment>{<MetricGrid cols={5} items={[{
                     label: "总请求",
                     value: ha(u.errorRate.total),
