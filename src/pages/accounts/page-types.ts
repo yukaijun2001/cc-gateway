@@ -8,6 +8,7 @@ import type { ConsoleUser } from '../../store/console-state.ts';
 import type { AccountModelUsageResult } from '../../components/console-widgets.tsx';
 import type { AccountRow, AccountSort, AccountPolicy } from './account-types.ts';
 import type { AccountReportMetadata } from '../../api/account-report-types.ts';
+import type { AccountDetailsProps } from './account-details-types.ts';
 export type { AccountPolicy } from './account-types.ts';
 export interface AccountUsageWindows { [window: string]: number | string | null | undefined }
 export interface AccountRecord extends AccountRow { provider: string; health_status: string; oauth_credential_kind?: string | null; options?: AccountRequestOptions; max_sessions: number; max_retries: number; weight?: number; max_daily_cost?: number; req_24h: number; ok_24h: number; limited_24h: number; recovery_attempts?: number; usage_windows?: AccountUsageWindows; recent_request?: { is_root?: boolean; request_family?: string; shape_profile?: string; operation_id?: string; method?: string; streaming?: boolean; path?: string } | null; stats: AccountRow['stats'] & { errors?: number; cooldown_remaining_seconds: number; disguise?: { learned?: boolean; tools_count?: number } } }
@@ -40,7 +41,7 @@ export interface AccountPageComponents {
   Tee: ComponentType<{row: AccountRecord; modelUsage?: ModelUsage; modelUsageGeneratedAt?: string | null; modelUsageLoading?: boolean; usageLoading?: boolean; groups: GroupRecord[]; onOpen(): void; onReauthorize?: () => void; selectable: boolean; selected: boolean; onSelect(value: boolean): void; accountPolicyVisible: boolean}>;
   r6: ComponentType<{open: boolean; accountId: string; accountName: string; provider: string; credentialKind: string | null; inferenceBackend: string; onClose(): void; onSuccess(): void}>;
   JF: ComponentType<{accounts: ArchiveAccount[]; mode: string; busy: boolean; onClose(): void; onConfirm(value: boolean): Promise<void>}>;
-  GZ: ComponentType<{accountId: string | null; readOnly: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend: boolean; groupSelectionRequired: boolean}>;
+  GZ: ComponentType<AccountDetailsProps>;
   fee: ComponentType<{open: boolean; onClose(): void; onSuccess(): void; groups: GroupRecord[]; canSwitchBackend: boolean; groupSelectionRequired: boolean; vendorLimitedPolicy: boolean; accountPolicyVisible: boolean; accountPolicyEditable: boolean}>;
   $4: ComponentType<{enabled: boolean; rules: string; onChange(enabled: boolean, rules: string): void}>;
   Aee: ComponentType<{open: boolean; selectedRows: AccountRecord[]; authKind: string; backend: string; provider: string; policy: AccountPolicy; options: AccountOptions; busy: boolean; onPolicyChange(value: AccountPolicy): void; onOptionsChange(value: AccountOptions): void; onClose(): void; onSave(): void; groups: GroupRecord[]; groupOverride: boolean; groupIds: string[]; groupSelectionRequired: boolean; groupError: string; vendorLimited: boolean; onGroupOverrideChange(value: boolean): void; onToggleGroup(value: string): void}>;

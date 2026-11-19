@@ -9,6 +9,7 @@ import type { AccountRow, AccountStats, AccountSubscription, AccountPolicy, Acco
 import type { AccountRecord, ModelUsageSummary } from './page-types.ts';
 import type { ArchiveAccountsDialogProps, RefreshTokenDialogProps, PolicyEditorProps, RequestOptionsEditorProps } from './dialogs.tsx';
 import type { AccountReportMetadata } from '../../api/account-report-types.ts';
+import type { AccountModelUsageData } from './account-display-types.ts';
 export interface DetailNotice { scope: string; tone: string; message: string }
 export type DetailOptions = AccountRequestOptions;
 export interface DetailProxy { id: string; name: string; bound_account_limit?: number; bound_account_count?: number; [key: string]: unknown }
@@ -36,7 +37,11 @@ export interface SessionSlotsData { max_sessions: number | null; slots: AccountS
 export interface TokenMetadata { changed?: boolean; masked?: string | null; [field: string]: unknown }
 export interface RefreshAccountResult { validity_extended?: boolean; force_refresh?: boolean; reused_db_token?: boolean; access_token?: TokenMetadata; refresh_token?: TokenMetadata; expires_at?: string | null }
 export interface ReauthorizedAccountResult { oauth_flow?: string; credential_changed?: boolean; usage_fetched?: boolean; account: { status: string; token_revision?: number } }
-export interface AccountDetailsProps { accountId: string | null; readOnly?: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend?: boolean; groupSelectionRequired?: boolean }
+export interface AccountDetailSnapshot {
+  account: AccountRecord; modelUsage?: AccountModelUsageData | null; modelUsageGeneratedAt?: string | null;
+  report?: AccountReportMetadata | null; identityRevision: number; actorId: string; scopeKey: string;
+}
+export interface AccountDetailsProps { accountId: string | null; readOnly?: boolean; groups: GroupRecord[]; open: boolean; onClose(): void; onChange(): void; canSwitchBackend?: boolean; groupSelectionRequired?: boolean; initialSnapshot?: AccountDetailSnapshot | null }
 export interface DetailTabProps { active?: boolean; onClick?(): void; children?: ReactNode }
 export interface AccountDetailsComponents {
   Oh: ComponentType<{label: string; value: ReactNode}>;

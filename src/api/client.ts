@@ -1,4 +1,5 @@
 /** Console HTTP transport. Data-plane sk keys never enter this auth client. */
+import { createSessionBinding } from './session-binding.ts';
 export interface TokenResponse { access_token?: string }
 export type RequestOptions = Omit<RequestInit, 'headers'> & { headers?: Record<string, string> };
 export interface TokenStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
@@ -51,13 +52,16 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   let generation = 0;
   let cacheRevision = 0;
   let uncachedId = 0;
+  const sessionBinding = createSessionBinding(token);
+  let verifiedPrincipal: { id: string; generation: number } | null = null;
   const streams = new Set<AbortController>();
   const identityListeners = new Set<() => void>();
+  const invalidationListeners = new Set<() => void>();
   const pending = new Map<string, { controller: AbortController; promise: Promise<unknown>; consumers: number; background: boolean }>();
   const cache = new Map<string, { expires: number; value: unknown }>();
   const publicConfig = new Set(['/auth/methods', '/auth/features', '/public/console-identifier']);
   const abortError = () => new DOMException('Request cancelled', 'AbortError');
-  function invalidate() { cacheRevision++; cache.clear(); }
+  function invalidate() { cacheRevision++; cache.clear(); for (const listener of invalidationListeners) listener(); }
   function cancelPageRequests() {
     for (const [key, entry] of pending) if (!entry.background) { pending.delete(key); entry.controller.abort(); }
   }
@@ -87,6 +91,7 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   function setToken(value: string | null | undefined) {
     const changed = value !== token;
     if (changed) {
+      verifiedPrincipal = null; sessionBinding.replace(value);
       generation++; invalidate(); refreshing = null;
       for (const entry of pending.values()) entry.controller.abort();
       pending.clear();
@@ -111,6 +116,7 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
         if (identity !== generation || !body.access_token) return false;
         // A refresh keeps the current identity; do not cancel its own request.
         token = body.access_token;
+        sessionBinding.refresh(token);
         if (token) { environment.storage()?.setItem('access_token', token); scheduleRefresh(token); }
         cache.clear();
         return true;
@@ -128,6 +134,14 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   async function request<T>(path: string, options: RequestOptions, parse: (response: Response) => Promise<T>): Promise<T> {
     const identity = generation;
     const checkActive = () => { if (options.signal?.aborted || identity !== generation) throw abortError(); };
+    const parseActive = async (response: Response) => {
+      const value = await parse(response);
+      if (path === '/auth/me') {
+        checkActive();
+        if (typeof object(value).id === 'string') verifiedPrincipal = { id: object(value).id as string, generation: identity };
+      }
+      return value;
+    };
     const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
     if (token) headers.Authorization = `Bearer ${token}`;
     const response = await environment.fetch(`/api${path}`, { ...options, headers, credentials: 'include' });
@@ -141,14 +155,14 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
         const retry = await environment.fetch(`/api${path}`, { ...options, headers, credentials: 'include' });
         checkActive();
         if (!retry.ok) throw await responseError(retry);
-        return parse(retry);
+        return parseActive(retry);
       }
       setToken(null);
       if (!path.includes('/auth/')) environment.redirectToLogin();
       throw new ApiError(401, 'session_expired', 'Session expired');
     }
     if (!response.ok) throw await responseError(response);
-    return parse(response);
+    return parseActive(response);
   }
   function read<T>(kind: string, path: string, options: RequestOptions, parse: (response: Response) => Promise<T>): Promise<T> {
     const method = (options.method || 'GET').toUpperCase();
@@ -201,6 +215,10 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   return {
     setToken, getToken: () => token, refresh, cancelPageRequests, invalidate,
     getIdentityRevision: () => generation,
+    getCacheRevision: () => cacheRevision,
+    getSessionBinding: sessionBinding.current,
+    isPrincipalVerified: (id: string | undefined) => !!id && verifiedPrincipal?.id === id && verifiedPrincipal.generation === generation,
+    subscribeInvalidation: (listener: () => void) => { invalidationListeners.add(listener); return () => { invalidationListeners.delete(listener); }; },
     subscribeIdentity: (listener: () => void) => { identityListeners.add(listener); return () => { identityListeners.delete(listener); }; },
     // Streams retain the same auth/refresh checks as JSON, but never buffer or
     // clone a streaming response into the ordinary GET cache.

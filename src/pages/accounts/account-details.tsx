@@ -8,6 +8,8 @@ import { AccountReportStatus } from './account-report-status.tsx';
 import { AccountPolicyBinding } from './account-policy-binding.tsx';
 import { RequestLogError } from '../admin-logs/request-log-error.tsx';
 import { copyClientToken } from '../clients/clients.tsx';
+import { ApiError } from '../../api/client.ts';
+import { AccountDetailPreview, accountDetailScope } from './account-detail-preview.tsx';
 import { oauthAccountsResources, outboundProxiesResources, disguiseTemplatesResources } from '../../api/extended-resources.ts';
 import { useAuth as Or, hideAccountPolicy as yd, viewAccountPolicy as f9, requestJson as Q } from '../../store/preserved-console.ts';
 import { isVendor as si, canViewAccountPolicy as m4, canEditAccountPolicy as p4, isPlatformAdministrator as yl, isAccountPolicyHidden as jk, isAccountPolicyHiddenError as UB, isAccountPolicyReadOnlyError as V9 } from '../../permissions/console-access.ts';
@@ -31,7 +33,8 @@ function ScopedAccountDetails({
     onClose: i,
     onChange: a,
     canSwitchBackend: o,
-    groupSelectionRequired: u
+    groupSelectionRequired: u,
+    initialSnapshot
 }: AccountDetailsProps) {
     var Xt, Cr, Qt, se, st, yt, pr, os, Tr, Qn, Ur, zr, Jt, er, Rt, pn;
     const [storedDetail, B] = p.useState<AccountDetailsData | null>(null);
@@ -65,6 +68,11 @@ function ScopedAccountDetails({
         [Qe, Ct] = p.useState<SessionSlotsData | null>(null),
         [ve, dt] = p.useState<AccountDisguiseStatus | null>(null),
         [Ut, ct] = p.useState<DisguiseTemplate[] | null>(null);
+    const identityRevision = useConsoleIdentityRevision();
+    const [previewDenied, setPreviewDenied] = p.useState(false);
+    const preview = !g && s && !previewDenied && initialSnapshot?.account.id === e && !!d?.id
+      && initialSnapshot.actorId === d.id && initialSnapshot.identityRevision === identityRevision
+      && initialSnapshot.scopeKey === accountDetailScope(d, identityRevision) ? initialSnapshot : null;
     const [disguiseError, setDisguiseError] = p.useState<string | null>(null);
     const [disguiseRevision, setDisguiseRevision] = p.useState(0);
     const [slotsError, setSlotsError] = p.useState<string | null>(null);
@@ -109,7 +117,10 @@ function ScopedAccountDetails({
                 Z(je), Ue(je);
 
             } catch (Be) {
-                if (!controller.signal.aborted) O(Be instanceof Error ? Be.message : "Failed to load account")
+                if (!controller.signal.aborted) {
+                    if (Be instanceof ApiError && [401, 403, 404].includes(Be.status)) { setPreviewDenied(true); B(null); }
+                    O(Be instanceof Error ? Be.message : "Failed to load account");
+                }
             } finally {
                 if (!controller.signal.aborted) k(!1)
                 if (detailRequest.current === controller) detailRequest.current = null;
@@ -674,6 +685,10 @@ function ScopedAccountDetails({
     const historyPending = !!g?.failure_history_deferred && !failureHistory && !failureHistoryError;
     const proxyKey = g ? `${g.account.id}:${cr}:${g.account.outbound_proxy_id ?? ''}` : '';
     const proxyPending = proxyLoadedKey !== proxyKey && !proxyError;
+    if (preview) return <ConsoleDrawer open={s} title={preview.account.name} onClose={i} width={680}>
+        {D && <LoadError title="账号详情加载失败" message={D} onRetry={() => void mt()} retrying={j} />}
+        <AccountDetailPreview snapshot={preview} />
+    </ConsoleDrawer>;
     return t ? <ConsoleDrawer open={s} title={on} onClose={i} width={680}>{<p className={"mb-4 text-[13px] text-[var(--ink-3)]"}>{"只读查看；修改由账号归属人操作。"}</p>}{!g && !D && <AccountDetailsSkeleton />}{!g && D && <LoadError title={"账号详情加载失败"} message={D} onRetry={() => void mt()} retrying={j} />}{g && D && <p role={"alert"}>{D}</p>}{g && <div className={"space-y-5"}>{<AccountReportStatus report={g} />}{<section className={"grid grid-cols-3 gap-4"}>{<Components.Oh label={"状态"} value={uT(g.account.status)} />}{<Components.Oh label={"今日请求"} value={g.stats.daily_req.toLocaleString()} />}{<Components.Oh label={"今日费用"} value={`$${g.stats.daily_cost.toFixed(2)}`} />}</section>}{g.cost_windows && <Components.fT cw={g.cost_windows} />}{<section aria-label={"该账号已消耗金额"}>{<h3 className={"mb-2 text-[13px]"}>{"该账号已消耗金额"}</h3>}{<AccountUsageSummary usage={y == null ? void 0 : y.accounts[e!]} generatedAt={y == null ? void 0 : y.generated_at} loading={y.loading} error={y.error} message={y.message} scopeLabel={"当前账号"} onRefresh={() => b(Be => Be + 1)} />}</section>}</div>}</ConsoleDrawer> : <ConsoleDrawer open={s} title={on} onClose={i} width={680}>{!g && !D && <AccountDetailsSkeleton />}{!j && !g && D && <LoadError title={"账号详情加载失败"} message={D} onRetry={() => void mt()} />}{g && <div className={"space-y-5"}>{<AccountReportStatus report={g} />}{<section className={"flex items-start gap-3"}>{<AccountAvatar name={g.account.name} type={g.account.account_type} size={44} />}{<div className={"flex-1 min-w-0"}>{<div className={"flex items-center gap-2 flex-wrap"}>{<span className={"text-[17px] font-semibold text-[var(--ink)] truncate"}>{g.account.name}</span>}{<ConsoleBadge tone={IZ(g.account.status)}>{uT(g.account.status)}</ConsoleBadge>}{(g.account.provider !== "openai" && g.account.auth_kind !== "api_key" ? hd(g.account.subscription_info) : ux(g.account.account_type)) && <ConsoleBadge tone={"mute"}>{g.account.provider !== "openai" && g.account.auth_kind !== "api_key" ? hd(g.account.subscription_info) : ux(g.account.account_type)}</ConsoleBadge>}{<ConsoleBadge tone={$Z(g.account.health_status)}>{FZ(g.account.health_status)}</ConsoleBadge>}{<ConsoleBadge tone={gr ? "info" : "mute"}>{Cd(cr)}</ConsoleBadge>}{vr && <ConsoleBadge tone={"accent"}>{"OAT"}</ConsoleBadge>}{kr && <ConsoleBadge tone={"accent"}>{"SI 会话 Token"}</ConsoleBadge>}{g.account.status === "active" && g.stats.cooldown && <ConsoleBadge tone={"warn"}>{"冷却中"}</ConsoleBadge>}</div>}{<div className={"text-[12.5px] text-[var(--ink-3)] mt-1"}>{g.account.subscription_info ? hd(g.account.subscription_info) : g.account.account_type ?? "-"}{" · 最后使用 "}{fo(g.account.last_used_at)}{mr && <Fragment>{" · "}{mr}</Fragment>}{!br && g.stats.claude_utilization_updated_at && <Fragment>{" · 用量 "}{fo(g.stats.claude_utilization_updated_at)}{"更新"}</Fragment>}{En && g.stats.openai_codex_usage_updated_at && <Fragment>{" · 用量 "}{fo(g.stats.openai_codex_usage_updated_at)}{"更新"}</Fragment>}{gr && <Fragment>{" · Proxy gen "}{g.account.proxy_generation ?? "-"}{" · Token rev "}{g.account.token_revision ?? "-"}</Fragment>}</div>}{g.account.health_status === "token_error" && <div className={"text-[12.5px] text-[var(--err)]"}>{"Token 无效、过期或刷新结果不明，请重新授权或替换 Token。"}</div>}{g.account.status === "disabled" && g.account.disabled_at && <div className={"text-[12.5px] text-[var(--ink-3)] mt-1"}>{"停用于 "}{Zp(g.account.disabled_at)}</div>}</div>}</section>}{kr && g.account.si_token_info && <section className={"border border-[var(--rule)] bg-[var(--mute-bg)] p-3 text-[12.5px] rounded-2xl shadow-[var(--shadow-xs)]"}>{<p className={"mb-2 text-[var(--ink-3)]"}>{"SI Token 声明信息（未作为已核验的账号资料）"}</p>}{<dl className={"grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2"}>{Object.entries({
                         "账号 UUID": g.account.si_token_info.account_uuid,
                         "组织 UUID": g.account.si_token_info.organization_uuid,
@@ -701,7 +716,7 @@ function AccountDetailsTab({
 function AccountDetails(props: AccountDetailsProps) {
     const actor = Or(state => state.user);
     const identityRevision = useConsoleIdentityRevision();
-    const scope = JSON.stringify([identityRevision, actor?.id, actor?.role, actor?.vendor_role, actor?.parent_vendor_id, props.accountId, props.readOnly]);
+    const scope = JSON.stringify([accountDetailScope(actor, identityRevision), props.accountId, props.readOnly]);
     return <ScopedAccountDetails key={scope} {...props} />;
 }
 return { AccountDetails, AccountDetailsTab };
