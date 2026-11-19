@@ -37,5 +37,7 @@ export interface ExtendedContext {
   readJson(req: IncomingMessage): Promise<ExtendedRecord>;
   text?: (res: ServerResponse, status: number, body: string) => unknown;
   modelDiscovery?: import('../domain/model-discovery.js').ClaudeModelDiscovery;
+  revalidateAccountReportUser?(): Promise<ExtendedRecord | null>;
+  accountReportEvents?: { heartbeatMs?: number };
 }
 export type ExtendedFailure = Error & {status?: number; code?: string; detail?: BackendRecord};

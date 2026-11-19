@@ -6,6 +6,9 @@ import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
 import type { AccountReportCache } from './account-report-cache.js';
+import { AccountReportSnapshots, aggregateNormalizedAccountReports } from './account-report-snapshots.js';
+import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
+import { consoleUsageRows } from './console-data.js';
 import type { HistoryQuery } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -65,6 +68,7 @@ export class PostgresStore {
   private historyReads = new Map<string, { revision: string; expires: number; rows: Promise<DomainRow[]> }>();
   private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
   private accountReportSharedCache: SharedAccountReportCache | null;
+  private accountSnapshots: AccountReportSnapshots;
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
@@ -77,6 +81,19 @@ export class PostgresStore {
     this.pool = pool;
     this.poolOptions = poolOptions;
     this.accountReportSharedCache = accountReportCache ? new SharedAccountReportCache(accountReportCache) : null;
+    this.accountSnapshots = new AccountReportSnapshots({
+      readVersion: () => this.#snapshot(client => this.#accountReportVersion(client)),
+      load: now => this.#snapshot(async client => {
+        const identity = await this.#accountReportVersion(client);
+        let report = await readAccountUsageAggregates(client, { since: null, now });
+        if (!report) {
+          const rows = await consoleUsageRows({ collection: name => readCollection(client, name),
+            historyWindow: (name, options = {}) => readHistoryWindow(client, name, options) });
+          report = aggregateNormalizedAccountReports(rows, now);
+        }
+        return { ...identity, report };
+      }),
+    }, { cache: accountReportCache });
     this.loaded = false;
     this.initPromise = null;
   }
@@ -234,18 +251,32 @@ export class PostgresStore {
     return this.#snapshot(client => readAccountPage(client, orderedIds, offset, limit));
   }
 
+  async #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> {
+    const result = await client.query(`SELECT
+      (SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') FROM history_read_revisions) AS revision,
+      current_database() AS database_name, current_schemas(false) AS schemas,
+      inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
+      (SELECT id::text FROM gateway_metadata WHERE singleton = true) AS dataset_id`);
+    const value = result.rows[0];
+    return { revision: String(value?.revision ?? ''), namespace: accountReportHash([value?.database_name, value?.schemas,
+      value?.server_address, value?.server_port, value?.dataset_id]) };
+  }
+
+  accountUsageSnapshot(options: AccountUsageAggregateOptions) {
+    const status = this.accountSnapshots.status();
+    return status.running || status.capturedAt !== null ? this.accountSnapshots.latest(options) : Promise.resolve(null);
+  }
+  startAccountReportSnapshots(): void { this.accountSnapshots.start(); }
+  async stopAccountReportSnapshots(): Promise<void> { await this.accountSnapshots.stop(); }
+  refreshAccountReportSnapshots(force = false): Promise<void> { return this.accountSnapshots.refresh(force); }
+  accountReportSnapshotStatus(): AccountReportSnapshotStatus { return this.accountSnapshots.status(); }
+  subscribeAccountReportSnapshots(listener: (status: AccountReportSnapshotStatus) => void): () => void { return this.accountSnapshots.subscribe(listener); }
+
   async accountUsageAggregates(options: AccountUsageAggregateOptions): Promise<AccountUsageAggregates | null> {
     const scope = accountReportScope(options);
     if (scope === null) return null;
     return this.#snapshot(async client => {
-      const result = await client.query(`SELECT
-        (SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') FROM history_read_revisions) AS revision,
-        current_database() AS database_name, current_schemas(false) AS schemas,
-        inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
-        (SELECT id::text FROM gateway_metadata WHERE singleton = true) AS dataset_id`);
-      const revision = String(result.rows[0]?.revision ?? '');
-      const metadata = result.rows[0];
-      const namespace = accountReportHash([metadata?.database_name, metadata?.schemas, metadata?.server_address, metadata?.server_port, metadata?.dataset_id]);
+      const { revision, namespace } = await this.#accountReportVersion(client);
       const time = Date.now();
       const key = `${namespace}:${scope}`;
       const cached = this.accountReports.get(key);
@@ -320,6 +351,7 @@ export class PostgresStore {
   }
 
   async close() {
+    await this.stopAccountReportSnapshots();
     this.historyReads.clear();
     this.accountReports.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
@@ -373,6 +405,18 @@ export class RedisCache {
     const options = ttlMs > 0 ? { PX: Math.max(1, Math.floor(ttlMs)) } : undefined;
     await this.client!.set(this.#key(key), encoded, options);
     return value;
+  }
+
+  async setIfNewer(key: string, value: unknown, ttlMs: number, capturedAt: number): Promise<unknown> {
+    await this.init();
+    if (!this.client?.eval || this.client.isReady === false) throw new Error('Redis snapshot writer is unavailable');
+    // A slow prior producer cannot replace a more recent completed snapshot.
+    return this.client.eval(`local old=redis.call('GET',KEYS[1]); if old then local ok,v=pcall(cjson.decode,old);
+      if ok and type(v)=='table' and type(v.report)=='table' and type(v.report.capturedAt)=='number'
+        and v.report.capturedAt>tonumber(ARGV[1]) then return 0 end end;
+      redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return 1`, {
+      keys: [this.#key(key)], arguments: [String(capturedAt), JSON.stringify(value), String(Math.max(1, Math.floor(ttlMs)))],
+    });
   }
 
   async del(key: unknown) {

@@ -17,6 +17,12 @@ export interface BackendRepository {
   accountDirectory?(): Promise<BackendRecord[]>;
   accountPage?(orderedIds: string[], offset: number, limit: number): Promise<BackendRecord[]>;
   accountUsageAggregates?(options: import('../db/account-usage-aggregates.js').AccountUsageAggregateOptions): Promise<import('../db/account-usage-aggregates.js').AccountUsageAggregates | null>;
+  accountUsageSnapshot?(options: import('../db/account-usage-aggregates.js').AccountUsageAggregateOptions): Promise<import('../domain/account-report-snapshots.js').AccountReportSnapshotResult | null>;
+  startAccountReportSnapshots?(): void;
+  stopAccountReportSnapshots?(): Promise<void>;
+  refreshAccountReportSnapshots?(force?: boolean): Promise<void>;
+  accountReportSnapshotStatus?(): import('../domain/account-report-snapshots.js').AccountReportSnapshotStatus;
+  subscribeAccountReportSnapshots?(listener: (status: import('../domain/account-report-snapshots.js').AccountReportSnapshotStatus) => void): () => void;
   collection(name: string): Promise<BackendRecord[]>;
   clientPage?(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }): Promise<{ items: BackendRecord[]; total: number; page: number; limit: number }>;
   requestLogDetail?(id: string): Promise<BackendRecord | null>;

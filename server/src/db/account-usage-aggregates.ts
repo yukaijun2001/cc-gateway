@@ -5,7 +5,7 @@ export interface AccountUsageAggregateOptions {
   since: string | null; now: number; accountIds?: string[] | null; userId?: string | null;
 }
 export interface AccountUsageAggregate {
-  rowCount: number; recent60sCount: number; hasUsage: boolean; hasThirtyDayUsage: boolean;
+  rowCount: number; thirtyDayRowCount: number; recent60sCount: number; hasUsage: boolean; hasThirtyDayUsage: boolean;
   all: UsageSummary; today: UsageSummary; fiveHour: UsageSummary; sevenDay: UsageSummary;
   thirtyDay: UsageSummary; recent24h: UsageSummary; recent60s: UsageSummary;
   calendar7: UsageSummary; calendar30: UsageSummary;
@@ -28,7 +28,7 @@ const stringIdentity = ['input_tokens', 'output_tokens', 'status_code'];
 export function emptyAccountUsageAggregate(): AccountUsageAggregate {
   const blank = () => Object.fromEntries(summaryKeys.map(key => [key, 0])) as unknown as UsageSummary;
   const cacheCreditLoss = Object.fromEntries(windows.map(window => [window, 0])) as AccountUsageAggregate['cacheCreditLoss'];
-  return { rowCount: 0, recent60sCount: 0, hasUsage: false, hasThirtyDayUsage: false, all: blank(), today: blank(), fiveHour: blank(), sevenDay: blank(), thirtyDay: blank(), recent24h: blank(), recent60s: blank(), calendar7: blank(), calendar30: blank(), ok24h: 0, limited24h: 0, cacheCreditLoss };
+  return { rowCount: 0, thirtyDayRowCount: 0, recent60sCount: 0, hasUsage: false, hasThirtyDayUsage: false, all: blank(), today: blank(), fiveHour: blank(), sevenDay: blank(), thirtyDay: blank(), recent24h: blank(), recent60s: blank(), calendar7: blank(), calendar30: blank(), ok24h: 0, limited24h: 0, cacheCreditLoss };
 }
 
 const rowColumns = `id, created_at, user_id, client_id, account_id, oauth_account_id, request_model, model, billed_model,
@@ -132,6 +132,7 @@ export async function readAccountUsageAggregates(client: PoolClient, options: Ac
       FROM deduplicated
     ), grouped AS (
       SELECT bucket, unassigned_user, count(*) AS records, bool_or(cost_micros <> 0 OR requests <> 0) AS has_usage,
+        count(*) FILTER (WHERE created_at >= ($6::timestamptz[])[5]) AS thirty_day_records,
         COALESCE(bool_or(cost_micros <> 0 OR requests <> 0) FILTER (WHERE created_at >= ($6::timestamptz[])[5]), false) AS has_thirty_day_usage,
         count(*) FILTER (WHERE created_at > ($6::timestamptz[])[7]) AS recent_count,
         count(*) FILTER (WHERE created_at >= ($6::timestamptz[])[6] AND normalized_status >= 200 AND normalized_status < 400) AS ok,
@@ -156,12 +157,14 @@ export async function readAccountUsageAggregates(client: PoolClient, options: Ac
       destination.cacheCreditLoss[window] = cacheCreditMicros / 1000000;
     }
     destination.rowCount = Number(bucket.records); destination.hasUsage = bucket.has_usage === true;
+    destination.thirtyDayRowCount = Number(bucket.thirty_day_records);
     destination.hasThirtyDayUsage = bucket.has_thirty_day_usage === true;
     destination.recent60sCount = Number(bucket.recent_count);
     destination.ok24h = Number(bucket.ok); destination.limited24h = Number(bucket.limited);
   }
   for (const bucket of Object.values(aggregate.unassignedByUser)) {
     aggregate.unassigned.rowCount += bucket.rowCount; aggregate.unassigned.ok24h += bucket.ok24h; aggregate.unassigned.limited24h += bucket.limited24h;
+    aggregate.unassigned.thirtyDayRowCount += bucket.thirtyDayRowCount;
     aggregate.unassigned.recent60sCount += bucket.recent60sCount; aggregate.unassigned.hasUsage ||= bucket.hasUsage;
     aggregate.unassigned.hasThirtyDayUsage ||= bucket.hasThirtyDayUsage;
     for (const window of windows) {

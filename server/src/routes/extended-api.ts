@@ -13,6 +13,8 @@ import { accountCostWindows, accountConsoleView, accountDetailDto, accountDetail
 import { accountPoolSummary, accountWindowReport, accountDetailCostWindows, accountDetailModelUsage, aggregatedAccountDto, aggregatedAccountView, aggregatedModelUsage, aggregatedTodaySummary } from '../domain/account-pool-report.js';
 import { emptyAccountUsageAggregate } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregate, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
+import type { AccountUsageAggregateOptions } from '../db/account-usage-aggregates.js';
+import { accountReportEvents } from './account-report-events.js';
 import { hashPassword } from '../services/backend-service.js';
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from '../domain/oauth-token-import.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
@@ -367,20 +369,27 @@ function oauthDetail(account: Row,rows: BackendRecord[]=[],templates: Row[]=[],u
  };
 }
 
+async function reportedAccountUsage(store: ExtendedContext['store'], options: AccountUsageAggregateOptions) {
+ const snapshot=await store.accountUsageSnapshot?.(options);
+ if(snapshot) return {aggregate:snapshot.report,metadata:{report_generated_at:new Date(snapshot.report.capturedAt).toISOString(),
+  report_stale:snapshot.stale,report_refreshing:snapshot.refreshing}};
+ return {aggregate:store.accountUsageAggregates?await store.accountUsageAggregates(options):null,metadata:{}};
+}
+
 // Totals are all-time; time windows and model usage retain their existing bounds.
 // Exceptional legacy amounts still use the established JavaScript normalizer.
 async function oauthDetailFor(store: ExtendedContext["store"], account: Row, user: Row | null, includeFailureHistory = true) {
  const id=String(account.id),at=Date.now();
  const usage=async()=>{
-  const aggregate=store.accountUsageAggregates?await store.accountUsageAggregates({since:null,now:at,accountIds:[id]}):null;
-  return {aggregate,rows:aggregate?[]:await consoleUsageRows(store,{accountIds:[id]})};
+  const {aggregate,metadata}=await reportedAccountUsage(store,{since:null,now:at,accountIds:[id]});
+  return {aggregate,metadata,rows:aggregate?[]:await consoleUsageRows(store,{accountIds:[id]})};
  };
- const [{aggregate,rows}, templates, groups, failures] = await Promise.all([
+ const [{aggregate,metadata,rows}, templates, groups, failures] = await Promise.all([
   usage(), store.collection("disguiseTemplates"), store.collection("groups"),
   includeFailureHistory?accountFailureHistory(store,id):Promise.resolve({recent_errors:[],recent_errors_has_more:false,failure_history_deferred:true}),
  ]);
  const models=aggregate?accountDetailModelUsage(aggregate,id):modelUsage(rows.filter(row=>Date.parse(String(row.created_at))>=at-30*86400000),[id]);
- return { ...oauthDetail(account, rows, templates, user, groups,aggregate?aggregate.accounts[id]??emptyAccountUsageAggregate():undefined), ...failures,model_usage:models };
+ return { ...oauthDetail(account, rows, templates, user, groups,aggregate?aggregate.accounts[id]??emptyAccountUsageAggregate():undefined), ...failures,model_usage:models,...metadata };
 }
 
 async function oauthApi(ctx: ExtendedContext, p: string) {
@@ -449,6 +458,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   }
   const base = "/admin/oauth-accounts";
   const tail = p.slice(base.length).split("/").filter(Boolean).map(decodeURIComponent);
+  if(tail.length===1&&tail[0]==='events'&&req.method==='GET') return accountReportEvents(ctx);
   // Observed target routing: a vendor hitting any action segment other than the
   // method it is allowed to use receives the generic denial, never a 404.
   const vendorGetActions = new Set(["pool-summary", "effective-capacity", "today-summary", "model-usage", "usage-windows"]);
@@ -487,10 +497,12 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   const accountRoute = tail.length > 0 && !actionNames.has(tail[0]!);
   const accounts = accountRoute ? [] : (await (reportingRoute && store.accountDirectory ? store.accountDirectory() : store.collection("oauthAccounts"))).filter((item) => isSupportedClaudeAccount(item)) as Row[];
   const owners = accountRoute ? new Set<string>(u?.id ? [String(u.id)] : []) : await vendorOwnerIds(store as unknown as VendorScopeStore, u);
+  let reportMetadata: Record<string,unknown> = {};
   const readAggregates = async (): Promise<AccountUsageAggregates | null> => {
-    if (!store.accountUsageAggregates) return null;
     const at = Date.now();
-    return store.accountUsageAggregates({ since: new Date(at - 30 * 86400000).toISOString(), now: at });
+    const result=await reportedAccountUsage(store,{since:new Date(at-30*86400000).toISOString(),now:at});
+    reportMetadata=result.metadata;
+    return result.aggregate;
   };
 
   if (!tail.length && req.method === "GET") {
@@ -520,10 +532,10 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
         return dto;
       });
       const models = aggregatedModelUsage(aggregate, (selected.length ? selected : views).map(row => String(row.id)));
-      if (!paginated) return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models });
+      if (!paginated) return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models,...reportMetadata });
       const today = aggregatedTodaySummary(all.map(account => aggregate.accounts[String(account.id)]), aggregate.capturedAt);
       return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models,
-        summary: accountPoolSummary(views, today.total_cost),
+        ...reportMetadata,summary: accountPoolSummary(views, today.total_cost),
         pagination: { page, page_size: pageSize, total_rows: filtered.length, total_pages: Math.max(1, Math.ceil(filtered.length / pageSize)), from: filtered.length ? offset + 1 : 0, to: Math.min(page * pageSize, filtered.length) } });
     }
     const usageRows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
@@ -619,7 +631,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     if (captured && !url.searchParams.has("ids")) return json(res, 200, captured);
     const modelAccounts=accounts.filter(v=>!v.deleted_at&&accountVisible(v,u,owners)&&(!url.searchParams.get("ids")||url.searchParams.get("ids")!.split(",").includes(v.id!)));
     const aggregate = await readAggregates();
-    if (aggregate) return json(res, 200, aggregatedModelUsage(aggregate, modelAccounts.map(account => String(account.id))));
+    if (aggregate) return json(res, 200, {...aggregatedModelUsage(aggregate, modelAccounts.map(account => String(account.id))),...reportMetadata});
     return json(res,200,modelUsage(await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: modelAccounts.map(v=>String(v.id)) }),modelAccounts.map(v=>v.id)));
   }
   if (tail[0]! === "usage-windows" && req.method === "GET") {
@@ -654,7 +666,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     const aggregate = await readAggregates();
     if (aggregate) {
       const usage_windows = Object.fromEntries(selected.map(account => [account.id, accountWindowReport(aggregate.accounts[String(account.id)])]));
-      return json(res, 200, { usage_windows, ...(tail[1]! === 'all' ? { total_accounts: selected.length } : {}), generated_at: new Date(aggregate.capturedAt).toISOString(), report_stale: false });
+      return json(res, 200, { usage_windows, ...(tail[1]! === 'all' ? { total_accounts: selected.length } : {}), generated_at: new Date(aggregate.capturedAt).toISOString(), report_stale: false,...reportMetadata });
     }
     const usageRowsForIds = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString(), accountIds: selected.map(account => String(account.id)) });
     const usageRows = usageRowsForIds;
@@ -677,7 +689,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
         : [...visibleAccounts.map(account => aggregate.accounts[String(account.id)]), aggregate.unassignedByUser[String(u.id)]];
       const summary = aggregatedTodaySummary(included, aggregate.capturedAt);
       const { generated_at, ...value } = summary;
-      return json(res, 200, { ...value, report_generated_at: generated_at, report_stale: false });
+      return json(res, 200, { ...value, report_generated_at: generated_at, report_stale: false,...reportMetadata });
     }
     const rows=await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() }), ownerByAccount=new Map<unknown, unknown>(accounts.map(a=>[a.id,a.owner_user_id]));
     const selected=rows.filter(v=>{

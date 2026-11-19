@@ -50,6 +50,7 @@ import { getSystemInfo } from '../domain/system-info.js';
 import { isAdmin as admin, isVendor as vendor, isAccountViewer as accountViewer, canAccessConsole as canAdmin, canManageVendors as canVendorAdmin, authorizeAdminRoute as adminRouteAllowed } from "../services/console-authorization.js";
 import { createGenericResourceHandler } from "../routes/generic-resource-http.js";
 import { createGatewayHttpRouter } from "../routes/gateway-http.js";
+import { closeAccountReportEvents } from '../routes/account-report-events.js';
 import { LoginLimiter } from "../services/login-limiter.js";
 import { readBody, readJsonObject, consoleBearer } from "../services/http-body.js";
 /** Assemble the existing business runtime without opening a listening socket. */
@@ -797,7 +798,14 @@ const routes = createGatewayHttpRouter({
     billing: (req, res, url, user) => handleBillingApi({ req, res, url, user, backend, json, error, readJson }),
     special,
     newBuild: (req, res, u, url) => handleNewBuildApi({ req, res, url, store, u, json, error, readJson }),
-    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u, modelDiscovery: claudeGateway.models } as unknown as ExtendedContext),
+    extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u, modelDiscovery: claudeGateway.models,
+      revalidateAccountReportUser: async () => {
+        const live = await current(req);
+        if (!live || adminRouteAllowed(live,'/admin/oauth-accounts/events','GET') !== true) return null;
+        if (licenseEnforcementEnabled() && (await checkLicenseAccess(store)).allowed !== true) return null;
+        return live;
+      },
+    } as unknown as ExtendedContext),
     monitoring: (req, res, u, url) => handleMonitoringApi({ req, res, u, url, store, cache, json, error: error as import('../domain/monitoring-contracts.js').MonitoringError, readJson, text }),
     consoleUsage: (req, res, u, url) => handleConsoleUsageApi({ req, res, url, store, u, json, error }),
     system: systemApi, resources: resourceApi,
@@ -821,6 +829,7 @@ if (productionAdmin.enabled) {
 }
 const modelPricing = await ensureDefaultModelPricing(store as unknown as DefaultPricingStore);
 if (modelPricing.created) console.log(`Claude model pricing: ${modelPricing.created} default price row(s) created`);
+store.startAccountReportSnapshots?.();
 claudeGateway.models.start();
 // The account cards render Anthropic's own quota percentages, so the stored
 // usage snapshot has to be re-read on a schedule; otherwise the bars and the
@@ -842,6 +851,8 @@ onboardingWorker = startOnboardingWorker({
   log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", ...entry })),
 });
 async function close() {
+  closeAccountReportEvents(store);
+  await store.stopAccountReportSnapshots?.();
   usageRefresh?.stop();
   await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop(), claudeGateway.models.stop()]);
   await closeKafkaTransport().catch(() => undefined);

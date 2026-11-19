@@ -8,6 +8,7 @@ import type { AccountRequestOptions } from './request-options-types.ts';
 import type { AccountRow, AccountStats, AccountSubscription, AccountPolicy, AccountWindow } from './account-types.ts';
 import type { AccountRecord, ModelUsageSummary } from './page-types.ts';
 import type { ArchiveAccountsDialogProps, RefreshTokenDialogProps, PolicyEditorProps, RequestOptionsEditorProps } from './dialogs.tsx';
+import type { AccountReportMetadata } from '../../api/account-report-types.ts';
 export interface DetailNotice { scope: string; tone: string; message: string }
 export type DetailOptions = AccountRequestOptions;
 export interface DetailProxy { id: string; name: string; bound_account_limit?: number; bound_account_count?: number; [key: string]: unknown }
@@ -20,7 +21,7 @@ export interface DetailAccount extends AccountRecord {
   si_token_info?: { account_uuid?: string; organization_uuid?: string; workspace_uuid?: string; session_id?: string; environment_kind?: string; role?: string; issued_at?: string; expires_at: string } | null;
   si_auto_refresh_available?: boolean; si_auto_refresh_error?: string | null;
 }
-export interface AccountDetailsData {
+export interface AccountDetailsData extends AccountReportMetadata {
   account: DetailAccount; account_policy_visible?: boolean;
   stats: AccountStats & { daily_req: number; daily_tok: number; daily_cost: number; concurrent: number; rpm: number; tpm: number; active_sessions: number; cooldown_remaining_seconds: number; claude_utilization_updated_at?: string | null; openai_codex_usage_updated_at?: string | null };
   cost_windows?: AccountCostWindows | null;

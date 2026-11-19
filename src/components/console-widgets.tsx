@@ -5,13 +5,15 @@ import {oauthAccountsResources} from '../api/extended-resources.ts';
 import {filterSupplierOptions as y9,supplierSelectionLabel as b9,supplierIdentityLabel as aA} from './supplier-options.ts';
 import type {SupplierOption} from './supplier-options.ts';
 import type {AccountModelUsageData} from '../pages/accounts/account-display-types.ts';
+import type { AccountReportMetadata } from '../api/account-report-types.ts';
+import { useConsoleIdentityRevision } from '../api/use-account-report-updates.ts';
 import {defaultSystemRewriteRules,defaultSystemRewriteText,validateSystemRewriteRules,appendSystemRewriteRules,applySystemRewriteRules} from './system-rewrite.ts';
 export interface VendorSelectProps {value:string;options:SupplierOption[];onChange(value:string):void;emptyLabel?:string;placeholder?:string;searchPlaceholder?:string;disabled?:boolean;className?:string;'aria-label'?:string}
 export interface DonutSlice {label:string;value:number;color:string}
 export interface DonutChartProps {slices:DonutSlice[];size?:number;strokeWidth?:number;centerLabel?:ReactNode;centerValue?:ReactNode;formatValue?(value:number):ReactNode;layout?:string}
 export interface RewriteEditorProps {enabled:boolean;rules:string;onChange(enabled:boolean,rules:string):void}
 interface RewritePreview {before:string;after:string;hits:string}
-export interface AccountModelUsageResult {accounts:Record<string,AccountModelUsageData>;summary:AccountModelUsageData|null;generated_at:string|null}
+export interface AccountModelUsageResult extends AccountReportMetadata {accounts:Record<string,AccountModelUsageData>;summary:AccountModelUsageData|null;generated_at:string|null}
 export interface AccountModelUsageSeed {key:string;value:AccountModelUsageResult}
 interface ModelUsageState {key:string;value:AccountModelUsageResult|null;loading:boolean;error:string;message:string;revision:number}
 export type AccountCostWindows=Record<`${'req'|'tokens'|'cost_official'|'cost'|'cache_credit_loss'}_${'5h'|'7d'|'30d'}`,number>;
@@ -184,21 +186,28 @@ export function SystemRewriteEditor({
                 }} />}{<ConsoleButton type={"button"} size={"sm"} variant={"ghost"} disabled={!!h} onClick={x}>{"预览替换"}</ConsoleButton>}{u && <p role={"alert"} className={"text-[var(--err)] text-[13px]"}>{u}</p>}{a && <div className={"space-y-2 text-[13px]"} aria-live={"polite"}>{<p>{a.hits}</p>}{<div className={"grid gap-2 sm:grid-cols-2"}>{<div>{"原文"}{<pre className={"max-h-[240px] overflow-auto whitespace-pre-wrap border border-[var(--rule)] p-2"}>{a.before}</pre>}</div>}{<div>{"替换后"}{<pre className={"max-h-[240px] overflow-auto whitespace-pre-wrap border border-[var(--rule)] p-2"}>{a.after}</pre>}</div>}</div>}</div>}</details>}</div>
 }
 export function useAccountModelUsage(e:string[],t:string,r:boolean,s:number,seed?:AccountModelUsageSeed|null) {
-    const i = `${t}:${e.join(",")}`,
+    const identityRevision = useConsoleIdentityRevision();
+    const seedKey = `${t}:${e.join(",")}`;
+    const i = `${identityRevision}:${seedKey}`,
         a = p.useRef(s),
         [o, u] = p.useState<ModelUsageState|null>(null);
     const latestState = p.useRef(o);
     latestState.current = o;
     const refreshedScope = p.useRef<{key:string;revision:number}|null>(null);
-    const seededValue = seed?.key === i ? seed.value : null;
-    const refreshing = s !== a.current || refreshedScope.current?.key === i && refreshedScope.current.revision === s;
+    const seededValue = seed?.key === seedKey ? seed.value : null;
+    const seedTime = Date.parse(seededValue?.report_generated_at ?? seededValue?.generated_at ?? '');
+    const savedTime = Date.parse(o?.key === i ? o.value?.report_generated_at ?? o.value?.generated_at ?? '' : '');
+    // A later worker snapshot may supersede a manual refresh, but a stale
+    // list response must never roll the manually refreshed amount backwards.
+    const newerSeed = !!seededValue && !o?.loading && Number.isFinite(seedTime) && Number.isFinite(savedTime) && seedTime > savedTime;
+    const refreshing = s !== a.current || refreshedScope.current?.key === i && refreshedScope.current.revision === s && !newerSeed;
     const initialValue = r && !refreshing ? seededValue : null;
     p.useEffect(() => {
         if (!r) return;
         const h = s !== a.current;
         if (h) refreshedScope.current = { key: i, revision: s };
         a.current = s;
-        const refreshRequested = refreshedScope.current?.key === i && refreshedScope.current.revision === s;
+        const refreshRequested = refreshedScope.current?.key === i && refreshedScope.current.revision === s && !newerSeed;
         if (initialValue && !refreshRequested) {
             u({ key: i, value: initialValue, loading: false, error: "", message: "", revision: s });
             return;

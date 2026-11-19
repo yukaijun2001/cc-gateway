@@ -4,6 +4,9 @@ import { Fragment } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError as Ia } from '../../api/client.ts';
+import { useAccountReportUpdates, useConsoleIdentityRevision } from '../../api/use-account-report-updates.ts';
+import type { AccountReportMetadata } from '../../api/account-report-types.ts';
+import { AccountReportStatus } from './account-report-status.tsx';
 import { groupResources } from '../../api/resources.ts';
 import { oauthAccountsResources, vendorsResources } from '../../api/extended-resources.ts';
 import { useAuth as Or, hideAccountPolicy as yd, requestJson as Q } from '../../store/preserved-console.ts';
@@ -25,6 +28,7 @@ export function createAccountsPage(dependencies: AccountsPageDependencies) {
   const { Components, At, Mk, Xp, See, kee, Qr, xy, La, i6, a6, l6, Bee, Eee, fV, W4, uV, pV, vV, Ed, aV, jV, Gi, Cd, xee, Nee, _V, gee, Bf, lV, VF, hd, ux, eS, tS, rS, o6, J4, JB, Zp, fo, R0, Mh, wee, Lk, jee, q4, hV, oV, cV, bee, Cee, Zk, yee, _ee, dj, hj, uf, uj, i3 } = dependencies;
 function AccountsPage() {
     var Yd, Xd, Qd, Sc, kc;
+    const identityRevision = useConsoleIdentityRevision();
     const e = Or(U => U.user),
         t = yl(e),
         r = si(e),
@@ -37,7 +41,7 @@ function AccountsPage() {
         [h, m] = p.useState<AccountRecord[]>([]),
         [x, g] = p.useState<GroupRecord[]>([]),
         [B, _] = p.useState<AccountOwner[]>([]),
-        b = JSON.stringify([e == null ? void 0 : e.id, e == null ? void 0 : e.role, e == null ? void 0 : e.vendor_role, e == null ? void 0 : e.parent_vendor_id]),
+        b = JSON.stringify([identityRevision, e == null ? void 0 : e.id, e == null ? void 0 : e.role, e == null ? void 0 : e.vendor_role, e == null ? void 0 : e.parent_vendor_id]),
         [y, j] = p.useState<ScopedSummary | null>(null),
         [k, D] = p.useState<ScopedLoading | null>(null),
         O = (y == null ? void 0 : y.scope) === b ? y!.value : null,
@@ -79,6 +83,7 @@ function AccountsPage() {
         [xt, Hr] = p.useState(!1),
         [ht, zt] = p.useState<AccountRecord | null>(null);
     const [modelUsageSeed, setModelUsageSeed] = p.useState<(AccountModelUsageSeed & { scope: string }) | null>(null);
+    const [reportMetadata, setReportMetadata] = p.useState<AccountReportMetadata | null>(null);
     const listRequest = p.useRef<AbortController | null>(null);
     p.useEffect(() => zt(null), [e == null ? void 0 : e.id]);
     p.useEffect(() => {
@@ -165,12 +170,12 @@ function AccountsPage() {
             }
         }, [d]),
         Ls = p.useRef(0),
-        _a = p.useCallback(async () => {
+        _a = p.useCallback(async (options: { silent?: boolean } = {}) => {
             const U = ++Ls.current;
             if (!d) {
                 D({
                     scope: b,
-                    loading: !0,
+                    loading: !options.silent,
                     error: null
                 });
                 try {
@@ -240,6 +245,7 @@ function AccountsPage() {
             try {
                 const qe = await oauthAccountsResources.list(Nr, controller.signal);
                 if (controller.signal.aborted || be !== Vs.current) return;
+                setReportMetadata({ report_generated_at: qe.report_generated_at, report_stale: qe.report_stale, report_refreshing: qe.report_refreshing });
                 setModelUsageSeed(qe.model_usage ? { scope: b, key: `${u ? _e : ""}:${(qe.accounts ?? []).map(account => account.id).join(",")}`, value: qe.model_usage } : null);
                 if (jk(qe) && yd(), m((qe.accounts ?? []).map(lt => {
                         const Vt = Ms.current[lt.id];
@@ -255,15 +261,17 @@ function AccountsPage() {
                 !controller.signal.aborted && be === Vs.current && wn(qe instanceof Error ? qe.message : "Failed to load accounts")
             } finally {
                 !controller.signal.aborted && be === Vs.current && sr(!1)
+                if (listRequest.current === controller) listRequest.current = null;
             }
         }, [Nr, b, u, _e]);
     p.useLayoutEffect(() => {
-        m([]); I(null); setListLoaded(false); setModelUsageSeed(null); Ms.current = {}; kt(new Set());
+        m([]); I(null); setListLoaded(false); setModelUsageSeed(null); setReportMetadata(null); Ms.current = {}; kt(new Set());
         return () => { listRequest.current?.abort(); };
     }, [b, _e]);
     p.useLayoutEffect(() => {
         ea.current += 1; Ls.current += 1; gs.current += 1;
         g([]); _([]); M(null); G(null); K(false); j(null); D(null);
+        return () => { ea.current += 1; Ls.current += 1; gs.current += 1; };
     }, [b]);
     p.useEffect(() => {
         void Gt();
@@ -392,6 +400,15 @@ function AccountsPage() {
         ur = p.useMemo(() => h.filter(U => U.can_manage !== !1 && wt.has(U.id)), [h, wt]),
         ra = Ri.filter(U => U.can_manage !== !1),
         jc = ra.length > 0 && ra.every(U => wt.has(U.id));
+
+    useAccountReportUpdates(`${b}:${Nr}`, !!e?.id && !d, async () => {
+        // Keep the visible cards while the worker's new report is fetched. A
+        // notification must not interrupt a user-initiated page/filter read.
+        if (listRequest.current) return;
+        const identity = ea.current;
+        await Promise.all([Gt({ silent: true }), _a({ silent: true }),
+            r ? oauthAccountsResources.listPoolSummary().then(value => { if (identity === ea.current) M(value); }).catch(() => undefined) : Promise.resolve()]);
+    });
 
     function vs() {
         q(1)
@@ -849,7 +866,7 @@ ${lt}
         pendingValue = (width: string) => <SkeletonText width={width} />,
         // Before the first list response: skeleton while it loads, a dash if it failed (never a fake 0).
         listPlaceholder = (width: string) => listPending ? pendingValue(width) : "—";
-    return <div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"flex items-end justify-between gap-4 flex-wrap"}>{<div>{<div className={"flex items-center gap-2"}>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"账号池"}</h1>}{d && <ConsoleBadge tone={"info"}>{"只读"}</ConsoleBadge>}</div>}{<p className={"text-[14px] text-[var(--ink-3)] mt-1"}>{d ? "只读观察 · 仅展示前 20 条数据 · 手动刷新 · 敏感信息已脱敏" : "OAuth 账号调度与健康 · 服务端分页 · 当前页用量异步加载"}</p>}</div>}{!d && <div className={"flex items-stretch gap-2 flex-wrap"}>{(!r || A) && <Components.da label={r ? "总池 RPM" : H || ue ? "日期范围内 RPM" : "全局 RPM"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Yd = r ? E == null ? void 0 : E.global.rpm : Ni) == null ? void 0 : Yd.toLocaleString()) ?? "—"} hint={"最近 60s"} />}{r && <Components.da label={H || ue ? "日期范围内自身 RPM" : "自身 RPM"} value={!d && !listLoaded ? listPlaceholder("2em") : Ni.toLocaleString()} hint={"最近 60s"} />}{<Components.da label={a ? "今日自身额度" : r ? "今日自身额度" : "今日总额度"} value={statsPending && !P ? pendingValue("4em") : q4(Mi)} hint={"今日累计 (计费价)"} />}{<Components.da label={a ? "最近7日自身额度" : r ? "最近7日自身额度" : "最近7日总额度"} value={statsPending ? pendingValue("5em") : typeof(O == null ? void 0 : O.total_cost_7d) == "number" ? `$${O!.total_cost_7d!.toFixed(2)}` : "—"} hint={"近 7 日累计 (计费价)"} />}{<Components.da label={a ? "最近30日自身额度" : r ? "最近30日自身额度" : "最近30日总额度"} value={statsPending ? pendingValue("5em") : typeof(O == null ? void 0 : O.total_cost_30d) == "number" ? `$${O!.total_cost_30d!.toFixed(2)}` : "—"} hint={"近 30 日累计 (计费价)"} />}{<Components.da label={"平均倍率"} value={statsPending ? pendingValue("2em") : hV(O == null ? void 0 : O.avg_multiplier)} hint={"加权 · 今日"} />}{<Components.da label={"缓存命中率"} value={statsPending ? pendingValue("3em") : ya} hint={Rs} onClick={() => W(U => U === "upstream" ? "client" : "upstream")} title={"点击切换上游口径 / 计费口径"} />}{(!r || A) && <Components.da label={r ? "总池实时并发" : H || ue ? "日期范围内并发" : "实时并发"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Xd = r ? E == null ? void 0 : E.global.concurrent : ce) == null ? void 0 : Xd.toLocaleString()) ?? "—"} hint={"当前在飞"} />}{r && <Components.da label={H || ue ? "日期范围内自身并发" : "自身实时并发"} value={!d && !listLoaded ? listPlaceholder("2em") : ce.toLocaleString()} hint={"当前在飞"} />}{r && A && <Components.da label={"号池可用账号"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Qd = E == null ? void 0 : E.pool.available_accounts) == null ? void 0 : Qd.toLocaleString()) ?? "—"} hint={"当前可调度"} />}{<Components.da label={r ? a ? "自身可用账号" : "自身可用账号" : H || ue ? "日期范围内可用账号" : "可用账号"} value={!d && !listLoaded ? listPlaceholder("3em") : r ? ((Sc = E == null ? void 0 : E.own.available_accounts) == null ? void 0 : Sc.toLocaleString()) ?? "—" : `${Ot}/${Ht}`} hint={r ? "当前可调度" : void 0} />}{<Components.da label={r ? "自身 Fable 等效满额" : "Fable 等效满额"} value={capacityPending ? pendingValue("4em") : jn.fable} hint={jn.hint} tone={jn.tone} title={jn.title} />}{<Components.da label={r ? "自身非 Fable 等效满额" : "非 Fable 等效满额"} value={capacityPending ? pendingValue("4em") : jn.nonFable} hint={jn.hint} tone={jn.tone} title={jn.title} />}{<Components.da label={r ? "自身冷却中" : "冷却中"} value={!d && !listLoaded ? listPlaceholder("1.5em") : String(Ft)} tone={Ft > 0 ? "warn" : void 0} />}</div>}</header>}{!d && (S || (O == null ? void 0 : O.report_stale)) && <div role={S ? "alert" : "status"} className={"flex items-center gap-3 text-[13px] text-[var(--ink-3)]"}>{<span>{N ? "额度统计加载中…" : S ? `额度统计加载失败：${S}` : "额度统计正在显示缓存数据。"}{S && O && " 已保留上次成功的统计。"}{(O == null ? void 0 : O.report_generated_at) && ` 统计时间：${Zp(O!.report_generated_at)}`}</span>}{!N && <ConsoleButton variant={"default"} size={"sm"} onClick={() => void _a()}>{"重试额度统计"}</ConsoleButton>}</div>}{!d && <Components.dx usage={hr == null ? void 0 : hr.summary} generatedAt={hr == null ? void 0 : hr.generated_at} loading={hr.loading || listPending} error={hr.error} message={hr.message} scopeLabel={"当前归属范围内全部账号（不随分页、搜索或状态筛选变化）"} onRefresh={() => cs(U => U + 1)} />}{<ConsoleToolbar>{<FieldLabel label={"搜索"}>{<ConsoleInput value={X} onChange={U => {
+    return <div className={"max-w-[1280px] mx-auto space-y-6"}>{<header className={"flex items-end justify-between gap-4 flex-wrap"}>{<div>{<div className={"flex items-center gap-2"}>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"账号池"}</h1>}{d && <ConsoleBadge tone={"info"}>{"只读"}</ConsoleBadge>}</div>}{<p className={"text-[14px] text-[var(--ink-3)] mt-1"}>{d ? "只读观察 · 仅展示前 20 条数据 · 手动刷新 · 敏感信息已脱敏" : "OAuth 账号调度与健康 · 服务端分页 · 当前页用量异步加载"}</p>}</div>}{!d && <div className={"flex items-stretch gap-2 flex-wrap"}>{(!r || A) && <Components.da label={r ? "总池 RPM" : H || ue ? "日期范围内 RPM" : "全局 RPM"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Yd = r ? E == null ? void 0 : E.global.rpm : Ni) == null ? void 0 : Yd.toLocaleString()) ?? "—"} hint={"最近 60s"} />}{r && <Components.da label={H || ue ? "日期范围内自身 RPM" : "自身 RPM"} value={!d && !listLoaded ? listPlaceholder("2em") : Ni.toLocaleString()} hint={"最近 60s"} />}{<Components.da label={a ? "今日自身额度" : r ? "今日自身额度" : "今日总额度"} value={statsPending && !P ? pendingValue("4em") : q4(Mi)} hint={"今日累计 (计费价)"} />}{<Components.da label={a ? "最近7日自身额度" : r ? "最近7日自身额度" : "最近7日总额度"} value={statsPending ? pendingValue("5em") : typeof(O == null ? void 0 : O.total_cost_7d) == "number" ? `$${O!.total_cost_7d!.toFixed(2)}` : "—"} hint={"近 7 日累计 (计费价)"} />}{<Components.da label={a ? "最近30日自身额度" : r ? "最近30日自身额度" : "最近30日总额度"} value={statsPending ? pendingValue("5em") : typeof(O == null ? void 0 : O.total_cost_30d) == "number" ? `$${O!.total_cost_30d!.toFixed(2)}` : "—"} hint={"近 30 日累计 (计费价)"} />}{<Components.da label={"平均倍率"} value={statsPending ? pendingValue("2em") : hV(O == null ? void 0 : O.avg_multiplier)} hint={"加权 · 今日"} />}{<Components.da label={"缓存命中率"} value={statsPending ? pendingValue("3em") : ya} hint={Rs} onClick={() => W(U => U === "upstream" ? "client" : "upstream")} title={"点击切换上游口径 / 计费口径"} />}{(!r || A) && <Components.da label={r ? "总池实时并发" : H || ue ? "日期范围内并发" : "实时并发"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Xd = r ? E == null ? void 0 : E.global.concurrent : ce) == null ? void 0 : Xd.toLocaleString()) ?? "—"} hint={"当前在飞"} />}{r && <Components.da label={H || ue ? "日期范围内自身并发" : "自身实时并发"} value={!d && !listLoaded ? listPlaceholder("2em") : ce.toLocaleString()} hint={"当前在飞"} />}{r && A && <Components.da label={"号池可用账号"} value={!d && !listLoaded ? listPlaceholder("2em") : ((Qd = E == null ? void 0 : E.pool.available_accounts) == null ? void 0 : Qd.toLocaleString()) ?? "—"} hint={"当前可调度"} />}{<Components.da label={r ? a ? "自身可用账号" : "自身可用账号" : H || ue ? "日期范围内可用账号" : "可用账号"} value={!d && !listLoaded ? listPlaceholder("3em") : r ? ((Sc = E == null ? void 0 : E.own.available_accounts) == null ? void 0 : Sc.toLocaleString()) ?? "—" : `${Ot}/${Ht}`} hint={r ? "当前可调度" : void 0} />}{<Components.da label={r ? "自身 Fable 等效满额" : "Fable 等效满额"} value={capacityPending ? pendingValue("4em") : jn.fable} hint={jn.hint} tone={jn.tone} title={jn.title} />}{<Components.da label={r ? "自身非 Fable 等效满额" : "非 Fable 等效满额"} value={capacityPending ? pendingValue("4em") : jn.nonFable} hint={jn.hint} tone={jn.tone} title={jn.title} />}{<Components.da label={r ? "自身冷却中" : "冷却中"} value={!d && !listLoaded ? listPlaceholder("1.5em") : String(Ft)} tone={Ft > 0 ? "warn" : void 0} />}</div>}</header>}{!d && <AccountReportStatus report={reportMetadata ?? O} />}{!d && S && <div role={S ? "alert" : "status"} className={"flex items-center gap-3 text-[13px] text-[var(--ink-3)]"}>{<span>{N ? "额度统计加载中…" : S ? `额度统计加载失败：${S}` : "额度统计正在显示缓存数据。"}{S && O && " 已保留上次成功的统计。"}{(O == null ? void 0 : O.report_generated_at) && ` 统计时间：${Zp(O!.report_generated_at)}`}</span>}{!N && <ConsoleButton variant={"default"} size={"sm"} onClick={() => void _a()}>{"重试额度统计"}</ConsoleButton>}</div>}{!d && <Components.dx usage={hr == null ? void 0 : hr.summary} generatedAt={hr == null ? void 0 : hr.generated_at} loading={hr.loading || listPending} error={hr.error} message={hr.message} scopeLabel={"当前归属范围内全部账号（不随分页、搜索或状态筛选变化）"} onRefresh={() => cs(U => U + 1)} />}{<ConsoleToolbar>{<FieldLabel label={"搜索"}>{<ConsoleInput value={X} onChange={U => {
                         L(U.target.value)
                     }} placeholder={"账号名 / 邮箱…"} />}</FieldLabel>}{!d && <FieldLabel label={"分组"}>{<ConsoleSelect value={Re} onChange={U => {
                         We(U.target.value), vs()

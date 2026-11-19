@@ -5,6 +5,7 @@ import type { AccountUsageAggregate, AccountUsageAggregateOptions, AccountUsageA
 export interface AccountReportCache {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown, ttlMs: number): Promise<unknown>;
+  setIfNewer?(key: string, value: unknown, ttlMs: number, capturedAt: number): Promise<unknown>;
 }
 
 export const ACCOUNT_REPORT_CACHE_TTL_MS = 1000;
@@ -13,7 +14,7 @@ const FAILURE_BACKOFF_MS = 5000;
 const MAX_REPORT_BYTES = 2 * 1024 * 1024;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const windows = ['all', 'today', 'fiveHour', 'sevenDay', 'thirtyDay', 'recent24h', 'recent60s', 'calendar7', 'calendar30'] as const;
-const counts = ['rowCount', 'recent60sCount', 'ok24h', 'limited24h'] as const;
+const counts = ['rowCount', 'thirtyDayRowCount', 'recent60sCount', 'ok24h', 'limited24h'] as const;
 const flags = ['hasUsage', 'hasThirtyDayUsage'] as const;
 const summaryKeys = Object.keys(emptyAccountUsageAggregate().all) as (keyof AccountUsageAggregate['all'])[];
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -57,7 +58,7 @@ function numericBucket(value: unknown): AccountUsageAggregate | null {
   return result;
 }
 
-function numericReport(value: unknown): AccountUsageAggregates | null {
+export function validateAccountUsageReport(value: unknown): AccountUsageAggregates | null {
   if (!record(value) || !exactKeys(value, ['capturedAt', 'accounts', 'unassigned', 'unassignedByUser']) || !finite(value.capturedAt)
     || !record(value.accounts) || !record(value.unassignedByUser)) return null;
   const unassigned = numericBucket(value.unassigned);
@@ -81,7 +82,7 @@ export class SharedAccountReportCache {
   constructor(private readonly cache: AccountReportCache) {}
 
   private key(identity: AccountReportIdentity): string {
-    return `account-report:v1:${identity.namespace}:${identity.scope}:${accountReportHash(identity.revision)}`;
+    return `account-report:v2:${identity.namespace}:${identity.scope}:${accountReportHash(identity.revision)}`;
   }
 
   private async bounded<T>(operation: () => Promise<T>): Promise<T | undefined> {
@@ -101,13 +102,13 @@ export class SharedAccountReportCache {
     const saved = await this.bounded(() => this.cache.get(this.key(identity)));
     if (!record(saved) || !exactKeys(saved, ['version', 'namespace', 'scope', 'revision', 'value']) || saved.version !== 1
       || saved.namespace !== identity.namespace || saved.scope !== identity.scope || saved.revision !== identity.revision) return undefined;
-    const report = numericReport(saved.value);
+    const report = validateAccountUsageReport(saved.value);
     return report && accountReportFresh(report, queryNow) ? report : undefined;
   }
 
   async write(identity: AccountReportIdentity, value: AccountUsageAggregates): Promise<void> {
     if (this.unavailableUntil > Date.now() || !accountReportFresh(value, Date.now())) return;
-    const report = numericReport(value); if (!report) return;
+    const report = validateAccountUsageReport(value); if (!report) return;
     const envelope = { version: 1, ...identity, value: report };
     if (Buffer.byteLength(JSON.stringify(envelope)) > MAX_REPORT_BYTES) return;
     const remaining = Math.floor(report.capturedAt + ACCOUNT_REPORT_CACHE_TTL_MS - Date.now());

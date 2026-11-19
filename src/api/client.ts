@@ -51,6 +51,8 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   let generation = 0;
   let cacheRevision = 0;
   let uncachedId = 0;
+  const streams = new Set<AbortController>();
+  const identityListeners = new Set<() => void>();
   const pending = new Map<string, { controller: AbortController; promise: Promise<unknown>; consumers: number; background: boolean }>();
   const cache = new Map<string, { expires: number; value: unknown }>();
   const publicConfig = new Set(['/auth/methods', '/auth/features', '/public/console-identifier']);
@@ -83,15 +85,19 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     }, Math.max(0, expiry - environment.now() - 120_000));
   }
   function setToken(value: string | null | undefined) {
-    if (value !== token) {
+    const changed = value !== token;
+    if (changed) {
       generation++; invalidate(); refreshing = null;
       for (const entry of pending.values()) entry.controller.abort();
       pending.clear();
+      for (const controller of streams) controller.abort();
+      streams.clear();
     }
     token = value;
     const storage = environment.storage();
     if (value) { storage?.setItem('access_token', value); scheduleRefresh(value); }
     else { storage?.removeItem('access_token'); cancelRefresh(); }
+    if (changed) for (const listener of identityListeners) listener();
   }
   async function performRefresh(): Promise<boolean> {
     const identity = generation;
@@ -194,7 +200,24 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
   if (token) scheduleRefresh(token);
   return {
     setToken, getToken: () => token, refresh, cancelPageRequests, invalidate,
-    dispose: () => { cancelRefresh(); for (const entry of pending.values()) entry.controller.abort(); pending.clear(); cache.clear(); },
+    getIdentityRevision: () => generation,
+    subscribeIdentity: (listener: () => void) => { identityListeners.add(listener); return () => { identityListeners.delete(listener); }; },
+    // Streams retain the same auth/refresh checks as JSON, but never buffer or
+    // clone a streaming response into the ordinary GET cache.
+    consumeStream: async <T>(path: string, options: RequestOptions, consume: (response: Response) => Promise<T>): Promise<T> => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      if (options.signal?.aborted) controller.abort();
+      else options.signal?.addEventListener('abort', abort, { once: true });
+      streams.add(controller);
+      try {
+        return await request(path, { ...options, cache: 'no-store', signal: controller.signal }, consume);
+      } finally {
+        options.signal?.removeEventListener('abort', abort);
+        streams.delete(controller);
+      }
+    },
+    dispose: () => { cancelRefresh(); for (const entry of pending.values()) entry.controller.abort(); pending.clear(); for (const controller of streams) controller.abort(); streams.clear(); cache.clear(); },
     requestJson: <T = unknown>(path: string, options: RequestOptions = {}): Promise<T> => read('json', path, options, response => response.json() as Promise<T>),
     requestText: (path: string, options: RequestOptions = {}): Promise<string> => read('text', path, options, response => response.text()),
   };

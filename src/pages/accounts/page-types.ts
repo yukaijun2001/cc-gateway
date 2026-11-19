@@ -7,14 +7,15 @@ import type { AccountModelUsageData } from './account-display-types.ts';
 import type { ConsoleUser } from '../../store/console-state.ts';
 import type { AccountModelUsageResult } from '../../components/console-widgets.tsx';
 import type { AccountRow, AccountSort, AccountPolicy } from './account-types.ts';
+import type { AccountReportMetadata } from '../../api/account-report-types.ts';
 export type { AccountPolicy } from './account-types.ts';
 export interface AccountUsageWindows { [window: string]: number | string | null | undefined }
 export interface AccountRecord extends AccountRow { provider: string; health_status: string; oauth_credential_kind?: string | null; options?: AccountRequestOptions; max_sessions: number; max_retries: number; weight?: number; max_daily_cost?: number; req_24h: number; ok_24h: number; limited_24h: number; recovery_attempts?: number; usage_windows?: AccountUsageWindows; recent_request?: { is_root?: boolean; request_family?: string; shape_profile?: string; operation_id?: string; method?: string; streaming?: boolean; path?: string } | null; stats: AccountRow['stats'] & { errors?: number; cooldown_remaining_seconds: number; disguise?: { learned?: boolean; tools_count?: number } } }
 export interface AccountOwner { id?: string; username?: string; email?: string | null; status?: string; vendor_role?: string; parent_vendor_name?: string | null }
 export interface AccountListSummary { rpm: number; daily_cost: number; concurrent: number; available_accounts: number; cooldown_accounts: number; total_rows: number }
 export interface AccountPagination { page: number; page_size: number; total_rows: number; total_pages: number; from: number; to: number }
-export interface AccountListResponse { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean; model_usage?: AccountModelUsageResult }
-export interface AccountTodaySummary { total_cost?: number; total_cost_7d?: number; total_cost_30d?: number; avg_multiplier?: number; cache_hit_rate_upstream?: number; cache_hit_rate_client?: number; report_stale?: boolean; report_generated_at?: string | null }
+export interface AccountListResponse extends AccountReportMetadata { accounts?: AccountRecord[]; summary?: AccountListSummary | null; pagination?: AccountPagination; account_policy_visible?: boolean; model_usage?: AccountModelUsageResult }
+export interface AccountTodaySummary extends AccountReportMetadata { total_cost?: number; total_cost_7d?: number; total_cost_30d?: number; avg_multiplier?: number; cache_hit_rate_upstream?: number; cache_hit_rate_client?: number }
 export interface ScopedSummary { scope: string; value: AccountTodaySummary }
 export interface ScopedLoading { scope: string; loading: boolean; error: string | null }
 export interface AccountPoolSummary { can_view_pool_accounts?: boolean; global: { rpm: number; concurrent: number }; pool: { available_accounts: number }; own: { available_accounts: number } }
