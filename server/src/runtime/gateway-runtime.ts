@@ -844,6 +844,7 @@ async function kibanaProxy(req: RuntimeRequest, res: RuntimeResponse, url: URL) 
 // window without triggering a temporal-dead-zone error if a probe arrives
 // immediately after listen().
 let onboardingWorker: ReturnType<typeof startOnboardingWorker> | null = null;
+let prefetchConsolePaths: ((paths: string[], actor: BackendRecord) => void) | undefined;
 const consoleDependencies: ConsoleHttpDependencies = {
     json, error, readJson, backendError, requestOrigin, corsAllowed, allowedCorsHeaders, requireUser,
     licenseEnforcementEnabled, checkLicenseAccess: () => checkLicenseAccess(store),
@@ -861,6 +862,7 @@ const consoleDependencies: ConsoleHttpDependencies = {
     special,
     newBuild: (req, res, u, url) => handleNewBuildApi({ req, res, url, store, u, json, error, readJson }),
     extended: (req, res, u, url) => handleExtendedAdminApi({ req, res, url, store, json, error, readJson, text, u, modelDiscovery: claudeGateway.models,
+      prefetchConsolePaths: (paths: string[], actor: BackendRecord) => prefetchConsolePaths?.(paths, actor),
       revalidateAccountReportUser: async () => {
         const live = await current(req);
         if (!live || adminRouteAllowed(live,'/admin/oauth-accounts/events','GET') !== true) return null;
@@ -877,9 +879,6 @@ const preparedMonitoring = createPreparedMonitoringReads(store, cache);
 const consoleSnapshots = new ConsoleSnapshots({
   readVersion: () => store.consoleReadVersion ? store.consoleReadVersion() : Promise.resolve({ namespace: DATA_FILE, configuration: 'local', history: 'local' }),
   user: id => backend.getUser(id) as Promise<HttpUser | null>,
-  users: async () => store.activeConsoleUserIds ? store.activeConsoleUserIds() : (await store.collection('sessions'))
-    .filter(row => !row.revoked_at && !row.deleted_at && Date.parse(String(row.expires_at)) > Date.now())
-    .map(row => String(row.user_id)).filter((id, index, ids) => ids.indexOf(id) === index).slice(0, 32),
   load: async (pathname, actor, signal) => {
     const req = new IncomingMessage(new Socket()); req.method = 'GET'; req.url = `/api${pathname}`;
     const res = new ServerResponse(req), result = { status: 404, value: undefined as unknown };
@@ -891,6 +890,7 @@ const consoleSnapshots = new ConsoleSnapshots({
     return result;
   },
 });
+prefetchConsolePaths = (paths, actor) => consoleSnapshots.prefetch(paths, actor as unknown as HttpUser);
 const consoleEventConnections = new Set<() => void>();
 consoleDependencies.prepared = async (req, res, actor, url) => {
   const pathname = url.pathname.slice(4);

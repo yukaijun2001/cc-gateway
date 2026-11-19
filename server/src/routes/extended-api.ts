@@ -532,6 +532,7 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
         return dto;
       });
       const models = aggregatedModelUsage(aggregate, (selected.length ? selected : views).map(row => String(row.id)));
+      ctx.prefetchConsolePaths?.(selected.slice(0, 20).map(row => `/admin/oauth-accounts/${row.id}?include_failure_history=0`), u);
       if (!paginated) return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models,...reportMetadata });
       const today = aggregatedTodaySummary(all.map(account => aggregate.accounts[String(account.id)]), aggregate.capturedAt);
       return json(res, 200, { accounts: shaped, account_policy_visible: policyVisible, model_usage: models,

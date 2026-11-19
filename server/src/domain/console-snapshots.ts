@@ -5,11 +5,10 @@ import type { HttpUser } from '../routes/http-contracts.js';
 export interface ConsoleRevision { namespace: string; configuration: string; history: string }
 export interface ConsoleEntry { path: string; value: unknown; captured_at: number }
 interface Entry extends ConsoleEntry { generation: number; history: string }
-interface Scope { actor: HttpUser; touched: number; entries: Map<string, Entry>; warming: Promise<void> | null }
+interface Scope { actor: HttpUser; touched: number; entries: Map<string, Entry>; warming: Promise<void> | null; seeded: boolean }
 interface Options {
   readVersion(): Promise<ConsoleRevision>;
   user(id: string): Promise<HttpUser | null>;
-  users(): Promise<string[]>;
   load(path: string, actor: HttpUser, signal?: AbortSignal): Promise<{ status: number; value: unknown }>;
   clock?: () => number;
 }
@@ -40,6 +39,7 @@ export function consolePrincipal(actor: HttpUser): string {
     actor.can_view_account_policy, actor.can_edit_account_policy, actor.can_delegate_account_policy,
     actor.group_ids, actor.cc_template_ids, actor.policy_template_ids, actor.account_policy_delegate, actor.invited_by]);
 }
+const accountDetailPath = /^\/admin\/oauth-accounts\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?include_failure_history=0$/i;
 export function consolePath(path: string): string {
   const url = new URL(path, 'http://console.local');
   url.searchParams.sort();
@@ -85,14 +85,18 @@ export class ConsoleSnapshots {
   private readonly boot = randomUUID();
   private controller = new AbortController();
   private slots = 0;
-  private waiters: Array<() => void> = [];
+  private waiters: Array<{ priority: number; resolve: () => void }> = [];
 
   constructor(private readonly options: Options) { this.clock = options.clock ?? Date.now; }
-  private async limited<T>(operation: () => Promise<T>): Promise<T> {
-    if (this.slots >= 2) await new Promise<void>(resolve => this.waiters.push(resolve));
+  private async limited<T>(operation: () => Promise<T>, priority = 0): Promise<T> {
+    if (this.slots >= 2) await new Promise<void>(resolve => this.waiters.push({ priority, resolve }));
     else this.slots++;
     try { return await operation(); }
-    finally { const next = this.waiters.shift(); if (next) next(); else this.slots--; }
+    finally {
+      const high = this.waiters.findIndex(waiter => waiter.priority > 0);
+      const next = high >= 0 ? this.waiters.splice(high, 1)[0] : this.waiters.shift();
+      if (next) next.resolve(); else this.slots--;
+    }
   }
   private changed(): void { for (const listener of this.listeners) { try { listener(); } catch {} } }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
@@ -136,47 +140,57 @@ export class ConsoleSnapshots {
         const oldest = [...this.scopes].sort((left, right) => left[1].touched - right[1].touched)[0];
         if (oldest) this.scopes.delete(oldest[0]);
       }
-      scope = { actor, touched: this.clock(), entries: new Map(), warming: null }; this.scopes.set(key, scope);
+      scope = { actor, touched: this.clock(), entries: new Map(), warming: null, seeded: false }; this.scopes.set(key, scope);
     }
     scope.actor = actor; scope.touched = this.clock();
     return scope;
   }
   private permitted(path: string, actor: HttpUser): boolean {
-    return actor.status === 'active' && !actor.deleted_at && allowed.has(path)
+    return actor.status === 'active' && !actor.deleted_at && (allowed.has(path) || accountDetailPath.test(path))
       && (!path.startsWith('/admin/') || authorizeAdminRoute(actor, new URL(path, 'http://console.local').pathname, 'GET') === true);
   }
-  private async produce(path: string, scope: Scope): Promise<unknown> {
+  private async produce(path: string, scope: Scope, preverified = false, priority = 0): Promise<unknown> {
     const key = this.epoch + ':' + consolePrincipal(scope.actor) + ':' + path;
     const existing = this.inflight.get(key); if (existing) return existing;
     const task = this.limited(async () => {
       if (this.stopped) return null;
       const before = await this.version(); const epoch = this.epoch;
-      const actor = await this.abortable(this.options.user(String(scope.actor.id)));
-      if (!actor || consolePrincipal(actor) !== consolePrincipal(scope.actor) || !this.permitted(path, actor)) return null;
+      const actor = preverified ? scope.actor : await this.abortable(this.options.user(String(scope.actor.id)));
+      if (!actor || (!preverified && consolePrincipal(actor) !== consolePrincipal(scope.actor)) || !this.permitted(path, actor)) return null;
       const capturedAt = this.clock();
       const result = await this.abortable(this.options.load(path, actor, this.controller.signal));
       if (this.stopped || epoch !== this.epoch || result.status !== 200 || containsSecret(result.value)) return null;
-      const after = await this.version(true);
+      const after = preverified ? before : await this.version(true);
       if (before.namespace !== after.namespace || before.configuration !== after.configuration || epoch !== this.epoch) return null;
-      const current = await this.abortable(this.options.user(String(actor.id)));
-      if (!current || consolePrincipal(current) !== consolePrincipal(actor)) return null;
+      if (!preverified) {
+        const current = await this.abortable(this.options.user(String(actor.id)));
+        if (!current || consolePrincipal(current) !== consolePrincipal(actor)) return null;
+      }
       if (Buffer.byteLength(JSON.stringify(result.value) ?? '') > 512 * 1024) return null;
       const entry: Entry = { path, value: structuredClone(result.value), captured_at: capturedAt, generation: epoch, history: before.history };
       scope.entries.set(path, entry);
       this.bound(scope);
       return entry;
-    }).catch(() => null).finally(() => { if (this.inflight.get(key) === task) this.inflight.delete(key); });
+    }, priority).catch(() => null).finally(() => { if (this.inflight.get(key) === task) this.inflight.delete(key); });
     this.inflight.set(key, task); return task;
   }
   async read(path: string, actor: HttpUser): Promise<ConsoleEntry | null> {
     path = consolePath(path);
     if (!this.permitted(path, actor) || this.stopped) return null;
     await this.version();
-    const scope = this.scope(actor), saved = scope.entries.get(path);
+    const scope = this.scope(actor);
+    let saved = scope.entries.get(path);
+    if (!saved) {
+      const pending = this.inflight.get(this.epoch + ':' + consolePrincipal(actor) + ':' + path);
+      if (pending) {
+        await Promise.race([pending, new Promise(resolve => setTimeout(resolve, 300))]);
+        saved = scope.entries.get(path);
+      }
+    }
     const policy = timing(path);
-    if (!saved || saved.generation !== this.epoch || saved.captured_at > this.clock() || this.clock() - saved.captured_at >= policy.expires) return null;
+    if (!saved || saved.generation !== this.epoch || saved.captured_at > this.clock() || this.clock() - saved.captured_at >= 15 * 60_000) return null;
     const age = this.clock() - saved.captured_at;
-    if (age >= policy.refresh && (policy.timeDriven || saved.history !== this.revision?.history || age >= 60_000)) void this.produce(path, scope);
+    if (age >= policy.refresh) void this.produce(path, scope, false, 1);
     return structuredClone(saved);
   }
   capture(path: string, actor: HttpUser, value: unknown, guard: number): void {
@@ -210,13 +224,29 @@ export class ConsoleSnapshots {
     })().finally(() => { if (scope.warming === task) scope.warming = null; });
     scope.warming = task; return task;
   }
+  prefetch(paths: readonly string[], actor: HttpUser): void {
+    if (this.stopped || !paths.length) return;
+    const scope = this.scope(actor);
+    void (async () => {
+      const current = await this.options.user(String(actor.id)).catch(() => null);
+      if (!current || consolePrincipal(current) !== consolePrincipal(actor) || this.stopped) return;
+      for (const path of paths.slice(0, 50)) {
+        const canonical = consolePath(path);
+        if (!this.permitted(canonical, actor)) continue;
+        const saved = scope.entries.get(canonical);
+        const threshold = accountDetailPath.test(canonical) ? 5 * 60_000 : timing(canonical).refresh;
+        if (saved && saved.generation === this.epoch && this.clock() - saved.captured_at < threshold) continue;
+        void this.produce(canonical, scope, true, 1);
+      }
+    })();
+  }
   async bootstrap(actor: HttpUser) {
     await this.version();
     const scope = this.scope(actor);
-    void this.warm(scope);
+    if (!scope.seeded) { scope.seeded = true; void this.warm(scope); }
     return { principal_id: String(actor.id), version: this.status().version,
-      entries: [...scope.entries.values()].filter(entry => this.permitted(entry.path, actor)
-        && entry.generation === this.epoch && entry.captured_at <= this.clock() && this.clock() - entry.captured_at < timing(entry.path).expires)
+      entries: [...scope.entries.values()].filter(entry => allowed.has(entry.path) && this.permitted(entry.path, actor)
+        && entry.generation === this.epoch && entry.captured_at <= this.clock() && this.clock() - entry.captured_at < 15 * 60_000)
         .map(entry => structuredClone({ path: entry.path, value: entry.value, captured_at: entry.captured_at })) };
   }
   start(): void {
@@ -235,23 +265,15 @@ export class ConsoleSnapshots {
   async tick(): Promise<void> {
     try {
       await this.version();
-      const ids = await this.abortable(this.options.users());
-      const active = new Set(ids);
-      for (const [key, scope] of this.scopes) {
-        if (!active.has(String(scope.actor.id)) && this.clock() - scope.touched >= 120_000) this.scopes.delete(key);
-      }
-      for (const id of ids.slice(0, 32)) {
-        if (this.stopped) return;
-        const actor = await this.abortable(this.options.user(id));
-        if (actor && actor.status === 'active' && !actor.deleted_at) this.scope(actor);
-      }
-      await Promise.all([...this.scopes.values()].map(scope => this.warm(scope)));
+      const now = this.clock();
+      for (const [key, scope] of this.scopes) if (now - scope.touched >= 15 * 60_000) this.scopes.delete(key);
       this.changed();
     } catch { /* Live authorized routes remain the cold/error fallback. */ }
   }
   async stop(): Promise<void> {
     this.stopped = true;
     this.controller.abort();
+    for (const waiter of this.waiters.splice(0)) waiter.resolve();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.listeners.clear();

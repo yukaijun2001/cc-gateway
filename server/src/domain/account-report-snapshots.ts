@@ -88,6 +88,7 @@ export class AccountReportSnapshots {
   private timer: ReturnType<typeof setInterval> | null = null;
   private task: Promise<void> | null = null;
   private cacheUnavailableUntil = 0;
+  private slowLoadUntil = 0;
   private lastError?: string;
   private epoch = 0;
   private listeners = new Set<(status: AccountReportSnapshotStatus) => void>();
@@ -192,8 +193,7 @@ export class AccountReportSnapshots {
     try { identity = await this.source.readVersion(); this.observe(identity); }
     catch { this.lastError = 'Account snapshot revision is unavailable'; versionFailed = true; if (!this.identity) return null; identity = this.identity; }
     const now = this.clock();
-    if (!this.usable(this.current, now, options.now) || this.current.revision !== identity.revision
-      || now - this.current.report.capturedAt >= this.refreshIntervalMs) {
+    if (!this.usable(this.current, now, options.now)) {
       const shared = await this.readShared(identity, now);
       if (shared) this.adopt(shared, identity);
     }
@@ -222,6 +222,7 @@ export class AccountReportSnapshots {
 
   refresh(force = false): Promise<void> {
     if (this.task) return this.task;
+    if (!force && this.slowLoadUntil > this.clock()) return Promise.resolve();
     const epoch = this.epoch;
     const run = async () => {
       try {
@@ -229,19 +230,27 @@ export class AccountReportSnapshots {
         if (epoch !== this.epoch) return;
         this.observe(identity);
         const now = this.clock();
-        const shared = await this.readShared(identity, now);
-        if (epoch !== this.epoch) return;
-        if (shared) this.adopt(shared, identity);
-        if (!force && this.usable(this.current, now) && this.current.revision === identity.revision
-          && now - this.current.report.capturedAt < this.refreshIntervalMs) { this.lastError = undefined; return; }
+        let current = this.current;
+        if (!force && this.usable(current, now) && current.revision === identity.revision
+          && now - current.report.capturedAt < this.refreshIntervalMs) { this.lastError = undefined; return; }
+        if (!this.usable(current, now)) {
+          const shared = await this.readShared(identity, now);
+          if (epoch !== this.epoch) return;
+          if (shared) this.adopt(shared, identity);
+          current = this.current;
+          if (this.usable(current, this.clock()) && current.revision === identity.revision
+            && this.clock() - current.report.capturedAt < this.refreshIntervalMs) { this.lastError = undefined; return; }
+        }
+        const loadStarted = this.clock();
         const loaded = await this.source.load(this.clock());
+        if (this.clock() - loadStarted >= 2000) this.slowLoadUntil = this.clock() + 60_000;
         if (epoch !== this.epoch) return;
         const latest = await this.source.readVersion();
         if (epoch !== this.epoch) return;
         this.observe(latest);
         if (loaded.namespace !== latest.namespace) return;
         const report = validateAccountUsageReport(loaded.report);
-        if (!report) { this.lastError = 'Account snapshot requires the original usage normalizer'; return; }
+        if (!report) { this.lastError = 'Account snapshot requires the original usage normalizer'; this.slowLoadUntil = this.clock() + 60_000; return; }
         const snapshot: Snapshot = { version: 1, namespace: loaded.namespace, revision: loaded.revision, day: day(report.capturedAt), report };
         this.adopt(snapshot, latest);
         this.lastError = undefined;
@@ -253,7 +262,7 @@ export class AccountReportSnapshots {
             ? this.cache!.setIfNewer(this.key(latest, report.capturedAt), envelope, remaining, report.capturedAt)
             : this.cache!.set(this.key(latest, report.capturedAt), envelope, remaining));
         }
-      } catch { this.lastError = 'Account snapshot refresh failed'; }
+      } catch { this.lastError = 'Account snapshot refresh failed'; this.slowLoadUntil = this.clock() + 5000; }
     };
     const task = run();
     this.task = task;

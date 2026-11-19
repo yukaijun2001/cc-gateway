@@ -39,5 +39,6 @@ export interface ExtendedContext {
   modelDiscovery?: import('../domain/model-discovery.js').ClaudeModelDiscovery;
   revalidateAccountReportUser?(): Promise<ExtendedRecord | null>;
   accountReportEvents?: { heartbeatMs?: number };
+  prefetchConsolePaths?(paths: string[], user: ExtendedRecord): void;
 }
 export type ExtendedFailure = Error & {status?: number; code?: string; detail?: BackendRecord};

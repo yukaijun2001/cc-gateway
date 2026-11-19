@@ -242,7 +242,7 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     getCached: <T = unknown>(path: string): T | null => {
       if (!verifiedPrincipal || verifiedPrincipal.generation !== generation || !cacheableConsoleRead(path)) return null;
       const saved = cache.get(dataKey('json', path));
-      return saved && environment.now() - saved.capturedAt < 60_000 ? saved.value as T : null;
+      return saved && environment.now() - saved.capturedAt < 5 * 60_000 ? saved.value as T : null;
     },
     subscribeData: (listener: () => void) => { dataListeners.add(listener); return () => { dataListeners.delete(listener); }; },
     getDataRevision: () => dataRevision,
@@ -259,7 +259,7 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
           if (typeof entry.path !== 'string' || !cacheableConsoleRead(entry.path)) continue;
           if ((latestRead.get(`json:${canonicalConsolePath(entry.path)}`) ?? 0) > watermark) continue;
           const stamp = typeof entry.captured_at === 'number' ? entry.captured_at : Date.parse(entry.captured_at ?? '');
-          if (!Number.isFinite(stamp) || environment.now() - stamp >= 60_000) continue;
+          if (!Number.isFinite(stamp) || environment.now() - stamp >= 5 * 60_000) continue;
           saveRead('json', entry.path, entry.value, Math.min(stamp, environment.now()));
         }
       } catch { /* Ordinary authorized reads remain available during warmup. */ }

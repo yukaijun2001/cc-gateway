@@ -93,7 +93,7 @@ export class PostgresStore {
         }
         return { ...identity, report };
       }),
-    }, { cache: accountReportCache });
+    }, { cache: accountReportCache, pollIntervalMs: 3000, refreshIntervalMs: 5000, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
   }
@@ -254,14 +254,6 @@ export class PostgresStore {
       if (!row) throw new Error('Console read revision is unavailable');
       return { namespace: accountReportHash([row.dataset_id, row.database_name, row.schemas, row.address, row.port]),
         configuration: String(row.configuration), history: String(row.history) };
-    });
-  }
-
-  activeConsoleUserIds() {
-    return this.#snapshot(async client => {
-      const rows = await client.query(`SELECT user_id::text FROM sessions WHERE revoked_at IS NULL AND deleted_at IS NULL
-        AND expires_at > now() GROUP BY user_id ORDER BY max(created_at) DESC LIMIT 32`);
-      return rows.rows.map(row => String(row.user_id));
     });
   }
 
