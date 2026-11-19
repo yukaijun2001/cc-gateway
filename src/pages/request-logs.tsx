@@ -8,6 +8,8 @@ import { ConsoleToolbar, FieldLabel, ConsoleSelect, ConsoleBadge } from '../comp
 import { ConsoleButton, ConsoleToggle } from '../components/console-buttons.tsx';
 import type { RequestLog, LogCursor } from './request-log-types.ts';
 import { mergeRequestLogPage } from './request-log-pagination.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../api/use-console-read.ts';
+import type {RequestLogResult} from './request-log-types.ts';
 
 export function RequestLogsPage() {
     const [loadError, setLoadError] = p.useState<string | null>(null);
@@ -56,6 +58,14 @@ export function RequestLogsPage() {
         t([]); s(null); B({}); firstAddedId.current = null; void _(!0);
         return () => { activeRequest.current?.abort(); activeRequest.current = null; };
     }, [o, d]);
+    const firstQuery = new URLSearchParams({limit:'50'});
+    if (o) firstQuery.set('client_id',o);
+    if (d) firstQuery.set('blocked','true');
+    useConsoleHydration([`/me/logs?${firstQuery}`], ([value]) => {
+        if (activeRequest.current || e.length > 50) return;
+        const page = mergeRequestLogPage([], value as RequestLogResult, null); t(page.items); s(page.cursor); a(false);
+    });
+    useConsoleRefresh(() => !activeRequest.current && e.length <= 50 ? _(true) : undefined);
     p.useLayoutEffect(() => {
         if (!firstAddedId.current) return;
         firstAddedRow.current?.scrollIntoView({ block: 'nearest', behavior: 'auto' });

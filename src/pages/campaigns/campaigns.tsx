@@ -8,6 +8,7 @@ import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import {ConsoleModal} from '../../components/console-overlays.tsx';
 import {JT,J0,VT,YT,ere} from './campaign-helpers.ts';
 import type {Campaign,CampaignStats,CampaignToastValue} from './campaign-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function CampaignsPage() {
     const [loaded, setLoaded] = p.useState(false);
     const [loadError, setLoadError] = p.useState("");
@@ -46,6 +47,8 @@ export function CampaignsPage() {
             W = !0
         }
     }, [e, S, statsReload]);
+    useConsoleHydration(['/admin/campaigns'], ([value]) => { s((value as {campaigns?: Campaign[]}).campaigns ?? []); setLoaded(true); a(false); });
+    useConsoleRefresh(R);
     p.useLayoutEffect(() => { A(null); setStatsError(""); }, [S]);
     const K = () => {
             x(null), B(YT()), b(""), h(!0)

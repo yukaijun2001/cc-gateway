@@ -9,6 +9,7 @@ import type { ConsoleColumn } from '../components/console-controls.tsx';
 import { ConsoleModal } from '../components/console-overlays.tsx';
 import { GroupBadge, groupColors } from '../components/group-badge.tsx';
 import { LoadError } from '../components/skeleton.tsx';
+import { useConsoleHydration, useConsoleRefresh } from '../api/use-console-read.ts';
 
 interface GroupToastValue {message: string; tone: 'ok' | 'err'}
 
@@ -32,6 +33,8 @@ export function GroupsPage() {
     p.useEffect(() => {
         R().finally(() => s(!1))
     }, [R]);
+    useConsoleHydration(['/admin/groups'], ([value]) => { t((value as { items?: GroupRecord[] }).items ?? []); setLoaded(true); s(false); });
+    useConsoleRefresh(R);
     const K = () => {
             x(null), B(""), b(""), j("1.000"), D(""), N(""), h(!0)
         },

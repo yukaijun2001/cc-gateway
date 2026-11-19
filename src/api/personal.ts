@@ -10,7 +10,7 @@ import type { BillingResponse } from '../pages/billing/billing-types.ts';
 export function createPersonalApi({ requestJson }: ResourceTransport) {
   return {
     usage: <Result = JsonValue>(query: ResourceSegment) => requestJson<Result>(`/me/usage?${query}`),
-    logs: <Result = RequestLogResult>(query: ResourceSegment, signal?: AbortSignal) => requestJson<Result>(`/me/logs?${query}`, { signal, cache: 'no-store' }),
+    logs: <Result = RequestLogResult>(query: ResourceSegment, signal?: AbortSignal) => requestJson<Result>(`/me/logs?${query}`, { signal }),
     dashboard: (query: ResourceSegment) => requestJson<DashboardReport>(`/me/dashboard?window=${query}`),
     groups: () => requestJson<ItemsResult<GroupRecord>>("/groups"),
     listBilling: () => requestJson<BillingResponse>("/me/billing"),

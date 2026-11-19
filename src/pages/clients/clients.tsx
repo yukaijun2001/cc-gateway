@@ -11,6 +11,7 @@ import { ConsoleBadge, SegmentedControl, ConsoleTable, FieldLabel, ConsoleInput 
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import { ConsoleModal } from '../../components/console-overlays.tsx';
 import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 
 export interface ClientView extends ClientRecord {owner_username?: string | null;owner_email?: string | null;token_preview?: string | null;group_name?: string | null}
 export interface ClientToastValue {message: string;tone: string}
@@ -93,6 +94,11 @@ export function ClientsPage() {
         return () => { disposed = true; listRequest.current?.abort(); };
     }, [L]);
     p.useEffect(() => { void Promise.all([H(), re()]); }, [H, re]);
+    useConsoleHydration([`/clients?page_mode=1&page=${page}&limit=100`], ([value]) => {
+        const result = value as {items?:ClientView[];total?:number}; s(result.items ?? []); setTotal(result.total ?? 0); setLoaded(true); u(false);
+    });
+    useConsoleHydration(['/groups'], ([value]) => { W((value as {items?:GroupRecord[]}).items ?? []); setGroupsLoaded(true); setGroupsLoading(false); });
+    useConsoleRefresh(L);
     const ue = () => {
             b(""), j(""), B(!0)
         },

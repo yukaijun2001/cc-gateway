@@ -7,6 +7,14 @@ const timeOf = (row: ConsoleRecord) => Date.parse(String(row.created_at ?? row.c
 const compareIds = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
+export function personalTodayRange(params: URLSearchParams, now = Date.now()): { since: string; until: string } | null {
+  if (params.get('preset') !== 'today' || ['since', 'until', 'created_at'].some(key => params.has(key))) return null;
+  const offset = 8 * 3600000;
+  const since = Math.floor((now + offset) / 86400000) * 86400000 - offset;
+  const until = Math.floor(now / 3600000) * 3600000 + 3600000 + 1000;
+  return { since: new Date(since).toISOString(), until: new Date(until).toISOString() };
+}
+
 /** Individual requests must never pass through billing identity deduplication.
  * SQL applies authorized scope and filters before the single keyset boundary. */
 export async function personalRequestLogPage(ctx: ConsoleUsageApiContext, normalize: UsageNormalizer) {
@@ -15,8 +23,9 @@ export async function personalRequestLogPage(ctx: ConsoleUsageApiContext, normal
   const rawLimit = Number(params.get('limit') || 100);
   const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(1000, Math.trunc(rawLimit))) : 100;
   const range = params.get('range');
-  const rawSince = params.get('created_at') || params.get('since') || (range === '7d' ? new Date(Date.now() - 7 * 86400000).toISOString() : range === '30d' ? new Date(Date.now() - 30 * 86400000).toISOString() : range === '24h' ? new Date(Date.now() - 86400000).toISOString() : null);
-  const rawUntil = params.get('until');
+  const today = personalTodayRange(params);
+  const rawSince = params.get('created_at') || params.get('since') || today?.since || (range === '7d' ? new Date(Date.now() - 7 * 86400000).toISOString() : range === '30d' ? new Date(Date.now() - 30 * 86400000).toISOString() : range === '24h' ? new Date(Date.now() - 86400000).toISOString() : null);
+  const rawUntil = params.get('until') || today?.until || null;
   if ([rawSince, rawUntil].some(value => value !== null && !Number.isFinite(Date.parse(value)))) return error(res, 400, 'invalid_time_range', '日志查询时间格式错误');
   const since = rawSince ? new Date(rawSince).toISOString() : null;
   const until = params.get('created_at') && since ? new Date(Date.parse(since) + 999).toISOString() : rawUntil ? new Date(rawUntil).toISOString() : null;

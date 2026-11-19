@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import * as n from 'react/jsx-runtime';
 import type { ChangeEvent, MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -126,6 +127,12 @@ function ProxyPoolPanel({
     p.useEffect(() => {
         Fr()
     }, [Fr]);
+    const cachedQuery = new URLSearchParams({page:String(d),limit:String(PROXY_PAGE_SIZE)});
+    if (y.trim()) cachedQuery.set('q',y.trim());
+    if (k) cachedQuery.set('status',k);
+    if (O) cachedQuery.set('health_status',O);
+    if (S) cachedQuery.set('scheme',S);
+    useConsoleHydration([`/admin/outbound-proxies?${cachedQuery}`], ([value]) => { const result = value as {proxies?:ProxyRecord[];total?:number}; u(result.proxies ?? []); x(result.total ?? 0); setPoolLoaded(true); B(false); });
     const on = p.useCallback(async (ne: ProxyTestRun) => {
             try {
                 Xn(await loadProxyRunProblems(ne.id), ne.disabled)

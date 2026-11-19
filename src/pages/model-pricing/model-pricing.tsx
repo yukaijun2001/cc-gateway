@@ -9,6 +9,7 @@ import {ConsoleTable} from '../../components/console-controls.tsx';
 import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import type {ModelPricing,ModelPricingDraft,BillingFailure,ModelPricingDependencies} from './model-pricing-types.ts';
 import {KT,S6,WT} from './model-pricing-helpers.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createModelPricingPage({At}: ModelPricingDependencies) {
 function ModelPricingPage() {
     const [loaded, setLoaded] = p.useState(false);
@@ -33,6 +34,8 @@ function ModelPricingPage() {
     p.useEffect(() => {
         O()
     }, [O]);
+    useConsoleHydration(['/admin/invoices/model-pricing'], ([value]) => { t((value as {model_pricing?:ModelPricing[]}).model_pricing ?? []); setLoaded(true); s(false); });
+    useConsoleRefresh(O);
 
     function N() {
         u(null), h(!0), x(WT)

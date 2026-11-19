@@ -14,6 +14,8 @@ export interface BackendRepository {
   init(): Promise<unknown>;
   read(): Promise<BackendState>;
   readCollections?(names: string[]): Promise<Record<string, unknown>>;
+  consoleReadVersion?(): Promise<{ namespace: string; configuration: string; history: string }>;
+  activeConsoleUserIds?(): Promise<string[]>;
   accountDirectory?(): Promise<BackendRecord[]>;
   accountPage?(orderedIds: string[], offset: number, limit: number): Promise<BackendRecord[]>;
   accountUsageAggregates?(options: import('../db/account-usage-aggregates.js').AccountUsageAggregateOptions): Promise<import('../db/account-usage-aggregates.js').AccountUsageAggregates | null>;

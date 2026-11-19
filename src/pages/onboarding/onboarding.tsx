@@ -12,6 +12,7 @@ import type { GroupRecord } from '../../api/groups.ts';
 import type { CreateDisguiseTemplate, ImportProxy } from '../accounts/create-account-types.ts';
 import type { OnboardingRule } from './onboarding-types.ts';
 import type { OnboardingPageDependencies } from './page-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createOnboardingPage(dependencies: OnboardingPageDependencies) {
 const {Components,OT,mT,pT,s6,XZ,yte,np,G0,At,Up,eee,wte,DT,ET,MT,K0,PT,df,Zj,sp,ip,ap,Uv,Ml,AT,TT,QZ,ZZ,Cte}=dependencies;
 function OnboardingPage() {
@@ -33,6 +34,11 @@ function OnboardingPage() {
             se || W(!1)
         }
     }, [g, d, Hr]);
+    useConsoleHydration([`/admin/sk-onboarding/queue?status=${Hr.join(',')}&page=${g}&page_size=100${d?`&q=${encodeURIComponent(d)}`:''}`, '/admin/sk-onboarding/tasks', '/admin/sk-onboarding/runs?limit=200', '/admin/sk-onboarding/queue-events?limit=200'], ([queue, tasks, runs, events]) => {
+        const result = queue as {items?:OnboardingQueueItem[];total?:number;total_pages?:number;status_counts?:Partial<typeof OT>};
+        x(result.items ?? []); b(result.total ?? 0); j(result.total_pages ?? 0); D({...OT,...result.status_counts} as typeof OT); N((tasks as {items?:OnboardingRule[]}).items ?? []); E((runs as {items?:OnboardingRun[]}).items ?? []); A((events as {items?:OnboardingQueueEvent[]}).items ?? []); setLoaded(true); W(false);
+    });
+    useConsoleRefresh(() => ht(true));
     p.useEffect(() => {
         const se = window.setTimeout(() => {
             h(o.trim()), B(1), mt(new Set)

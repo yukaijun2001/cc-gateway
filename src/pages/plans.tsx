@@ -7,6 +7,7 @@ import { WalletSummary } from './billing/wallet.tsx';
 import type { Wallet } from './billing/billing-types.ts';
 import type { Plan, PlanSubscription, PendingPlanOrder } from './plan-types.ts';
 import { DataPanelSkeleton, LoadError, SkeletonRegion, SkeletonText } from '../components/skeleton.tsx';
+import {useConsoleHydration,useConsoleRefresh} from '../api/use-console-read.ts';
 
 export function PlansPage() {
     var _, b;
@@ -21,6 +22,11 @@ export function PlansPage() {
         finally { u(false); }
     }, []);
     p.useEffect(() => { void load(); }, [load]);
+    useConsoleHydration(['/plans', '/subscription', '/me/dashboard?window=7d'], ([plans, subscriptions, dashboard]) => {
+        t(Array.isArray(plans) ? plans as Plan[] : []); s(Array.isArray(subscriptions) ? subscriptions as PlanSubscription[] : subscriptions ? [subscriptions as PlanSubscription] : []);
+        a((dashboard as {wallet?: Wallet}).wallet ?? emptyPlanWallet); setLoaded(true); u(false);
+    });
+    useConsoleRefresh(load);
     const h = (y: PlanSubscription) => {
         const j = e.find(k => k.name === y.plan_name && k.type === y.plan_type);
         j && d(`/checkout/${j.id}`)
@@ -132,6 +138,8 @@ export function PendingOrdersNotice() {
         catch (cause) { setError(cause instanceof Error ? cause.message : "待支付订单加载失败"); }
         finally { setLoading(false); }
     }, []);
+    useConsoleHydration(['/subscription/pending'], ([value]) => { t((value as {pending?: PendingPlanOrder[]}).pending ?? []); setLoaded(true); setLoading(false); });
+    useConsoleRefresh(load);
     return p.useEffect(() => {
         void load();
     }, [load]), error ? <LoadError message={error} onRetry={() => void load()} retrying={loading} compact /> : loading && !loaded ? <SkeletonRegion label="加载待支付订单" className="rounded border border-[var(--rule)] px-4 py-3"><SkeletonText width="45%" /></SkeletonRegion> : e.length === 0 ? null : n.jsxs("div", {

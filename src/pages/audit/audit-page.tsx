@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { AuditRecord, AuditFilter } from './audit-types.ts';
@@ -222,9 +223,12 @@ function BP(e: unknown) {
     }
 }
 function vne() {
+    const requestSequence = p.useRef(0), requestActive = p.useRef(false), appendActive = p.useRef(false);
     const [e, t] = p.useState<AuditFilter>(Qv), [r, s] = p.useState<AuditFilter>(Qv), [i, a] = p.useState<AuditRecord[]>([]), [o, u] = p.useState(0), [d, h] = p.useState(0), [m, x] = p.useState(!0), [g, B] = p.useState<string | null>(null), [_, b] = p.useState<AuditRecord | null>(null), y = p.useMemo(() => JSON.stringify(r), [r]);
     const [loaded, setLoaded] = p.useState(false);
     async function j(N: number, S: boolean) {
+        const sequence = ++requestSequence.current;
+        requestActive.current = true; appendActive.current = !S;
         x(!0), B(null);
         try {
             const E = new URLSearchParams;
@@ -234,16 +238,28 @@ function vne() {
             const A = gne(r.until);
             A && E.set("until", A);
             const z = await monitoringResources.audit(E.toString());
+            if (sequence !== requestSequence.current) return;
             u(z.total), h(N + z.items.length), a(S ? z.items : [...i, ...z.items]), setLoaded(true)
         } catch (E) {
-            B(E instanceof Error ? E.message : "加载失败")
+            if (sequence === requestSequence.current) B(E instanceof Error ? E.message : "加载失败")
         } finally {
-            x(!1)
+            if (sequence === requestSequence.current) { requestActive.current = false; appendActive.current = false; x(!1); }
         }
     }
     p.useEffect(() => {
         j(0, !0)
     }, [y]);
+    const cachedQuery = new URLSearchParams({limit:String(mne),offset:'0'});
+    if (r.actor.trim()) cachedQuery.set('actor',r.actor.trim());
+    if (r.action) cachedQuery.set('action',r.action);
+    if (r.resource_type) cachedQuery.set('resource_type',r.resource_type);
+    if (xne(r.since)) cachedQuery.set('since',xne(r.since));
+    if (gne(r.until)) cachedQuery.set('until',gne(r.until));
+    useConsoleHydration([`/admin/audit?${cachedQuery}`], ([value]) => {
+        if (requestActive.current || appendActive.current || d > mne) return;
+        const result = value as {items:AuditRecord[];total:number}; a(result.items); u(result.total); h(result.items.length); setLoaded(true); x(false);
+    });
+    useConsoleRefresh(() => !requestActive.current && d <= mne ? j(0,true) : undefined);
     const k = () => {
             s({
                 ...e

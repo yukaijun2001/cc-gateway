@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { personalResources } from '../api/extended-resources.ts';
+import { useConsoleResource } from '../api/use-console-read.ts';
 import { ConsoleBadge, ConsoleTable, MetricGrid, SegmentedControl } from '../components/console-controls.tsx';
 import { StackedUsageChart } from '../components/console-interactive-charts.tsx';
 import { ChartSkeleton, LoadError, Skeleton, SkeletonRegion, SkeletonText } from '../components/skeleton.tsx';
@@ -11,18 +11,9 @@ import type { DashboardReport } from './overview-types.ts';
 export function OverviewPage() {
   const navigate = useNavigate();
   const [window, setWindow] = useState('24h');
-  const [report, setReport] = useState<DashboardReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
+  const { data: report, loading, error, reload } = useConsoleResource<DashboardReport>(`/me/dashboard?window=${window}`);
   const [clientMetric, setClientMetric] = useState('count');
   const [modelMetric, setModelMetric] = useState('count');
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true); setError('');
-    personalResources.dashboard(window).then(response => !cancelled && setReport(response)).catch(failure => !cancelled && setError(failure instanceof Error ? failure.message : '统计暂不可用')).finally(() => !cancelled && setLoading(false));
-    return () => { cancelled = true; };
-  }, [window, revision]);
   const counts = useMemo(() => report ? buildModelTrend(report.modelTrend, 'count') : null, [report]);
   const tokens = useMemo(() => report ? buildModelTrend(report.modelTrend, 'tokens') : null, [report]);
   if (!report) {
@@ -31,7 +22,7 @@ export function OverviewPage() {
       <div><h1 className="text-[26px] font-semibold tracking-tight">总览</h1><p className="text-[14px] text-[var(--mute)] mt-1">{dashboardWindows[window] ?? window}{'使用情况'}</p></div>
       <SegmentedControl<string> value={window} onChange={setWindow} options={[{ value: '24h', label: '24h' }, { value: '7d', label: '7d' }, { value: '30d', label: '30d' }]} />
     </header>;
-    if (error && !loading) return <div className="max-w-[1280px] mx-auto space-y-7">{header}<LoadError title="统计加载失败" message={error} onRetry={() => setRevision(value => value + 1)} /></div>;
+    if (error && !loading) return <div className="max-w-[1280px] mx-auto space-y-7">{header}<LoadError title="统计加载失败" message={error} onRetry={() => void reload()} /></div>;
     return <SkeletonRegion label="正在加载总览" className="max-w-[1280px] mx-auto space-y-7">
       {header}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3"><span className="inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] opacity-50">正在获取统计…</span></div>
@@ -57,7 +48,7 @@ export function OverviewPage() {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 -mt-3">
       <ReportFreshness report={report} />
       {error && <p role="alert" className="text-[12.5px] text-[var(--ink-3)]">{error}{' · 正在显示上次统计'}</p>}
-      <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] shadow-[var(--shadow-xs)] hover:bg-[var(--muted)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
+      <button type="button" disabled={loading} onClick={() => void reload()} className="inline-flex items-center h-8 px-3 rounded-[9px] border border-[var(--input)] bg-[var(--surface)] text-[12.5px] font-semibold text-[var(--ink)] shadow-[var(--shadow-xs)] hover:bg-[var(--muted)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">{loading ? '正在获取统计…' : error ? '重试统计' : '刷新统计'}</button>
     </div>
     <WalletSummary wallet={report.wallet} compact={true} onSubscribe={() => navigate('/plans')} onRecharge={() => navigate('/plans')} />
     <MetricGrid items={[{ label: '请求数', value: report.kpis.requestCount.toLocaleString() }, { label: '成功率', value: (report.kpis.successRate * 100).toFixed(1) + '%' }, { label: '被拦截', value: report.kpis.blockedCount.toLocaleString() }, { label: 'Token 消耗', value: formatDashboardNumber(report.kpis.tokenCount) }]} />

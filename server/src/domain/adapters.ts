@@ -243,6 +243,28 @@ export class PostgresStore {
     return this.#snapshot(client => readClientPage(client, options));
   }
 
+  consoleReadVersion() {
+    return this.#snapshot(async client => {
+      const result = await client.query(`SELECT m.id::text AS dataset_id, c.revision::text AS configuration,
+        (SELECT string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name) FROM history_read_revisions) AS history,
+        current_database() AS database_name, current_schemas(false) AS schemas,
+        inet_server_addr()::text AS address, inet_server_port() AS port
+        FROM gateway_metadata m CROSS JOIN console_read_revision c WHERE m.singleton AND c.singleton`);
+      const row = result.rows[0];
+      if (!row) throw new Error('Console read revision is unavailable');
+      return { namespace: accountReportHash([row.dataset_id, row.database_name, row.schemas, row.address, row.port]),
+        configuration: String(row.configuration), history: String(row.history) };
+    });
+  }
+
+  activeConsoleUserIds() {
+    return this.#snapshot(async client => {
+      const rows = await client.query(`SELECT user_id::text FROM sessions WHERE revoked_at IS NULL AND deleted_at IS NULL
+        AND expires_at > now() GROUP BY user_id ORDER BY max(created_at) DESC LIMIT 32`);
+      return rows.rows.map(row => String(row.user_id));
+    });
+  }
+
   async accountDirectory() {
     return this.#snapshot(client => readCollection(client, 'oauthAccounts', null, false));
   }

@@ -10,6 +10,7 @@ import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import {ConsoleModal} from '../../components/console-overlays.tsx';
 import {qT,qv,Kv,Wv,Vte,Xte} from './admin-plans-helpers.ts';
 import type {AdminPlan,AdminSubscription,BalanceDraft,SubscriptionGrant,AdminPlansDependencies} from './admin-plans-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createAdminPlansPages({At,Components}: AdminPlansDependencies) {
 function AdminPlansPage() {
     const [loaded, setLoaded] = p.useState(false);
@@ -27,6 +28,8 @@ function AdminPlansPage() {
     p.useEffect(() => {
         _()
     }, [_]);
+    useConsoleHydration(['/admin/plans'], ([value]) => { t(Array.isArray(value) ? value as AdminPlan[] : []); setLoaded(true); s(false); });
+    useConsoleRefresh(_);
 
     function b() {
         u(null), h(!0), x(qT)
@@ -231,6 +234,8 @@ function AdminSubscriptionsPage() {
     p.useEffect(() => {
         k()
     }, [k]);
+    useConsoleHydration(['/admin/plans/subscriptions'], ([value]) => { t(Array.isArray(value) ? value as AdminSubscription[] : []); setLoaded(true); u(false); });
+    useConsoleRefresh(k);
     async function D() {
         if (!(!g.user_id || !g.plan_id)) {
             j(!0);

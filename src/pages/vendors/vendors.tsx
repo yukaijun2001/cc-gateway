@@ -11,6 +11,7 @@ import {vendorsResources,policyTemplatesResources,disguiseTemplatesResources,out
 import {groupResources} from '../../api/resources.ts';
 import type {GroupRecord} from '../../api/groups.ts';
 import type {VendorRecord,VendorList,VendorCreationCounts,VendorPolicyManage,VendorProxy,VendorToast,VendorTemplate,VendorPageDependencies} from './vendor-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createVendorsPage(dependencies:VendorPageDependencies){
 const {Components,Nk,qw,gbe,v4,Yo,hbe,Op,fbe,mbe,OI,yK,wK,Ek,gf,sj,vbe,ij,BV,ox,kk,mK,bK,jK,vA,_4,my,vendorOwnershipLine,Gw,xbe,BB,DI}=dependencies;
 function VendorsPage() {
@@ -147,6 +148,10 @@ function VendorsPage() {
             columns: Je
         }))
     }, [Je]);
+    useConsoleHydration(['/admin/vendors?include_usage=true'], ([value]) => {
+        const result = value as VendorList; x(result.items ?? []); B(result.creation_summary ?? null); b(result.creation_history_unknown); Yt(result.account_policy_manage ?? null); j(result.model_usage_generated_at ?? null); setLoaded(true); D(false); N(false);
+    });
+    useConsoleRefresh(() => Ps(true));
     const wn = p.useCallback(() => {
         P || (W(null), L(null), pe(""), wt(""), it(""), xt("active"), ht(!1), Wt("inherit"), rt(!1), Fr([]), br([]), gr([]))
     }, [P]);

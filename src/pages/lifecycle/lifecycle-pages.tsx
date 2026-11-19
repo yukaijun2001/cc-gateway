@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import {Fragment} from 'react';
 import {useFeatures} from '../../store/preserved-console.ts';
@@ -43,6 +44,8 @@ function $te() {
     p.useEffect(() => {
         A().finally(() => i(!1))
     }, [A]);
+    useConsoleHydration(['/admin/claude-openai-model-mappings'], ([value]) => { r((value as {items?:ModelMapping[]}).items ?? []); hasLoadedMappings.current = true; i(false); });
+    useConsoleRefresh(A,e);
     const z = () => {
             d(null), g(""), _(""), y("medium"), k(!0), O(""), m(!0)
         },
@@ -112,6 +115,7 @@ function $te() {
 }
 
 function ene() {
+    const [appliedPreset, setAppliedPreset] = p.useState('7d');
     const e = p.useMemo(() => Qre(), []),
         [t, r] = p.useState("7d"),
         [s, i] = p.useState(e.from),
@@ -124,12 +128,14 @@ function ene() {
         [j, k] = p.useState<string|null>(null);
     p.useEffect(() => {
         const M = new AbortController;
-        return monitoringResources.lifecycle<LifecycleResponse>(u!, M.signal).then(A => g(A)).catch(A => {
+        return monitoringResources.lifecycle<LifecycleResponse>(u!, M.signal, appliedPreset).then(A => g(A)).catch(A => {
             A instanceof Error && A.name === "AbortError" || k(A instanceof Error ? A.message : "加载账号生命周期数据失败")
         }).finally(() => {
             M.signal.aborted || y(!1)
         }), () => M.abort()
     }, [u, h]);
+    useConsoleHydration(appliedPreset === 'custom' ? [] : [`/admin/account-lifecycle?range=${appliedPreset}`], ([value]) => { g(value as LifecycleResponse); y(false); });
+    useConsoleRefresh(() => m(value => value + 1));
     const D = p.useMemo(() => ((x == null ? void 0 : x.groups) ?? []).map(M => ({
             ...M,
             id: O6(M.group_id)
@@ -143,7 +149,7 @@ function ene() {
             k("请选择有效的开始和结束时间，且开始时间必须早于结束时间。");
             return
         }
-        y(!0), k(null), _(null), d(M), m(A => A + 1)
+        setAppliedPreset(t); y(!0), k(null), _(null), d(M), m(A => A + 1)
     }
     if (!x) return <div className="max-w-[1280px] mx-auto space-y-6"><h1 className="text-[26px] font-semibold">账号生命周期</h1>{j && !b ? <LoadError message={j} onRetry={() => { y(true); k(null); m(value => value + 1); }} /> : <DataPanelSkeleton label="正在加载生命周期" cards={7} columns={6} rows={6} />}</div>;
     const E = [{

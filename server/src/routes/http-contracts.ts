@@ -81,6 +81,7 @@ export interface ConsoleHttpDependencies extends CommonHttpDependencies {
   consoleUsage: AuthenticatedHandler;
   system: AuthenticatedHandler;
   resources: AuthenticatedHandler;
+  prepared?: AuthenticatedHandler;
 }
 
 export type ResourceCollection = 'groups' | 'users' | 'vendors' | 'outboundProxies' | 'policyTemplates'

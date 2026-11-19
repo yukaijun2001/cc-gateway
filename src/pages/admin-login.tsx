@@ -37,6 +37,7 @@ export function AdminLoginPage() {
       }
       if (!result.access_token || !result.user) throw new Error('登录响应无效');
       setAccessToken(result.access_token);
+      await useAuth.getState().fetchMe();
       useAuth.setState({ user: result.user, loading: false });
       navigate(result.user.role === 'vendor' ? '/admin/accounts' : '/admin');
     } catch (cause) {
@@ -56,10 +57,10 @@ export function AdminLoginPage() {
     } catch (cause) { return cause instanceof Error ? cause.message : '验证码错误'; }
     finally { setLoading(false); }
   };
-  const finish = () => {
+  const finish = async () => {
     const result = verifiedResult.current;
     if (!result?.access_token || !result.user) return;
-    setAccessToken(result.access_token); useAuth.setState({ user: result.user, loading: false });
+    setAccessToken(result.access_token); await useAuth.getState().fetchMe(); useAuth.setState({ user: result.user, loading: false });
     navigate(result.user.role === 'vendor' ? '/admin/accounts' : '/admin');
   };
   return (

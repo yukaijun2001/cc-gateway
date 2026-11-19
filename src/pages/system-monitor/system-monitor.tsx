@@ -6,6 +6,7 @@ import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { HostMonitorDependencies, HostSeriesPoint } from '../host-monitor/host-monitor-types.ts';
 import type { CacheBucket, CacheTop, CacheMonitorReport, TcpStats, TcpPeer, TcpView, TcpSeries, TcpSeriesPicker, ProbeResult, NetworkMonitorReport } from './system-monitor-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { SegmentedControl, MetricGrid, ConsoleBadge, ConsoleTable } from '../../components/console-controls.tsx';
 export function createSystemMonitor({Chart}:HostMonitorDependencies) {
 const SM_CACHE_RANGES = [{
@@ -130,6 +131,8 @@ function SmCachePanel() {
             m = !0
         }
     }, [e, cacheRevision]);
+    useConsoleHydration([`/admin/system-monitor/cache?hours=${e}`], ([value]) => { s(value as CacheMonitorReport); setCacheLoading(false); });
+    useConsoleRefresh(() => setCacheRevision(value => value + 1));
     const o = !a && (r == null ? void 0 : r.hours) !== Number(e),
         u = p.useMemo(() => ((r == null ? void 0 : r.buckets) ?? []).map(m => ({
             ...m,
@@ -390,6 +393,8 @@ function SmNetworkPanel() {
     var o, u;
     const [e, t] = p.useState("60"), [r, s] = p.useState<NetworkMonitorReport|null>(null), [a, i] = p.useState<string|null>(null);
     const [networkRevision, setNetworkRevision] = p.useState(0), [networkLoading, setNetworkLoading] = p.useState(true);
+    useConsoleHydration([`/admin/system-monitor/network?windowMinutes=${e}`], ([value]) => { s(value as NetworkMonitorReport); setNetworkLoading(false); });
+    useConsoleRefresh(() => setNetworkRevision(value => value + 1));
     const initialNetwork = !r ? a && !networkLoading ? <LoadError title="网络链路加载失败" message={a} onRetry={() => setNetworkRevision(value => value + 1)} /> : <DataPanelSkeleton label="正在加载网络链路" cards={4} columns={6} rows={6} chartHeight={220} /> : null;
     return p.useEffect(() => {
         let d = !1;

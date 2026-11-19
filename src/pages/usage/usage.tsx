@@ -13,8 +13,10 @@ import type {AccountVendor} from '../accounts/account-types.ts';
 import type {LogCursor} from '../request-log-types.ts';
 import type {UsageWindow,UsageMetric,UsageBucket,UsageClient,UsageLog,UsageResponse,UsageLogResponse,UsageDependencies} from './usage-types.ts';
 import {SK,kK,Qh,BA,Jp,Dk,y4,EK,DK,OK,yA,AK,w4,Kr,nl,TK,PK,MK,LK,RK} from './usage-helpers.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createUsagePage({Components}: UsageDependencies) {
 function UsagePage() {
+    const [initialDatesUntouched, setInitialDatesUntouched] = p.useState(true);
     const [statsLoaded, setStatsLoaded] = p.useState(false), [detailsLoaded, setDetailsLoaded] = p.useState(false), [clientsLoaded, setClientsLoaded] = p.useState(false), [vendorsLoaded, setVendorsLoaded] = p.useState(false);
     const [statsReload, setStatsReload] = p.useState(0);
     const [filterReload, setFilterReload] = p.useState(0), [clientsLoading, setClientsLoading] = p.useState(true), [vendorsLoading, setVendorsLoading] = p.useState(true), [clientsError, setClientsError] = p.useState(""), [vendorsError, setVendorsError] = p.useState("");
@@ -75,14 +77,22 @@ function UsagePage() {
     const Te = p.useMemo(() => Dk(a), [a]),
         De = z ? S : "",
         Z = z ? M : "";
+    const useTodayPreset = initialDatesUntouched && z && S === j.start && M === j.end && !h && !x && !B;
+    const statsQuery = useTodayPreset ? 'granularity=hour&preset=today' : EK(Te,h,x,De,Z,B);
+    const logQuery = p.useCallback((cursor: LogCursor | null) => {
+        if (!useTodayPreset) return DK({range:Te,clientId:h,model:x,timeSearch:De,timeSearchEnd:Z,ownerUserId:B,cursor});
+        const query = new URLSearchParams({limit:'50',preset:'today'});
+        if (cursor) { query.set('cursor_at',cursor.createdAt); query.set('cursor_id',cursor.id); }
+        return query.toString();
+    }, [useTodayPreset,Te,h,x,De,Z,B]);
     p.useLayoutEffect(() => { K([]); re([]); ye(null); setStatsLoaded(false); setDetailsLoaded(false); Y(true); Re(true); }, [e?.id, B]);
     p.useLayoutEffect(() => { I([]); y([]); setClientsLoaded(false); setVendorsLoaded(false); }, [e?.id]);
     p.useEffect(() => {
         const scope = `${e?.id || ""}:${B}`;
-        if (dataScope.current !== scope) { dataScope.current = scope; K([]); }
+        if (dataScope.current !== scope) dataScope.current = scope;
         Y(!0), W("");
         let q = !0;
-        const pe = EK(Te, h, x, De, Z, B);
+        const pe = statsQuery;
         return personalResources.usage<UsageResponse>(pe).then(ke => {
             if (q) { K(ke.buckets ?? []); setStatsLoaded(true); }
         }).catch(ke => {
@@ -92,22 +102,16 @@ function UsagePage() {
         }), () => {
             q = !1
         }
-    }, [Te, h, x, B, De, Z, statsReload, e?.id]);
+    }, [statsQuery, statsReload, e?.id]);
+    useConsoleHydration([`/me/usage?${statsQuery}`], ([value]) => { K((value as UsageResponse).buckets ?? []); setStatsLoaded(true); Y(false); });
+    useConsoleRefresh(() => setStatsReload(value => value + 1));
     const le = p.useCallback(async (q: LogCursor | null) => {
         if (q && activeLogRequest.current) return;
         activeLogRequest.current?.abort();
         const controller = new AbortController();
         activeLogRequest.current = controller;
         Re(!0), L("");
-        const pe = DK({
-            range: Te,
-            clientId: h,
-            model: x,
-            timeSearch: De,
-            timeSearchEnd: Z,
-            ownerUserId: B,
-            cursor: q
-        });
+        const pe = logQuery(q);
         try {
             const ke = await personalResources.logs<UsageLogResponse>(pe, controller.signal);
             if (controller.signal.aborted) return;
@@ -124,7 +128,11 @@ function UsagePage() {
         } finally {
             if (activeLogRequest.current === controller) { activeLogRequest.current = null; Re(!1); }
         }
-    }, [Te, h, x, B, De, Z, e?.id]);
+    }, [logQuery,e?.id]);
+    useConsoleHydration([`/me/logs?${logQuery(null)}`], ([value]) => {
+        if (H.length > 50) return;
+        const result = value as UsageLogResponse; re(result.items ?? []); ye(result.cursor ?? null); setDetailsLoaded(true); Re(false);
+    });
     p.useEffect(() => {
         _e(new Set<string>); ye(null); void le(null);
         return () => { activeLogRequest.current?.abort(); activeLogRequest.current = null; };
@@ -199,6 +207,7 @@ function UsagePage() {
         Ct = p.useMemo(() => R.reduce((q, pe) => q + Kr(pe.cost), 0), [R]);
 
     function ve(q: UsageWindow) {
+        setInitialDatesUntouched(false);
         const pe = y4(q);
         o(q), D(pe.start), N(pe.end), E(pe.start), A(pe.end), G(!0)
     }
@@ -211,10 +220,12 @@ function UsagePage() {
     }
 
     function Ut() {
+        setInitialDatesUntouched(false);
         E(k.trim()), A(O.trim()), G(!0)
     }
 
     function ct() {
+        setInitialDatesUntouched(false);
         const q = Jp();
         D(q.start), N(q.end), E(q.start), A(q.end), G(!0)
     }

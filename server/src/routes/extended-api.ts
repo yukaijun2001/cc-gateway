@@ -1271,11 +1271,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const owners = await vendorOwnerIds(store as unknown as VendorScopeStore, u);
     // Usage statistics for the Claude account pool.  The UI accepts either an
     // explicit ISO range (since/until) or a rolling number of natural days.
-    const [accounts, logs, usageRows] = await Promise.all([
-      store.collection("oauthAccounts"),
-      store.collection("logs"),
-      store.collection("usage"),
-    ]);
+    const accounts = await store.collection("oauthAccounts");
     const visibleAccounts = accounts.filter((x) => !x.deleted_at && accountVisible(x, u, owners));
     const visibleIds = new Set<unknown>(visibleAccounts.map((x) => x.id));
     const nowDate = new Date();
@@ -1383,7 +1379,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
   const allAccounts = await store.collection("oauthAccounts");
   const activeAccounts = allAccounts.filter((x) => !x.deleted_at);
   const allProxies = (await store.collection("outboundProxies")).filter((x) => !x.deleted_at);
-  const usageRows = await consoleUsageRows(store);
+  let usageRows: BackendRecord[] = [];
   const groups = await store.collection("groups");
   const policyTemplates = await store.collection("policyTemplates");
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
@@ -1511,6 +1507,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     });
     // Target parity (probed 2026-10-25): the suppliers list ignores q/query and
     // always returns the whole roster; paging is client side.
+    if (includeUsage) usageRows = await consoleUsageRows(store);
     const rows = visibleVendors.filter((x) => !x.deleted_at).map((vendor) => vendorView(vendor, includeUsage));
     const counts=creationCounts(u.id);
     const childCounts=rows.reduce((out,x)=>{out.self_created+=x.creation_counts.self_created;out.children_created+=x.creation_counts.children_created;out.unknown_current+=x.creation_counts.unknown_current;return out;},{self_created:0,children_created:0,unknown_current:0,parent_unknown:0});
@@ -1639,7 +1636,12 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     if (req.method === "GET" || req.method === "HEAD") return json(res, 400, { error: "invalid vendor id" });
     return json(res, 404, { error: "Vendor not found" });
   }
-  if (tail.length === 1 && req.method === "GET") return json(res, 200, (await capturedVendorDetail(item)) || vendorView(item, true));
+  if (tail.length === 1 && req.method === "GET") {
+    const captured = await capturedVendorDetail(item);
+    if (captured) return json(res, 200, captured);
+    usageRows = await consoleUsageRows(store);
+    return json(res, 200, vendorView(item, true));
+  }
   if (tail[1]! === "password" && req.method === "POST") {
     const b = await readJson(req);
     // Target bodies (probed 2026-10-25): empty → `password is required`,

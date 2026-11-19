@@ -1,7 +1,7 @@
 import type { RuntimeRequest, RuntimeResponse, RuntimeStore, RuntimeRow as Row, RuntimeFailure, ResponseHeaders, GatewayRuntime, UsageBucket, RankedBucket, ComponentStatus } from './gateway-runtime-contracts.js';
 export type {GatewayRuntime} from './gateway-runtime-contracts.js';
 import type { BackendRecord } from '../services/backend-contracts.js';
-import type { HttpUser, ResourceDefinition, GenericResourceDependencies, HttpAuthService, ClientHttpDependencies, ManagementHttpDependencies } from '../routes/http-contracts.js';
+import type { HttpUser, ResourceDefinition, GenericResourceDependencies, HttpAuthService, ClientHttpDependencies, ManagementHttpDependencies, ConsoleHttpDependencies } from '../routes/http-contracts.js';
 import type { GatewayOptions } from '../domain/claude-gateway-contracts.js';
 import type { ExtendedContext } from '../routes/extended-api-contracts.js';
 import type { AuthSetting, AuthMethodsStore } from '../domain/auth-methods.js';
@@ -24,7 +24,7 @@ import { handleExtendedAdminApi } from '../routes/extended-api.js';
 import { templateInput } from '../domain/account-policy-templates.js';
 import { recoverPolicyTemplateBindings } from '../domain/policy-template-sync.js';
 import { withoutRequestDetail } from '../domain/request-detail.js';
-import { handleMonitoringApi, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
+import { handleMonitoringApi, createPreparedMonitoringReads, hydrateKafkaRuntime, reloadSystemConfiguration, publicKafkaSetting } from '../domain/monitoring-api.js';
 import { closeKafkaTransport } from '../domain/integrations.js';
 import { handleBillingApi } from '../routes/billing-http.js';
 import { authMethodsSetting, writeAuthMethods } from '../domain/auth-methods.js';
@@ -37,6 +37,11 @@ import { initializeDevelopmentAccounts, initializeProductionAdmin } from '../dom
 import { resumeProxyTestRuns } from '../domain/proxy-test-runs.js';
 import { startUsageRefreshScheduler } from '../domain/usage-refresh-scheduler.js';
 import { startAlertScheduler } from '../domain/alert-scheduler.js';
+import { ConsoleSnapshots, consolePrincipal } from '../domain/console-snapshots.js';
+import { ConsoleReadModels } from '../domain/console-read-models.js';
+import { createConsoleBusinessHandler } from '../routes/console-api.js';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { Socket } from 'node:net';
 import { startOnboardingWorker } from '../domain/onboarding-worker.js';
 import { TARGET_DEFAULT_POLICY, TARGET_GROUP } from '../domain/target-catalog.js';
 import { removeUnusedBootstrapPlan } from '../domain/plan-defaults.js';
@@ -198,6 +203,10 @@ function allowedCorsHeaders(value: unknown) {
 }
 
 function json(res: RuntimeResponse, status: number, value: unknown, extra: ResponseHeaders = {}) {
+  const internal = preparedResponses.get(res);
+  if (internal) { internal.status = status; internal.value = value; return; }
+  const prepared = preparedReads.get(res);
+  if (prepared && status === 200) consoleSnapshots.capture(prepared.path, prepared.actor, value, prepared.guard);
   if (status >= 400 && value && typeof value === 'object') {
     const record = value as BackendRecord;
     // These codes drive the console's policy revocation/read-only state.
@@ -210,6 +219,8 @@ function json(res: RuntimeResponse, status: number, value: unknown, extra: Respo
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra, 'content-length': Buffer.byteLength(body) } as import('node:http').OutgoingHttpHeaders);
   if (res.req?.method === 'HEAD') res.end(); else res.end(body);
 }
+const preparedResponses = new WeakMap<RuntimeResponse, { status: number; value: unknown }>();
+const preparedReads = new WeakMap<RuntimeResponse, { path: string; actor: HttpUser; guard: number }>();
 function error(res: RuntimeResponse, status: number, code: string, message: unknown = code, extra: ResponseHeaders = {}) { return json(res, status, { error: message }, extra); }
 function backendError(res: RuntimeResponse, cause: unknown) { if (cause instanceof BackendError) return error(res, cause.status, cause.code, cause.message); throw cause; }
 function text(res: RuntimeResponse, status: number, value: unknown) { const body = String(value); res.writeHead(status, { "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(body) }); res.end(body); }
@@ -252,26 +263,72 @@ function emptyWallet() { return { balance: 0, currency: "USD", quota_usd: 0, use
 function emptyDashboard(window = "24h") { return { window, bucket: window === "24h" ? "hour" : "day", wallet: emptyWallet(), kpis: { requestCount: 0, request_count: 0, successRate: 1, success_rate: 1, blockedCount: 0, blocked_count: 0, tokenCount: 0, token_count: 0, totalCost: 0 }, modelTrend: [], topClients: [], topModels: [], recentBlocks: [], spend_usd: 0, request_count: 0, input_tokens: 0, output_tokens: 0, buckets: [] }; }
 function dateKey(value: unknown, bucket = "day") { const d = new Date((value || Date.now()) as string | number); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function numeric(value: unknown, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
+interface DashboardSourceEntry { revision: string; expires: number; bytes: number; value: Promise<unknown> }
+const dashboardSources = new Map<string, DashboardSourceEntry>();
+const DASHBOARD_SOURCE_BYTES = 32 * 1024 * 1024;
+async function sharedDashboardSource<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (!store.consoleReadVersion) return load();
+  let identity: Awaited<ReturnType<NonNullable<typeof store.consoleReadVersion>>>;
+  try { identity = await store.consoleReadVersion(); } catch { return load(); }
+  const revision = JSON.stringify(identity), now = Date.now();
+  const saved = dashboardSources.get(key);
+  if (saved && saved.revision === revision && saved.expires > now) return saved.value as Promise<T>;
+  for (const [name, entry] of dashboardSources) if (entry.expires <= now || name === key) dashboardSources.delete(name);
+  while (dashboardSources.size >= 32) dashboardSources.delete(dashboardSources.keys().next().value!);
+  const entry: DashboardSourceEntry = { revision, expires: now + 5000, bytes: 0, value: Promise.resolve() };
+  const task = load().then(async value => {
+    try {
+      const latest = await store.consoleReadVersion!();
+      if (dashboardSources.get(key) !== entry) return value;
+      const bytes = Buffer.byteLength(JSON.stringify(value));
+      if (JSON.stringify(latest) !== revision || entry.expires <= Date.now() || bytes > DASHBOARD_SOURCE_BYTES) {
+        dashboardSources.delete(key); return value;
+      }
+      entry.bytes = bytes;
+      let total = [...dashboardSources.values()].reduce((sum, cached) => sum + cached.bytes, 0);
+      for (const [name, cached] of dashboardSources) {
+        if (total <= DASHBOARD_SOURCE_BYTES) break;
+        if (name === key) continue;
+        dashboardSources.delete(name); total -= cached.bytes;
+      }
+    } catch { if (dashboardSources.get(key) === entry) dashboardSources.delete(key); }
+    return value;
+  }, cause => { if (dashboardSources.get(key) === entry) dashboardSources.delete(key); throw cause; });
+  entry.value = task;
+  dashboardSources.set(key, entry);
+  return task;
+}
+function userWindowDays(window: string): number {
+  return String(window).endsWith("d") ? numeric(String(window).slice(0, -1), 1) : String(window).endsWith("h") ? numeric(String(window).slice(0, -1), 24) / 24 : 1;
+}
+async function userDashboardSource(userId: unknown, days: number) {
+  const span = Math.max(30, days);
+  return sharedDashboardSource(`user:${String(userId)}:${span}`, async () => {
+    const since = new Date(Date.now() - span * 86400000).toISOString();
+    const [usage, logs, clients, groups] = await Promise.all([
+      store.historyWindow ? store.historyWindow("usage", { userId: String(userId), since }) : store.find("usage", (x) => x.user_id === userId),
+      store.historyWindow ? store.historyWindow("logs", { userId: String(userId), since }) : store.find("logs", (x) => x.user_id === userId),
+      store.collection("clients").catch(() => []),
+      store.collection("groups").catch(() => []),
+    ]);
+    const multiplierByGroup = new Map((groups || []).map((group) => [group.id, Number(group.cost_multiplier) > 0 ? Number(group.cost_multiplier) : 1]));
+    const multiplierByClient = new Map((clients || []).map((client) => [client.id, multiplierByGroup.get(client.group_id) ?? 1]));
+    const normalize = (row: Row): Row => {
+      const priced = consoleLog(row, multiplierByClient.get(row.client_id));
+      return { ...priced, model: priced.model || priced.request_model, request_count: priced.request_count ?? 1, tokens: priced.total_tokens, spend_usd: priced.cost, cost_usd: priced.cost } as Row;
+    };
+    return { usage: usage.map(normalize), logs: logs.map(normalize) };
+  });
+}
+function selectUserUsage(source: Awaited<ReturnType<typeof userDashboardSource>>, sinceMs: number): Row[] {
+  const inWindow = (row: Row) => { const timestamp = Date.parse((row.created_at || row.createdAt || "") as string); return !Number.isFinite(timestamp) || timestamp >= sinceMs; };
+  const usage = source.usage.filter(inWindow);
+  return usage.length ? usage : source.logs.filter(inWindow);
+}
 async function userUsageRows(userId: unknown, window = "24h") {
-  const days = String(window).endsWith("d") ? numeric(String(window).slice(0, -1), 1) : String(window).endsWith("h") ? numeric(String(window).slice(0, -1), 24) / 24 : 1;
-  const since = new Date(Date.now() - Math.max(1, days) * 86400000).toISOString();
-  const [usage, logs, clients, groups] = await Promise.all([
-    store.historyWindow ? store.historyWindow("usage", { userId: String(userId), since }) : store.find("usage", (x) => x.user_id === userId),
-    store.historyWindow ? store.historyWindow("logs", { userId: String(userId), since }) : store.find("logs", (x) => x.user_id === userId),
-    store.collection("clients").catch(() => []),
-    store.collection("groups").catch(() => []),
-  ]);
-  const multiplierByGroup = new Map((groups || []).map((group) => [group.id, Number(group.cost_multiplier) > 0 ? Number(group.cost_multiplier) : 1]));
-  const multiplierByClient = new Map((clients || []).map((client) => [client.id, multiplierByGroup.get(client.group_id) ?? 1]));
-  const normalize = (row: Row): Row => {
-    const priced = consoleLog(row, multiplierByClient.get(row.client_id));
-    return { ...priced, model: priced.model || priced.request_model, request_count: priced.request_count ?? 1, tokens: priced.total_tokens, spend_usd: priced.cost, cost_usd: priced.cost } as Row;
-  };
-  // The request writer records both a usage row and a log. Aggregating both
-  // would count each completed request twice; logs are a legacy fallback.
-  const source = (usage.length ? usage : logs).map(normalize);
-  const sinceMs = Date.parse(since);
-  return source.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || t >= sinceMs; });
+  const days = Math.max(1, userWindowDays(window));
+  const source = await userDashboardSource(userId, days);
+  return selectUserUsage(source, Date.now() - days * 86400000);
 }
 async function snapshotSummary(key: string, user: HttpUser) {
   if (typeof store?.find !== "function") return null;
@@ -296,10 +353,9 @@ async function dashboardFor(user: HttpUser, window = "24h") {
   const count = bucket === "hour" ? (hours ?? 24) : (days ?? 7);
   const untilMs = Date.now();
   const sinceMs = untilMs - (count * width);
-  const rows = await userUsageRows(user.id, window);
-  const logs = store.historyWindow
-    ? await store.historyWindow("logs", { userId: String(user.id), since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() })
-    : await store.find("logs", (x) => x.user_id === user.id);
+  const source = await userDashboardSource(user.id, Math.max(1, userWindowDays(window)));
+  const rows = selectUserUsage(source, untilMs - Math.max(1, userWindowDays(window)) * 86400000);
+  const logs = source.logs;
   const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); }).map(normalizeRequestOutcome);
   const requestCount = rows.reduce((n, x) => n + numeric(x.request_count ?? x.count, 1), 0);
   const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
@@ -366,13 +422,16 @@ async function overviewFor(url: URL) {
   const slice = ["time", "group", "account", "user", "model"].includes(params?.get("slice")!) ? params.get("slice") : "time";
   const granularity = params?.get("granularity") === "hour" ? "hour" : "day";
   const window = granularity === "hour" ? "24h" : "7d";
-  const [users, clients, accounts, groups, rows] = await Promise.all([
-    store.collection("users"),
-    store.collection("clients"),
-    store.collection("oauthAccounts"),
-    store.collection("groups"),
-    consoleUsageRows(store, { since: new Date(Date.now() - (granularity === "hour" ? 86400000 : 7 * 86400000)).toISOString() }),
-  ]);
+  const { users, clients, accounts, groups, rows } = await sharedDashboardSource('overview:7d', async () => {
+    const [users, clients, accounts, groups, rows] = await Promise.all([
+      store.collection("users"),
+      store.collection("clients"),
+      store.collection("oauthAccounts"),
+      store.collection("groups"),
+      consoleUsageRows(store, { since: new Date(Date.now() - 7 * 86400000).toISOString() }),
+    ]);
+    return { users, clients, accounts, groups, rows };
+  });
   const span = granularity === "hour" ? 24 * 3600000 : 7 * 86400000;
   const until = Date.now();
   const since = until - span;
@@ -636,12 +695,27 @@ const resourceApi = createGenericResourceHandler({
   assertLicenseCapacityInState: assertLicenseCapacityInState as unknown as GenericResourceDependencies['assertLicenseCapacityInState'],
 });
 
+async function componentVersion() {
+  const version = store.consoleReadVersion ? await store.consoleReadVersion() : { namespace: DATA_FILE, configuration: 'local' };
+  return { namespace: version.namespace, revision: version.configuration };
+}
+const componentReads = new ConsoleReadModels('system-components', {
+  readVersion: componentVersion,
+  load: async now => {
+    const version = await componentVersion();
+    return { ...version, capturedAt: now, body: await systemComponents() };
+  },
+}, { cache, pollIntervalMs: 5000, refreshIntervalMs: 10_000, maxAgeMs: 15_000 });
+async function preparedSystemComponents() {
+  const prepared = await componentReads.latest();
+  return prepared?.body ?? systemComponents();
+}
 async function systemApi(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, url: URL) {
   const p = url.pathname.slice(4);
   if (!p.startsWith("/admin/system/")) return false;
   if (!admin(u)) return error(res, 403, "forbidden");
   if (req.method === "GET" && p === "/admin/system/info") return json(res, 200, getSystemInfo());
-  if (req.method === "GET" && p === "/admin/system/components") return json(res, 200, await systemComponents());
+  if (req.method === "GET" && p === "/admin/system/components") return json(res, 200, await preparedSystemComponents());
   if (req.method === "GET" && p === "/admin/system/gateway") return json(res, 200, gatewayStatus());
   if (req.method === "GET" && p === "/admin/system/gateway/workers") return json(res, 200, gatewayWorkers());
   if (req.method === "POST" && p === "/admin/system/gateway/workers") {
@@ -770,19 +844,7 @@ async function kibanaProxy(req: RuntimeRequest, res: RuntimeResponse, url: URL) 
 // window without triggering a temporal-dead-zone error if a probe arrives
 // immediately after listen().
 let onboardingWorker: ReturnType<typeof startOnboardingWorker> | null = null;
-const routes = createGatewayHttpRouter({
-  host: HOST, port: PORT, requestTimeoutMs: REQUEST_TIMEOUT_MS,
-  upstreamTimeoutMs: upstreamTimeouts().totalMs,
-  applyHttpHeaders, auditRequest, requestOrigin, corsAllowed, json, error, backendError,
-  storeRead: () => store.readCollections ? store.readCollections([]) : store.read(), cachePing: () => cache.ping(),
-  workerStatus: () => {
-    const status = onboardingWorker?.status?.() ?? { enabled: false, running: false };
-    return { initialized: onboardingWorker !== null, enabled: status.enabled === true, running: status.running === true };
-  },
-  messages: (req, res, countTokens) => claudeGateway.handle(req, res, { ...countTokens ? { countTokens: true } : {}, clientIp: clientIp(req) }),
-  models: (req, res) => claudeGateway.handleModels(req, res),
-  kibana: kibanaProxy,
-  console: {
+const consoleDependencies: ConsoleHttpDependencies = {
     json, error, readJson, backendError, requestOrigin, corsAllowed, allowedCorsHeaders, requireUser,
     licenseEnforcementEnabled, checkLicenseAccess: () => checkLicenseAccess(store),
     auth: {
@@ -809,7 +871,89 @@ const routes = createGatewayHttpRouter({
     monitoring: (req, res, u, url) => handleMonitoringApi({ req, res, u, url, store, cache, json, error: error as import('../domain/monitoring-contracts.js').MonitoringError, readJson, text }),
     consoleUsage: (req, res, u, url) => handleConsoleUsageApi({ req, res, url, store, u, json, error }),
     system: systemApi, resources: resourceApi,
+};
+const business = createConsoleBusinessHandler(consoleDependencies);
+const preparedMonitoring = createPreparedMonitoringReads(store, cache);
+const consoleSnapshots = new ConsoleSnapshots({
+  readVersion: () => store.consoleReadVersion ? store.consoleReadVersion() : Promise.resolve({ namespace: DATA_FILE, configuration: 'local', history: 'local' }),
+  user: id => backend.getUser(id) as Promise<HttpUser | null>,
+  users: async () => store.activeConsoleUserIds ? store.activeConsoleUserIds() : (await store.collection('sessions'))
+    .filter(row => !row.revoked_at && !row.deleted_at && Date.parse(String(row.expires_at)) > Date.now())
+    .map(row => String(row.user_id)).filter((id, index, ids) => ids.indexOf(id) === index).slice(0, 32),
+  load: async (pathname, actor, signal) => {
+    const req = new IncomingMessage(new Socket()); req.method = 'GET'; req.url = `/api${pathname}`;
+    const res = new ServerResponse(req), result = { status: 404, value: undefined as unknown };
+    const abort = () => { req.destroy(); res.destroy(); };
+    signal?.addEventListener('abort', abort, { once: true });
+    preparedResponses.set(res, result);
+    try { await business(req, res, actor, new URL(req.url, 'http://console.local')); }
+    finally { signal?.removeEventListener('abort', abort); preparedResponses.delete(res); req.destroy(); }
+    return result;
   },
+});
+const consoleEventConnections = new Set<() => void>();
+consoleDependencies.prepared = async (req, res, actor, url) => {
+  const pathname = url.pathname.slice(4);
+  if (req.method === 'GET' && pathname === '/me/console-bootstrap') {
+    json(res, 200, await consoleSnapshots.bootstrap(actor)); return true;
+  }
+  if (req.method === 'GET' && pathname === '/me/console-events') {
+    const identity = consolePrincipal(actor);
+    let closed = false, checking = false, last = '';
+    const close = () => {
+      if (closed) return;
+      closed = true; clearInterval(timer); unsubscribe(); consoleEventConnections.delete(close);
+      req.removeListener('aborted', close); res.removeListener('close', close); res.removeListener('error', close);
+      if (!res.writableEnded) res.end();
+    };
+    const send = () => {
+      if (closed || res.destroyed || res.writableEnded) return close();
+      const status = consoleSnapshots.status();
+      if (last === status.version) return;
+      last = status.version;
+      if (!res.write(`event: console-update\ndata: ${JSON.stringify(status)}\n\n`)) close();
+    };
+    const timer = setInterval(() => {
+      if (checking || closed) return;
+      checking = true;
+      void (async () => {
+        const live = await current(req);
+        if (!live || consolePrincipal(live) !== identity) return close();
+        if (licenseEnforcementEnabled() && (await checkLicenseAccess(store)).allowed !== true) return close();
+        if (!closed && !res.write(': heartbeat\n\n')) return close();
+        send();
+      })().catch(close).finally(() => { checking = false; });
+    }, 15_000);
+    timer.unref();
+    const unsubscribe = consoleSnapshots.subscribe(send);
+    consoleEventConnections.add(close);
+    req.once('aborted', close); res.once('close', close); res.once('error', close);
+    res.setTimeout(0);
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', connection: 'keep-alive' });
+    res.flushHeaders(); send(); return true;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.once('finish', () => { if (res.statusCode < 400) { consoleSnapshots.invalidate(); preparedMonitoring.invalidate(); void componentReads.refresh(true); } });
+    return false;
+  }
+  const saved = await consoleSnapshots.read(pathname + url.search, actor).catch(() => null);
+  if (saved) { json(res, 200, saved.value, { 'x-console-snapshot-at': saved.captured_at }); return true; }
+  preparedReads.set(res, { path: pathname + url.search, actor, guard: consoleSnapshots.begin() });
+  return false;
+};
+const routes = createGatewayHttpRouter({
+  host: HOST, port: PORT, requestTimeoutMs: REQUEST_TIMEOUT_MS,
+  upstreamTimeoutMs: upstreamTimeouts().totalMs,
+  applyHttpHeaders, auditRequest, requestOrigin, corsAllowed, json, error, backendError,
+  storeRead: () => store.readCollections ? store.readCollections([]) : store.read(), cachePing: () => cache.ping(),
+  workerStatus: () => {
+    const status = onboardingWorker?.status?.() ?? { enabled: false, running: false };
+    return { initialized: onboardingWorker !== null, enabled: status.enabled === true, running: status.running === true };
+  },
+  messages: (req, res, countTokens) => claudeGateway.handle(req, res, { ...countTokens ? { countTokens: true } : {}, clientIp: clientIp(req) }),
+  models: (req, res) => claudeGateway.handleModels(req, res),
+  kibana: kibanaProxy,
+  console: consoleDependencies,
 });
 await backend.init();
 await cache.init();
@@ -830,6 +974,9 @@ if (productionAdmin.enabled) {
 const modelPricing = await ensureDefaultModelPricing(store as unknown as DefaultPricingStore);
 if (modelPricing.created) console.log(`Claude model pricing: ${modelPricing.created} default price row(s) created`);
 store.startAccountReportSnapshots?.();
+preparedMonitoring.start();
+consoleSnapshots.start();
+componentReads.start();
 claudeGateway.models.start();
 // The account cards render Anthropic's own quota percentages, so the stored
 // usage snapshot has to be re-read on a schedule; otherwise the bars and the
@@ -853,6 +1000,8 @@ onboardingWorker = startOnboardingWorker({
 async function close() {
   closeAccountReportEvents(store);
   await store.stopAccountReportSnapshots?.();
+  for (const close of [...consoleEventConnections]) close();
+  await Promise.all([consoleSnapshots.stop(), preparedMonitoring.stop(), componentReads.stop()]);
   usageRefresh?.stop();
   await Promise.allSettled([alertScheduler.stop(), onboardingWorker?.stop(), claudeGateway.models.stop()]);
   await closeKafkaTransport().catch(() => undefined);

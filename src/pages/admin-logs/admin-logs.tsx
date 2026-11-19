@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
@@ -246,6 +247,8 @@ function yre({
 }
 const NativeTransportDiagnostics=nre, LogSection=lu, LogValue=fu, LogField=rs, OutboundLogValue=yre;
 function bre() {
+    const listSequence = p.useRef(0);
+    const defaultSince = p.useRef(X0().since);
     const [detailEnabling, setDetailEnabling] = p.useState(false);
     const [detailConfigError, setDetailConfigError] = p.useState<string | null>(null);
     const currentDetailId = p.useRef<string | null>(null);
@@ -264,16 +267,19 @@ function bre() {
         } finally { setDetailEnabling(false); }
     };
     const [e, t] = p.useState(() => X0()), [r, s] = p.useState(() => X0()), [i, a] = p.useState(() => typeof window > "u" ? !0 : window.matchMedia("(min-width: 768px)").matches), [o, u] = p.useState<GroupRecord[]>([]), [d, h] = p.useState<AdminRequestLog[]>([]), [m, x] = p.useState(1), [g] = p.useState(50), [B, _] = p.useState<Array<LogCursor|null>>([null]), [b, y] = p.useState<LogCursor|null>(null), [j, k] = p.useState(!0), [D, O] = p.useState<string|null>(null), [N, S] = p.useState(!0), [E, M] = p.useState<string|null>(null), [A, z] = p.useState<AdminRequestLog|null>(null), [G, R] = p.useState(!1), [K, P] = p.useState<string|null>(null), [I, $] = p.useState(XT), [Y, V] = p.useState<string|null>(null), [W, X] = p.useState("request"), L = async (Z: AdminLogFilter, le: LogCursor|null) => {
+        const sequence = ++listSequence.current;
         k(!0), O(null);
         try {
-            const Ue = gre(Z, g, le),
+            const query = new URLSearchParams(gre(Z, g, le));
+            if (Z.since === defaultSince.current && !Z.until && !query.has('created_at')) { query.delete('since'); query.set('range','24h'); }
+            const Ue = query.toString(),
                 Ze = await monitoringResources.requestLogs(Ue),
                 $e = Ze.logs ?? Ze.items ?? [];
-            h($e), y(Ze.cursor ?? null)
+            if (sequence === listSequence.current) { h($e); y(Ze.cursor ?? null); }
         } catch (Ue) {
-            O(Ue instanceof Error ? Ue.message : "加载失败")
+            if (sequence === listSequence.current) O(Ue instanceof Error ? Ue.message : "加载失败")
         } finally {
-            k(!1)
+            if (sequence === listSequence.current) k(!1)
         }
     }, H = async (Z: string, le: string) => {
         currentDetailId.current = Z; detailRetry.current = {id: Z, createdAt: le}; setDetailConfigError(null);
@@ -290,7 +296,8 @@ function bre() {
         }
     };
     p.useEffect(() => {
-        L(r, B[m - 1] ?? null)
+        L(r, B[m - 1] ?? null);
+        return () => { listSequence.current++; };
     }, [r, B, m, g]), p.useEffect(() => {
         let Z = !1;
         return (async () => {
@@ -308,6 +315,10 @@ function bre() {
         }, 15e3);
         return () => window.clearInterval(Z)
     }, [N, r, B, m, g]);
+    const hydrationQuery = new URLSearchParams(gre(r,g,B[m-1]??null));
+    if (r.since === defaultSince.current && !r.until && !hydrationQuery.has('created_at')) { hydrationQuery.delete('since'); hydrationQuery.set('range','24h'); }
+    useConsoleHydration(N ? [`/admin/request-logs?${hydrationQuery}`] : [], ([value]) => { const result = value as AdminRequestLogsResult; h(result.logs ?? result.items ?? []); y(result.cursor ?? null); k(false); });
+    useConsoleRefresh(() => { if (N) return L(r,B[m-1]??null); });
     const re = !!(E || G || K);
     p.useEffect(() => {
         if (!re) return;
@@ -323,6 +334,7 @@ function bre() {
         },
         ye = () => {
             const Z = X0();
+            defaultSince.current = Z.since;
             t(Z), _([null]), y(null), x(1), s(Z)
         },
         Me = async () => {

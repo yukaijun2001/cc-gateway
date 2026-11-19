@@ -2,7 +2,7 @@ import * as p from 'react';
 import {Fragment} from 'react';
 import type {ComponentType} from 'react';
 import {useNavigate as ai,NavLink as NavLink,Outlet as Outlet,Routes as _q,Route as Lt,Navigate as Ma} from 'react-router-dom';
-import {ExistingRouteTreeProvider as RouteTreeProvider, PageRequestBoundary} from '../router.tsx';
+import {ExistingRouteTreeProvider as RouteTreeProvider, PageRequestBoundary as RequestBoundary} from '../router.tsx';
 import {useAuth as Or,useFeatures as u4,useSidebar as m9} from '../store/preserved-console.ts';
 import {isPlatformAdministrator as yl,isVendor as si} from '../permissions/console-access.ts';
 import {RequireSession as RequireSession,RequireGuest as Nbe,RequirePlatformAdministrator as Ebe,RequireVendorManager as Dbe,RequireAccountPoolAccess as Obe,RequireAdminConsole as Abe,RequireAccountOperator as Tbe,RequireUserConsole as Pbe} from '../pages/route-guards.tsx';
@@ -17,7 +17,15 @@ import {ConsoleDialogHost as D9} from './dialogs.tsx';
 import {defaultAuthSupportEmail as DEFAULT_DOCUMENT_TITLE,loadAuthSupportEmail as fetchPublicConsoleTitle} from '../pages/auth/authentication.tsx';
 import {settingsResources} from '../api/extended-resources.ts';
 import {consoleApi} from '../api/client.ts';
+import {connectConsoleUpdates} from '../api/console-updates.ts';
+import {prefetchConsoleRoutes} from '../api/console-prefetch.ts';
+import {consolePrincipalScope} from '../api/console-read-paths.ts';
 function Bk(){return u4(state=>state.enabled)}
+function PageRequestBoundary({children}: {children:p.ReactNode}) {
+    const user = Or(state => state.user);
+    const principalKey = consolePrincipalScope(user);
+    return <RequestBoundary key={principalKey}>{children}</RequestBoundary>;
+}
 export interface ConsoleRouteComponents {dK:ComponentType;hK:ComponentType;fK:ComponentType;XK:ComponentType;IK:ComponentType;uW:ComponentType;xW:ComponentType;EW:ComponentType;$W:ComponentType;JW:ComponentType;ZW:ComponentType;oJ:ComponentType;hJ:ComponentType;QK:ComponentType;Dee:ComponentType;Kee:ComponentType;Lee:ComponentType;Sbe:ComponentType;Bbe:ComponentType;bbe:ComponentType;Wee:ComponentType;_J:ComponentType;ute:ComponentType;Ste:ComponentType;Ote:ComponentType;Mte:ComponentType;Rte:ComponentType;$te:ComponentType;Kte:ComponentType;Qte:ComponentType;tre:ComponentType;bre:ComponentType;Pre:ComponentType;Hre:ComponentType;Gre:ComponentType;Kre:ComponentType;ene:ComponentType;hne:ComponentType;vne:ComponentType;Kne:ComponentType;cbe:ComponentType;SysMonPage:ComponentType;dbe:ComponentType}
 export function ConsoleLayout() {
     const {
@@ -32,6 +40,9 @@ export function ConsoleLayout() {
     } = m9(), d = yl(e), h = Bk(), m = tK(e, s, {
         openaiFeaturesEnabled: h
     }), x = d && !si(e) && s === "admin", [g, B] = p.useState("");
+    p.useEffect(() => e ? connectConsoleUpdates(() => Or.getState().fetchMe()) : undefined, [e?.id]);
+    const readRoutes = m.flatMap(section => section.items.map(item => item.path)).join('|');
+    p.useEffect(() => e ? prefetchConsoleRoutes(readRoutes.split('|')) : undefined, [e?.id, readRoutes]);
     p.useEffect(() => {
         let b = !0;
         const controller = new AbortController();

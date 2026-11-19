@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { Fragment } from 'react';
 import { useSearchParams as Ud } from 'react-router-dom';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
@@ -217,6 +218,14 @@ function hne() {
     p.useEffect(() => {
         Me()
     }, [Me]);
+    useConsoleHydration(s === 'active' ? ['/admin/alerts/summary', '/admin/alerts/rules'] : s === 'channels' ? ['/admin/alerts/channels'] : s === 'deliveries' ? ['/admin/alerts/deliveries?limit=100'] : ['/admin/alerts/rules', '/admin/alerts/channels', '/admin/groups'], values => {
+        if (s === 'active') { h((values[0] as {summary:AlertSummary}).summary); a(Fh<AlertRule>(values[1], ['items', 'rules'])); }
+        else if (s === 'channels') u(Fh<AlertChannel>(values[0], ['items', 'channels']));
+        else if (s === 'deliveries') x(Fh<AlertDelivery>(values[0], ['items', 'deliveries']));
+        else { a(Fh<AlertRule>(values[0], ['items', 'rules'])); u(Fh<AlertChannel>(values[1], ['items', 'channels'])); B(Fh<GroupRecord>(values[2], ['items', 'groups'])); }
+        setLoadedTabs(tabs => new Set(tabs).add(s)); b(false);
+    });
+    useConsoleRefresh(Me);
     const Re = (q: string) => {
             t({
                 tab: q

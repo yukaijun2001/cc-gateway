@@ -1,6 +1,7 @@
 import { configureStore, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { ConsoleApiClient, TokenStorage } from '../api/client.ts';
+import { ApiError } from '../api/client.ts';
 
 export interface ConsoleUser {
   id?: string;
@@ -88,14 +89,14 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
   const verifyCode = asyncAction<VerificationResult, { email: string; code: string }>('auth/verifyCode', async (body, { dispatch, rejectWithValue }) => guarded(async () => {
     const value = await api.requestJson<LoginResponse>('/auth/verify-code', { method: 'POST', body: JSON.stringify(body) });
     if (value.access_token) {
-      api.setToken(value.access_token); dispatch(authSlice.actions.patch({ user: value.user }));
+      api.setToken(value.access_token); await loadMe(); dispatch(authSlice.actions.patch({ user: value.user }));
       return { user: value.user };
     }
     return { needsUsername: value.needs_username, verifiedToken: value.verified_token };
   }, rejectWithValue));
   async function login(path: string, body: Record<string, string | undefined>): Promise<LoginResponse> {
     const value = await api.requestJson<LoginResponse>(path, { method: 'POST', body: JSON.stringify(body) });
-    if (value.access_token) { api.setToken(value.access_token); store.dispatch(authSlice.actions.patch({ user: value.user })); }
+    if (value.access_token) { api.setToken(value.access_token); await loadMe(); store.dispatch(authSlice.actions.patch({ user: value.user })); }
     return value;
   }
   const completeRegister = asyncAction<void, { email: string; username: string; verifiedToken: string; inviteCode?: string }>('auth/completeRegister', async (args, { rejectWithValue }) => guarded(async () => { await login('/auth/complete-register', { email: args.email, username: args.username, verified_token: args.verifiedToken, invite_code: args.inviteCode || undefined }); }, rejectWithValue));
@@ -107,8 +108,16 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
     api.setToken(null); dispatch(authSlice.actions.patch({ user: null }));
   });
   async function loadMe() {
-    try { store.dispatch(authSlice.actions.patch({ user: await api.requestJson<ConsoleUser>('/auth/me'), loading: false })); }
-    catch { store.dispatch(authSlice.actions.patch({ user: null, loading: false })); }
+    try {
+      const user = await api.requestJson<ConsoleUser>('/auth/me');
+      await api.hydrateConsole();
+      store.dispatch(authSlice.actions.patch({ user, loading: false }));
+    }
+    catch (error) {
+      const previous = store.getState().auth.user;
+      const preserve = previous?.id && api.isPrincipalVerified(previous.id) && !(error instanceof ApiError && [401,403].includes(error.status));
+      store.dispatch(authSlice.actions.patch({ ...(preserve ? {} : {user:null}), loading: false }));
+    }
   }
   const fetchMe = asyncAction<void, void>('auth/me', loadMe);
   const setUserFromToken = asyncAction<void, string>('auth/fromToken', async token => { api.setToken(token); await loadMe(); });

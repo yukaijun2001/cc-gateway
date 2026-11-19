@@ -5,6 +5,7 @@ import { useAuth as Or } from '../../store/preserved-console.ts';
 import type { ConsoleColumn } from '../../components/console-controls.tsx';
 import type { MetricsReport, MetricVolume, MetricDistributionRow } from './metric-types.ts';
 import { monitoringResources } from '../../api/extended-resources.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 import { ReportFreshness } from '../overview-helpers.tsx';
 import { CompactStackedChart } from '../../components/console-interactive-charts.tsx';
 import { SegmentedControl, MetricGrid, ConsoleBadge, ConsoleTable } from '../../components/console-controls.tsx';
@@ -100,6 +101,8 @@ function Wre() {
             y = !0
         }
     }, [e, i, o]);
+    useConsoleHydration([`/admin/metrics?window=${e}`], ([value]) => { try { s(previous => ({ ...previous, [o]: checkedMetrics(value) })); h(false); x(null); } catch { /* The ordinary read reports validation errors. */ } });
+    useConsoleRefresh(() => a(value => value + 1));
     const g = p.useMemo(() => {
             if (!u) return null;
             const y = u.errorRate.total;

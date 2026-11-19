@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useConsoleHydration, useConsoleRefresh } from '../api/use-console-read.ts';
 import type { ComponentType, ReactNode } from 'react';
 import { clientResources, groupResources, userResources } from '../api/resources.ts';
 import type { ClientRecord } from '../api/clients.ts';
@@ -210,6 +211,7 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
   }
 
   function UsersPage() {
+    const requestSequence = useRef(0);
     const [users, setUsers] = useState<UserWithClients[]>([]);
     const [groups, setGroups] = useState<GroupRecord[]>([]);
     const [total, setTotal] = useState(0);
@@ -220,17 +222,26 @@ export function createUsersPageComponents({ UserEditor, roleLabels, permissionLa
     const [loaded, setLoaded] = useState(false);
     const [toast, setToast] = useState<UserToast | null>(null);
     const reload = useCallback(async () => {
+      const sequence = ++requestSequence.current;
       setLoading(true); setLoadError(null);
       try {
         const query = new URLSearchParams({ expand: 'clients', page: String(page), limit: String(USERS_PAGE_SIZE) });
         if (search.trim()) query.set('search', search.trim());
         const [response, availableGroups] = await Promise.all([userResources.list(query.toString()), groupResources.list()]);
+        if (sequence !== requestSequence.current) return;
         setUsers((response.users ?? []) as UserWithClients[]); setTotal(response.total ?? 0); setGroups(availableGroups.items ?? []); setLoaded(true);
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : '加载失败');
-      } finally { setLoading(false); }
+        if (sequence === requestSequence.current) setLoadError(error instanceof Error ? error.message : '加载失败');
+      } finally { if (sequence === requestSequence.current) setLoading(false); }
     }, [page, search]);
-    useEffect(() => { reload(); }, [reload]);
+    useEffect(() => { reload(); return () => { requestSequence.current++; }; }, [reload]);
+    const hydrationQuery = new URLSearchParams({ expand: 'clients', page: String(page), limit: String(USERS_PAGE_SIZE) });
+    if (search.trim()) hydrationQuery.set('search', search.trim());
+    useConsoleHydration([`/admin/users?${hydrationQuery}`, '/admin/groups'], ([usersValue, groupsValue]) => {
+      const value = usersValue as {users?: UserWithClients[]; total?: number};
+      setUsers(value.users ?? []); setTotal(value.total ?? 0); setGroups((groupsValue as {items?: GroupRecord[]}).items ?? []); setLoaded(true); setLoading(false);
+    });
+    useConsoleRefresh(reload);
     useEffect(() => { setPage(1); }, [search]);
     const pages = Math.max(1, Math.ceil(total / USERS_PAGE_SIZE));
     return <div className="max-w-[1200px] mx-auto space-y-6">

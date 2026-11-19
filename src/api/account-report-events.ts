@@ -5,7 +5,7 @@ export interface AccountReportUpdate { version: string; capturedAt?: number | nu
 type Listener = (event: AccountReportUpdate) => void;
 
 /** Parse only report invalidations. Account data still comes from authorized GETs. */
-export async function readAccountReportEvents(response: Response, signal: AbortSignal, notify: Listener): Promise<void> {
+export async function readAccountReportEvents(response: Response, signal: AbortSignal, notify: Listener, eventName = 'account-report-update'): Promise<void> {
   if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) throw new Error('Account report event stream is unavailable');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -13,7 +13,7 @@ export async function readAccountReportEvents(response: Response, signal: AbortS
   const line = (value: string) => {
     if (value.length + dataSize > 65_536) throw new Error('Account report event frame is too large');
     if (!value) {
-      if (event === 'account-report-update' && data.length) {
+      if (event === eventName && data.length) {
         try {
           const payload: unknown = JSON.parse(data.join('\n'));
           if (payload && typeof payload === 'object' && 'version' in payload && typeof payload.version === 'string') {
@@ -66,7 +66,7 @@ export async function readAccountReportEvents(response: Response, signal: AbortS
 }
 
 /** One authenticated connection shared by the pool page and every open drawer. */
-export function createAccountReportEvents(client: Pick<ConsoleApiClient, 'consumeStream' | 'getIdentityRevision' | 'subscribeIdentity'>) {
+export function createAccountReportEvents(client: Pick<ConsoleApiClient, 'consumeStream' | 'getIdentityRevision' | 'subscribeIdentity'>, path = '/admin/oauth-accounts/events', eventName = 'account-report-update') {
   const listeners = new Set<Listener>();
   let connection: AbortController | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
@@ -80,9 +80,10 @@ export function createAccountReportEvents(client: Pick<ConsoleApiClient, 'consum
   const connect = () => {
     if (!listeners.size || !visible() || denied || connection || retry !== null) return;
     const controller = new AbortController(), identity = client.getIdentityRevision();
+    lastVersion = null;
     connection = controller;
     const handshakeTimer = setTimeout(() => controller.abort(), 30_000);
-    void client.consumeStream('/admin/oauth-accounts/events', {
+    void client.consumeStream(path, {
       headers: { Accept: 'text/event-stream' }, signal: controller.signal,
     }, response => {
       clearTimeout(handshakeTimer);
@@ -92,7 +93,7 @@ export function createAccountReportEvents(client: Pick<ConsoleApiClient, 'consum
       if (lastVersion === update.version) return;
       lastVersion = update.version;
       for (const listener of listeners) listener(update);
-      });
+      }, eventName);
     }).catch(cause => {
       if (connection === controller && identity === client.getIdentityRevision() && cause instanceof ApiError && [401, 403, 404, 405].includes(cause.status)) denied = true;
     }).finally(() => {

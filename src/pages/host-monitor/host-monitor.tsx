@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration} from '../../api/use-console-read.ts';
 import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
@@ -93,6 +94,7 @@ function qye() {
             g = !0, clearInterval(_)
         }
     }, [networkRevision]);
+    useConsoleHydration(['/admin/network-quality'], ([value]) => { t(value as NetworkQualityReport); setNetworkLoading(false); });
     const i = (e == null ? void 0 : e.ping) ?? null,
         a = p.useMemo(() => ((i == null ? void 0 : i.results) ?? []).map((g, B) => ({
             address: g.address,
@@ -909,6 +911,7 @@ function cbe() {
             y = !0, clearInterval(D)
         }
     }, [o, hostRevision]);
+    useConsoleHydration([`/admin/host-metrics?intervalMs=${Number(o)*1000}`], ([value]) => { t(value as HostMetricsReport); a(false); });
     const g = (e == null ? void 0 : e.current) ?? null,
         B = p.useMemo(() => {
             const y = (e == null ? void 0 : e.series) ?? [],

@@ -5,10 +5,9 @@ import { createAuthHttpHandler } from "./auth-http.js";
 import { createClientHttpHandler } from "./client-http.js";
 import { createManagementHttpHandler } from "./management-http.js";
 export function createConsoleApiHandler(dependencies: ConsoleHttpDependencies) {
-  const { json, error, requestOrigin, corsAllowed, allowedCorsHeaders, requireUser, licenseEnforcementEnabled, checkLicenseAccess, billing: handleBilling, special, newBuild, extended, monitoring, consoleUsage: handleConsoleUsage, system: systemApi, resources: resourceApi } = dependencies;
+  const { json, error, requestOrigin, corsAllowed, allowedCorsHeaders, requireUser, licenseEnforcementEnabled, checkLicenseAccess, billing: handleBilling } = dependencies;
   const authApi = createAuthHttpHandler(dependencies.auth);
-  const clientApi = createClientHttpHandler(dependencies.clients);
-  const adminManagementApi = createManagementHttpHandler(dependencies.management);
+  const business = createConsoleBusinessHandler(dependencies);
   return async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<unknown> {
   const origin = requestOrigin(req);
   if (origin === "invalid" || !corsAllowed(req, origin)) return error(res, 403, "cors_forbidden", "Origin is not allowed");
@@ -37,6 +36,18 @@ export function createConsoleApiHandler(dependencies: ConsoleHttpDependencies) {
     const licenseAccess = await checkLicenseAccess().catch(() => ({ allowed: false, reason: "license_revocation_unavailable" }));
     if (licenseAccess.allowed !== true) return error(res, 402, licenseAccess.reason || "license_invalid", licenseAccess.reason || "License is not active");
   }
+  if (dependencies.prepared && await dependencies.prepared(req, res, u, url) !== false) return;
+  return business(req, res, u, url);
+}
+}
+
+export function createConsoleBusinessHandler(dependencies: ConsoleHttpDependencies) {
+  const { billing: handleBilling, special, newBuild, extended, monitoring, consoleUsage: handleConsoleUsage,
+    system: systemApi, resources: resourceApi } = dependencies;
+  const adminManagementApi = createManagementHttpHandler(dependencies.management);
+  const clientApi = createClientHttpHandler(dependencies.clients);
+  return async function business(req: IncomingMessage, res: ServerResponse, u: import('./http-contracts.js').HttpUser, url: URL): Promise<unknown> {
+  const p = url.pathname.slice(4);
   // Billing mutations are protected business operations too; do not dispatch
   // them before the entitlement gate above.
   const billing = await handleBilling(req, res, url, u); if (billing !== false) return billing;

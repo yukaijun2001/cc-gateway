@@ -7,7 +7,9 @@ import {ConsoleTable,ConsoleBadge,FieldLabel,ConsoleInput,ConsoleSelect,ConsoleT
 import type {ConsoleColumn} from '../../components/console-controls.tsx';
 import {oP,cP,uP,Ure,zre} from './admin-key-usage-helpers.ts';
 import type {AdminKeyUsageResult,AdminKeyUsageRow} from './admin-key-usage-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function AdminKeyUsagePage() {
+    const requestSequence = p.useRef(0);
     const [e, t] = p.useState("today"), [r, s] = p.useState(""), [i, a] = p.useState(""), [o, u] = p.useState(""), [d, h] = p.useState("all"), [m, x] = p.useState("cost"), [g, B] = p.useState("desc"), [_, b] = p.useState(1), [y, j] = p.useState<AdminKeyUsageResult | null>(null), [k, D] = p.useState(!0), [O, N] = p.useState<string | null>(null), S = p.useMemo(() => {
         if (e === "custom" && (!r || !i)) return null;
         const R = new URLSearchParams;
@@ -17,19 +19,23 @@ export function AdminKeyUsagePage() {
             N("请选择完整的自定义时间范围"); D(false);
             return
         }
-        D(!0), N(null);
+        const sequence = ++requestSequence.current;
+        if (!y) D(!0); N(null);
         try {
             const R = await monitoringResources.keyUsage<AdminKeyUsageResult>(S);
-            j(R)
+            if (sequence === requestSequence.current) j(R)
         } catch (R) {
-            N(R instanceof Error ? R.message : "Failed to load key usage")
+            if (sequence === requestSequence.current) N(R instanceof Error ? R.message : "Failed to load key usage")
         } finally {
-            D(!1)
+            if (sequence === requestSequence.current) D(!1)
         }
     }, [S]);
     p.useEffect(() => {
-        E()
+        E();
+        return () => { requestSequence.current++; };
     }, [E]);
+    useConsoleHydration(S ? [`/admin/usage/keys?${S}`] : [], ([value]) => { j(value as AdminKeyUsageResult); D(false); });
+    useConsoleRefresh(E);
 
     function M(R: string) {
         m === R ? B(K => K === "desc" ? "asc" : "desc") : (x(R), B("desc")), b(1)

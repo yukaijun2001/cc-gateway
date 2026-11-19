@@ -1,6 +1,5 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
-import { personalResources } from '../api/extended-resources.ts';
+import { Fragment } from 'react';
+import { useConsoleResource } from '../api/use-console-read.ts';
 import { ConsoleBadge, ConsoleTable } from '../components/console-controls.tsx';
 import type { ConsoleColumn } from '../components/console-controls.tsx';
 import type { BillingPayment, BillingResponse } from './billing/billing-types.ts';
@@ -10,16 +9,7 @@ import { billingDate, billingMoney, billingTimestamp, isQuotaPlan, paymentStatus
 import { DataPanelSkeleton, LoadError } from '../components/skeleton.tsx';
 
 export function BillingPage() {
-  const [billing, setBilling] = useState<BillingResponse | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
-  const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    setLoading(true); setError(null);
-    try { setBilling(await personalResources.listBilling()); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '账单加载失败'); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const { data: billing, error, loading, reload: load } = useConsoleResource<BillingResponse>('/me/billing');
   if (!billing) return <div className="max-w-[1280px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold tracking-tight text-[var(--ink)]">账单</h1><p className="text-[14px] text-[var(--mute)] mt-1">额度 · 订阅 · 充值流水</p></header>{error ? <LoadError message={error} onRetry={() => void load()} retrying={loading} /> : <DataPanelSkeleton label="加载账单" cards={3} chartHeight={220} columns={5} />}</div>;
   const active = billing.activeSubscriptions ?? (billing.activeSubscription ? [billing.activeSubscription] : []);
   const { balance } = billing;

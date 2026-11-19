@@ -1,0 +1,43 @@
+import { consoleApi } from './client.ts';
+import { createAccountReportEvents } from './account-report-events.ts';
+
+const updates = createAccountReportEvents(consoleApi, '/me/console-events', 'console-update');
+const listeners = new Set<() => void>();
+let sequence = 0;
+const notify = () => { sequence++; for (const listener of listeners) listener(); };
+consoleApi.subscribeIdentity(notify);
+
+export function subscribeConsoleUpdates(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export const consoleUpdateRevision = () => sequence;
+
+export function connectConsoleUpdates(revalidate: () => Promise<unknown>): () => void {
+  let stopped = false, running = false, queued = false;
+  let validatedAt = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const refresh = async () => {
+    timer = null;
+    if (stopped) return;
+    if (running) { queued = true; return; }
+    running = true;
+    try {
+      if (Date.now() - validatedAt >= 30_000) { await revalidate(); validatedAt = Date.now(); }
+      else await consoleApi.hydrateConsole();
+    } catch { /* The authorized read owns its visible error and retry. */ }
+    finally {
+      if (!stopped) notify();
+      running = false;
+      if (queued && !stopped) { queued = false; timer = setTimeout(() => void refresh(), 500); }
+    }
+  };
+  const unsubscribe = updates.subscribe(() => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => void refresh(), 500);
+  });
+  const visible = () => { if (document.visibilityState !== 'hidden') { validatedAt = 0; void refresh(); } };
+  document.addEventListener('visibilitychange', visible);
+  void refresh();
+  return () => { stopped = true; unsubscribe(); if (timer !== null) clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+}

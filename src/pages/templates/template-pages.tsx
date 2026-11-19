@@ -12,6 +12,7 @@ import type {JsonObject,JsonValue} from '../../api/resource-transport.ts';
 import type {AccountPolicy} from '../accounts/account-types.ts';
 import type {TemplateToast,DisguiseTemplate,TlsProfile,TlsArrayKey,PolicyTemplate,PolicyDraft,TemplateDependencies} from './template-types.ts';
 import {parseTlsProfileYaml,tlsProfileYamlFor,mergeTlsProfileYaml} from './tls-profile-yaml.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createTemplatePages({At,zd,La,Qr,Rk,Components}:TemplateDependencies){
 function Ote() {
     const [loadError, setLoadError] = p.useState<string | null>(null);
@@ -42,6 +43,10 @@ function Ote() {
         tlsProfilesResources.list<{profiles?:TlsProfile[]}>().then(ve => { if (!disposed) W(ve.profiles ?? []); }).catch(cause => { if (!disposed) setTlsError(cause instanceof Error ? cause.message : "TLS 配置加载失败"); }).finally(() => { if (!disposed) setTlsLoading(false); });
         return () => { disposed = true; };
     }, [tlsRevision]);
+    useConsoleHydration(['/admin/cc-disguise-templates', '/admin/tls-profiles'], ([templates, profiles]) => {
+        t((templates as {items?: DisguiseTemplate[]}).items ?? []); W((profiles as {profiles?: TlsProfile[]}).profiles ?? []); setTemplatesLoaded(true); setTlsLoading(false); s(false);
+    });
+    useConsoleRefresh(We);
     const _e = p.useMemo(() => $V(e, d, o), [e, o, d]),
         Te = p.useMemo(() => IV(e), [e]),
         De = () => {
@@ -235,6 +240,8 @@ function Mte() {
     p.useEffect(() => {
         R().finally(() => t(!1))
     }, [R]);
+    useConsoleHydration(['/admin/tls-profiles'], ([value]) => { s((value as {profiles?:TlsProfile[]}).profiles ?? []); setLoaded(true); t(false); });
+    useConsoleRefresh(R);
 
     function K(X:string) {
         a(X), setTimeout(() => a(null), 3e3)
@@ -387,6 +394,8 @@ function ute() {
     p.useEffect(() => {
         y()
     }, [y]);
+    useConsoleHydration(['/admin/account-policy-templates', '/admin/groups'], ([policies, groups]) => { t((policies as {items?:PolicyTemplate[]}).items ?? []); s((groups as {items?:GroupRecord[]}).items ?? []); setPolicyLoaded(true); a(false); });
+    useConsoleRefresh(y);
     const j = (S:PolicyTemplate) => {
             x({
                 id: S.id,

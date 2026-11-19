@@ -1,4 +1,5 @@
 import * as p from 'react';
+import {useConsoleHydration} from '../../api/use-console-read.ts';
 import { DataPanelSkeleton, LoadError } from '../../components/skeleton.tsx';
 import { Fragment } from 'react';
 import { licenseResources, systemResources } from '../../api/resources.ts';
@@ -721,10 +722,29 @@ function SystemPage() {
             re(!1)
         }
     };
+    useConsoleHydration(['/admin/system/info', '/admin/system/components', '/admin/system/gateway', '/admin/system/gateway/workers'], ([info, components, gateway, workers]) => {
+        t(info as SystemRuntimeInfo); b(components as SystemComponents); u(gateway as GatewayConfiguration); h(workers as GatewayWorkers); s(false); j(false); x(false); setWorkerLoading(false);
+    });
     const initialPending = !settingsLoaded || !e || !_ || !o || !O || !licenseConfig || !d;
     const initialLoading = !settingsLoaded && settingsLoading || !e && r || !_ && y || !o && m || !O && S || !licenseConfig && licenseConfigLoading || !d && workerLoading;
     const initialError = !settingsLoaded && settingsError || !e && i || !_ && k || !o && g || !O && M || !licenseConfig && licenseConfigError || !d && workerError;
-    if (initialPending) return <div className="max-w-[1200px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold">系统</h1><p className="mt-1 text-[14px] text-[var(--mute)]">运行信息 · 授权状态 · 系统配置</p></header>{initialError && !initialLoading ? <LoadError title="系统信息加载失败" message={initialError} onRetry={() => void Promise.all([ra(), qa(), tn(), So(), Sl(), na(), readLicenseConfig()])} /> : <DataPanelSkeleton label="正在读取系统配置" cards={5} columns={4} rows={0} formFields={8} />}</div>;
+    if (initialPending && e && _ && o && d) return <div className="max-w-[1200px] mx-auto space-y-6">
+      <header><h1 className="text-[26px] font-semibold">系统</h1><p className="mt-1 text-[14px] text-[var(--mute)]">运行信息 · 授权状态 · 系统配置</p></header>
+      <section className="space-y-3"><h2 className="font-semibold text-[18px]">运行信息</h2><MetricGrid cols={5} items={[
+        { label: 'Version', value: licenseText(e.version) }, { label: 'Commit', value: e.commit?.slice(0, 8) || '—' },
+        { label: 'Node', value: licenseText(e.nodeVersion) }, { label: 'Uptime', value: $ne(e.uptimeSec) },
+        { label: 'Worker', value: String(d.workers ?? d.configuredWorkers ?? '—') },
+      ]} /></section>
+      <section className="space-y-3"><h2 className="font-semibold text-[18px]">运行组件</h2><div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">{_.components.map(component =>
+        <div key={component.key} className="border border-[var(--rule)] p-3 bg-[var(--surface)] rounded-2xl shadow-[var(--shadow-xs)]">
+          <div className="flex items-center justify-between gap-3"><span>{component.label}</span><ConsoleBadge tone={Une(component.status)}>{zne(component.status)}</ConsoleBadge></div>
+          {component.latency_ms !== null && <div className="mt-2 text-[12.5px] text-[var(--ink-3)]">{component.latency_ms}ms</div>}
+          {(component.detail || component.error) && <div className="mt-2 text-[13px] break-all">{component.error || component.detail}</div>}
+        </div>)}</div></section>
+      {initialError && !initialLoading ? <LoadError title="系统配置加载失败" message={initialError} onRetry={() => void Promise.all([ra(), na(), readLicenseConfig()])} />
+        : <DataPanelSkeleton label="正在读取系统配置" cards={0} columns={0} rows={0} formFields={8} />}
+    </div>;
+    if (initialPending && !(e && _ && o && d)) return <div className="max-w-[1200px] mx-auto space-y-6"><header><h1 className="text-[26px] font-semibold">系统</h1><p className="mt-1 text-[14px] text-[var(--mute)]">运行信息 · 授权状态 · 系统配置</p></header>{initialError && !initialLoading ? <LoadError title="系统信息加载失败" message={initialError} onRetry={() => void Promise.all([ra(), qa(), tn(), So(), Sl(), na(), readLicenseConfig()])} /> : <DataPanelSkeleton label="正在读取系统配置" cards={5} columns={4} rows={0} formFields={8} />}</div>;
     return <div className={"max-w-[1200px] mx-auto space-y-10"}>{<SystemToastView toast={Te} onClose={() => De(null)} />}{<header>{<h1 className={"font-semibold tracking-tight text-[26px] text-[var(--ink)]"}>{"系统"}</h1>}{<p className={"text-[14px] text-[var(--mute)] mt-1"}>{"运行信息 · 授权状态 · 系统配置"}</p>}</header>}{<section className={"space-y-3"}>{<div className={"flex items-center justify-between"}>{<div className={"flex items-center gap-2"}>{<h2 className={"font-semibold tracking-tight text-[18px] text-[var(--ink)]"}>{"运行信息"}</h2>}{e && <ConsoleBadge tone={e.deployment === "gwbk" ? "warn" : "info"}>{e.deployment}</ConsoleBadge>}</div>}{<ConsoleButton variant={"primary"} disabled={H} onClick={qe}>{H ? "重载中…" : "重载配置"}</ConsoleButton>}</div>}{r && <div className={"text-[13px] text-[var(--ink-3)]"}>{"加载中…"}</div>}{i && <div className={"border border-[color-mix(in_oklab,var(--err)_18%,transparent)] bg-[var(--err-weak)] rounded-[10px] p-3 text-[13px] text-[var(--err)]"}>{i}</div>}{e && <MetricGrid cols={5} items={[{
                     label: "Version",
                     value: <span className={"text-[20px]"}>{licenseText(e.version)}</span>

@@ -10,6 +10,7 @@ import {archivedAccountsResources,proxyErrorsResources} from '../../api/extended
 import type {ProxyErrorSettings} from '../proxies/proxy-types.ts';
 import type {AccountOwner} from '../accounts/page-types.ts';
 import type {ArchivedAccount,ArchivedPage,ProxyErrorRow,ProxyHistorySummary,HistoryDependencies} from './history-types.ts';
+import {useConsoleHydration,useConsoleRefresh} from '../../api/use-console-read.ts';
 export function createHistoryPages({u6,nS,rx,nx,hf,tx}:HistoryDependencies){
 function Lee() {
     const e = Or(P => P.user),
@@ -69,6 +70,9 @@ function Lee() {
             I = !0, P.abort()
         }
     }, [o, d, m, g, e == null ? void 0 : e.id]);
+    useConsoleHydration([`/admin/archived-accounts?${new URLSearchParams({page:String(d),page_size:String(m),...o})}`], ([value]) => { b(value as ArchivedPage); j(false); });
+    useConsoleHydration(t ? ['/admin/archived-accounts/owners'] : [], ([value]) => { s((value as {items:AccountOwner[]}).items); });
+    useConsoleRefresh(() => B(value => value + 1));
     const G = (P:p.FormEvent) => {
             P.preventDefault(), u({
                 ...i
