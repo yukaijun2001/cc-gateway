@@ -1,4 +1,6 @@
 import { extractRequestDetail, withoutRequestDetail } from '../domain/request-detail.js';
+import { preserveClearedFailureUsage } from '../domain/account-failure-history.js';
+import { REQUEST_LOG_RETENTION_KEY, readRequestLogRetentionDays } from '../domain/request-log-settings.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ENTITIES, CREDENTIAL_FIELDS, UUID_RE } from './entities.js';
 import type { PoolClient } from 'pg';
@@ -385,6 +387,18 @@ async function upsertRow(client: PoolClient, row: DomainRow, entity: Entity, ord
   await client.query(`INSERT INTO ${quote(entity.table)} (${names.map(quote).join(',')}) VALUES (${names.map((_,i)=>`$${i+1}`).join(',')}) ON CONFLICT(id) DO UPDATE SET ${names.filter(n=>n!=='id').map(name=>`${quote(name)}=EXCLUDED.${quote(name)}`).join(',')}`, Object.values(data));
   if (Object.keys(detail).length) await client.query('INSERT INTO request_log_details(log_id, details) VALUES ($1,$2::jsonb) ON CONFLICT(log_id) DO UPDATE SET details = EXCLUDED.details', [row.id, JSON.stringify(detail)]);
 }
+
+/** Runs under the gateway write lock; the retained entry commits with both deletions. */
+export async function clearAuditHistory(client: PoolClient, makeRecord: (deleted: number) => DomainRow): Promise<number> {
+  const canonical = await client.query('DELETE FROM audit_logs');
+  const legacy = await client.query('DELETE FROM monitoring_audit_logs');
+  const deleted = (canonical.rowCount ?? 0) + (legacy.rowCount ?? 0);
+  await upsertRow(client, makeRecord(deleted), entityFor('auditLogs'), 0);
+  await client.query('UPDATE console_read_revision SET revision = revision + 1 WHERE singleton = true');
+  await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
+  return deleted;
+}
+
 async function writeRelations(client: PoolClient, row: DomainRow, entity: Entity): Promise<void> {
   for (const [field, [table, , targetCol]] of Object.entries(entity.arrays || {})) {
     await client.query(`DELETE FROM ${quote(table)} WHERE parent_id = $1`, [row.id]);
@@ -431,4 +445,78 @@ export async function readRequestLogDetail(client: PoolClient, id: string): Prom
   if (!row) return null;
   const detail = await client.query('SELECT details FROM request_log_details WHERE log_id = $1', [row.id]);
   return { ...decode(row, entityFor('logs')), ...(detail.rows[0]?.details || {}) };
+}
+
+export interface PruneRequestLogsOptions { before: string; batchSize?: number; expectedRetentionDays?: number }
+
+function legacyRequestTimestamp(field: 'created_at' | 'createdAt') {
+  const value = `extras->>'${field}'`;
+  const timestamp = `CASE WHEN length(${value}) = 10 THEN ${value} || 'T00:00:00Z' ELSE ${value} END`;
+  return `CASE WHEN ${value} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}([Tt ][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?([Zz]|[+-][0-9]{2}:?[0-9]{2}))?$'
+    AND pg_input_is_valid(${timestamp}, 'timestamp with time zone') THEN (${timestamp})::timestamptz END`;
+}
+
+export async function pruneRequestLogBatch(client: PoolClient, { before, batchSize = 500, expectedRetentionDays }: PruneRequestLogsOptions): Promise<{ deleted: number; hasMore: boolean }> {
+  const cutoff = Date.parse(before);
+  if (!Number.isFinite(cutoff)) throw new TypeError('Invalid request-log retention boundary');
+  if (expectedRetentionDays !== undefined) {
+    const { rows } = await client.query<DatabaseRow>(`SELECT * FROM settings
+      WHERE (CASE WHEN extras ? 'key' THEN extras->>'key' ELSE key END) = $1
+      ORDER BY ordinal, id`, [REQUEST_LOG_RETENTION_KEY]);
+    const retentionDays = readRequestLogRetentionDays(rows.map(row => decode(row, entityFor('settings'))));
+    if (retentionDays === 0 || retentionDays !== expectedRetentionDays) return { deleted: 0, hasMore: false };
+  }
+  const requested = Number(batchSize);
+  const size = Number.isFinite(requested) ? Math.min(1000, Math.max(1, Math.trunc(requested))) : 500;
+  const legacyRow = `(extras ? 'created_at' OR (created_at IS NULL AND extras ? 'createdAt'))`;
+  const effectiveLegacyTimestamp = `CASE WHEN extras ? 'created_at'
+      AND extras->'created_at' NOT IN ('null'::jsonb, '""'::jsonb, 'false'::jsonb, '0'::jsonb)
+    THEN ${legacyRequestTimestamp('created_at')} ELSE ${legacyRequestTimestamp('createdAt')} END`;
+  const boundary = new Date(cutoff).toISOString();
+  const { rows: candidates } = await client.query<DatabaseRow>(`SELECT * FROM request_logs
+    WHERE created_at < $1::timestamptz AND isfinite(created_at) AND NOT (extras ? 'created_at')
+    ORDER BY created_at ASC NULLS LAST, id ASC LIMIT $2 FOR UPDATE`, [boundary, size + 1]);
+  const remaining = size + 1 - candidates.length;
+  if (remaining > 0) {
+    const { rows } = await client.query<DatabaseRow>(`SELECT * FROM request_logs
+      WHERE ${legacyRow} AND (${effectiveLegacyTimestamp}) < $1::timestamptz
+      ORDER BY id LIMIT $2 FOR UPDATE`, [boundary, remaining]);
+    candidates.push(...rows);
+  }
+  const selected = candidates.slice(0, size).map(row => decode(row, entityFor('logs')));
+  if (!selected.length) return { deleted: 0, hasMore: false };
+  const cleared = selected.filter(row => row.account_failure_history_cleared_at);
+  if (cleared.length) {
+    const logIds = cleared.map(row => row.id), accounts = [...new Set(cleared.map(row => String(row.account_id || row.oauth_account_id || '')).filter(Boolean))];
+    const traces = [...new Set(cleared.map(row => row.trace_id).filter((value): value is string => typeof value === 'string' && !!value))];
+    const times = [...new Set(cleared.flatMap(row => {
+      const at = Date.parse(String(row.created_at || row.createdAt));
+      return Number.isFinite(at) ? [new Date(at).toISOString()] : [];
+    }))];
+    const accountScope = `(account_id = ANY($2::uuid[]) OR oauth_account_id = ANY($2::uuid[])
+      OR extras->>'account_id' = ANY($3::text[]) OR extras->>'oauth_account_id' = ANY($3::text[]))`;
+    const associated = await client.query<DatabaseRow>(`SELECT * FROM usage_records WHERE id = ANY($1::uuid[])
+      OR extras->>'request_log_id' = ANY($6::text[]) OR (${accountScope} AND (
+        trace_id = ANY($4::text[]) OR extras->>'trace_id' = ANY($4::text[])
+        OR (NOT (extras ? 'created_at') AND EXISTS (SELECT 1 FROM unnest($5::timestamptz[]) AS times(start_at)
+          WHERE created_at >= times.start_at AND created_at < times.start_at + interval '1 millisecond'))
+        OR (${legacyRow} AND date_trunc('milliseconds', ${effectiveLegacyTimestamp}) = ANY($5::timestamptz[]))))`,
+    [logIds, accounts.filter(canonicalUuid), accounts, traces, times, logIds]);
+    const usage = associated.rows.map(row => decode(row, entityFor('usage')));
+    const keys = [...new Set(usage.map(row => String(row.account_id || row.oauth_account_id || '')).filter(Boolean))]
+      .map(account => `account_failure_history:${account}`);
+    const settingRows = await client.query("SELECT * FROM settings WHERE key = ANY($1::text[]) OR extras->>'key' = ANY($1::text[]) FOR UPDATE", [keys]);
+    const settings = settingRows.rows.map((row: DatabaseRow) => decode(row, entityFor('settings')));
+    const previous = new Map(settings.map(row => [row.id, structuredClone(row)]));
+    const state = { logs: cleared, usage, settings };
+    preserveClearedFailureUsage(state, new Date().toISOString());
+    const ordinals = new Map(settingRows.rows.map(row => [row.id, Number(row.ordinal)]));
+    let ordinal = Number((await client.query('SELECT COALESCE(max(ordinal), -1) AS ordinal FROM settings')).rows[0].ordinal);
+    for (const setting of state.settings) if (!isDeepStrictEqual(previous.get(setting.id), setting)) {
+      await upsertRow(client, setting, entityFor('settings'), ordinals.get(setting.id) ?? ++ordinal);
+    }
+  }
+  const removed = await client.query('DELETE FROM request_logs WHERE id = ANY($1::uuid[]) RETURNING id', [selected.map(row => row.id)]);
+  if (removed.rowCount) await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
+  return { deleted: removed.rowCount ?? 0, hasMore: candidates.length > size };
 }

@@ -37,7 +37,7 @@ function hiddenUsage(settings: BackendRecord[], accountId: string): Set<string> 
   const value = settings.find(row => row.key === clearingKey(accountId))?.value;
   return new Set(object(value) && Array.isArray(value.usage_record_ids) ? value.usage_record_ids.filter((id): id is string => typeof id === 'string') : []);
 }
-function rememberUsage(state: BackendState, accountId: string, ids: Set<string>, at: string) {
+function rememberUsage(state: Pick<BackendState, 'settings'>, accountId: string, ids: Set<string>, at: string) {
   if (!ids.size) return;
   const saved = state.settings.find(row => row.key === clearingKey(accountId));
   if (saved) { saved.value = { usage_record_ids: [...ids] }; saved.updated_at = at; }
@@ -46,7 +46,7 @@ function rememberUsage(state: BackendState, accountId: string, ids: Set<string>,
 
 /** Preserve prior drawer clearing when the full request log is deleted later.
  * Only display bookkeeping changes; no usage/billing row is rewritten. */
-export function preserveClearedFailureUsage(state: BackendState, at: string) {
+export function preserveClearedFailureUsage(state: Pick<BackendState, 'logs' | 'usage' | 'settings'>, at: string) {
   const match = logIndex(state.logs), byAccount = new Map<string, Set<string>>();
   for (const row of state.usage) {
     const accountId = accountOf(row), paired = match(row);

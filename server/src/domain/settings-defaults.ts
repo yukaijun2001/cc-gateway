@@ -12,7 +12,7 @@
  * values so the state cannot regress.
  */
 
-import { DEFAULT_REQUEST_LOG_DETAIL_MODE } from './request-log-settings.js';
+import { DEFAULT_REQUEST_LOG_DETAIL_MODE, DEFAULT_REQUEST_LOG_RETENTION_DAYS, REQUEST_LOG_RETENTION_KEY, parseRequestLogRetentionDays } from './request-log-settings.js';
 
 /** Defaults match the constants in the shipped system component. */
 export const SCALAR_SETTING_DEFAULTS = Object.freeze({
@@ -20,7 +20,7 @@ export const SCALAR_SETTING_DEFAULTS = Object.freeze({
   prebill_usd: "0.025",
   client_quota_5h_limit_percent: "100",
   request_log_detail_mode: DEFAULT_REQUEST_LOG_DETAIL_MODE,
-  request_log_retention_days: "0",
+  [REQUEST_LOG_RETENTION_KEY]: String(DEFAULT_REQUEST_LOG_RETENTION_DAYS),
   usage_refresh_enabled: "true",
   usage_refresh_interval_minutes: "10",
   network_error_max_retries: "1",
@@ -62,6 +62,7 @@ export function isScalarSettingValue(value: unknown) {
  */
 export function normalizeSettingValue(key: unknown, value: unknown): unknown {
   if (!isScalarSetting(key)) return value;
+  if (key === REQUEST_LOG_RETENTION_KEY) return String(parseRequestLogRetentionDays(value) ?? 0);
   if (key === 'request_log_detail_mode' && (value == null || typeof value === 'object')) return 'basic';
   if (value === null || value === undefined) return SCALAR_SETTING_DEFAULTS[key];
   if (typeof value !== "object") return value;

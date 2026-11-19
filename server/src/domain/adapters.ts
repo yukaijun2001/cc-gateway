@@ -1,7 +1,7 @@
 import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, pruneRequestLogBatch, clearAuditHistory } from "../db/repository.js";
 import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
@@ -9,7 +9,7 @@ import type { AccountReportCache } from './account-report-cache.js';
 import { AccountReportSnapshots, aggregateNormalizedAccountReports } from './account-report-snapshots.js';
 import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
 import { consoleUsageRows } from './console-data.js';
-import type { HistoryQuery } from '../db/repository.js';
+import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
 
@@ -173,6 +173,23 @@ export class PostgresStore {
     } finally { client.release(); }
   }
 
+  async #write<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    await this.#ready();
+    return queueDatabaseWrite(this.pool!, async () => {
+      const client = await this.#connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK]);
+        const result = await operation(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw this.#normalizeError(error);
+      } finally { client.release(); }
+    });
+  }
+
   async read() { return this.#snapshot(client => readState(client)); }
 
   async readCollections(names: string[]) { return this.#snapshot(client => readState(client, names)); }
@@ -198,23 +215,24 @@ export class PostgresStore {
   }
 
   async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
-    await this.#ready();
-    return queueDatabaseWrite(this.pool!, async () => {
-      const client = await this.#connect();
-      try {
-        await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
-        const original = migrateState(await readState(client));
-        const working = clone(original);
-        const result = await mutator(working);
-        await writeStateDiff(client, original, migrateState(working));
-        await client.query("COMMIT");
-        return clone(result);
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw this.#normalizeError(error);
-      } finally { client.release(); }
+    const result = await this.#write(async client => {
+      const original = migrateState(await readState(client));
+      const working = clone(original);
+      const result = await mutator(working);
+      await writeStateDiff(client, original, migrateState(working));
+      return result;
     });
+    return clone(result);
+  }
+
+  async pruneRequestLogs(options: PruneRequestLogsOptions): Promise<{ deleted: number; hasMore: boolean }> {
+    const result = await this.#write(client => pruneRequestLogBatch(client, options));
+    if (result.deleted) this.historyReads.delete('logs');
+    return result;
+  }
+
+  async clearAuditLogs(makeRecord: (deleted: number) => DomainRow): Promise<number> {
+    return this.#write(client => clearAuditHistory(client, makeRecord));
   }
 
   async collection(name: string) {

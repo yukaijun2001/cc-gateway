@@ -37,6 +37,8 @@ import { initializeDevelopmentAccounts, initializeProductionAdmin } from '../dom
 import { resumeProxyTestRuns } from '../domain/proxy-test-runs.js';
 import { startUsageRefreshScheduler } from '../domain/usage-refresh-scheduler.js';
 import { startAlertScheduler } from '../domain/alert-scheduler.js';
+import { startRequestLogRetention } from '../domain/request-log-retention.js';
+import { REQUEST_LOG_RETENTION_KEY, readRequestLogRetentionDays } from '../domain/request-log-settings.js';
 import { ConsoleSnapshots, consolePrincipal } from '../domain/console-snapshots.js';
 import { ConsoleReadModels } from '../domain/console-read-models.js';
 import { createConsoleBusinessHandler } from '../routes/console-api.js';
@@ -761,7 +763,9 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
   if (p === "/admin/settings" && req.method === "GET") {
     const settings = await store.collection("settings");
     const smtpKeys = new Set(["smtp_config", "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"]);
-    return json(res, 200, [...settings.filter((row) => row.key !== "auth_enabled_methods" && !smtpKeys.has(row.key as string)).map(publicLicenseSetting).map(publicKafkaSetting), authMethodsSetting(settings as AuthSetting[], configuredAuthMethods)]);
+    const savedRetention = settings.find(row => row.key === REQUEST_LOG_RETENTION_KEY && !row.deleted_at);
+    const retention = { ...savedRetention, key: REQUEST_LOG_RETENTION_KEY, value: String(readRequestLogRetentionDays(settings)) };
+    return json(res, 200, [...settings.filter((row) => row.key !== "auth_enabled_methods" && row.key !== REQUEST_LOG_RETENTION_KEY && !smtpKeys.has(row.key as string)).map(publicLicenseSetting).map(publicKafkaSetting), authMethodsSetting(settings as AuthSetting[], configuredAuthMethods), retention]);
   }
   if (p === "/admin/settings/auth_enabled_methods" && req.method === "GET") {
     const settings = await store.find("settings", (x) => x.key === "auth_enabled_methods");
@@ -992,12 +996,18 @@ const usageRefresh = usageRefreshEnabled
     })
   : null;
 const alertScheduler = startAlertScheduler({ store, log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })) });
+const requestLogRetention = startRequestLogRetention({
+  store,
+  onPruned: () => { preparedMonitoring.invalidate(); consoleSnapshots.invalidate(); },
+  log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })),
+});
 onboardingWorker = startOnboardingWorker({
   store,
   env: process.env,
   log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", ...entry })),
 });
 async function close() {
+  await requestLogRetention.stop();
   closeAccountReportEvents(store);
   await store.stopAccountReportSnapshots?.();
   for (const close of [...consoleEventConnections]) close();
