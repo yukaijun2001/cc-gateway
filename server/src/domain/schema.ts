@@ -105,7 +105,7 @@ export function emptyState(): DomainState & { created_at: string; updated_at: st
   };
 }
 
-export function migrateState(input: unknown): DomainState {
+export function migrateState(input: unknown, { copy = true }: { copy?: boolean } = {}): DomainState {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("Persisted state must be a JSON object");
   }
@@ -121,7 +121,7 @@ export function migrateState(input: unknown): DomainState {
     throw error;
   }
 
-  let state = structuredClone(source);
+  let state = copy ? structuredClone(source) : source;
   for (let version = sourceVersion + 1; version <= SCHEMA_VERSION; version += 1) {
     const migrate = MIGRATIONS.get(version);
     if (typeof migrate !== "function") {

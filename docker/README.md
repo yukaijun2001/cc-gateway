@@ -4,6 +4,12 @@
 
 本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
 
+### Gateway 内存配置
+
+Gateway 默认容器内存上限为 3 GiB，Node.js 老生代堆上限为 2048 MiB，剩余内存供请求 Buffer、TLS、数据库驱动和启动进程使用。在 `docker/.env` 设置 `GATEWAY_MEMORY_LIMIT=3g` 与 `GATEWAY_NODE_HEAP_MB=2048` 后重新创建 Gateway 即可应用；仅 `docker restart` 不会更新容器配置。增加堆上限时应同步增加容器上限并预留堆外内存。这两个设置仅作用于 Gateway，不会扩大各账号 Worker 或中间件的内存限制。
+
+PostgreSQL 事务使用查询返回的新对象作为原始快照，仅为事务工作副本完整复制一次；提交时不会再为校验复制整份日志和用量历史。写锁、数据库事务、回滚与返回值隔离保持不变。
+
 ### 客户端工具兼容
 
 内置 23 工具是 Claude Code 2.1.290 的捕获模板样本，不是客户端工具数量上限。Gateway 转发本次请求实际携带的 MCP/本机工具、Schema 和延迟加载标记；不再用模板覆盖客户端注册表，也不注入客户端未注册的 `ToolSearch`。模板、TLS 配置和数据库绑定保留，用户的工具定义不写入共享模板。工具别名与 `tool_choice`、历史调用和 JSON/SSE 响应同步还原。需要重建 Gateway 镜像后生效，详见 [定位与验收记录](../docs/client-tool-registry-2026-11-10.md)。

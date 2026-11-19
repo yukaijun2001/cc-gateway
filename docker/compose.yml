@@ -148,7 +148,9 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     stop_grace_period: 120s
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      NODE_OPTIONS: --max-old-space-size=${GATEWAY_NODE_HEAP_MB:-2048}
     secrets:
       - postgres_password
       - jwt_secret
@@ -184,7 +186,7 @@ services:
       account-runtime: {}
       issuer-backend: {}
     logging: *rotated-logging
-    mem_limit: 768m
+    mem_limit: ${GATEWAY_MEMORY_LIMIT:-3g}
 
   tls-sidecar:
     image: claude-gateway:local

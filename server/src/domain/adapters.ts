@@ -204,10 +204,10 @@ export class PostgresStore {
       try {
         await client.query("BEGIN");
         await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
-        const original = migrateState(await readState(client));
+        const original = migrateState(await readState(client), { copy: false });
         const working = clone(original);
         const result = await mutator(working);
-        await writeStateDiff(client, original, migrateState(working));
+        await writeStateDiff(client, original, migrateState(working, { copy: false }));
         await client.query("COMMIT");
         return clone(result);
       } catch (error) {
