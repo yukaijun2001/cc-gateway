@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { mountAsciiSharks } from '../../vendor/ascii-sharks/AsciiSharksEngine.js';
+import type { mountAsciiSharks } from '../../vendor/ascii-sharks/AsciiSharksEngine.js';
 import { ClaudeParticles } from './claude-particles.tsx';
 import type { SparkMood } from './claude-particles.tsx';
 import { ClaudeMark } from './claude-mark.tsx';
@@ -27,12 +27,17 @@ function AuthOcean({ onReady }: { onReady(splash: (x: number, y: number) => void
   const ocean = useRef<ReturnType<typeof mountAsciiSharks> | null>(null);
   const dark = useDarkTheme();
   useEffect(() => {
-    const instance = mountAsciiSharks(host.current!, { theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light', showComposer: false, height: window.innerHeight });
-    ocean.current = instance;
-    onReady((x, y) => instance.splashAt(x, y));
-    const resize = () => instance.update({ height: window.innerHeight });
-    window.addEventListener('resize', resize);
-    return () => { window.removeEventListener('resize', resize); instance.destroy(); ocean.current = null; };
+    // The engine is decorative and large; the login card renders first and the ocean fades in once it loads.
+    let instance: ReturnType<typeof mountAsciiSharks> | null = null, alive = true;
+    const resize = () => instance?.update({ height: window.innerHeight });
+    void import('../../vendor/ascii-sharks/AsciiSharksEngine.js').then(({ mountAsciiSharks }) => {
+      if (!alive || !host.current) return;
+      instance = mountAsciiSharks(host.current, { theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light', showComposer: false, height: window.innerHeight });
+      ocean.current = instance;
+      onReady((x, y) => instance?.splashAt(x, y));
+      window.addEventListener('resize', resize);
+    }).catch(() => undefined);
+    return () => { alive = false; window.removeEventListener('resize', resize); instance?.destroy(); ocean.current = null; };
   }, [onReady]);
   useEffect(() => { ocean.current?.update({ theme: dark ? 'dark' : 'light' }); }, [dark]);
   return <div ref={host} className="auth-ocean fixed inset-0 z-0 overflow-hidden bg-[var(--canvas)]" aria-hidden="true" />;

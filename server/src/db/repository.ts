@@ -414,6 +414,30 @@ async function writeRelations(client: PoolClient, row: DomainRow, entity: Entity
 }
 
 /** Only insert/update/delete changed entities. Domain transactions stay atomic. */
+/**
+ * Append-only write for history collections (request logs, usage, audit and
+ * moderation logs …). Equivalent to pushing rows onto the collection inside
+ * `writeStateDiff`, without reading the existing history: ordinals continue
+ * after the current maximum, and an id that already exists is a duplicate
+ * (never an upsert of an old row).
+ */
+export async function appendHistoryRows(client: PoolClient, name: string, rows: DomainRow[], schema: { schema_version: unknown; created_at?: unknown }): Promise<void> {
+  if (!rows.length) return;
+  const entity = entityFor(name);
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (ids.has(row.id)) throw Object.assign(new Error(`Duplicate record in ${name}`), { code: 'duplicate_id' });
+    ids.add(row.id);
+  }
+  const existing = await client.query(`SELECT id FROM ${quote(entity.table)} WHERE id::text = ANY($1::text[]) LIMIT 1`, [[...ids]]);
+  if (existing.rows.length) throw Object.assign(new Error(`Duplicate record in ${name}`), { code: 'duplicate_id' });
+  const next = await client.query(`SELECT COALESCE(MAX(ordinal) + 1, 0)::bigint AS next FROM ${quote(entity.table)}`);
+  const start = Number(next.rows[0]?.next ?? 0);
+  for (let index = 0; index < rows.length; index++) await upsertRow(client, rows[index]!, entity, start + index);
+  for (const row of rows) await writeRelations(client, row, entity);
+  await client.query(`INSERT INTO gateway_metadata (singleton,schema_version,created_at,updated_at) VALUES (true,$1,$2,now()) ON CONFLICT(singleton) DO UPDATE SET schema_version=EXCLUDED.schema_version,updated_at=now()`, [schema.schema_version, schema.created_at || new Date().toISOString()]);
+}
+
 export async function writeStateDiff(client: PoolClient, before: Record<string, unknown>, after: Record<string, unknown>): Promise<void> {
   for (const key of Object.keys(after)) {
     if (!['schema_version','created_at','updated_at'].includes(key) && !ENTITIES[key]) throw Object.assign(new Error(`Unmapped persisted state key: ${key}`), { code:'unmapped_state' });

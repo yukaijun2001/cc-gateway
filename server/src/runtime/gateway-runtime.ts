@@ -181,6 +181,7 @@ function applyHttpHeaders(req: RuntimeRequest, res: RuntimeResponse) {
   const id = requestId(req.headers["x-request-id"]);
   req.requestId = id;
   res.setHeader("x-request-id", id);
+  if (String(req.url || "").startsWith("/api/")) withServerTiming(res);
   const origin = requestOrigin(req);
   if (origin && corsAllowed(req, origin)) {
     res.setHeader("access-control-allow-origin", origin);
@@ -188,6 +189,17 @@ function applyHttpHeaders(req: RuntimeRequest, res: RuntimeResponse) {
     res.setHeader("vary", "Origin");
   }
   return origin;
+}
+/** Console API responses report their server time (`Server-Timing: app;dur=…`),
+ * visible in the browser's Network panel, so slow endpoints can be told apart
+ * from network or rendering time without server access. */
+function withServerTiming(res: RuntimeResponse) {
+  const startedAt = process.hrtime.bigint();
+  const writeHead = res.writeHead;
+  res.writeHead = function (this: RuntimeResponse, ...args: Parameters<RuntimeResponse["writeHead"]>) {
+    if (!this.headersSent && !this.hasHeader("server-timing")) this.setHeader("server-timing", `app;dur=${(Number(process.hrtime.bigint() - startedAt) / 1e6).toFixed(1)}`);
+    return writeHead.apply(this, args);
+  } as RuntimeResponse["writeHead"];
 }
 function auditRequest(req: RuntimeRequest, res: RuntimeResponse, startedAt: bigint) {
   if (!LOG_HTTP) return;

@@ -109,8 +109,10 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
   });
   async function loadMe() {
     try {
+      // Warm-up starts alongside the session check; it is applied only for the verified principal.
+      const bootstrap = api.startConsoleBootstrap();
       const user = await api.requestJson<ConsoleUser>('/auth/me');
-      await api.hydrateConsole();
+      await bootstrap.apply();
       store.dispatch(authSlice.actions.patch({ user, loading: false }));
     }
     catch (error) {

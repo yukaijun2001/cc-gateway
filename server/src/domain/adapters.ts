@@ -1,7 +1,8 @@
-import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
+import { migrateState, SCHEMA_VERSION, type DomainRecord, type DomainState } from "./schema.js";
+import { ENTITIES } from "../db/entities.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, pruneRequestLogBatch, clearAuditHistory } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, appendHistoryRows, pruneRequestLogBatch, clearAuditHistory } from "../db/repository.js";
 import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
@@ -41,6 +42,25 @@ function property(value: unknown, key: string): unknown { return (value as Recor
 function recordId(value: unknown): unknown { return (value as DomainRecord).id; }
 function clone<T>(value: T): T {
   return value == null ? value : structuredClone(value);
+}
+
+/** Append-heavy history tables that `transact` does not read unless a mutator needs them. */
+const DEFERRED_HISTORY = new Set(['logs', 'usage', 'auditLogs', 'moderationLogs', 'alertDeliveries', 'onboardingEvents']);
+
+/**
+ * Stand-in for an unloaded history collection: `push` collects new rows; any
+ * other access (length, find, iteration, index …) marks it as read and throws,
+ * so `transact` reloads it and re-runs the mutator. `Array.isArray` stays true.
+ */
+function appendOnlyHistory(name: string) {
+  const rows: DomainRecord[] = [];
+  let read = false;
+  const touch = (): never => { read = true; throw new StoreError('history_not_loaded', `${name} is loaded on demand`); };
+  const proxy = new Proxy(rows, {
+    get(target, key) { return key === 'push' ? (...items: DomainRecord[]) => target.push(...items) : touch(); },
+    set: touch, has: touch, ownKeys: touch, deleteProperty: touch, getOwnPropertyDescriptor: touch, defineProperty: touch,
+  });
+  return { proxy, rows, read: () => read };
 }
 
 // Queue local writers before checkout; the SQL lock still serializes replicas.
@@ -216,11 +236,34 @@ export class PostgresStore {
 
   async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
     const result = await this.#write(async client => {
-      const original = migrateState(await readState(client));
-      const working = clone(original);
-      const result = await mutator(working);
-      await writeStateDiff(client, original, migrateState(working));
-      return result;
+      // History collections are not read up front: almost every mutator only
+      // appends to them, and reading them made every small write cost O(total
+      // history) under the global write lock. They start as append-only
+      // placeholders; a mutator that reads one is re-run once with it loaded.
+      const deferred = new Set(DEFERRED_HISTORY);
+      const loaded = migrateState(await readState(client, Object.keys(ENTITIES).filter(name => !deferred.has(name))));
+      for (;;) {
+        const working = clone(loaded);
+        const placeholders = new Map([...deferred].map(name => [name, appendOnlyHistory(name)] as const));
+        for (const [name, placeholder] of placeholders) working[name] = placeholder.proxy;
+        let result: T | undefined, failure: unknown, failed = false;
+        try { result = await mutator(working); } catch (error) { failure = error; failed = true; }
+        // Replacing a placeholder (e.g. `state.logs = []`) also needs the real collection to diff against.
+        const read = [...placeholders].filter(([name, placeholder]) => placeholder.read() || working[name] !== placeholder.proxy).map(([name]) => name);
+        if (read.length) {
+          for (const name of read) {
+            deferred.delete(name);
+            loaded[name] = (await readState(client, [name]))[name];
+          }
+          continue;
+        }
+        if (failed) throw failure;
+        const appended = [...placeholders].map(([name, placeholder]) => [name, placeholder.rows] as const);
+        for (const [name] of appended) working[name] = [];
+        await writeStateDiff(client, loaded, migrateState(working));
+        for (const [name, rows] of appended) await appendHistoryRows(client, name, rows.map(row => clone(row) as DomainRow), loaded);
+        return result as T;
+      }
     });
     return clone(result);
   }
@@ -350,6 +393,19 @@ export class PostgresStore {
   }
 
   async insert<T extends DomainRecord>(name: string, record: T): Promise<T> {
+    if (DEFERRED_HISTORY.has(name)) {
+      // Same checks as below, without loading the history to look for a duplicate id.
+      if (!record?.id) throw new StoreError("invalid_record", "A record id is required");
+      await this.#write(async client => {
+        const metadata = await client.query('SELECT schema_version, created_at FROM gateway_metadata WHERE singleton = true');
+        try { await appendHistoryRows(client, name, [clone(record) as unknown as DomainRow], metadata.rows[0] ?? { schema_version: SCHEMA_VERSION }); }
+        catch (error) {
+          if ((error as { code?: string })?.code === 'duplicate_id') throw new StoreError("duplicate_id", `Record already exists: ${record.id}`);
+          throw error;
+        }
+      });
+      return clone(record);
+    }
     return this.transact((state) => {
       if (!Array.isArray(state[name])) throw new StoreError("unknown_collection", `Unknown collection: ${name}`);
       if (!record?.id) throw new StoreError("invalid_record", "A record id is required");

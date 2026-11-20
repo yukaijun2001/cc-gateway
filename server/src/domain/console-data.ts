@@ -485,7 +485,7 @@ async function keyUsageLookup(ctx: PublicKeyUsageApiContext) {
  const clients = await store.collection("clients");
  const client = clients.find((row) => row.token_hash === keyUsageClientToken(token) && row.status === "active" && !row.deleted_at);
  if (!client) return json(res, 404, { error: "not_found" });
- const rows = (await consoleUsageRows(store)).filter((row) => row.client_id === client.id);
+ const rows = (await consoleUsageRows(store, { clientId: String(client.id) })).filter((row) => row.client_id === client.id);
  if (p === "/public/key-usage") {
   return json(res, 200, {
    client: {

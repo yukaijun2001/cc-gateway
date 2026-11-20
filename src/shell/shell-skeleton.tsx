@@ -31,11 +31,16 @@ export function ConsoleShellSkeleton() {
     </aside>
     <main className="min-w-0 flex-1 overflow-hidden bg-[var(--background)] pt-14 md:pt-0 md:my-2 md:mr-2 md:rounded-[20px] md:border md:border-[var(--rule)] md:shadow-[var(--shadow-sm)]">
       <div className="hidden md:flex h-14 items-center justify-end px-4"><Skeleton className="w-10 h-10 rounded-full" /></div>
-      <div className="p-4 sm:p-8 md:pt-2"><div className="max-w-[1200px] mx-auto space-y-6">
-        <header><h1 className="text-[26px] font-semibold tracking-tight"><SkeletonText width="4em" /></h1><p className="text-[14px] mt-1"><SkeletonText width="14em" /></p></header>
-        <div className="grid gap-3 grid-cols-2 md:grid-cols-4">{[0, 1, 2, 3].map(index => <div key={index} className="bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)] px-4 py-3.5 sm:px-5 sm:py-4"><div className="text-[13.5px]"><SkeletonText width="4em" /></div><div className="text-[24px] sm:text-[28px] leading-tight mt-1"><SkeletonText width="3em" /></div></div>)}</div>
-        <Skeleton className="h-[260px] rounded-2xl" />
-      </div></div>
+      <div className="p-4 sm:p-8 md:pt-2"><PageSkeleton /></div>
     </main>
+  </SkeletonRegion>;
+}
+
+/** Generic page body (title, metric row, content block) shown while a page's code loads. */
+export function PageSkeleton() {
+  return <SkeletonRegion label="正在加载页面" className="max-w-[1200px] mx-auto space-y-6">
+    <header><h1 className="text-[26px] font-semibold tracking-tight"><SkeletonText width="4em" /></h1><p className="text-[14px] mt-1"><SkeletonText width="14em" /></p></header>
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">{[0, 1, 2, 3].map(index => <div key={index} className="bg-[var(--surface)] border border-[var(--rule)] rounded-2xl shadow-[var(--shadow-xs)] px-4 py-3.5 sm:px-5 sm:py-4"><div className="text-[13.5px]"><SkeletonText width="4em" /></div><div className="text-[24px] sm:text-[28px] leading-tight mt-1"><SkeletonText width="3em" /></div></div>)}</div>
+    <Skeleton className="h-[260px] rounded-2xl" />
   </SkeletonRegion>;
 }

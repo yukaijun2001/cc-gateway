@@ -38,6 +38,8 @@ export function connectConsoleUpdates(revalidate: () => Promise<unknown>): () =>
   });
   const visible = () => { if (document.visibilityState !== 'hidden') { validatedAt = 0; void refresh(); } };
   document.addEventListener('visibilitychange', visible);
-  void refresh();
+  // The layout connects right after loadMe() validated the session and loaded the
+  // bootstrap, so the first revalidation is due in 30s, not immediately.
+  validatedAt = Date.now();
   return () => { stopped = true; unsubscribe(); if (timer !== null) clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
 }

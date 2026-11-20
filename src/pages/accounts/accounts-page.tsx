@@ -20,6 +20,7 @@ import { ConsoleModal } from '../../components/console-overlays.tsx';
 import { GroupBadge } from '../../components/group-badge.tsx';
 import { LoadError, SkeletonRegion, SkeletonText } from '../../components/skeleton.tsx';
 import { AccountCardSkeleton } from './account-components.tsx';
+import { accountListQuery } from './account-list-query.ts';
 import type { AccountModelUsageSeed } from '../../components/console-widgets.tsx';
 import type { GroupRecord } from '../../api/groups.ts';
 import type { AccountSort } from './account-types.ts';
@@ -117,8 +118,7 @@ function AccountsPage() {
         } : Ut, [d, Ut]),
         Nr = p.useMemo(() => {
             if (d) return "";
-            const U = new URLSearchParams("page_mode=1");
-            return U.set("page", String(mt)), U.set("page_size", String(pe)), Me && U.set("query", Me), H && U.set("created_from", H), ue && U.set("created_to", ue), Re && U.set("group", Re), u && _e && U.set("owner", _e), U.set("status", Zr), U.set("recovery_window", le), U.set("fable_recovery_window", Ze), U.set("sort", (Pr == null ? void 0 : Pr.key) ?? "today_cost"), U.set("direction", (Pr == null ? void 0 : Pr.direction) ?? "desc"), U.toString()
+            return accountListQuery({ page: mt, pageSize: pe, search: Me, createdFrom: H, createdTo: ue, group: Re, owner: u ? _e : "", status: Zr, recoveryWindow: le, fableRecoveryWindow: Ze, sort: Pr });
         }, [u, Me, H, ue, Pr, Zr, Ze, Re, d, _e, mt, pe, le]),
         xn = p.useRef(0),
         Ms = p.useRef<Record<string, AccountUsageWindows>>({}),

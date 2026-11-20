@@ -198,6 +198,11 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     const version = cacheRevision;
     const bypass = options.cache === 'no-store' || options.cache === 'reload';
     const key = `${dataKey(kind, path)}${bypass ? `:uncached:${++uncachedId}` : ''}`;
+    const handoff = !bypass ? primed.get(key) : undefined;
+    if (handoff) {
+      primed.delete(key);
+      if (handoff.expires > environment.now()) return takePrimed<T>(handoff.promise as Promise<T>, () => read(kind, path, options, parse), options.signal);
+    }
     const saved = !bypass && cache.get(key);
     if (saved && saved.expires > environment.now()) return Promise.resolve(structuredClone(saved.value) as T);
     let entry = !bypass ? pending.get(key) : undefined;
@@ -237,6 +242,54 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     });
   }
   if (token) scheduleRefresh(token);
+  /**
+   * Reads started at boot for the page the URL points to (see console-boot-reads.ts),
+   * keyed like any read (identity generation + cache revision), so an identity
+   * change makes them unusable. The first identical page read within 10s takes
+   * the response over once; a failed boot read falls back to a normal request.
+   */
+  const primed = new Map<string, { promise: Promise<unknown>; expires: number }>();
+  function takePrimed<T>(promise: Promise<T>, fallback: () => Promise<T>, signal?: AbortSignal | null): Promise<T> {
+    const settled = promise.then(value => structuredClone(value) as T, fallback);
+    if (!signal) return settled;
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(abortError());
+      signal.addEventListener('abort', onAbort, { once: true });
+      settled.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    });
+  }
+  function primeRead(path: string): void {
+    if (!token) return;
+    const key = dataKey('json', path);
+    if (primed.has(key)) return;
+    const promise = read('json', path, {}, response => response.json());
+    promise.catch(() => undefined);
+    primed.set(key, { promise, expires: environment.now() + 10_000 });
+  }
+  function consoleBootstrap() {
+    const identity = generation, revision = cacheRevision;
+    const watermark = readSequence;
+    const controller = new AbortController();
+    const timer = environment.schedule(() => controller.abort(), 750);
+    const pending = request<{ principal_id?: string; entries?: { path: string; value: unknown; captured_at?: string | number }[] }>('/me/console-bootstrap', { signal: controller.signal, priority: 'low' }, response => response.json()).catch(() => null);
+    return {
+      apply: async (): Promise<void> => {
+        try {
+          const body = await pending;
+          const principal = verifiedPrincipal;
+          if (!body || !principal || principal.generation !== identity) return;
+          if (identity !== generation || revision !== cacheRevision || body.principal_id !== principal.id || !Array.isArray(body.entries)) return;
+          for (const entry of body.entries.slice(0, 100)) {
+            if (typeof entry.path !== 'string' || !cacheableConsoleRead(entry.path)) continue;
+            if ((latestRead.get(`json:${canonicalConsolePath(entry.path)}`) ?? 0) > watermark) continue;
+            const stamp = typeof entry.captured_at === 'number' ? entry.captured_at : Date.parse(entry.captured_at ?? '');
+            if (!Number.isFinite(stamp) || environment.now() - stamp >= 5 * 60_000) continue;
+            saveRead('json', entry.path, entry.value, Math.min(stamp, environment.now()));
+          }
+        } finally { environment.cancel(timer); }
+      },
+    };
+  }
   return {
     setToken, getToken: () => token, refresh, cancelPageRequests, invalidate,
     getCached: <T = unknown>(path: string): T | null => {
@@ -247,24 +300,19 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     subscribeData: (listener: () => void) => { dataListeners.add(listener); return () => { dataListeners.delete(listener); }; },
     getDataRevision: () => dataRevision,
     hydrateConsole: async (): Promise<void> => {
-      const identity = generation, revision = cacheRevision, principal = verifiedPrincipal;
-      const watermark = readSequence;
-      if (!principal || principal.generation !== identity) return;
-      const controller = new AbortController();
-      const timer = environment.schedule(() => controller.abort(), 750);
-      try {
-        const body = await request<{ principal_id?: string; entries?: { path: string; value: unknown; captured_at?: string | number }[] }>('/me/console-bootstrap', { signal: controller.signal, priority: 'low' }, response => response.json());
-        if (identity !== generation || revision !== cacheRevision || body.principal_id !== principal.id || !Array.isArray(body.entries)) return;
-        for (const entry of body.entries.slice(0, 100)) {
-          if (typeof entry.path !== 'string' || !cacheableConsoleRead(entry.path)) continue;
-          if ((latestRead.get(`json:${canonicalConsolePath(entry.path)}`) ?? 0) > watermark) continue;
-          const stamp = typeof entry.captured_at === 'number' ? entry.captured_at : Date.parse(entry.captured_at ?? '');
-          if (!Number.isFinite(stamp) || environment.now() - stamp >= 5 * 60_000) continue;
-          saveRead('json', entry.path, entry.value, Math.min(stamp, environment.now()));
-        }
-      } catch { /* Ordinary authorized reads remain available during warmup. */ }
-      finally { environment.cancel(timer); }
+      if (!verifiedPrincipal || verifiedPrincipal.generation !== generation) return;
+      await consoleBootstrap().apply();
     },
+    /**
+     * Starts `/me/console-bootstrap` now and returns `apply()`, which caches its
+     * entries only if the principal verified by `/auth/me` (possibly still in
+     * flight when this starts) is the one the bootstrap was prepared for. This
+     * lets the session check and the warm-up run in parallel instead of in two
+     * round trips.
+     */
+    startConsoleBootstrap: () => consoleBootstrap(),
+    primeRead,
+
     getIdentityRevision: () => generation,
     getCacheRevision: () => cacheRevision,
     getSessionBinding: sessionBinding.current,

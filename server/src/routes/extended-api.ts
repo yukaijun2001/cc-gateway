@@ -1508,7 +1508,8 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     });
     // Target parity (probed 2026-10-25): the suppliers list ignores q/query and
     // always returns the whole roster; paging is client side.
-    if (includeUsage) usageRows = await consoleUsageRows(store);
+    // vendorView only sums today / 7d / 30d, so older history is never needed here.
+    if (includeUsage) usageRows = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
     const rows = visibleVendors.filter((x) => !x.deleted_at).map((vendor) => vendorView(vendor, includeUsage));
     const counts=creationCounts(u.id);
     const childCounts=rows.reduce((out,x)=>{out.self_created+=x.creation_counts.self_created;out.children_created+=x.creation_counts.children_created;out.unknown_current+=x.creation_counts.unknown_current;return out;},{self_created:0,children_created:0,unknown_current:0,parent_unknown:0});
@@ -1546,7 +1547,9 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const requested = Array.isArray(body.vendor_ids) ? body.vendor_ids.map(String) : [];
     if (!requested.length) return json(res, 400, { error: "vendor_ids are required" });
     const scoped = vendors.filter((x) => !x.deleted_at && requested.includes(x.id!) && (isAdmin(u) || (u?.vendor_role === "agent" ? x.agent_id === u.id : x.parent_vendor_id === u.id && (x.vendor_role || "standard") === "standard")));
-    const usageRows = await consoleUsageRows(store);
+    // Every exported row belongs to an account of a selected vendor; read only those accounts' history.
+    const scopedIds = new Set(scoped.map((vendor) => vendor.id));
+    const usageRows = await consoleUsageRows(store, { accountIds: activeAccounts.filter((row) => scopedIds.has(row.owner_user_id as string)).map((row) => String(row.id)) });
     const accountOwner = new Map<unknown, unknown>(activeAccounts.map((row) => [row.id, row.owner_user_id]));
     const usable = (row: Row) => row.status === "active" && !row.deleted_at && !["unhealthy", "revoked", "identity_verification_required", "token_error", "failed"].includes(String(row.health_status ?? "healthy"));
     const money = (value: unknown) => Number(value || 0).toFixed(6);
@@ -1640,7 +1643,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
   if (tail.length === 1 && req.method === "GET") {
     const captured = await capturedVendorDetail(item);
     if (captured) return json(res, 200, captured);
-    usageRows = await consoleUsageRows(store);
+    usageRows = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
     return json(res, 200, vendorView(item, true));
   }
   if (tail[1]! === "password" && req.method === "POST") {
