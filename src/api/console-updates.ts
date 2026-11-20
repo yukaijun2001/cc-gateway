@@ -15,7 +15,7 @@ export const consoleUpdateRevision = () => sequence;
 
 export function connectConsoleUpdates(revalidate: () => Promise<unknown>): () => void {
   let stopped = false, running = false, queued = false;
-  let validatedAt = 0;
+  let validatedAt = 0, notifiedAt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const refresh = async () => {
     timer = null;
@@ -32,9 +32,11 @@ export function connectConsoleUpdates(revalidate: () => Promise<unknown>): () =>
       if (queued && !stopped) { queued = false; timer = setTimeout(() => void refresh(), 500); }
     }
   };
+  // Server-pushed updates refresh the open views at most every 15s: each refresh
+  // re-reads the views, which can trigger the next snapshot and notify again.
   const unsubscribe = updates.subscribe(() => {
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => void refresh(), 500);
+    if (timer !== null) return;
+    timer = setTimeout(() => { notifiedAt = Date.now(); void refresh(); }, Math.max(500, notifiedAt + 15_000 - Date.now()));
   });
   const visible = () => { if (document.visibilityState !== 'hidden') { validatedAt = 0; void refresh(); } };
   document.addEventListener('visibilitychange', visible);

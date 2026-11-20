@@ -270,7 +270,9 @@ export function createConsoleApiClient(environment: ClientEnvironment = browserC
     const identity = generation, revision = cacheRevision;
     const watermark = readSequence;
     const controller = new AbortController();
-    const timer = environment.schedule(() => controller.abort(), 750);
+    // Generous budget: on a 250ms link behind HTTP/1.1 connection limits 750ms aborted
+    // it before the first byte. It no longer blocks the layout (see loadMe).
+    const timer = environment.schedule(() => controller.abort(), 2500);
     const pending = request<{ principal_id?: string; entries?: { path: string; value: unknown; captured_at?: string | number }[] }>('/me/console-bootstrap', { signal: controller.signal, priority: 'low' }, response => response.json()).catch(() => null);
     return {
       apply: async (): Promise<void> => {

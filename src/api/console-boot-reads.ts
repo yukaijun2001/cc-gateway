@@ -10,10 +10,14 @@ import { defaultAccountListPath } from '../pages/accounts/account-list-query.ts'
  * Only the primary read of each route, so this never fans out across routes.
  */
 const bootReads: Record<string, readonly string[]> = {
-  '/admin/accounts': ['/admin/oauth-accounts/today-summary', '/admin/oauth-accounts/effective-capacity', '/admin/groups'],
+  // List + today summary decide when the page shows data; the rest stay with the page.
+  '/admin/accounts': ['/admin/oauth-accounts/today-summary'],
 };
+let started = false;
 
 export function startBootReads(pathname = globalThis.location?.pathname ?? ''): void {
+  if (started) return;
+  started = true;
   const route = pathname.replace(/\/+$/, '') || '/';
   const paths = route === '/admin/accounts'
     ? [defaultAccountListPath(), ...bootReads[route]!]

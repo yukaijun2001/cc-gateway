@@ -44,6 +44,20 @@ function clone<T>(value: T): T {
   return value == null ? value : structuredClone(value);
 }
 
+/**
+ * Pace of the display-only account report snapshot. Each recompute aggregates the
+ * whole history; when any amount needs the exact JavaScript normalizer (more
+ * than six decimals, which priced token costs usually have) it runs on the main
+ * thread and stalls every concurrent request (~300ms per run measured at 20k
+ * usage rows). Under steady traffic the revision changes constantly, so the
+ * background timer recomputes on every poll: it polled every 3s, now every 10s.
+ * Without traffic a snapshot is reused for ACCOUNT_REPORT_REFRESH_MS (default
+ * 30s, minimum 5s). A stale read still triggers a background recompute, so a new
+ * bill shows up within seconds; the browser limits how often it re-reads
+ * (use-account-report-updates.ts), which breaks the read -> recompute -> notify loop.
+ */
+const ACCOUNT_REPORT_REFRESH_MS = Math.max(5000, Number(process.env.ACCOUNT_REPORT_REFRESH_MS) || 30_000);
+
 /** Append-heavy history tables that `transact` does not read unless a mutator needs them. */
 const DEFERRED_HISTORY = new Set(['logs', 'usage', 'auditLogs', 'moderationLogs', 'alertDeliveries', 'onboardingEvents']);
 
@@ -113,7 +127,7 @@ export class PostgresStore {
         }
         return { ...identity, report };
       }),
-    }, { cache: accountReportCache, pollIntervalMs: 3000, refreshIntervalMs: 5000, maxAgeMs: 15 * 60000 });
+    }, { cache: accountReportCache, pollIntervalMs: Math.min(10_000, ACCOUNT_REPORT_REFRESH_MS), refreshIntervalMs: ACCOUNT_REPORT_REFRESH_MS, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
   }

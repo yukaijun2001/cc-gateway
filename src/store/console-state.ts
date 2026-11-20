@@ -112,7 +112,9 @@ export function createConsoleState(api: ConsoleApiClient, environment: UiEnviron
       // Warm-up starts alongside the session check; it is applied only for the verified principal.
       const bootstrap = api.startConsoleBootstrap();
       const user = await api.requestJson<ConsoleUser>('/auth/me');
-      await bootstrap.apply();
+      // Use the bootstrap if it is (nearly) there; otherwise show the console now and
+      // let it fill the cache when it arrives (newer page reads always win).
+      await Promise.race([bootstrap.apply(), new Promise(resolve => setTimeout(resolve, 300))]);
       store.dispatch(authSlice.actions.patch({ user, loading: false }));
     }
     catch (error) {

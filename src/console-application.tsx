@@ -2,7 +2,6 @@
 import {lazy} from "react";
 import type {ComponentType} from "react";
 import {createConsoleShell} from "./shell/console-shell.tsx";
-import {startBootReads} from "./api/console-boot-reads.ts";
 import {AuthenticationPage as dK} from "./pages/auth/authentication.tsx";
 import {AuthCallbackPage as hK} from "./pages/auth-callback.tsx";
 import {AdminLoginPage as fK} from "./pages/admin-login.tsx";
@@ -12,8 +11,6 @@ import {AdminLoginPage as fK} from "./pages/admin-login.tsx";
 // parallel with the session check, on sign-in pages it is ready by the time the
 // user has signed in.
 const pagesModule = import("./console-pages.tsx");
-// The current page's first data requests start now as well (see console-boot-reads.ts).
-startBootReads();
 type PageKey = keyof Awaited<typeof pagesModule>["consolePages"];
 const page = (key: PageKey) => lazy(async () => ({ default: (await pagesModule).consolePages[key] as ComponentType }));
 
