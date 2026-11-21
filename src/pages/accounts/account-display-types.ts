@@ -19,4 +19,4 @@ export interface AccountUsageSummaryProps {
   usage?: AccountModelUsageData | null; generatedAt?: string | null; onRefresh?(): void;
   loading?: boolean; error?: ReactNode; message?: ReactNode; scopeLabel?: ReactNode;
 }
-export interface ProviderArtwork { label: string; logoColor: string; cornerColor: string; fillRule: 'evenodd' | 'nonzero'; path: string }
+export interface ProviderArtwork { label: string; logoColor: string; fillRule: 'evenodd' | 'nonzero'; path: string }

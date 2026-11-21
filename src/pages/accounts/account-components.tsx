@@ -4,6 +4,7 @@ import { ConsoleButton, ConsoleCheckbox } from '../../components/console-buttons
 import { ConsoleBadge } from '../../components/console-controls.tsx';
 import { GroupBadge } from '../../components/group-badge.tsx';
 import { Skeleton, SkeletonText } from '../../components/skeleton.tsx';
+import claudeOrangeIcon from '../../assets/claude-orange.png';
 import type { AccountRecord } from './page-types.ts';
 import type { AccountCardProps, AccountMetricProps, AccountModelUsageData, AccountUsageSummaryProps } from './account-display-types.ts';
 import { accountFableUsage, accountPlanLabel, accountTypeLabel, accountBackend, accountBackendLabel, accountStatusTone, accountStatusLabel, accountHealthLabel, accountLastUsed, accountDuration, accountTimestamp, accountMoney, accountLimitBadge } from './account-helpers.ts';
@@ -105,8 +106,9 @@ export function AccountAvatar({ name, type, size = 28 }: { name: string; type?: 
   return <div className="flex items-center justify-center font-semibold rounded-[8px] shrink-0 select-none" style={{ width: size, height: size, fontSize: size * .45, background: 'var(--mute-bg)', color: 'var(--icon-foreground)' }} data-account-type={type ?? undefined}>{initial}</div>;
 }
 export function ProviderCorner({ provider }: { provider: string }) {
-  const artwork = accountProviderArtwork[provider]!;
-  return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3" style={{ color: artwork.cornerColor }} aria-hidden="true"><path d="M0 0h12L0 12V0z" fill="currentColor" /></svg>;
+  if (provider === 'anthropic') return <img src={claudeOrangeIcon} width={14} height={14} alt="Claude 账号" className="pointer-events-none absolute left-0.5 top-0.5 z-[1] object-contain" />;
+  if (provider !== 'openai') return null;
+  return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3" style={{ color: '#111111' }} aria-hidden="true"><path d="M0 0h12L0 12V0z" fill="currentColor" /></svg>;
 }
 export function DockerCorner() { return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 bottom-0 z-[1] h-3 w-3" style={{ color: dockerArtworkColor }} aria-hidden="true"><path d="M0 0v12h12L0 0z" fill="currentColor" /></svg>; }
 export function AccountField({ label, value }: { label?: ReactNode; value?: ReactNode }) { return <div className="flex items-baseline justify-between gap-2 leading-5"><span className="shrink-0 text-[12px] text-[var(--ink-3)]">{label}</span><span className="min-w-0 text-right tabular-nums text-[12.5px] text-[var(--ink)]">{value}</span></div>; }
