@@ -7,9 +7,10 @@ import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
 import type { AccountReportCache } from './account-report-cache.js';
-import { AccountReportSnapshots, aggregateNormalizedAccountReports } from './account-report-snapshots.js';
+import { AccountReportSnapshots } from './account-report-snapshots.js';
 import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
 import { consoleUsageRows } from './console-data.js';
+import { AccountReportWorker, loadAccountReport, readAccountReportVersion } from './account-report-load.js';
 import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -103,6 +104,7 @@ export class PostgresStore {
   private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
   private accountReportSharedCache: SharedAccountReportCache | null;
   private accountSnapshots: AccountReportSnapshots;
+  private accountReportWorker: AccountReportWorker | null;
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
@@ -115,18 +117,18 @@ export class PostgresStore {
     this.pool = pool;
     this.poolOptions = poolOptions;
     this.accountReportSharedCache = accountReportCache ? new SharedAccountReportCache(accountReportCache) : null;
+    // ACCOUNT_REPORT_WORKER=off keeps the recompute on the main thread. An injected pool
+    // (tests, embedded databases) has no connection settings to hand to a worker.
+    this.accountReportWorker = connectionString && !pool && String(process.env.ACCOUNT_REPORT_WORKER ?? '').toLowerCase() !== 'off'
+      ? new AccountReportWorker({ connectionString, connectionTimeoutMillis: poolOptions.connectionTimeoutMillis ?? undefined, idleTimeoutMillis: poolOptions.idleTimeoutMillis ?? undefined })
+      : null;
     this.accountSnapshots = new AccountReportSnapshots({
       readVersion: () => this.#snapshot(client => this.#accountReportVersion(client)),
-      load: now => this.#snapshot(async client => {
-        const identity = await this.#accountReportVersion(client);
-        let report = await readAccountUsageAggregates(client, { since: null, now });
-        if (!report) {
-          const rows = await consoleUsageRows({ collection: name => readCollection(client, name),
-            historyWindow: (name, options = {}) => readHistoryWindow(client, name, options) });
-          report = aggregateNormalizedAccountReports(rows, now);
-        }
-        return { ...identity, report };
-      }),
+      // Recompute off the main thread when this store owns its connection settings;
+      // fall back to the same computation inline if the worker is unavailable.
+      load: now => this.accountReportWorker
+        ? this.accountReportWorker.load(now).catch(() => this.#snapshot(client => loadAccountReport(client, now)))
+        : this.#snapshot(client => loadAccountReport(client, now)),
     }, { cache: accountReportCache, pollIntervalMs: Math.min(10_000, ACCOUNT_REPORT_REFRESH_MS), refreshIntervalMs: ACCOUNT_REPORT_REFRESH_MS, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
@@ -340,16 +342,7 @@ export class PostgresStore {
     return this.#snapshot(client => readAccountPage(client, orderedIds, offset, limit));
   }
 
-  async #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> {
-    const result = await client.query(`SELECT
-      (SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') FROM history_read_revisions) AS revision,
-      current_database() AS database_name, current_schemas(false) AS schemas,
-      inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
-      (SELECT id::text FROM gateway_metadata WHERE singleton = true) AS dataset_id`);
-    const value = result.rows[0];
-    return { revision: String(value?.revision ?? ''), namespace: accountReportHash([value?.database_name, value?.schemas,
-      value?.server_address, value?.server_port, value?.dataset_id]) };
-  }
+  #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> { return readAccountReportVersion(client); }
 
   accountUsageSnapshot(options: AccountUsageAggregateOptions) {
     const status = this.accountSnapshots.status();
@@ -454,6 +447,7 @@ export class PostgresStore {
 
   async close() {
     await this.stopAccountReportSnapshots();
+    await this.accountReportWorker?.close();
     this.historyReads.clear();
     this.accountReports.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
