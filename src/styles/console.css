@@ -229,7 +229,9 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   pointer-events: none;
   transition: opacity 220ms ease, transform 220ms ease, visibility 220ms;
 }
-.cg-mb[data-open="true"] .cg-mb-card { opacity: 1; visibility: visible; transform: translateY(0); }
+/* Identity card is a hover/focus peek only; it stays hidden while the menu is open so it never covers page content. */
+.cg-mb[data-open="false"] .cg-mb-trigger:hover ~ .cg-mb-card,
+.cg-mb[data-open="false"] .cg-mb-trigger:focus-visible ~ .cg-mb-card { opacity: 1; visibility: visible; transform: translateY(0); transition-delay: 250ms; }
 .cg-mb-card-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cg-mb-card-mail { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 639px) {
@@ -508,7 +510,9 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   }
 }
 @keyframes cg-fade-in { from { opacity: 0; } to { opacity: 1; } }
-.cg-fade-in { animation: cg-fade-in 120ms ease-out both; }
+/* `backwards`, not `both`: a retained opacity value would keep the page wrapper a stacking context
+ * after the fade, trapping page-level fixed layers (toasts, overlays) beneath the sticky header. */
+.cg-fade-in { animation: cg-fade-in 120ms ease-out backwards; }
 @media (prefers-reduced-motion: reduce) { .cg-fade-in { animation: none; } }
 @keyframes cg-skeleton-pulse {
   0%, 100% { opacity: 1; }

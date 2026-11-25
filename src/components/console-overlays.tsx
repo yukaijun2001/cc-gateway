@@ -45,9 +45,12 @@ export function ConsoleDrawer({ open, title, onClose, children, footer, width = 
     window.addEventListener('keydown', keyDown);
     return () => window.removeEventListener('keydown', keyDown);
   }, [open, onClose]);
-  return <Fragment>
-    <div className={`fixed inset-0 bg-[var(--scrim)] z-40 transition-opacity ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={onClose} />
-    <aside style={{ width: `min(100vw, ${width}px)` }} aria-hidden={!open} inert={!open} className={`fixed top-0 right-0 bottom-0 sm:top-2 sm:right-2 sm:bottom-2 max-w-full bg-[var(--surface)] border border-[var(--rule)] sm:rounded-[18px] shadow-[var(--shadow-pop)] overflow-hidden z-50 flex flex-col transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-[calc(100%+1rem)] pointer-events-none'}`}>
+  // Portaled like ConsoleModal: the page content wrapper can form a stacking context, which would
+  // otherwise trap this fixed layer below the sticky header and the account menu.
+  if (typeof document === 'undefined') return null;
+  return createPortal(<Fragment>
+    <div className={`fixed inset-0 bg-[var(--scrim)] z-[60] transition-opacity ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={onClose} />
+    <aside style={{ width: `min(100vw, ${width}px)` }} aria-hidden={!open} inert={!open} className={`fixed top-0 right-0 bottom-0 sm:top-2 sm:right-2 sm:bottom-2 max-w-full bg-[var(--surface)] border border-[var(--rule)] sm:rounded-[18px] shadow-[var(--shadow-pop)] overflow-hidden z-[70] flex flex-col transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-[calc(100%+1rem)] pointer-events-none'}`}>
       <div className="flex items-center gap-3 border-b border-[var(--rule)] px-5 py-4">
         <strong className="flex-1 text-[16.5px] font-semibold tracking-tight">{title}</strong>
         <button type="button" aria-label="关闭" onClick={onClose} className="grid size-11 place-items-center rounded-[9px] text-[18px] text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--muted)] transition-colors sm:size-8">×</button>
@@ -55,7 +58,7 @@ export function ConsoleDrawer({ open, title, onClose, children, footer, width = 
       <div className="overflow-auto p-5 flex-1">{children}</div>
       {footer && <div className="border-t border-[var(--rule)] bg-[var(--surface-2)] px-5 py-3.5 flex gap-2.5 justify-end">{footer}</div>}
     </aside>
-  </Fragment>;
+  </Fragment>, document.body);
 }
 
 export function ConsoleTooltip({ content, children }: { content?: ReactNode; children?: ReactNode }) {

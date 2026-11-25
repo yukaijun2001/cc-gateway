@@ -127,7 +127,7 @@ export function AccountMenu({username, email, onLogout}: {username?: string | nu
             <UserRound className="cg-mb-ico-user" size={17} strokeWidth={2.2} aria-hidden="true" />
             <X className="cg-mb-ico-close" size={17} strokeWidth={2.3} aria-hidden="true" />
         </button>
-        {(username || email) && <div className="cg-mb-card" aria-hidden={!open}>
+        {(username || email) && <div className="cg-mb-card" aria-hidden="true">
             {username && <div className="cg-mb-card-name">{username}</div>}
             {email && <div className="cg-mb-card-mail">{email}</div>}
         </div>}
