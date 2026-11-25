@@ -33,7 +33,10 @@ export async function personalRequestLogPage(ctx: ConsoleUsageApiContext, normal
   const model = params.get('model');
   const owner = params.get('owner_user_id');
   const blocked = params.get('blocked') === 'true';
-  const accounts = await store.collection('oauthAccounts');
+  // Account ownership only matters to vendors and owner-filtered queries; plain
+  // users are scoped by user_id alone, so skip loading the whole collection.
+  const needsAccounts = u.role === 'vendor' || !!owner;
+  const accounts: ConsoleRecord[] = needsAccounts ? await store.collection('oauthAccounts') : [];
   const byAccount = new Map(accounts.map(account => [account.id, account]));
   const accountId = (row: ConsoleRecord) => row.account_id || row.oauth_account_id;
   const ownerOf = (row: ConsoleRecord) => accountId(row) ? byAccount.get(accountId(row))?.owner_user_id ?? null : row.user_id;
