@@ -23,6 +23,9 @@ import {connectConsoleUpdates} from '../api/console-updates.ts';
 import {prefetchConsoleRoutes} from '../api/console-prefetch.ts';
 import {consolePrincipalScope} from '../api/console-read-paths.ts';
 function Bk(){return u4(state=>state.enabled)}
+function isGuestRoute(pathname: string) {
+    return pathname === '/auth' || pathname.startsWith('/auth/') || pathname === '/login' || pathname === '/register' || pathname === '/admin-login';
+}
 function PageRequestBoundary({children}: {children:p.ReactNode}) {
     const user = Or(state => state.user);
     const principalKey = consolePrincipalScope(user);
@@ -93,6 +96,10 @@ function ConsoleRoutes() {
     const e = Or(r => r.fetchMe),
         t = u4(r => r.load);
     return p.useEffect(() => {
+        if (typeof window !== 'undefined' && isGuestRoute(window.location.pathname)) {
+            Or.setState({ loading: false });
+            return;
+        }
         // fetchMe issues /auth/me and the bootstrap synchronously; the current
         // page's first reads go out right behind them (console-boot-reads.ts), so on
         // HTTP/1.1's six connections the session check is never queued behind them.

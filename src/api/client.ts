@@ -33,7 +33,11 @@ export const browserClientEnvironment: ClientEnvironment = {
   now: () => Date.now(),
   schedule: (callback, delay) => setTimeout(callback, delay),
   cancel: timer => clearTimeout(timer),
-  redirectToLogin: () => { if (typeof window !== 'undefined') window.location.href = '/login'; },
+  redirectToLogin: () => {
+    if (typeof window === 'undefined') return;
+    const target = '/auth?mode=password-login';
+    if (window.location.pathname !== '/auth' || window.location.search !== '?mode=password-login') window.location.replace(target);
+  },
 };
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
