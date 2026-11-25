@@ -143,9 +143,12 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   --color-gray-6: #2a2a31;
 }
 /* Account menu (shell/account-menu.tsx): SVG metaball menu after 黑白菜单.md. The goo filter fuses the
- * trigger and action discs; buttons sit on top and follow the same translate. */
+ * trigger and action discs during motion; at rest each disc sits 15px clear of its neighbours. */
 .cg-mb {
   --metaball-fill: var(--ink, #181818);
+  --metaball-ink: var(--card, #ffffff);
+  --mb-danger: #ff6b68;
+  --mb-dot: #a78bfa;
   --metaball-duration: 550ms;
   --metaball-ease: cubic-bezier(.25, .8, .25, 1);
   position: relative;
@@ -154,13 +157,16 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   height: 40px;
   flex-shrink: 0;
 }
-.cg-mb-goo { position: absolute; left: -120px; top: -120px; overflow: visible; pointer-events: none; }
-.cg-mb-flood { flood-color: var(--metaball-fill); }
-.cg-mb-goo .cg-mb-move, .cg-mb-action {
-  transition: transform var(--metaball-duration) var(--metaball-ease), opacity 200ms ease;
+.dark .cg-mb {
+  --mb-danger: #dc2626;
+  --mb-dot: #6a4cf5;
 }
-.cg-mb-goo .cg-mb-move { transform: translate(0, 0); }
-.cg-mb[data-open="true"] .cg-mb-goo .cg-mb-move { transform: translate(var(--mb-x), var(--mb-y)); }
+.cg-mb-goo { position: absolute; left: -284px; top: -16px; overflow: visible; pointer-events: none; }
+.cg-mb-flood { flood-color: var(--metaball-fill); }
+.cg-mb-goo .cg-mb-move {
+  transform: translate(0, 0);
+  transition: transform var(--metaball-duration) var(--metaball-ease);
+}
 .cg-mb-trigger, .cg-mb-action {
   position: absolute;
   display: grid;
@@ -168,24 +174,47 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   border: 0;
   border-radius: 9999px;
   background: transparent;
-  color: var(--card, #fff);
+  color: var(--metaball-ink);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 .cg-mb-trigger { inset: 0; z-index: 2; }
-.cg-mb-trigger svg { transition: transform var(--metaball-duration) var(--metaball-ease); }
-.cg-mb[data-open="true"] .cg-mb-trigger svg { transform: rotate(45deg); }
-.cg-mb-action { left: 2px; top: 2px; width: 36px; height: 36px; z-index: 1; opacity: 0; pointer-events: none; transform: translate(0, 0); }
-.cg-mb[data-open="true"] .cg-mb-action { opacity: 1; pointer-events: auto; transform: translate(var(--mb-x), var(--mb-y)); }
-.cg-mb-action[data-danger] { color: var(--err, #ff7b78); }
-.cg-mb-action:hover { background: rgba(255, 255, 255, .12); }
-.cg-mb-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 9999px; background: var(--accent, #b4a2ff); }
-.cg-mb-trigger:focus-visible, .cg-mb-action:focus-visible { outline: 2px solid var(--accent, #626aa6); outline-offset: 3px; }
+.cg-mb-trigger svg {
+  position: absolute;
+  transition: transform 280ms var(--metaball-ease), opacity 200ms ease;
+}
+.cg-mb-ico-user { opacity: 1; transform: scale(1) rotate(0deg); }
+.cg-mb-ico-close { opacity: 0; transform: scale(.65) rotate(-45deg); }
+.cg-mb[data-open="true"] .cg-mb-ico-user { opacity: 0; transform: scale(.65) rotate(45deg); }
+.cg-mb[data-open="true"] .cg-mb-ico-close { opacity: 1; transform: scale(1) rotate(0deg); }
+.cg-mb-action {
+  left: 2px;
+  top: 2px;
+  width: 36px;
+  height: 36px;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(0, 0);
+  transition: transform var(--metaball-duration) var(--metaball-ease), opacity 140ms ease, background-color 150ms ease;
+}
+.cg-mb[data-open="true"] .cg-mb-move { transform: translate(var(--mb-dx), 0); }
+.cg-mb[data-open="true"] .cg-mb-action {
+  opacity: 1;
+  pointer-events: auto;
+  transition: transform var(--metaball-duration) var(--metaball-ease), opacity 200ms ease 90ms, background-color 150ms ease;
+}
+.cg-mb-action svg { transition: transform 150ms ease; }
+.cg-mb-action:hover svg { transform: scale(1.1); }
+.cg-mb-action:hover, .cg-mb-trigger:hover { background: color-mix(in oklab, var(--metaball-ink) 12%, transparent); }
+.cg-mb-action[data-danger] { color: var(--mb-danger); }
+.cg-mb-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 9999px; background: var(--mb-dot); }
+.cg-mb-trigger:focus-visible, .cg-mb-action:focus-visible { outline: 2px solid var(--accent, #6a4cf5); outline-offset: 3px; }
 .cg-mb-card {
   position: absolute;
   right: 0;
-  top: 176px;
+  top: calc(100% + 10px);
   width: max-content;
   max-width: 220px;
   padding: 8px 12px;
@@ -196,15 +225,20 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   text-align: right;
   opacity: 0;
   visibility: hidden;
+  transform: translateY(-4px);
   pointer-events: none;
-  transition: opacity 250ms ease, visibility 250ms;
+  transition: opacity 220ms ease, transform 220ms ease, visibility 220ms;
 }
-.cg-mb[data-open="true"] .cg-mb-card { opacity: 1; visibility: visible; }
+.cg-mb[data-open="true"] .cg-mb-card { opacity: 1; visibility: visible; transform: translateY(0); }
 .cg-mb-card-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cg-mb-card-mail { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 639px) {
+  .cg-mb[data-open="true"] .cg-mb-move { transform: translate(0, var(--mb-dy)); }
+  .cg-mb-card { right: calc(100% + 12px); top: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .cg-mb { --metaball-duration: 0ms; }
-  .cg-mb-card, .cg-mb-action { transition: none; }
+  .cg-mb-card, .cg-mb-action, .cg-mb-action svg, .cg-mb-trigger svg { transition: none; }
 }
 .recharts-wrapper :focus,.recharts-wrapper :focus-visible {
   outline: none !important;
