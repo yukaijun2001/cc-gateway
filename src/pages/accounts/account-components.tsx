@@ -21,7 +21,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
   const backend = accountBackend(row.inference_backend), docker = backend === 'docker';
   return <div className="relative">
     {selectable && <div className="absolute left-3 top-3 z-10" onClick={event => event.stopPropagation()}><ConsoleCheckbox checked={selected} onChange={event => onSelect?.(event.target.checked)} aria-label={`选择 ${row.name}`} /></div>}
-    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${onReauthorize ? 'pb-14' : ''} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm transition-all ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--rule)]'}`}>
+    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${onReauthorize ? 'pb-14' : ''} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm cg-t-card ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--rule)]'}`}>
       <div className="absolute right-3 top-3 flex items-center gap-1.5">{docker && <DockerLogo />}<ProviderLogo provider={row.provider} /></div>
       <div className={`flex items-start gap-2 min-w-0 ${docker ? 'pr-16' : 'pr-8'} ${selectable ? 'pl-7' : ''}`}>
         <AccountAvatar name={row.name} type={row.account_type} />
@@ -133,7 +133,7 @@ export function ProviderLogo({ provider, size = 24, className = '' }: { provider
 export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
   const percent = Math.min(100, Math.max(0, percentage ?? 0)), fill = accountUsageColor(percent, color);
-  return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;
+  return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full cg-t-bar" style={{ width: `${percent}%`, background: fill }} /></div></div>;
 }
 
 /** Placeholder with the same structure and line heights as AccountCard. */

@@ -29,7 +29,7 @@ export const ConsoleCheckbox = forwardRef<HTMLInputElement, ChoiceInputProps>(fu
   return <label className={`inline-flex items-center gap-2 text-[13.5px] text-[var(--ink)] cursor-pointer select-none ${className}`} onClick={onClick}>
     <span className="relative">
       <input ref={ref} type="checkbox" className="peer sr-only" {...props} />
-      <span className="block w-[18px] h-[18px] border-[1.5px] rounded-[6px] border-[var(--input)] bg-[var(--surface)] peer-checked:bg-[var(--accent)] peer-checked:border-[var(--accent)] peer-focus-visible:shadow-[0_0_0_4px_var(--accent-ring)] peer-disabled:opacity-50 transition-all" />
+      <span className="block w-[18px] h-[18px] border-[1.5px] rounded-[6px] border-[var(--input)] bg-[var(--surface)] peer-checked:bg-[var(--accent)] peer-checked:border-[var(--accent)] peer-focus-visible:shadow-[0_0_0_4px_var(--accent-ring)] peer-disabled:opacity-50 cg-t-check" />
       <span className="absolute top-[4px] left-[6.5px] w-[5px] h-[9px] border-2 border-t-0 border-l-0 border-white rotate-[40deg] hidden peer-checked:block" />
     </span>
     {label}
@@ -39,7 +39,7 @@ export const ConsoleRadio = forwardRef<HTMLInputElement, ChoiceInputProps>(funct
   return <label className={`inline-flex items-center gap-2 text-[13.5px] text-[var(--ink)] cursor-pointer select-none ${className}`} onClick={onClick}>
     <span className="relative">
       <input ref={ref} type="radio" className="peer sr-only" {...props} />
-      <span className="block w-[18px] h-[18px] border-[1.5px] border-[var(--input)] rounded-full bg-[var(--surface)] peer-checked:border-[5px] peer-checked:border-[var(--accent)] peer-focus-visible:shadow-[0_0_0_4px_var(--accent-ring)] peer-disabled:opacity-50 transition-all" />
+      <span className="block w-[18px] h-[18px] border-[1.5px] border-[var(--input)] rounded-full bg-[var(--surface)] peer-checked:border-[5px] peer-checked:border-[var(--accent)] peer-focus-visible:shadow-[0_0_0_4px_var(--accent-ring)] peer-disabled:opacity-50 cg-t-check" />
     </span>
     {label}
   </label>;

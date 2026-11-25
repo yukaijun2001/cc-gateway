@@ -1,7 +1,7 @@
 import * as p from 'react';
 import {Fragment} from 'react';
 import type {ComponentType} from 'react';
-import {useNavigate as ai,NavLink as NavLink,Outlet as Outlet,Routes as _q,Route as Lt,Navigate as Ma} from 'react-router-dom';
+import {useNavigate as ai,useLocation,NavLink as NavLink,Outlet as Outlet,Routes as _q,Route as Lt,Navigate as Ma} from 'react-router-dom';
 import {ExistingRouteTreeProvider as RouteTreeProvider, PageRequestBoundary as RequestBoundary} from '../router.tsx';
 import {useAuth as Or,useFeatures as u4,useSidebar as m9} from '../store/preserved-console.ts';
 import {isPlatformAdministrator as yl,isVendor as si} from '../permissions/console-access.ts';
@@ -36,7 +36,7 @@ export function ConsoleLayout() {
     const {
         user: e,
         logout: t
-    } = Or(), r = ai(), {
+    } = Or(), r = ai(), {pathname} = useLocation(), {
         viewAs: s,
         setViewAs: i,
         sidebarOpen: a,
@@ -81,7 +81,7 @@ export function ConsoleLayout() {
                         }) => `group flex items-center gap-2.5 h-9 ${k ? "w-10" : ""} px-2.5 my-px rounded-[10px] border text-[14px] overflow-hidden transition-colors ${j?"bg-[var(--card)] border-[var(--rule)] shadow-[var(--shadow-sm)] text-[var(--ink)] font-medium":"border-transparent text-[var(--ink-2)] hover:bg-[color-mix(in_oklab,var(--card)_60%,transparent)] hover:text-[var(--ink)]"}`} key={y.path}>{({
                             isActive: j
                         }) => <Fragment>{<NavIcon size={17} strokeWidth={1.8} className={`shrink-0 ${j ? "text-[var(--accent)]" : "text-[var(--ink-3)] group-hover:text-[var(--ink-2)]"}`} />}{<span className={`truncate whitespace-nowrap transition-opacity duration-150 ${k ? "opacity-0" : "opacity-100"}`}>{y.label}</span>}</Fragment>}</NavLink>
-                    })}</div>)}</nav>}</aside>}{railTip.node}{<main className={"min-w-0 flex-1 overflow-auto bg-[var(--background)] pt-14 md:pt-0 md:my-2 md:mr-2 md:rounded-[20px] md:border md:border-[var(--rule)] md:shadow-[var(--shadow-sm)]"}>{<div className={"hidden md:flex sticky top-0 z-30 h-14 items-center justify-end px-4 bg-[color-mix(in_oklab,var(--background)_82%,transparent)] backdrop-blur-md"}>{accountWheel}</div>}{<div className={"p-4 sm:p-8 md:pt-2"}>{<PageRequestBoundary><p.Suspense fallback={<PageSkeleton />}><Outlet /></p.Suspense></PageRequestBoundary>}</div>}</main>}</div>
+                    })}</div>)}</nav>}</aside>}{railTip.node}{<main className={"min-w-0 flex-1 overflow-auto bg-[var(--background)] pt-14 md:pt-0 md:my-2 md:mr-2 md:rounded-[20px] md:border md:border-[var(--rule)] md:shadow-[var(--shadow-sm)]"}>{<div className={"hidden md:flex sticky top-0 z-30 h-14 items-center justify-end px-4 bg-[var(--background)]"}>{accountWheel}</div>}{<div key={pathname} className={"cg-fade-in p-4 sm:p-8 md:pt-2"}>{<PageRequestBoundary><p.Suspense fallback={<PageSkeleton />}><Outlet /></p.Suspense></PageRequestBoundary>}</div>}</main>}</div>
 }
 export function normalizeConsoleTitle(e:unknown) {
     return (typeof e == "string" ? e.trim() : "") || DEFAULT_DOCUMENT_TITLE

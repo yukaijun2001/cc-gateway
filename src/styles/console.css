@@ -425,9 +425,9 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
 @layer components {
   .cg-skeleton {
     border-radius: 6px;
-    background: linear-gradient(90deg, var(--muted) 0%, color-mix(in oklab, var(--muted) 45%, var(--surface)) 50%, var(--muted) 100%);
-    background-size: 220% 100%;
-    animation: cg-skeleton-sheen 1.5s ease-in-out infinite;
+    background: var(--muted);
+    /* Opacity is composited on the GPU; the old background-position sheen repainted every frame. */
+    animation: cg-skeleton-pulse 1.6s ease-in-out infinite;
   }
   .cg-skeleton.cg-skeleton-inset {
     /* On already-muted tiles the default sheen would vanish; use a faint ink tint instead. */
@@ -438,7 +438,21 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
     .cg-skeleton { animation: none; }
   }
 }
-@keyframes cg-skeleton-sheen {
-  from { background-position: 110% 0; }
-  to { background-position: -110% 0; }
+@keyframes cg-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.cg-fade-in { animation: cg-fade-in 120ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .cg-fade-in { animation: none; } }
+@keyframes cg-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+
+/* Narrow transitions: only the properties that actually change, so hover and
+ * progress updates never animate layout. */
+@layer components {
+  .cg-t-card { transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out; }
+  .cg-t-check { transition: background-color 150ms ease-out, border-color 150ms ease-out, border-width 150ms ease-out, box-shadow 150ms ease-out; }
+  .cg-t-bar { transition: width 300ms ease-out; }
+  @media (prefers-reduced-motion: reduce) {
+    .cg-t-card, .cg-t-check, .cg-t-bar { transition: none; }
+  }
 }
