@@ -27,6 +27,11 @@ import type { AccountSort } from './account-types.ts';
 import type { AccountRecord, AccountUsageWindows, ScopedSummary, ScopedLoading, AccountPoolSummary, EffectiveCapacity, AccountListSummary, AccountOwner, ArchiveAccount, BulkRun, AccountsPageDependencies, AccountListResponse } from './page-types.ts';
 const AccountTable = ConsoleTable<AccountRecord>;
 
+// Last good group catalog per identity scope, so returning to the page (whose
+// account rows are restored synchronously from session cache) can resolve
+// group names on first paint instead of flashing id prefixes like "6836ac".
+const groupCatalogCache = new Map<string, GroupRecord[]>();
+
 export function createAccountsPage(dependencies: AccountsPageDependencies) {
   const { Components, At, Mk, Xp, See, kee, Qr, xy, La, i6, a6, l6, Bee, Eee, fV, W4, uV, pV, vV, Ed, aV, jV, Gi, Cd, xee, Nee, _V, gee, Bf, lV, VF, hd, ux, eS, tS, rS, o6, J4, JB, Zp, fo, R0, Mh, wee, Lk, jee, q4, hV, oV, cV, bee, Cee, Zk, yee, _ee, dj, hj, uf, uj, i3 } = dependencies;
 function AccountsPage() {
@@ -43,9 +48,12 @@ function AccountsPage() {
         u = o.canEditOwner || a,
         d = !t && fy(e) && !o.groupSelectionRequired,
         [h, m] = p.useState<AccountRecord[]>([]),
-        [x, g] = p.useState<GroupRecord[]>([]),
-        [B, _] = p.useState<AccountOwner[]>([]),
         b = accountDetailScope(e, identityRevision),
+        [groupState, setGroupState] = p.useState<{ scope: string; items: GroupRecord[]; loaded: boolean }>(() => ({ scope: b, items: groupCatalogCache.get(b) ?? [], loaded: groupCatalogCache.has(b) })),
+        x = groupState.scope === b ? groupState.items : groupCatalogCache.get(b) ?? [],
+        groupsLoaded = groupState.scope === b ? groupState.loaded : groupCatalogCache.has(b),
+        g = (items: GroupRecord[]) => { groupCatalogCache.set(b, items); setGroupState({ scope: b, items, loaded: true }); },
+        [B, _] = p.useState<AccountOwner[]>([]),
         [y, j] = p.useState<ScopedSummary | null>(null),
         [k, D] = p.useState<ScopedLoading | null>(null),
         O = (y == null ? void 0 : y.scope) === b ? y!.value : null,
@@ -212,7 +220,21 @@ function AccountsPage() {
             if (d) return;
             const U = ++ea.current;
             await Promise.all([
-                groupResources.list().then(value => { if (U === ea.current) g(value.items ?? []); }).catch(() => undefined),
+                (async () => {
+                    // A failed catalog read used to be swallowed, leaving every
+                    // chip on the id prefix until the next manual refresh.
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        try {
+                            const value = await groupResources.list();
+                            if (U === ea.current) g(value.items ?? []);
+                            return;
+                        } catch {
+                            if (U !== ea.current) return;
+                            await new Promise(resolve => window.setTimeout(resolve, 1500 * (attempt + 1)));
+                            if (U !== ea.current) return;
+                        }
+                    }
+                })(),
                 _a(),
                 u ? vendorsResources.list().then(value => {
                     if (U !== ea.current) return;
@@ -289,7 +311,7 @@ function AccountsPage() {
     }, [b, _e]);
     p.useLayoutEffect(() => {
         ea.current += 1; Ls.current += 1; gs.current += 1;
-        g([]); _([]); M(null); G(null); K(false); j(null); D(null);
+        setGroupState({ scope: b, items: groupCatalogCache.get(b) ?? [], loaded: groupCatalogCache.has(b) }); _([]); M(null); G(null); K(false); j(null); D(null);
         return () => { ea.current += 1; Ls.current += 1; gs.current += 1; };
     }, [b]);
     const canRestore = !authLoading && consoleApi.isPrincipalVerified(e?.id);
@@ -740,7 +762,7 @@ ${lt}
                 const be = Array.isArray(U.group_ids) && U.group_ids.length > 0 ? U.group_ids : U.group_id ? [U.group_id] : [];
                 return be.length === 0 ? <GroupBadge id={null} name={null} /> : <span className={"inline-flex flex-wrap gap-1"}>{be.map((qe, lt) => {
                         const Vt = x.find(Bs => Bs.id === qe);
-                        return <GroupBadge id={qe} name={(Vt == null ? void 0 : Vt.name) ?? null} color={(Vt == null ? void 0 : Vt.color) ?? null} key={lt} />
+                        return <GroupBadge id={qe} name={(Vt == null ? void 0 : Vt.name) ?? null} color={(Vt == null ? void 0 : Vt.color) ?? null} pending={!groupsLoaded} key={lt} />
                     })}</span>
             }
         }, ...u ? [{
@@ -954,7 +976,7 @@ ${lt}
                             showError: !0
                         })} disabled={!managementReady || tr || xr || Zn || h.length === 0}>{xr ? "本页用量加载中…" : "刷新本页用量"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} onClick={() => void xs()} disabled={!managementReady || tr || xr || Zn || ((P == null ? void 0 : P.total_rows) ?? 0) === 0}>{Zn ? "全部用量加载中…" : "刷新全部用量"}</ConsoleButton>}</Fragment>}{<ConsoleButton variant={"default"} size={"sm"} onClick={() => {
                         Gt(), ki()
-                    }} disabled={tr}>{"刷新列表"}</ConsoleButton>}</div>}</ConsoleToolbar>}{di && fi.length > 0 && <div className={"border border-[var(--err)] text-[var(--err)] p-2 text-[13px] rounded"}>{di}</div>}{ba === "grid" ? fi.length === 0 ? tr || listPending ? <SkeletonRegion label={"正在加载账号"} className={"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"}>{Array.from({ length: Math.min(pe, 6) }, (_, index) => <AccountCardSkeleton key={index} />)}</SkeletonRegion> : di ? <LoadError title={"账号列表加载失败"} message={di} onRetry={() => void Gt()} /> : <div className={"border border-[var(--rule)] bg-[var(--surface)] p-6 text-[14px] text-[var(--ink-3)] text-center rounded-2xl shadow-[var(--shadow-xs)]"}>{"没有匹配的账号。"}</div> : <div className={"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"}>{Ri.map(U => <Components.Tee row={U} modelUsage={hr == null ? void 0 : hr.accounts[U.id]} modelUsageGeneratedAt={hr == null ? void 0 : hr.generated_at} modelUsageLoading={hr.loading && !(hr == null ? void 0 : hr.accounts[U.id])} usageLoading={xr && !U.usage_windows} groups={x} onOpen={() => Ei(U.id)} onReauthorize={managementReady && R0(e, U) ? () => zt(U) : void 0} selectable={managementReady && o.canEditOwner && U.can_manage !== !1} selected={wt.has(U.id)} onSelect={be => Ae(U.id, be)} accountPolicyVisible={s && managementReady} key={U.id} />)}</div> : <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<AccountTable rows={Ri} columns={Yf} onRowClick={d ? void 0 : U => Ei(U.id)} density={d ? "comfortable" : "default"} emptyLabel={"没有匹配的账号。"} loading={listPending || tr && !listLoaded} skeletonRows={Math.min(pe, 10)} error={di} onRetry={() => void Gt()} />}</div>}{!d && Fn.totalRows > pe && <div className={"flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--ink-3)]"}>{<span>{"第 "}{Fn.page}{" / "}{Fn.totalPages}{" 页 · 本页 "}{Ri.length}{" 条 · "}{Fn.from}{"-"}{Fn.to}{" / "}{Fn.totalRows}</span>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page <= 1} onClick={() => q(U => Math.max(1, U - 1))}>{"上一页"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page >= Fn.totalPages} onClick={() => q(U => Math.min(Fn.totalPages, U + 1))}>{"下一页"}</ConsoleButton>}</div>}</div>}{!d && <Fragment>{managementReady && ht && R0(e, ht) && <Components.r6 open={!0} accountId={ht.id} accountName={ht.name} provider={ht.provider === "openai" ? "openai" : "anthropic"} credentialKind={ht.oauth_credential_kind ?? null} inferenceBackend={Gi(ht.inference_backend)} onClose={() => zt(null)} onSuccess={() => {
+                    }} disabled={tr}>{"刷新列表"}</ConsoleButton>}</div>}</ConsoleToolbar>}{di && fi.length > 0 && <div className={"border border-[var(--err)] text-[var(--err)] p-2 text-[13px] rounded"}>{di}</div>}{ba === "grid" ? fi.length === 0 ? tr || listPending ? <SkeletonRegion label={"正在加载账号"} className={"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"}>{Array.from({ length: Math.min(pe, 6) }, (_, index) => <AccountCardSkeleton key={index} />)}</SkeletonRegion> : di ? <LoadError title={"账号列表加载失败"} message={di} onRetry={() => void Gt()} /> : <div className={"border border-[var(--rule)] bg-[var(--surface)] p-6 text-[14px] text-[var(--ink-3)] text-center rounded-2xl shadow-[var(--shadow-xs)]"}>{"没有匹配的账号。"}</div> : <div className={"grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"}>{Ri.map(U => <Components.Tee row={U} modelUsage={hr == null ? void 0 : hr.accounts[U.id]} modelUsageGeneratedAt={hr == null ? void 0 : hr.generated_at} modelUsageLoading={hr.loading && !(hr == null ? void 0 : hr.accounts[U.id])} usageLoading={xr && !U.usage_windows} groups={x} groupsPending={!groupsLoaded} onOpen={() => Ei(U.id)} onReauthorize={managementReady && R0(e, U) ? () => zt(U) : void 0} selectable={managementReady && o.canEditOwner && U.can_manage !== !1} selected={wt.has(U.id)} onSelect={be => Ae(U.id, be)} accountPolicyVisible={s && managementReady} key={U.id} />)}</div> : <div className={"border border-[var(--rule)] rounded-2xl overflow-hidden bg-[var(--surface)] shadow-[var(--shadow-xs)]"}>{<AccountTable rows={Ri} columns={Yf} onRowClick={d ? void 0 : U => Ei(U.id)} density={d ? "comfortable" : "default"} emptyLabel={"没有匹配的账号。"} loading={listPending || tr && !listLoaded} skeletonRows={Math.min(pe, 10)} error={di} onRetry={() => void Gt()} />}</div>}{!d && Fn.totalRows > pe && <div className={"flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--ink-3)]"}>{<span>{"第 "}{Fn.page}{" / "}{Fn.totalPages}{" 页 · 本页 "}{Ri.length}{" 条 · "}{Fn.from}{"-"}{Fn.to}{" / "}{Fn.totalRows}</span>}{<div className={"flex items-center gap-2"}>{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page <= 1} onClick={() => q(U => Math.max(1, U - 1))}>{"上一页"}</ConsoleButton>}{<ConsoleButton variant={"ghost"} size={"sm"} disabled={tr || Fn.page >= Fn.totalPages} onClick={() => q(U => Math.min(Fn.totalPages, U + 1))}>{"下一页"}</ConsoleButton>}</div>}</div>}{!d && <Fragment>{managementReady && ht && R0(e, ht) && <Components.r6 open={!0} accountId={ht.id} accountName={ht.name} provider={ht.provider === "openai" ? "openai" : "anthropic"} credentialKind={ht.oauth_credential_kind ?? null} inferenceBackend={Gi(ht.inference_backend)} onClose={() => zt(null)} onSuccess={() => {
                     zt(null), Gt()
                 }} />}{pn && <Components.JF accounts={pn} mode={"bulk"} busy={er} onClose={() => Be(null)} onConfirm={Tu} />}{xt && it !== null && <Components.GZ accountId={it} readOnly={!managementReady || ((kc = h.find(U => U.id === it)) == null ? void 0 : kc.can_manage) === !1} initialSnapshot={listDataScope === b && e?.id && h.some(row => row.id === it) ? { account: h.find(row => row.id === it)!, modelUsage: hr.accounts[it], modelUsageGeneratedAt: hr.generated_at, report: reportMetadata, scopeKey: listDataScope, identityRevision, actorId: e.id } : null} groups={x} open={xt && it !== null} onClose={ee} onChange={() => void Gt()} canSwitchBackend={o.canSwitchBackend} groupSelectionRequired={o.groupSelectionRequired} />}{Wt && <Components.fee open={Wt} onClose={() => Ne(!1)} onSuccess={() => {
                     Ne(!1), Gt()

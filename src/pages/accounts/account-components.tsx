@@ -10,7 +10,7 @@ import type { AccountCardProps, AccountMetricProps, AccountModelUsageData, Accou
 import { accountFableUsage, accountPlanLabel, accountTypeLabel, accountBackend, accountBackendLabel, accountStatusTone, accountStatusLabel, accountHealthLabel, accountLastUsed, accountDuration, accountTimestamp, accountMoney, accountLimitBadge } from './account-helpers.ts';
 import { accountAvatarColor, accountCostRequestLabel, accountCreatedDate, accountFableAccess, accountFableWindowLabel, accountModelGeneratedAt, accountModelMoney, accountProviderArtwork, accountResetLabel, accountUsageColor, accountUsagePercent, accountWindowColors, dockerArtworkColor, dockerArtworkPath, isExpiredAccessOnly } from './account-display-helpers.ts';
 
-export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true, usageLoading = false, modelUsageLoading = false }: AccountCardProps) {
+export function AccountCard({ row, groups, groupsPending = false, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true, usageLoading = false, modelUsageLoading = false }: AccountCardProps) {
   const utilization = row.stats.claude_utilization, openai = row.provider === 'openai', openaiOauth = openai && row.auth_kind === 'oauth', codexUsage = row.stats.openai_codex_usage;
   const fable = accountFableUsage(utilization);
   const memberships = (Array.isArray(row.group_ids) && row.group_ids.length > 0 ? row.group_ids : row.group_id ? [row.group_id] : []).map(id => {
@@ -42,7 +42,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
           {row.proxy_block_reason && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.proxy_block_reason}</div>}
           {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div title={row.last_error} className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
           {row.status === 'disabled' && row.disabled_at && <div className="text-[12px] text-[var(--ink-3)] truncate mt-0.5">{'停用于 '}{accountTimestamp(row.disabled_at)}</div>}
-          {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} />)}</div>}
+          {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} pending={groupsPending} />)}</div>}
         </div>
       </div>
       {openaiOauth ? <div className="grid grid-cols-2 gap-x-3 gap-y-2" title={codexUsage ? [`5h: ${accountResetLabel(codexUsage.five_hour?.resets_at) || '重置时间未知'}`, `7d: ${accountResetLabel(codexUsage.seven_day?.resets_at) || '重置时间未知'}`].join('\n') : '暂无 OpenAI 用量数据'}>

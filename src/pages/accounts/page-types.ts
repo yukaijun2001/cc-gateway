@@ -38,7 +38,7 @@ export interface AccountPageComponents {
   da: ComponentType<{label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: string; onClick?(): void; title?: string}>;
   dx: ComponentType<{usage?: ModelUsage | null; generatedAt?: string | null; loading: boolean; error?: string | null; message?: string | null; scopeLabel: string; onRefresh(): void}>;
   $B: ComponentType<{'aria-label'?: string; value: string; onChange(value: string): void; emptyLabel: string; searchPlaceholder: string; options: OwnerOption[]}>;
-  Tee: ComponentType<{row: AccountRecord; modelUsage?: ModelUsage; modelUsageGeneratedAt?: string | null; modelUsageLoading?: boolean; usageLoading?: boolean; groups: GroupRecord[]; onOpen(): void; onReauthorize?: () => void; selectable: boolean; selected: boolean; onSelect(value: boolean): void; accountPolicyVisible: boolean}>;
+  Tee: ComponentType<{row: AccountRecord; modelUsage?: ModelUsage; modelUsageGeneratedAt?: string | null; modelUsageLoading?: boolean; usageLoading?: boolean; groups: GroupRecord[]; groupsPending?: boolean; onOpen(): void; onReauthorize?: () => void; selectable: boolean; selected: boolean; onSelect(value: boolean): void; accountPolicyVisible: boolean}>;
   r6: ComponentType<{open: boolean; accountId: string; accountName: string; provider: string; credentialKind: string | null; inferenceBackend: string; onClose(): void; onSuccess(): void}>;
   JF: ComponentType<{accounts: ArchiveAccount[]; mode: string; busy: boolean; onClose(): void; onConfirm(value: boolean): Promise<void>}>;
   GZ: ComponentType<AccountDetailsProps>;
