@@ -70,7 +70,7 @@ export const DEFAULT_ACCOUNT_OPTIONS = Object.freeze({
   pool: { ignoreAccountErrorCooldown: false, heartbeatShortcut: true },
   billing: { accountSwitchCacheCredit: false, minCacheCreationTokens: 10_000, maxCreditTokens: null, maxCreditsPerSwitch: 1 },
   canonicalCcMessages: true,
-  contextGuard: { enabled: true, limitTokens: 200_000, targetTokens: 160_000 },
+  contextGuard: { enabled: true, mode: 'auto', limitTokens: 200_000, targetTokens: 160_000 },
 });
 
 // New templates/accounts opt in; missing fields on persisted accounts retain

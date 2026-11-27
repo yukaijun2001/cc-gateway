@@ -1,6 +1,6 @@
 import type { AccountPolicy } from './account-types.ts';
 import type { AccountRequestOptions, ContextGuardSettings } from './request-options-types.ts';
-const defaultContextGuard: ContextGuardSettings = Object.freeze({ enabled: true, limitTokens: 200_000, targetTokens: 160_000 });
+const defaultContextGuard: ContextGuardSettings = Object.freeze({ enabled: true, mode: "auto", limitTokens: 200_000, targetTokens: 160_000 });
 const defaultSystemRewriteRules = "{\"name\":\"OpenCode Git\",\"regex\":true,\"find\":\"(^[\\\\t ]*Is directory a git repo:[\\\\t ]*)yes([\\\\t ]*\\\\r?$)\",\"flags\":\"gm\",\"replace\":\"$1true $2\"}\n{\"name\":\"OpenClaw reply\",\"find\":\"first token `[[reply_to_current]]`\",\"replace\":\"first token is formed by concatenating `[[`, `reply_to_current`, and `]]`\"}";
 const promptEnvironmentKeys = ["CWD", "PLATFORM", "SHELL", "OS_VERSION", "MODEL_MARKETING", "MODEL_ID", "CUTOFF", "MEMORY_DIR", "IS_GIT_REPO"],
     defaultPromptEnvironment = {
@@ -255,7 +255,7 @@ function normalizeContextGuardOptions(e: Record<string, unknown>): ContextGuardS
     const limitTokens = int(e.limitTokens, defaultContextGuard.limitTokens);
     let targetTokens = int(e.targetTokens, defaultContextGuard.targetTokens);
     if (targetTokens >= limitTokens) targetTokens = Math.max(1e4, Math.floor(limitTokens * .8));
-    return { enabled: typeof e.enabled == "boolean" ? e.enabled : defaultContextGuard.enabled, limitTokens, targetTokens }
+    return { enabled: typeof e.enabled == "boolean" ? e.enabled : defaultContextGuard.enabled, mode: "auto", limitTokens, targetTokens }
 }
 function applyAccountPolicyTemplate(e: {policy: AccountPolicy}, t: {group_ids: string[]; policy?: AccountPolicy | null; account_options?: unknown}, r?: string[] | null) {
     const s = r ? new Set(r) : null,

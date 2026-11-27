@@ -14,4 +14,5 @@ export interface AccountRequestOptions {
  billing: {accountSwitchCacheCredit: boolean; minCacheCreationTokens: number; maxCreditTokens: number | null; maxCreditsPerSwitch?: number};
  canonicalCcMessages: boolean; contextGuard?: ContextGuardSettings; [field: string]: unknown;
 }
-export interface ContextGuardSettings { enabled: boolean; limitTokens: number; targetTokens: number }
+export type ContextGuardMode = 'auto';
+export interface ContextGuardSettings { enabled: boolean; mode: ContextGuardMode; limitTokens: number; targetTokens: number }

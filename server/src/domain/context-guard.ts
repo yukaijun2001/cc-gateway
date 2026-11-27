@@ -2,26 +2,38 @@
  *
  * Inputs above 200k tokens are billed as long context and a subscription
  * account without Usage credits rejects them with a 429. Before the request
- * reaches upstream, the gateway measures the final outbound body. If it is
- * over the limit, the gateway trims it deterministically to the target size.
- * There is no summarisation. The trimming steps are:
- *   1. Messages outside the recent window, oldest first: shorten long
- *      tool_result text (head and tail kept) and replace images/documents
- *      with a one-line placeholder.
- *   2. Drop the oldest turns. The first user message and the recent turns are
- *      kept. A tool_use and its tool_result stay together, and user/assistant
- *      still alternate.
- *   3. If one message is still too large, cut out the middle of the largest
- *      text blocks.
+ * reaches upstream, the gateway measures the final outbound body via upstream
+ * count_tokens and runs the built-in automatic downgrade flow ('auto'):
+ *   - Reject the first AUTO_REJECT_BEFORE_TRUNCATE (2) consecutive oversized
+ *     requests in a conversation with Anthropic's exact
+ *     "prompt is too long: N tokens > M maximum" 400 so clients like Claude
+ *     Code trigger reactive compaction.
+ *   - If the same conversation still sends an oversized request on the 3rd+
+ *     attempt (client cannot compact or compaction failed), automatically fall
+ *     back to deterministic truncation to targetTokens without summarisation:
+ *     1. Messages outside the recent window, oldest first: shorten long
+ *        tool_result text (head and tail kept) and replace images/documents
+ *        with a one-line placeholder.
+ *     2. Drop the oldest turns. The first user message and the recent turns
+ *        are kept. A tool_use and its tool_result stay together, and
+ *        user/assistant still alternate.
+ *     3. If one message is still too large, cut out the middle of the largest
+ *        text blocks.
  * Cut points are chosen from fixed buckets of the amount to remove (every
  * 50k tokens), so the same conversation keeps the same kept prefix across
  * turns and the prompt cache stays valid until the next bucket is crossed.
- * Pure functions only; counting via upstream count_tokens lives in the gateway. */
+ * Pure functions and an in-memory short-TTL tracker; counting via upstream
+ * count_tokens lives in the gateway. */
+import { createHash } from 'node:crypto';
+
 type Row = Record<string, unknown>;
 const isObject = (value: unknown): value is Row => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export interface ContextGuardOptions { enabled: boolean; limitTokens: number; targetTokens: number }
-export const DEFAULT_CONTEXT_GUARD: Readonly<ContextGuardOptions> = Object.freeze({ enabled: true, limitTokens: 200_000, targetTokens: 160_000 });
+export type ContextGuardMode = 'auto';
+export interface ContextGuardOptions { enabled: boolean; mode: ContextGuardMode; limitTokens: number; targetTokens: number }
+export const DEFAULT_CONTEXT_GUARD: Readonly<ContextGuardOptions> = Object.freeze({ enabled: true, mode: 'auto', limitTokens: 200_000, targetTokens: 160_000 });
+export const AUTO_REJECT_BEFORE_TRUNCATE = 2;
+export const CONTEXT_REJECT_TTL_MS = 10 * 60_000;
 export const CONTEXT_BUCKET_TOKENS = 50_000;
 /** Messages at the end that steps 1 and 2 never touch. */
 export const KEEP_RECENT_MESSAGES = 6;
@@ -37,7 +49,105 @@ export function normalizeContextGuard(value: unknown): ContextGuardOptions {
   const limitTokens = int(input.limitTokens, DEFAULT_CONTEXT_GUARD.limitTokens);
   let targetTokens = int(input.targetTokens, DEFAULT_CONTEXT_GUARD.targetTokens);
   if (targetTokens >= limitTokens) targetTokens = Math.max(10_000, Math.floor(limitTokens * 0.8));
-  return { enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_CONTEXT_GUARD.enabled, limitTokens, targetTokens };
+  return { enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_CONTEXT_GUARD.enabled, mode: 'auto', limitTokens, targetTokens };
+}
+
+/** Exact Anthropic invalid_request_error message format recognized by Claude
+ * Code's reactive compaction (matches /prompt is too long[^0-9]*(\d+)\s*tokens?\s*>\s*(\d+)/i). */
+export function promptTooLongMessage(tokens: number, limit: number): string {
+  const max = Math.max(1, Math.round(limit));
+  const actual = Math.max(max + 1, Math.ceil(tokens));
+  return `prompt is too long: ${actual} tokens > ${max} maximum`;
+}
+
+function explicitSessionId(payload: Row, headers: Record<string, unknown> = {}): string {
+  for (const [key, raw] of Object.entries(headers)) {
+    if (key.toLowerCase() !== 'x-claude-code-session-id') continue;
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  const metadata = isObject(payload.metadata) ? payload.metadata : null;
+  if (!metadata) return '';
+  for (const key of ['session_id', 'sessionId']) {
+    if (typeof metadata[key] === 'string' && (metadata[key] as string).trim()) return (metadata[key] as string).trim();
+  }
+  const user = metadata.user_id;
+  if (typeof user === 'string' && user.trim()) {
+    try {
+      const parsed = JSON.parse(user);
+      if (isObject(parsed)) {
+        for (const key of ['session_id', 'sessionId']) {
+          if (typeof parsed[key] === 'string' && (parsed[key] as string).trim()) return (parsed[key] as string).trim();
+        }
+      }
+    } catch {
+      const match = /_session_([^\s]+)/.exec(user);
+      if (match?.[1]) return match[1].trim();
+    }
+  }
+  return '';
+}
+
+/** Stable conversation key for auto mode's consecutive-rejection counter.
+ * Scoped by client + model so Haiku side-queries on the same CC session do not
+ * clear the main Opus/Sonnet conversation's rejection count. Clients without a
+ * session header/metadata fall back to hashing the first message. */
+export function conversationGuardKey(clientId: string, payload: Row, headers: Record<string, unknown> = {}): string {
+  const client = String(clientId || '').trim() || 'anon';
+  const model = String(payload.model ?? '').trim().toLowerCase() || 'unknown';
+  const session = explicitSessionId(payload, headers);
+  if (session) return `${client}|${model}|s:${session}`;
+  const messages = Array.isArray(payload.messages) ? payload.messages : [];
+  const seed = messages.length ? JSON.stringify(messages[0]).slice(0, 4_096) : JSON.stringify(payload.system ?? null).slice(0, 4_096);
+  const hash = createHash('sha256').update(seed).digest('hex').slice(0, 16);
+  return `${client}|${model}|m:${hash}`;
+}
+
+/** Bounded in-memory tracker for consecutive long-context rejections per
+ * conversation in auto mode. */
+export class ContextRejectTracker {
+  private readonly entries = new Map<string, { count: number; updatedAt: number }>();
+  private readonly ttlMs: number;
+  private readonly maxEntries: number;
+  constructor({ ttlMs = CONTEXT_REJECT_TTL_MS, maxEntries = 5_000 } = {}) {
+    this.ttlMs = ttlMs;
+    this.maxEntries = maxEntries;
+  }
+  count(key: string, now = Date.now()): number {
+    if (!key) return 0;
+    const entry = this.entries.get(key);
+    if (!entry) return 0;
+    if (now - entry.updatedAt > this.ttlMs) {
+      this.entries.delete(key);
+      return 0;
+    }
+    return entry.count;
+  }
+  record(key: string, now = Date.now()): number {
+    if (!key) return 0;
+    const next = this.count(key, now) + 1;
+    this.entries.delete(key);
+    this.entries.set(key, { count: next, updatedAt: now });
+    this.prune(now);
+    return next;
+  }
+  touch(key: string, now = Date.now()): void {
+    if (!key) return;
+    const current = this.count(key, now);
+    if (!current) return;
+    this.entries.delete(key);
+    this.entries.set(key, { count: current, updatedAt: now });
+  }
+  clear(key: string): void {
+    if (key) this.entries.delete(key);
+  }
+  private prune(now: number): void {
+    if (this.entries.size <= this.maxEntries) return;
+    for (const [k, v] of this.entries) {
+      if (now - v.updatedAt > this.ttlMs || this.entries.size > this.maxEntries) this.entries.delete(k);
+      else break;
+    }
+  }
 }
 
 /** claude-<family>-4… (claude-opus-4-6, claude-sonnet-4-5-20250929). 5.x,
