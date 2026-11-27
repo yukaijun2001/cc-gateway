@@ -1,3 +1,5 @@
+import { DEFAULT_CONTEXT_GUARD, normalizeContextGuard, type ContextGuardOptions } from "./context-guard.js";
+
 // The policy editor in the shipped target bundle owns these defaults.  Keep
 // them in one small module so the HTTP catalog and account-import seam use the
 // same shape instead of the retired { rules: {} } placeholder. Coordinates:
@@ -68,6 +70,7 @@ export const DEFAULT_ACCOUNT_OPTIONS = Object.freeze({
   pool: { ignoreAccountErrorCooldown: false, heartbeatShortcut: true },
   billing: { accountSwitchCacheCredit: false, minCacheCreationTokens: 10_000, maxCreditTokens: null, maxCreditsPerSwitch: 1 },
   canonicalCcMessages: true,
+  contextGuard: { enabled: true, limitTokens: 200_000, targetTokens: 160_000 },
 });
 
 // New templates/accounts opt in; missing fields on persisted accounts retain
@@ -95,6 +98,7 @@ export interface NormalizedAccountOptions extends OptionsRecord {
   pool: OptionsRecord;
   billing: OptionsRecord;
   canonicalCcMessages: boolean;
+  contextGuard: ContextGuardOptions;
 }
 const isObject = (value: unknown): value is OptionsRecord => value !== null && typeof value === "object" && !Array.isArray(value);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -130,6 +134,7 @@ export function normalizeAccountOptions(value: unknown, defaults = DEFAULT_ACCOU
     pool: { ...clone(defaults.pool), ...pool },
     billing: { ...clone(defaults.billing), ...billing },
     canonicalCcMessages: typeof input.canonicalCcMessages === "boolean" ? input.canonicalCcMessages : defaults.canonicalCcMessages,
+    contextGuard: normalizeContextGuard({ ...clone(defaults.contextGuard ?? DEFAULT_CONTEXT_GUARD), ...objectOrEmpty(input.contextGuard) }),
   };
 }
 

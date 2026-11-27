@@ -12,5 +12,6 @@ export interface AccountRequestOptions {
  override: {userAgent: HeaderOverride; anthropicVersion: HeaderOverride; anthropicBeta: HeaderOverride; extraHeaders: Record<string, unknown>};
  events: {emitTengu: boolean}; pool: {heartbeatShortcut?: boolean; ignoreAccountErrorCooldown?: boolean};
  billing: {accountSwitchCacheCredit: boolean; minCacheCreationTokens: number; maxCreditTokens: number | null; maxCreditsPerSwitch?: number};
- canonicalCcMessages: boolean; [field: string]: unknown;
+ canonicalCcMessages: boolean; contextGuard?: ContextGuardSettings; [field: string]: unknown;
 }
+export interface ContextGuardSettings { enabled: boolean; limitTokens: number; targetTokens: number }
