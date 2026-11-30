@@ -11,7 +11,7 @@ export interface DockerApiStats {
   blkio_stats?: { io_service_bytes_recursive?: { op?: unknown; value?: unknown }[] };
   pids_stats?: { current?: number };
 }
-export interface DockerApiContainer { Id?: string; Names?: string[]; Image?: unknown; Command?: unknown; State?: unknown; Status?: unknown; Created?: unknown; Labels?: Record<string, string> }
+export interface DockerApiContainer { Id?: string; Names?: string[]; Image?: unknown; Command?: unknown; State?: unknown; Status?: unknown; Created?: unknown }
 export interface ContainerMetrics {
   cpu_percent: NullableNumber; memory_used_bytes: NullableNumber; memory_limit_bytes: NullableNumber; memory_percent: NullableNumber;
   network_rx_bytes: NullableNumber; network_tx_bytes: NullableNumber; block_read_bytes: NullableNumber; block_write_bytes: NullableNumber; pids: NullableNumber;
@@ -19,7 +19,6 @@ export interface ContainerMetrics {
 export interface ContainerRow extends ContainerMetrics {
   id: string; name: string; image: string; command: string; state: string; status: string; created_at: unknown;
   available: boolean; stats_error?: string; partial?: boolean; missing_metrics?: string[]; collected_at: string;
-  compose_project?: string | null; compose_service?: string | null;
 }
 export interface ContainerPrevious { at: number; network_rx_bytes: NullableNumber; network_tx_bytes: NullableNumber }
 export interface ContainerView extends ContainerRow {

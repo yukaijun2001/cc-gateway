@@ -10,7 +10,6 @@ x-app-environment: &app-environment
   <<: *inference-timeouts
   NODE_ENV: production
   APP_DEPLOYMENT: docker
-  COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME:-claude-gateway}
   APP_DEPLOYED_AT: ${APP_DEPLOYED_AT:-}
   LICENSE_ENFORCEMENT_ENABLED: ${LICENSE_ENFORCEMENT_ENABLED:-true}
   LICENSE_MODE: ${LICENSE_MODE:-online}

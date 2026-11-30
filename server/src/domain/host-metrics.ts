@@ -215,8 +215,6 @@ function dockerApiStatsRow(container: DockerApiContainer, stats: DockerApiStats 
     command: String(container.Command || ""),
     state: String(container.State || "unknown").toLowerCase(),
     status: String(container.Status || ""),
-    compose_project: container.Labels?.["com.docker.compose.project"] || null,
-    compose_service: container.Labels?.["com.docker.compose.service"] || null,
     created_at: container.Created ? new Date(number(container.Created) * 1000).toISOString() : null,
     available,
     partial: missing.length > 0,

@@ -257,7 +257,7 @@ export class PostgresStore {
       // history) under the global write lock. They start as append-only
       // placeholders; a mutator that reads one is re-run once with it loaded.
       const deferred = new Set(DEFERRED_HISTORY);
-      const loaded = migrateState(await readState(client, Object.keys(ENTITIES).filter(name => !deferred.has(name))), { copy: false });
+      const loaded = migrateState(await readState(client, Object.keys(ENTITIES).filter(name => !deferred.has(name))));
       for (;;) {
         const working = clone(loaded);
         const placeholders = new Map([...deferred].map(name => [name, appendOnlyHistory(name)] as const));
@@ -276,7 +276,7 @@ export class PostgresStore {
         if (failed) throw failure;
         const appended = [...placeholders].map(([name, placeholder]) => [name, placeholder.rows] as const);
         for (const [name] of appended) working[name] = [];
-        await writeStateDiff(client, loaded, migrateState(working, { copy: false }));
+        await writeStateDiff(client, loaded, migrateState(working));
         for (const [name, rows] of appended) await appendHistoryRows(client, name, rows.map(row => clone(row) as DomainRow), loaded);
         return result as T;
       }

@@ -4,12 +4,6 @@
 
 本目录把现有源码构建为容器，并提供 PostgreSQL、Redis、Kafka 兼容服务、Elasticsearch、Kibana 和监控适配器。`docker_install.sh`、`docker_uninstall.sh` 位于项目根目录，实际脚本实现集中在 `docker/scripts/`。默认启用基于账号 TLS profile 的 uTLS HTTP/1.1 上游传输，并由专用控制器按需创建每账号隔离 worker；要回退普通 curl 可显式设置 `CLAUDE_UPSTREAM_TRANSPORT=curl`，但 curl 不应用自定义 ClientHello profile。
 
-### Gateway 内存配置
-
-Gateway 默认容器内存上限为 10 GiB，Node.js 老生代堆上限为 8192 MiB，剩余内存供请求 Buffer、TLS、数据库驱动和启动进程使用。在 `docker/.env` 设置 `GATEWAY_MEMORY_LIMIT=10g` 与 `GATEWAY_NODE_HEAP_MB=8192` 后重新创建 Gateway 即可应用；仅 `docker restart` 不会更新容器配置。增加堆上限时应同步增加容器上限并预留堆外内存。这两个设置仅作用于 Gateway，不会扩大各账号 Worker 或中间件的内存限制。
-
-PostgreSQL 事务使用查询返回的新对象作为原始快照，仅为事务工作副本完整复制一次；提交时不会再为校验复制整份日志和用量历史。写锁、数据库事务、回滚与返回值隔离保持不变。
-
 ### 客户端工具兼容
 
 内置 23 工具是 Claude Code 2.1.290 的捕获模板样本，不是客户端工具数量上限。Gateway 转发本次请求实际携带的 MCP/本机工具、Schema 和延迟加载标记；不再用模板覆盖客户端注册表，也不注入客户端未注册的 `ToolSearch`。模板、TLS 配置和数据库绑定保留，用户的工具定义不写入共享模板。工具别名与 `tool_choice`、历史调用和 JSON/SSE 响应同步还原。需要重建 Gateway 镜像后生效，详见 [定位与验收记录](../docs/client-tool-registry-2026-11-10.md)。
@@ -474,8 +468,6 @@ Basic 认证填写 `kibana_username`、`kibana_password`；API key 认证填写 
 
 “宿主机监控”在容器中明确标记 `scope=container`：CPU、内存等来自容器可见内核/虚拟机，网络/TCP 来自当前命名空间，磁盘容量来自挂载文件系统；每个容器的真实资源用量来自 Docker Engine stats。macOS Colima 显示的是 Linux VM，不是 macOS 物理宿主；未提供宿主 exporter 时不能声称采到了云主机全部硬件指标。系统不支持的值应显示缺失，不等于 0 用量。
 
-TLS Sidecar 的健康检查和指纹查询只读取 `tls_profiles`，不加载请求日志、账号凭据或其他业务表，避免历史数据增长导致轻量容器内存耗尽。部署验收按 `COMPOSE_PROJECT_NAME` 检查本项目容器，监控页面仍保留完整宿主容器清单；指标遇到启动或重启瞬间的空采样时，最多采集三次，每次间隔 1.25 秒，超过监控缓存有效期。持续缺失或本项目常驻服务处于退出、重启状态时仍然失败，并显示具体服务与故障类别。
-
 ## 9. TLS 与 Claude 上游能力边界
 
 镜像内置 **claude-code 2.1.290** CC 模板及指定 TLS YAML。新库安装默认 profile；TLS Sidecar 从同一 PostgreSQL 读取 profile。Compose 默认 `CLAUDE_UPSTREAM_TRANSPORT=utls`，网关按账号绑定的 CC 模板 profile（未绑定时按默认 profile）构建真实 TLS ClientHello；`curl` 仅是可选普通 TLS 传输，不会应用该 profile。uTLS 当前限 HTTPS + HTTP/1.1；不支持的 ALPN/扩展会明确失败。
@@ -546,7 +538,6 @@ dc exec -T gateway node /app/docker-entrypoint.mjs node /app/docker-verify-deplo
 | Elasticsearch 提示 `vm.max_map_count` 过低 | 按 ES 启动日志要求调整服务器内核设置；常见最低值为 262144，修改前检查现有值，Colima 需在 VM 内调整 |
 | 日志页面空 | 发起实际 HTTP 请求后检查 indexer health、checkpoint、ES 文档及 Kibana 时间范围；无数据时不应生成伪造日志 |
 | Docker 指标不可用 | 宿主 `/var/run/docker.sock` 是否存在且代理可访问；rootless/custom socket 需修改对应挂载；macOS需检查 VM socket |
-| `Running container metrics could not be collected` | 查看错误中的服务名、`dc ps -a`、`docker inspect` 的 `RestartCount`/`State.OOMKilled` 及 Docker `oom` 事件；TLS Sidecar 应使用只读 TLS 配置表的新版源码，不能靠跳过验收掩盖持续重启 |
 | 改密后安装验收失败 | 默认凭据测试按设计失败；使用现有账号补验收或显式 `--skip-verify`，不要重置数据库 |
 | 控制台 HTTP 不可达 | 检查安装输出的实际端口、`PUBLIC_BASE_URL`/`HTTP_PORT`、Docker 已发布端口、云安全组/服务器防火墙及 nginx 日志；内部readyz不能代替公网验证 |
 
