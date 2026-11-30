@@ -8,7 +8,7 @@ PostgreSQL 事务同时保留全部业务记录的原始快照和工作副本。
 
 ## 修复
 
-- Gateway 默认容器限制改为 3 GiB，使用 `NODE_OPTIONS=--max-old-space-size=2048` 明确设置 Node 老生代堆上限，保留堆外 Buffer 等资源空间。
+- Gateway 容器限制先提升到 3 GiB 并设置 Node 老生代堆 2048 MiB，随后在后续提交中进一步提升到 10 GiB / 8192 MiB，保留堆外 Buffer 等资源空间。
 - 配置项为 `GATEWAY_MEMORY_LIMIT` 和 `GATEWAY_NODE_HEAP_MB`；旧 `.env` 缺失时使用新默认值，部署包装脚本按持久化配置读取。
 - 配置仅作用于 Gateway，不传给 TLS Sidecar、runtime controller 或按需账号 Worker。
 - `migrateState` 默认仍复制调用方对象。PostgreSQL 事务对自己独占的原始查询结果和工作副本选择原地校验，每次事务仅完整复制一次工作副本；写锁、回滚和返回值隔离不变。
@@ -20,6 +20,6 @@ PostgreSQL 事务同时保留全部业务记录的原始快照和工作副本。
 - 10,000 条历史记录下验证修改提交、回滚、返回值隔离和记录数量。
 - 真实 PostgreSQL 六角色 HTTP 生命周期、非流式/流式请求计费、跨实例会话/并发、写队列连接隔离均通过。
 - schema 默认迁移、JSON 存储、权限与部署监控专项回归通过。
-- Compose 展开确认 Gateway 的 3 GiB 限制和 2048 MiB 老生代设置，其余服务不继承该 Node 设置。
+- Compose 展开确认 Gateway 的容器限制与老生代设置生效，其余服务不继承该 Node 设置。
 
 完整 Docker 重新构建并重新创建 Gateway 后配置与事务优化才同时生效。进程启动后的实际 `heap_size_limit` 会略大于老生代配置值，因为还包含其他 V8 堆空间。需要结合重启次数、内存曲线和真实请求观察持续稳定性，不能仅凭健康检查判定整个推理链路通过。

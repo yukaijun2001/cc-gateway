@@ -7,7 +7,7 @@ import type { ExtendedContext } from '../routes/extended-api-contracts.js';
 import type { AuthSetting, AuthMethodsStore } from '../domain/auth-methods.js';
 import type { DefaultPricingStore } from '../domain/default-model-pricing.js';
 import type { ProxyStore } from '../domain/proxy-management-contracts.js';
-import { LICENSE_SETTING_KEY, LICENSE_INSTANCE_SETTING_KEY, publicLicenseSetting, checkLicenseAccess, checkLicenseCapacity, assertLicenseCapacityInState, licenseEnforcementEnabled } from '../domain/license-service.js';
+import { LICENSE_SETTING_KEY, LICENSE_INSTANCE_SETTING_KEY, publicLicenseSetting, checkLicenseAccess, checkLicenseCapacity, assertLicenseCapacityInState, licenseEnforcementEnabled, startLicenseAutoRenewal } from '../domain/license-service.js';
 import { LICENSE_CONFIGURATION_KEY } from '../domain/license-config.js';
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -1021,7 +1021,12 @@ onboardingWorker = startOnboardingWorker({
   env: process.env,
   log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", ...entry })),
 });
+const licenseAutoRenewal = startLicenseAutoRenewal(store, {
+  env: process.env,
+  log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })),
+});
 async function close() {
+  licenseAutoRenewal.stop();
   await requestLogRetention.stop();
   closeAccountReportEvents(store);
   await store.stopAccountReportSnapshots?.();
