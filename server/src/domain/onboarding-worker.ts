@@ -56,7 +56,8 @@ async function conditionSatisfied(store: WorkerStore, task: WorkerRecord, pendin
   // to the currently available pool or reuse stale captured stats.rpm values.
   let rpm = 0;
   if (task.min_rpm !== null && task.min_rpm !== undefined && task.min_rpm !== "") {
-    const rows = await consoleUsageRows(store);
+    // Only the last minute counts towards RPM.
+    const rows = await consoleUsageRows(store, { since: new Date(nowMs - 60_000).toISOString() });
     rpm = rows.reduce((count, row) => {
       const at = Date.parse((row.created_at || "") as string);
       return count + (at > nowMs - 60_000 && at <= nowMs ? Math.max(0, asNumber(row.request_count ?? 1) ?? 0) : 0);

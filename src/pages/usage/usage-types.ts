@@ -1,7 +1,7 @@
 import type {ComponentType} from 'react';
 import type {SupplierOption} from '../../components/supplier-options.ts';
 import type {LogCursor,RequestLog} from '../request-log-types.ts';
-export type UsageWindow = '24h' | '7d' | '30d' | 'all';
+export type UsageWindow = 'today' | '24h' | '7d' | '30d' | 'all';
 export type UsageMetric = 'count' | 'tokens';
 export interface UsageRange {since: Date;until: Date;granularity: 'hour' | 'day'}
 export interface UsageClient {id: string;name: string}

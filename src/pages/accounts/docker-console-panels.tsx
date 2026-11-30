@@ -1,6 +1,6 @@
 import * as p from 'react';
 import { Fragment } from 'react';
-import { Terminal as yZ } from '@xterm/xterm';
+import type { Terminal as yZ } from '@xterm/xterm';
 import { PreservedFit as hY } from '../../terminal/fit.ts';
 import { ConsoleBadge } from '../../components/console-controls.tsx';
 import { ConsoleButton } from '../../components/console-buttons.tsx';
@@ -468,6 +468,9 @@ function ConsoleLogsPanel({
                     return <button type={"button"} onClick={() => r.select(u)} className={`w-full text-left px-2 py-1.5 flex items-center gap-2 text-[12.5px] border-b border-[var(--rule)] transition-colors ${d?"bg-[var(--surface-2)]":"hover:bg-[var(--mute-bg)]"}`} key={u}>{<span className={"text-[var(--ink-3)] tabular-nums shrink-0"}>{logTimeLabel(o.time)}</span>}{<LogRowSummary mode={r.mode} row={o} />}</button>
                 })}{r.loadingMore && <div className={"p-2 text-[12.5px] text-[var(--ink-3)]"}>{"载入更多…"}</div>}{r.exhausted && r.items.length > 0 && <div className={"p-2 text-[12px] text-[var(--ink-3)] text-center"}>{"— 到底了 —"}</div>}</div>}{<div className={"min-h-0 overflow-auto rounded border border-[var(--rule)] p-2"}>{r.selectedId === null && <div className={"text-[12.5px] text-[var(--ink-3)]"}>{"选一条看详情"}</div>}{r.loadingDetail && <DataPanelSkeleton label="正在加载容器日志详情" rows={4} columns={1} formFields={2} />}{!r.loadingDetail && r.detail && a.map(([o, u]) => <LogField accountId={e} session={t} name={o} value={u} key={`${r.selectedId}:${o}`} />)}</div>}</div>}</div>
 }
+// xterm (~320KB) is only needed once a Docker terminal opens; load it on demand.
+let xtermModule: Promise<typeof import('@xterm/xterm')> | null = null;
+const loadXterm = () => xtermModule ??= import('@xterm/xterm');
 function TerminalPanel({
     accountId: e,
     session: t,
@@ -480,14 +483,23 @@ function TerminalPanel({
         [u, d] = p.useState("connecting"),
         [h, m] = p.useState<string|null>(null),
         [x, g] = p.useState(0),
+        [Xterm, setXterm] = p.useState<typeof yZ | null>(null),
         B = p.useCallback(() => {
             m(null), g(_ => _ + 1)
         }, []);
+    p.useEffect(() => {
+        let alive = true;
+        loadXterm().then(module => { if (alive) setXterm(() => module.Terminal); }, (error: unknown) => {
+            xtermModule = null;
+            if (alive) { d("error"); m(error instanceof Error ? error.message : "终端组件加载失败"); }
+        });
+        return () => { alive = false; };
+    }, [x]);
     return p.useEffect(() => {
         const _ = s.current;
-        if (!_) return;
+        if (!_ || !Xterm) return;
         d('connecting'); m(null);
-        const b = new yZ({
+        const b = new Xterm({
                 convertEol: !1,
                 cursorBlink: r === "pty",
                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -581,7 +593,7 @@ function TerminalPanel({
             } catch {}
             o.current = null, b.dispose(), i.current = null, a.current = null
         }
-    }, [e, t, r, x]), <div className={"flex flex-col gap-2 flex-1 min-h-0"}>{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"w-[6px] h-[6px] rounded-full shrink-0"} style={{
+    }, [e, t, r, x, Xterm]), <div className={"flex flex-col gap-2 flex-1 min-h-0"}>{<div className={"flex items-center gap-2 shrink-0"}>{<span className={"w-[6px] h-[6px] rounded-full shrink-0"} style={{
                     background: u === "open" ? "var(--ok)" : u === "connecting" ? "var(--warn)" : "var(--err)"
                 }} />}{<span className={"text-[12px] text-[var(--ink-3)]"}>{CONNECTION_LABELS[u]}</span>}{u !== "open" && <button type={"button"} onClick={B} className={"text-[12px] px-2 py-[2px] rounded border border-[var(--rule)] text-[var(--ink-2)] hover:bg-[var(--mute-bg)]"}>{"重连"}</button>}</div>}{h && <div className={"text-[12.5px] text-[var(--err)] leading-relaxed shrink-0"}>{h}</div>}{<div className={"relative flex-1 min-h-0 rounded border border-[var(--rule)] overflow-hidden bg-[#0b0d10]"}>{<div ref={s} className={"absolute inset-0"} />}{u === "connecting" && <SkeletonRegion label="正在连接容器终端" className="absolute inset-0 pointer-events-none space-y-3 bg-[#0b0d10] p-4"><SkeletonText width="45%" /><Skeleton className="h-3 w-2/3 cg-skeleton-inset" /><Skeleton className="h-3 w-1/2 cg-skeleton-inset" /></SkeletonRegion>}</div>}</div>
 }

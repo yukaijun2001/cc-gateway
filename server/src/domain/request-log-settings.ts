@@ -12,6 +12,20 @@ export const DEFAULT_REQUEST_LOG_CATEGORIES = Object.freeze({
 export const REQUEST_LOG_DETAIL_MODES = ['basic', 'always', 'errors_only', 'errors_only_no_success', 'full'] as const;
 export type RequestDetailMode = typeof REQUEST_LOG_DETAIL_MODES[number];
 export const DEFAULT_REQUEST_LOG_DETAIL_MODE: RequestDetailMode = 'always';
+export const REQUEST_LOG_RETENTION_KEY = 'request_log_retention_days';
+export const DEFAULT_REQUEST_LOG_RETENTION_DAYS = 5;
+export const MAX_REQUEST_LOG_RETENTION_DAYS = 3650;
+
+export function parseRequestLogRetentionDays(value: unknown): number | null {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value.trim()))) return null;
+  const days = Number(value);
+  return Number.isInteger(days) && days >= 0 && days <= MAX_REQUEST_LOG_RETENTION_DAYS ? days : null;
+}
+
+export function readRequestLogRetentionDays(settings: readonly Record<string, unknown>[]): number {
+  const saved = settings.find(row => row?.key === REQUEST_LOG_RETENTION_KEY && !row.deleted_at);
+  return saved ? parseRequestLogRetentionDays(saved.value) ?? 0 : DEFAULT_REQUEST_LOG_RETENTION_DAYS;
+}
 
 export function isRequestDetailMode(value: unknown): value is RequestDetailMode {
   return typeof value === 'string' && (REQUEST_LOG_DETAIL_MODES as readonly string[]).includes(value);

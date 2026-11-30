@@ -1,5 +1,6 @@
 import * as p from 'react';
 import * as n from 'react/jsx-runtime';
+import { createPortal } from 'react-dom';
 import type { ChangeEvent, ReactNode } from 'react';
 import { userResources } from '../api/resources.ts';
 import { plansResources } from '../api/extended-resources.ts';
@@ -608,7 +609,7 @@ return function UserEditor({
                     })
                 })]
             })]
-        }), O && n.jsxs("div", {
+        }), O && createPortal(n.jsxs("div", {
             className: "fixed inset-0 z-[60] flex items-center justify-center",
             children: [n.jsx("div", {
                 className: "absolute inset-0 bg-[var(--scrim)] backdrop-blur-[1px]",
@@ -668,7 +669,7 @@ return function UserEditor({
                     })]
                 })]
             })]
-        })]
+        }), document.body)]
     })
 };
 }

@@ -12,6 +12,9 @@ export interface DashboardFreshness { report_generated_at?: string | null; repor
 export interface DashboardReport extends DashboardFreshness {
   window: string;
   bucket: string;
+  since?: string;
+  until?: string;
+  trend?: { bucket: string; success: number; blocked: number; total: number }[];
   wallet: Wallet;
   kpis: { requestCount: number; successRate: number; blockedCount: number; tokenCount: number };
   modelTrend: ModelTrendPoint[];

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { buildStackedTrend } from './usage-trend.ts';
 import type { DashboardFreshness, ModelTrendPoint } from './overview-types.ts';
 export const dashboardWindows: Record<string, string> = { '24h': '近 24 小时', '7d': '近 7 天', '30d': '近 30 天' };
 export const dashboardColors = ['var(--chart-model)', 'var(--chart-blue)', 'var(--chart-green)', 'var(--chart-amber)', 'var(--chart-purple)', 'var(--chart-red)'];
@@ -13,19 +14,8 @@ export function formatDashboardNumber(value: number) {
   const absolute = Math.abs(value);
   return absolute >= 1e6 ? `${(value / 1e6).toFixed(1).replace(/\.0$/, '')}M` : absolute >= 1e3 ? `${(value / 1e3).toFixed(1).replace(/\.0$/, '')}k` : String(Math.round(value));
 }
-export function buildModelTrend(rows: ModelTrendPoint[], kind: string) {
-  const buckets = new Set<string>(), models = new Set<string>();
-  for (const row of rows) { buckets.add(row.bucket); models.add(row.model); }
-  const xAxis = [...buckets].sort(), totals = new Map<string, number>();
-  for (const row of rows) {
-    const value = kind === 'count' ? row.count : row.tokens;
-    totals.set(row.model, (totals.get(row.model) ?? 0) + value);
-  }
-  const topModels = [...models].sort((left, right) => (totals.get(right) ?? 0) - (totals.get(left) ?? 0)).slice(0, 6);
-  const key = (bucket: string, model: string) => `${bucket}\0${model}`, values = new Map<string, number>();
-  for (const row of rows) values.set(key(row.bucket, row.model), (values.get(key(row.bucket, row.model)) ?? 0) + (kind === 'count' ? row.count : row.tokens));
-  const series = topModels.map((model, index) => ({ label: model, color: dashboardColor(index), points: xAxis.map(bucket => values.get(key(bucket, model)) ?? 0) }));
-  return { xAxis, series };
+export function buildModelTrend(rows: ModelTrendPoint[], kind: string, axis: string[] = []) {
+  return buildStackedTrend(rows.map(row => ({ bucket: row.bucket, model: row.model, value: kind === 'count' ? row.count : row.tokens })), axis);
 }
 export interface RankedUsageItem { label: string; value: number }
 export interface RankedUsageListProps { items: RankedUsageItem[]; emptyLabel?: ReactNode; formatValue?(value: number): ReactNode }

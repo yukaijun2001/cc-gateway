@@ -1,4 +1,6 @@
 import { isPlatformAdministrator, isVendor } from '../../permissions/console-access.ts';
+import { accountPageSize } from './account-list-query.ts';
+export { accountPageSize };
 import type { AccountActor, AccountRow, AccountSort, AccountFilter, AccountVendor, AccountPolicy, AccountSubscription, AccountUtilization } from './account-types.ts';
 
 export function accountCapabilities(e: AccountActor) {
@@ -276,8 +278,7 @@ export function normalizeAccountPolicy(e: Record<string, unknown>) {
     }
 }
 
-export const accountPageSize = 20,
-    accountPageSizes = [20, 50, 100],
+export const accountPageSizes = [20, 50, 100],
     unselectedAccountOwner = "__unselected__",
     platformAccountOwner = "__platform__",
     accountRecoveryOptions = [{

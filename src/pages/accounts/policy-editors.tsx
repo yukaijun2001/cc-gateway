@@ -111,6 +111,18 @@ function AccountRequestOptionsEditor({
                 [b]: y
             }
         }),
+        cgVal = {
+            ...contextGuardFallback,
+            ...(r.contextGuard ?? {})
+        },
+        cg = (b: "enabled" | "limitTokens" | "targetTokens", y: boolean | number) => s({
+            ...r,
+            contextGuard: {
+                ...cgVal,
+                mode: "auto",
+                [b]: y
+            }
+        }),
         g = JSON.stringify(r.override.extraHeaders, null, 2),
         B = Object.keys(r.override.extraHeaders).find(b => accountProtectedHeaders.includes(b.toLowerCase())),
         _ = B ? `禁止覆盖敏感头:${B}` : null;
@@ -137,7 +149,7 @@ function AccountRequestOptionsEditor({
                     events: {
                         emitTengu: b
                     }
-                })} authKind={e} fieldId={"events.emitTengu"} disabled={e === "api_key"} reason={e === "api_key" ? "(ApiKey 无 OAuth Bearer,event_logging 只接 OAuth)" : void 0} />}</section>}{<section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"号池 / 故障处理"}</div>}{<div className={"grid grid-cols-1 gap-2 sm:grid-cols-2"}>{<AccountOptionToggle label={"心跳快捷响应"} checked={r.pool.heartbeatShortcut !== !1} onChange={b => m("heartbeatShortcut", b)} authKind={e} fieldId={"pool.heartbeatShortcut"} />}{<AccountOptionToggle label={"无视账号报错（不进入冷却）"} checked={r.pool.ignoreAccountErrorCooldown === !0} onChange={b => m("ignoreAccountErrorCooldown", b)} authKind={e} fieldId={"pool.ignoreAccountErrorCooldown"} />}</div>}{<div className={"pt-1 text-[12.5px] text-[var(--ink-3)]"}>{"心跳开启时，符合探针规则的请求由网关本地响应；关闭后走真实上游。报错策略仅禁止累计账号错误和写入冷却，永久认证错误仍会禁用账号。"}</div>}</section>}{!i && <section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"计费 / 响应"}</div>}{<div className={"grid grid-cols-1 gap-2 sm:grid-cols-2"}>{<AccountOptionToggle label={"账号切换缓存补偿"} checked={r.billing.accountSwitchCacheCredit} onChange={b => h("accountSwitchCacheCredit", b)} authKind={e} fieldId={"billing.accountSwitchCacheCredit"} />}</div>}{<div className={"grid grid-cols-1 md:grid-cols-3 gap-3 pt-2"}>{<FieldLabel label={"触发阈值(cache creation tokens)"}>{<ConsoleInput type={"number"} min={0} step={1e3} value={r.billing.minCacheCreationTokens} onChange={b => h("minCacheCreationTokens", Math.max(0, Number(b.target.value) || 0))} />}</FieldLabel>}{<FieldLabel label={"单次上限(tokens,空=不限)"}>{<ConsoleInput type={"number"} min={0} step={1e3} value={r.billing.maxCreditTokens ?? ""} onChange={b => {
+                })} authKind={e} fieldId={"events.emitTengu"} disabled={e === "api_key"} reason={e === "api_key" ? "(ApiKey 无 OAuth Bearer,event_logging 只接 OAuth)" : void 0} />}</section>}{<section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"号池 / 故障处理"}</div>}{<div className={"grid grid-cols-1 gap-2 sm:grid-cols-2"}>{<AccountOptionToggle label={"心跳快捷响应"} checked={r.pool.heartbeatShortcut !== !1} onChange={b => m("heartbeatShortcut", b)} authKind={e} fieldId={"pool.heartbeatShortcut"} />}{<AccountOptionToggle label={"无视账号报错（不进入冷却）"} checked={r.pool.ignoreAccountErrorCooldown === !0} onChange={b => m("ignoreAccountErrorCooldown", b)} authKind={e} fieldId={"pool.ignoreAccountErrorCooldown"} />}</div>}{<div className={"pt-1 text-[12.5px] text-[var(--ink-3)]"}>{"心跳开启时，符合探针规则的请求由网关本地响应；关闭后走真实上游。报错策略仅禁止累计账号错误和写入冷却，永久认证错误仍会禁用账号。"}</div>}</section>}{!i && <section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"长上下文保护"}</div>}{<div className={"grid grid-cols-1 gap-2 sm:grid-cols-2"}>{<AccountOptionToggle label={"长上下文保护（Claude 4.x）"} checked={cgVal.enabled} onChange={b => cg("enabled", b)} authKind={e} fieldId={"contextGuard.enabled"} />}</div>}{<div className={"grid grid-cols-1 md:grid-cols-3 gap-3 pt-2"}>{<FieldLabel label={"降级策略（内置只读）"}>{<div className={"h-8 w-full px-2 flex items-center border border-[var(--rule)] bg-[var(--bg)] text-[13px] text-[var(--ink-2)] rounded select-none"} aria-readonly={"true"}>{"先拒 2 次再截断（内置）"}</div>}</FieldLabel>}{<FieldLabel label={"上限 (tokens)"}>{<ConsoleInput type={"number"} min={1e4} max={1e6} step={1e4} value={cgVal.limitTokens} disabled={!cgVal.enabled} onChange={b => cg("limitTokens", Math.min(1e6, Math.max(1e4, Math.round(Number(b.target.value) || 2e5))))} />}</FieldLabel>}{<FieldLabel label={"截断目标 (tokens)"}>{<ConsoleInput type={"number"} min={1e4} max={1e6} step={1e4} value={cgVal.targetTokens} disabled={!cgVal.enabled} onChange={b => cg("targetTokens", Math.min(1e6, Math.max(1e4, Math.round(Number(b.target.value) || 16e4))))} />}</FieldLabel>}</div>}{<div className={"pt-1 text-[12.5px] text-[var(--ink-3)]"}>{"仅作用于 Claude 4.x 模型的 /v1/messages。网关内置自动降级：同一会话连续超限时，前 2 次经上游 count_tokens 核实后返回官方格式 400（prompt is too long: N tokens > M maximum），触发客户端主动压缩；若第 3 次仍超限，自动按 50k 分档确定性裁剪至目标值以内（响应头带 x-gateway-context-truncated），直至会话恢复到上限以内后计数清零。若仅 system + tools 已超限则返回官方 400。"}</div>}</section>}{!i && <section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"计费 / 响应"}</div>}{<div className={"grid grid-cols-1 gap-2 sm:grid-cols-2"}>{<AccountOptionToggle label={"账号切换缓存补偿"} checked={r.billing.accountSwitchCacheCredit} onChange={b => h("accountSwitchCacheCredit", b)} authKind={e} fieldId={"billing.accountSwitchCacheCredit"} />}</div>}{<div className={"grid grid-cols-1 md:grid-cols-3 gap-3 pt-2"}>{<FieldLabel label={"触发阈值(cache creation tokens)"}>{<ConsoleInput type={"number"} min={0} step={1e3} value={r.billing.minCacheCreationTokens} onChange={b => h("minCacheCreationTokens", Math.max(0, Number(b.target.value) || 0))} />}</FieldLabel>}{<FieldLabel label={"单次上限(tokens,空=不限)"}>{<ConsoleInput type={"number"} min={0} step={1e3} value={r.billing.maxCreditTokens ?? ""} onChange={b => {
                             const y = b.target.value.trim();
                             h("maxCreditTokens", y === "" ? null : Math.max(0, Number(y) || 0))
                         }} />}</FieldLabel>}{<FieldLabel label={"补偿次数(切号后)"}>{<ConsoleInput type={"number"} min={1} step={1} value={r.billing.maxCreditsPerSwitch ?? 1} onChange={b => h("maxCreditsPerSwitch", Math.max(1, Math.floor(Number(b.target.value) || 1)))} />}</FieldLabel>}</div>}</section>}{!i && <section>{<div className={"text-[12px] text-[var(--ink-3)] pb-2"}>{"高级"}</div>}{<AccountOptionToggle label={"走 CC canonical 改写 (Anthropic /v1/messages)"} checked={r.canonicalCcMessages} onChange={b => s({
@@ -226,6 +238,7 @@ function normalizeDockerSessionLimit(e: unknown) {
 function normalizeAccountBetaFlags(e: string) {
     return [...new Set(e.split(/[\n,]/).map(t => t.trim()).filter(t => t.length <= 128 && Q4.test(t)))].slice(0, 64)
 }
+const contextGuardFallback = { enabled: true, mode: "auto" as const, limitTokens: 200_000, targetTokens: 160_000 };
 const accountProtectedHeaders = ["authorization", "x-api-key", "host", "cookie", "content-length", "connection"];
 const accountOptionWarnings: Record<string, string> = {
     "validate.body": "关闭后,thinking signature 异常请求会直接出站,可能触发反作弊",
@@ -252,6 +265,7 @@ const accountOptionWarnings: Record<string, string> = {
     "pool.ignoreAccountErrorCooldown": "开启后,上游 429/5xx、网络错误和 token 刷新的临时失败不会让该账号进入冷却,可能导致新请求持续命中故障账号。无效凭证、refresh token 失效、组织封禁等永久错误仍会禁用账号。",
     "billing.accountSwitchCacheCredit": '账号切换缓存补偿:同一 client/session 切到本账号后的前 N 次响应,把 cache_creation 等量转为 cache_read。客户端扣费会降低,差额在账号侧边栏"缓存补偿损失"单独展示;不降低上下文 token 总量。',
     "override.userAgent": "模板（默认）保留所选模板 UA；透传使用调用方实际 UA（缺失不补模板）；覆盖使用填写值；不发送清空 UA 标识。UA 不是身份认证，本地不会仅凭版本号拒绝请求。",
+    "contextGuard.enabled": "订阅账号没有 Usage credits 时，Claude 4.x 输入超过 200k 会被上游 429 拒绝。网关内置「先拒 2 次再截断」自动降级（只读，无需手动切换）：同一会话前 2 次超限先返回官方 400，触发支持压缩的客户端自动压缩；若第 3 次仍超限则自动转为按 50k 分档确定性截断。另外，上游若返回「long context 需要 Usage credits」的 429，网关也会统一转为 400 prompt is too long，不冷却也不切号。",
     canonicalCcMessages: "控制是否使用绑定 CC 模板的请求兼容处理；调用方非空 system 始终优先，UA 按独立配置处理。真实 OAuth 兼容性需结合上游结果验证。"
 };
 return {AccountPolicyEditor,AccountRequestOptionsEditor,AccountNumberInput,AccountOptionToggle,AccountOptionWarning,AccountBetaFlagsInput,AccountHeaderOverride,normalizeDockerSessionLimit,normalizeAccountBetaFlags,accountProtectedHeaders,accountOptionWarnings};

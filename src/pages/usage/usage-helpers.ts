@@ -1,5 +1,8 @@
 import type {UsageWindow,UsageMetric,UsageRange,UsageLogQuery,UsagePricing,UsageLog} from './usage-types.ts';
 export const SK: {value: UsageWindow;label: string}[] = [{
+        value: "today",
+        label: "今天"
+    }, {
         value: "24h",
         label: "24 小时"
     }, {
@@ -46,7 +49,11 @@ export function Jp(e = new Date) {
 }
 export function Dk(e: UsageWindow, t = new Date): UsageRange {
     const r = t;
-    return e === "all" ? {
+    return e === "today" ? {
+        since: new Date(Math.floor((r.getTime() + cf) / 864e5) * 864e5 - cf),
+        until: r,
+        granularity: "hour"
+    } : e === "all" ? {
         since: new Date(0),
         until: r,
         granularity: "day"
@@ -69,6 +76,7 @@ export function y4(e: UsageWindow, t = new Date) {
         start: "",
         end: ""
     };
+    if (e === "today") return Jp(t);
     const r = Dk(e, t);
     return {
         start: zB(r.since),
@@ -221,4 +229,28 @@ export function RK(e: UsageLog) {
         text: "—",
         tone: "mute"
     }
+}
+
+/** Effective [since, until] in ms for the stats query (mirrors C4's precedence). */
+export function usageAxisRange(e: UsageRange, t: string, r: string): [number, number] {
+    const s = t ? vf(t) : "", i = r ? vf(r) : "";
+    if (s && i) {
+        const a = Date.parse(s), o = Date.parse(i);
+        return a <= o ? [a, o] : [o, a]
+    }
+    if (s) return [Date.parse(s), Date.parse(s)];
+    if (i) return [e.since.getTime(), Date.parse(i)];
+    return [e.since.getTime(), e.until.getTime()]
+}
+/** Every bucket label (same alignment as /me/usage: +08:00 days, whole hours) so empty slots render as zero. */
+export function usageBucketAxis(e: number, t: number, r: "hour" | "day", s = 400): string[] {
+    const i = r === "hour" ? 36e5 : 864e5, a = r === "hour" ? 0 : cf, o = (n: number) => Math.floor((n + a) / i) * i - a, u: string[] = [];
+    if (!Number.isFinite(e) || !Number.isFinite(t) || e <= 0 || t < e) return u;
+    if ((o(t) - o(e)) / i + 1 > s) return u;
+    for (let n = o(e); n <= t; n += i) u.push(new Date(n).toISOString());
+    return u
+}
+export function formatUsageRange(e: number, t: number) {
+    const r = (n: number) => zB(new Date(n)).slice(5, 16).replace("T", " ");
+    return `${r(e)} – ${r(t)}`
 }

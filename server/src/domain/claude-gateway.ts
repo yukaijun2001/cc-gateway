@@ -30,6 +30,13 @@ import { isPublicClaudeModel, publicClaudeModels } from "./public-models.js";
 import { fetchWithTimeouts, inferenceAbort, inferenceFailure, upstreamError, upstreamTimeouts, type UpstreamTimeouts } from './upstream-timeouts.js';
 import { acquireGatewaySession, gatewaySessionCapacity, liveGatewayLeases, prepareGatewaySessions, releaseGatewaySession } from './gateway-sessions.js';
 import { ClaudeModelDiscovery, accountMatchesModelClient, classifyModelResult, modelCapabilityState, modelDiscoveryReserved } from './model-discovery.js';
+import { AUTO_REJECT_BEFORE_TRUNCATE, ContextRejectTracker, contextGuardApplies, conversationGuardKey, countTokensBody, estimateTokens, fixedTokens, isLongContextCreditsError, promptTooLongMessage, quickEstimateTokens, truncateContext, type ContextGuardMode, type TruncationSteps } from './context-guard.js';
+
+type ContextGuardOutcome =
+  | { kind: 'pass' }
+  | { kind: 'reject'; tokens: number; limit: number; exact: boolean; mode: ContextGuardMode; rejectCount?: number }
+  | { kind: 'truncated'; payload: GatewayRecord; original: number; truncated: number; steps: TruncationSteps; exact: boolean; mode: ContextGuardMode; afterRejects?: number };
+const LONG_CONTEXT_CREDITS_CLIENT_MESSAGE = 'prompt is too long: input exceeds 200000 maximum tokens (usage credits are required for long context requests)';
 
 /**
  * Claude Messages API gateway.  The gateway intentionally knows one upstream
@@ -316,6 +323,7 @@ export class ClaudeGateway {
   anthropicVersion: string; maxRetries: number; requestTimeoutMs: number; accountMaxConcurrency: number; oauthBeta: string;
   timeouts: UpstreamTimeouts;
   models: ClaudeModelDiscovery;
+  contextRejects: ContextRejectTracker = new ContextRejectTracker();
   constructor({ store, backend = null, fetchImpl = globalThis.fetch, runtimeFetchImpl = globalThis.fetch, licenseAccess = null, env = process.env }: GatewayOptions = {}) {
     if (!store) throw new TypeError("ClaudeGateway requires a store");
     this.store = store as GatewayStore;
@@ -740,6 +748,74 @@ export class ClaudeGateway {
     return rewriteClaudeRequest({ payload, account, template, inboundHeaders, options, countTokens });
   }
 
+  /** Exact input size of an outbound body via upstream count_tokens on the
+   * selected account, or null when the count is unavailable. */
+  async countInputTokens(account: GatewayRow, payload: GatewayRecord, headers: Record<string, string>, signal: AbortSignal, timeouts: UpstreamTimeouts): Promise<number | null> {
+    const endpoint = this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens");
+    const result = await this.upstream(account, countTokensBody(payload), { signal, timeouts, endpoint, headers });
+    try {
+      if (!result.response?.ok) { await cancelResponse(result.response); return null; }
+      const value = Number(parseUpstreamBody(await result.response.text())?.input_tokens);
+      return Number.isFinite(value) && value > 0 ? value : null;
+    } catch { return null; }
+    finally { result.cleanup?.(); }
+  }
+
+  /** Long-context guard (Claude 4.x only): measures the final outbound body
+   * via upstream count_tokens. Built-in 'auto' flow: rejects the first
+   * AUTO_REJECT_BEFORE_TRUNCATE (2) consecutive oversized requests for a
+   * conversation with Anthropic's prompt-too-long 400 so clients can compact,
+   * then automatically falls back to deterministic truncation on the 3rd+
+   * oversized request. See context-guard.ts. */
+  async guardContext(account: GatewayRow, payload: GatewayRecord, headers: Record<string, string>, signal: AbortSignal, timeouts: UpstreamTimeouts, conversationKey = ''): Promise<ContextGuardOutcome> {
+    const options = normalizeAccountOptions(account?.options).contextGuard;
+    if (!options.enabled || !contextGuardApplies(payload.model)) return { kind: 'pass' };
+    const tracker = (this.contextRejects ??= new ContextRejectTracker());
+    const quick = quickEstimateTokens(payload);
+    if (quick < options.limitTokens * 0.75) {
+      if (conversationKey) tracker.clear(conversationKey);
+      return { kind: 'pass' };
+    }
+    const counted = await this.countInputTokens(account, payload, headers, signal, timeouts);
+    const priorRejects = conversationKey ? tracker.count(conversationKey) : 0;
+    if (priorRejects < AUTO_REJECT_BEFORE_TRUNCATE) {
+      // Only reject on an exact count so English/JSON payloads are never
+      // false-rejected when count_tokens is unavailable (or needs a 401 refresh);
+      // any genuinely oversized request that slips through is caught by the
+      // upstream 429 long-context fallback (which also increments the counter).
+      if (counted === null) return { kind: 'pass' };
+      if (counted <= options.limitTokens) {
+        if (conversationKey) tracker.clear(conversationKey);
+        return { kind: 'pass' };
+      }
+      const rejectCount = conversationKey ? tracker.record(conversationKey) : undefined;
+      return { kind: 'reject', tokens: counted, limit: options.limitTokens, exact: true, mode: options.mode, ...(rejectCount ? { rejectCount } : {}) };
+    }
+    const estimate = Math.max(1, estimateTokens(payload));
+    // Without an exact count, bytes/3 calibrates the structured estimate
+    // (it stays conservative for CJK text, where one character is ~3 bytes).
+    const exact = counted ?? quick;
+    if (exact <= options.limitTokens) {
+      if (conversationKey) tracker.clear(conversationKey);
+      return { kind: 'pass' };
+    }
+    let ratio = Math.min(3, Math.max(0.3, exact / estimate));
+    if (fixedTokens(payload) * ratio >= options.limitTokens) return { kind: 'reject', tokens: exact, limit: options.limitTokens, exact: counted !== null, mode: options.mode };
+    let trimmed = truncateContext(payload, { targetTokens: options.targetTokens, ratio });
+    if (!trimmed.changed) return { kind: 'reject', tokens: exact, limit: options.limitTokens, exact: counted !== null, mode: options.mode };
+    let after = counted === null ? trimmed.estimatedTokens : await this.countInputTokens(account, trimmed.payload, headers, signal, timeouts) ?? trimmed.estimatedTokens;
+    if (after > options.limitTokens) {
+      // The estimate drifted for this content: recalibrate once from the
+      // original body with a 5% margin.
+      ratio = Math.min(3, Math.max(0.3, after / Math.max(1, estimateTokens(trimmed.payload))));
+      trimmed = truncateContext(payload, { targetTokens: Math.floor(options.targetTokens * 0.95), ratio });
+      after = await this.countInputTokens(account, trimmed.payload, headers, signal, timeouts) ?? trimmed.estimatedTokens;
+      if (after > options.limitTokens) return { kind: 'reject', tokens: exact, limit: options.limitTokens, exact: counted !== null, mode: options.mode };
+    }
+    if (conversationKey) tracker.touch(conversationKey);
+    return { kind: 'truncated', payload: trimmed.payload, original: exact, truncated: after, steps: trimmed.steps, exact: counted !== null, mode: options.mode, ...(priorRejects ? { afterRejects: priorRejects } : {}) };
+  }
+
   /** The body was never parsed, so only its size is recorded. Logging it as a
    * gateway block keeps it visible in the request log without reaching an account. */
   async rejectOversizedBody(req: GatewayRequest, res: GatewayResponse, client: GatewayRow, clientIp: string, countTokens: boolean, { receivedBytes = 0, limitBytes = MESSAGES_BODY_LIMIT_BYTES }: { receivedBytes?: number; limitBytes?: number }) {
@@ -862,6 +938,7 @@ export class ClaudeGateway {
       }
     }
     const requestSession = requestSessionId(payload, req.headers);
+    const guardKey = countTokens ? '' : conversationGuardKey(String(client.id || ''), payload, req.headers);
     let selected: AccountSelection;
     try { selected = await this.selectAccount(client, null, requestSession, payload.model); }
     catch (caught) {
@@ -912,6 +989,16 @@ export class ClaudeGateway {
     let withoutThinking = false;
     // Every account that already failed this request; failover never returns to one.
     const tried = new Set<string>();
+    let guardHeaders: Record<string, string> = {};
+    let longContextRejected = false;
+    const responseHeaders = (headers: Headers) => {
+      const base = clientInferenceResponseHeaders(headers, traceId) as Record<string, string>;
+      const extra = Object.keys(guardHeaders);
+      if (!extra.length) return base;
+      // Browser callers must be able to read the truncation marker too.
+      const expose = base['access-control-expose-headers'];
+      return { ...base, ...guardHeaders, ...(expose ? { 'access-control-expose-headers': [expose, ...extra].join(', ') } : {}) };
+    };
     try {
       for (;;) {
         const sessionId = selected.sessionId || requestSession;
@@ -920,6 +1007,23 @@ export class ClaudeGateway {
         // with a fixed placeholder or a fresh ID on every request.
         outbound.headers['x-claude-code-session-id'] = sessionId;
         detailCapture.select(account, client.group_id, sessionId, outbound.mode, outbound.mode !== 'passthrough');
+        guardHeaders = {}; delete (logBase as GatewayRecord).context_truncation;
+        if (!countTokens) {
+          const guard = await this.guardContext(account, outbound.payload, outbound.headers, controller.signal, requestTimeouts, guardKey);
+          if (guard.kind === 'reject') {
+            completedLatencyMs = Date.now() - started;
+            await done();
+            const message = promptTooLongMessage(guard.tokens, guard.limit);
+            const responseBody = { type: 'error', error: { type: 'invalid_request_error', message }, block_source: 'gw', block_reason: 'context_too_long', request_id: traceId };
+            await recordRequest('message', { ...logBase, request_model: payload.model, status: 'blocked', status_code: 400, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), blocked: true, block_source: 'gw', block_reason: 'context_too_long', error_message: message, context_guard: { mode: guard.mode, tokens: guard.tokens, limit: guard.limit, exact_count: guard.exact, ...(guard.rejectCount ? { reject_count: guard.rejectCount } : {}) }, account_id: account.id, oauth_account_id: account.id }, { body: responseBody, headers: { 'x-request-id': traceId } });
+            return sendJson(res, 400, responseBody, { 'x-request-id': traceId });
+          }
+          if (guard.kind === 'truncated') {
+            outbound.payload = guard.payload;
+            guardHeaders = { 'x-gateway-context-truncated': `${guard.original}->${guard.truncated}` };
+            (logBase as GatewayRecord).context_truncation = { mode: guard.mode, original_tokens: guard.original, truncated_tokens: guard.truncated, exact_count: guard.exact, ...(guard.afterRejects ? { after_rejects: guard.afterRejects } : {}), steps: guard.steps };
+          }
+        }
         result = await this.upstream(account, outbound.payload, { signal: controller.signal, timeouts: requestTimeouts, forceRefresh: attempt > 0 && result?.response?.status === 401, endpoint: countTokens ? this.upstreamUrl.replace(/\/messages\/?$/, "/messages/count_tokens") : this.upstreamUrl, headers: outbound.headers, onDispatch: (headers, body, endpoint) => detailCapture.outbound(headers, body, endpoint) });
         if (result.response) detailCapture.response(result.response);
         const code = result.response?.status || result.status || 502;
@@ -952,7 +1056,17 @@ export class ClaudeGateway {
         }
         // A 429 without rate-limit headers rejects the request itself; other
         // accounts would reject it too, so it is neither retried nor failed over.
-        const requestRejected = code === 429 && !accountRateLimited(result.response?.headers);
+        // "Usage credits are required for long context requests" is about this
+        // request's size, not the account: no cooldown, failover or retry.
+        longContextRejected = false;
+        if (code === 429 && result.response) {
+          const response = result.response;
+          const text = await response.text(); detailCapture.body(text);
+          const body = parseUpstreamBody(text);
+          longContextRejected = isLongContextCreditsError(429, body?.error?.message || body?.message);
+          result.response = new Response(text, { status: response.status, headers: response.headers });
+        }
+        const requestRejected = code === 429 && (longContextRejected || !accountRateLimited(result.response?.headers));
         // A quota 429 records the window's reset on the account, so later
         // requests skip it until then; retrying the same account is pointless.
         const cooled = code === 429 && !requestRejected && !countTokens && result.response
@@ -1003,9 +1117,16 @@ export class ClaudeGateway {
         if (!countTokens) await this.models.observe(account, payload.model, response.status, body, { headers: response.headers }).catch(() => {});
         completedLatencyMs = Date.now() - started;
         await done();
+        if (longContextRejected && response.status === 429) {
+          if (guardKey) (this.contextRejects ??= new ContextRejectTracker()).record(guardKey);
+          await this.updateAccountMetrics(account, {}, { statusCode: 400, error: null, latencyMs: completedLatencyMs, concurrent: getActive(account) });
+          const responseBody = { type: 'error', error: { type: 'invalid_request_error', message: LONG_CONTEXT_CREDITS_CLIENT_MESSAGE }, block_source: 'gw', block_reason: 'long_context_credits_required', request_id: traceId };
+          await recordRequest(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "blocked", status_code: 400, upstream_status: 429, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), blocked: true, block_source: 'gw', block_reason: 'long_context_credits_required', error_message: message, error_diagnostics: diagnostics, upstream_error_message: diagnostics.message, retry_count: attempt, account_id: account.id, oauth_account_id: account.id }, { body: responseBody });
+          return sendJson(res, 400, responseBody, responseHeaders(response.headers));
+        }
         await this.updateAccountMetrics(account, {}, { statusCode: response.status, error: message, diagnostics, latencyMs: completedLatencyMs, concurrent: getActive(account) });
         await recordRequest(countTokens ? "derived" : "message", { ...logBase, request_model: payload.model, status: "error", status_code: response.status, latency_ms: completedLatencyMs, streaming: Boolean(payload.stream), error_message: message, error_diagnostics: diagnostics, upstream_error_message: diagnostics.message, retry_count: attempt, account_id: account.id, oauth_account_id: account.id });
-        return sendJson(res, response.status, body?.type === "error" ? body : { type: "error", error: { type: "api_error", message } }, clientInferenceResponseHeaders(response.headers, traceId));
+        return sendJson(res, response.status, body?.type === "error" ? body : { type: "error", error: { type: "api_error", message } }, responseHeaders(response.headers));
       }
       const isStream = Boolean(payload.stream);
       if (!isStream) {
@@ -1043,9 +1164,9 @@ export class ClaudeGateway {
             oauth_account_id: account.id,
           });
         }
-        return sendJson(res, response.status, restoreClaudeResponse(body, outbound.toolMapping, outbound.restoreKeys), clientInferenceResponseHeaders(response.headers, traceId));
+        return sendJson(res, response.status, restoreClaudeResponse(body, outbound.toolMapping, outbound.restoreKeys), responseHeaders(response.headers));
       }
-      res.writeHead(response.status, { ...clientInferenceResponseHeaders(response.headers, traceId), "content-type": response.headers.get("content-type") || "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
+      res.writeHead(response.status, { ...responseHeaders(response.headers), "content-type": response.headers.get("content-type") || "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", connection: "keep-alive" });
       let usage: GatewayUsage = {}; let buffered = "";
       const decoder = new TextDecoder();
       const observation = streamObservation = streamObserver(started);

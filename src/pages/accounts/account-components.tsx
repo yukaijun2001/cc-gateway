@@ -4,12 +4,13 @@ import { ConsoleButton, ConsoleCheckbox } from '../../components/console-buttons
 import { ConsoleBadge } from '../../components/console-controls.tsx';
 import { GroupBadge } from '../../components/group-badge.tsx';
 import { Skeleton, SkeletonText } from '../../components/skeleton.tsx';
+import claudeOrangeIcon from '../../assets/claude-orange.png';
 import type { AccountRecord } from './page-types.ts';
 import type { AccountCardProps, AccountMetricProps, AccountModelUsageData, AccountUsageSummaryProps } from './account-display-types.ts';
 import { accountFableUsage, accountPlanLabel, accountTypeLabel, accountBackend, accountBackendLabel, accountStatusTone, accountStatusLabel, accountHealthLabel, accountLastUsed, accountDuration, accountTimestamp, accountMoney, accountLimitBadge } from './account-helpers.ts';
 import { accountAvatarColor, accountCostRequestLabel, accountCreatedDate, accountFableAccess, accountFableWindowLabel, accountModelGeneratedAt, accountModelMoney, accountProviderArtwork, accountResetLabel, accountUsageColor, accountUsagePercent, accountWindowColors, dockerArtworkColor, dockerArtworkPath, isExpiredAccessOnly } from './account-display-helpers.ts';
 
-export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true, usageLoading = false, modelUsageLoading = false }: AccountCardProps) {
+export function AccountCard({ row, groups, groupsPending = false, onOpen, onReauthorize, selectable = false, selected = false, onSelect, modelUsage, modelUsageGeneratedAt, accountPolicyVisible = true, usageLoading = false, modelUsageLoading = false }: AccountCardProps) {
   const utilization = row.stats.claude_utilization, openai = row.provider === 'openai', openaiOauth = openai && row.auth_kind === 'oauth', codexUsage = row.stats.openai_codex_usage;
   const fable = accountFableUsage(utilization);
   const memberships = (Array.isArray(row.group_ids) && row.group_ids.length > 0 ? row.group_ids : row.group_id ? [row.group_id] : []).map(id => {
@@ -20,7 +21,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
   const backend = accountBackend(row.inference_backend), docker = backend === 'docker';
   return <div className="relative">
     {selectable && <div className="absolute left-3 top-3 z-10" onClick={event => event.stopPropagation()}><ConsoleCheckbox checked={selected} onChange={event => onSelect?.(event.target.checked)} aria-label={`选择 ${row.name}`} /></div>}
-    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${onReauthorize ? 'pb-14' : ''} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm transition-all ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--rule)]'}`}>
+    <button onClick={onOpen} className={`relative h-full w-full text-left border bg-[var(--surface)] rounded-lg p-3 ${onReauthorize ? 'pb-14' : ''} flex flex-col gap-3 hover:border-[var(--ink-3)] hover:shadow-sm cg-t-card ${selected ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-[var(--rule)]'}`}>
       <div className="absolute right-3 top-3 flex items-center gap-1.5">{docker && <DockerLogo />}<ProviderLogo provider={row.provider} /></div>
       <div className={`flex items-start gap-2 min-w-0 ${docker ? 'pr-16' : 'pr-8'} ${selectable ? 'pl-7' : ''}`}>
         <AccountAvatar name={row.name} type={row.account_type} />
@@ -41,7 +42,7 @@ export function AccountCard({ row, groups, onOpen, onReauthorize, selectable = f
           {row.proxy_block_reason && <div className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.proxy_block_reason}</div>}
           {!row.stats.cooldown && !row.proxy_block_reason && row.last_error && !(row.outbound_proxy_id && row.last_error.startsWith('Bound outbound proxy')) && <div title={row.last_error} className="text-[12px] text-[var(--err)] truncate mt-0.5">{row.last_error}</div>}
           {row.status === 'disabled' && row.disabled_at && <div className="text-[12px] text-[var(--ink-3)] truncate mt-0.5">{'停用于 '}{accountTimestamp(row.disabled_at)}</div>}
-          {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} />)}</div>}
+          {memberships.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{memberships.map((group, index) => <GroupBadge key={index} id={group.id} name={group.name} color={group.color} pending={groupsPending} />)}</div>}
         </div>
       </div>
       {openaiOauth ? <div className="grid grid-cols-2 gap-x-3 gap-y-2" title={codexUsage ? [`5h: ${accountResetLabel(codexUsage.five_hour?.resets_at) || '重置时间未知'}`, `7d: ${accountResetLabel(codexUsage.seven_day?.resets_at) || '重置时间未知'}`].join('\n') : '暂无 OpenAI 用量数据'}>
@@ -105,8 +106,9 @@ export function AccountAvatar({ name, type, size = 28 }: { name: string; type?: 
   return <div className="flex items-center justify-center font-semibold rounded-[8px] shrink-0 select-none" style={{ width: size, height: size, fontSize: size * .45, background: 'var(--mute-bg)', color: 'var(--icon-foreground)' }} data-account-type={type ?? undefined}>{initial}</div>;
 }
 export function ProviderCorner({ provider }: { provider: string }) {
-  const artwork = accountProviderArtwork[provider]!;
-  return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3" style={{ color: artwork.cornerColor }} aria-hidden="true"><path d="M0 0h12L0 12V0z" fill="currentColor" /></svg>;
+  if (provider === 'anthropic') return <img src={claudeOrangeIcon} width={14} height={14} alt="Claude 账号" className="pointer-events-none absolute left-0.5 top-0.5 z-[1] object-contain" />;
+  if (provider !== 'openai') return null;
+  return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 top-0 z-[1] h-3 w-3" style={{ color: '#111111' }} aria-hidden="true"><path d="M0 0h12L0 12V0z" fill="currentColor" /></svg>;
 }
 export function DockerCorner() { return <svg viewBox="0 0 12 12" className="pointer-events-none absolute left-0 bottom-0 z-[1] h-3 w-3" style={{ color: dockerArtworkColor }} aria-hidden="true"><path d="M0 0v12h12L0 0z" fill="currentColor" /></svg>; }
 export function AccountField({ label, value }: { label?: ReactNode; value?: ReactNode }) { return <div className="flex items-baseline justify-between gap-2 leading-5"><span className="shrink-0 text-[12px] text-[var(--ink-3)]">{label}</span><span className="min-w-0 text-right tabular-nums text-[12.5px] text-[var(--ink)]">{value}</span></div>; }
@@ -131,7 +133,7 @@ export function ProviderLogo({ provider, size = 24, className = '' }: { provider
 export function DockerLogo({ size = 20, className = '' }: { size?: number; className?: string }) { return <span className={`inline-flex shrink-0 items-center justify-center ${className}`} style={{ width: size, height: size, color: 'var(--icon-foreground)' }} title="Docker 内置运行时账号" role="img" aria-label="Docker 内置运行时账号"><svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={dockerArtworkPath} /></svg></span>; }
 export function AccountUsageBar({ label, percentage, color, valueLabel }: { label?: ReactNode; percentage?: number | null; color: string; valueLabel?: ReactNode }) {
   const percent = Math.min(100, Math.max(0, percentage ?? 0)), fill = accountUsageColor(percent, color);
-  return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full transition-all" style={{ width: `${percent}%`, background: fill }} /></div></div>;
+  return <div><div className="flex justify-between text-[12px] mb-1"><span className="text-[var(--ink-3)]">{label}</span><span className="text-[var(--ink)] font-semibold tabular-nums">{valueLabel ?? `${percent.toFixed(1)}%`}</span></div><div className="h-[3px] bg-[var(--rule-2)] rounded-full overflow-hidden"><div className="h-full rounded-full cg-t-bar" style={{ width: `${percent}%`, background: fill }} /></div></div>;
 }
 
 /** Placeholder with the same structure and line heights as AccountCard. */

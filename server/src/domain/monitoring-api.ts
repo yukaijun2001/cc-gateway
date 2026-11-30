@@ -15,7 +15,9 @@ import { hostMetricsView, networkQualityView } from "./host-metrics.js";
 import { readCacheMonitor, networkMonitorView } from "./system-monitor.js";
 import { accountLifecycleView } from "./account-lifecycle.js";
 import { isScalarSetting, isScalarSettingValue } from "./settings-defaults.js";
-import { isRequestDetailMode, readRequestDetailConfiguration } from './request-log-settings.js';
+import { DEFAULT_REQUEST_LOG_CATEGORIES, MAX_REQUEST_LOG_RETENTION_DAYS, REQUEST_LOG_RETENTION_KEY,
+  isRequestDetailMode, normalizeRequestLogCategories, parseRequestLogRetentionDays, readRequestDetailConfiguration,
+  readRequestLogRetentionDays } from './request-log-settings.js';
 import { consoleUsageRows } from "./console-data.js";
 import { withoutRequestDetail, extractRequestDetail, safeRequestDetail, requestDetailState } from './request-detail.js';
 import { isClientCancellation, normalizeRequestOutcome } from './request-outcome.js';
@@ -23,7 +25,6 @@ import { withRequestErrorDiagnostics } from './upstream-error-diagnostics.js';
 import { preserveClearedFailureUsage } from './account-failure-history.js';
 import { getGatewayWorkers, setGatewayWorkers } from "./runtime-config.js";
 import { getKafkaRuntimeConfig, kafkaRuntimeStats, setKafkaRuntimeConfig } from "./kafka-runtime.js";
-import { DEFAULT_REQUEST_LOG_CATEGORIES, normalizeRequestLogCategories } from "./request-log-settings.js";
 import { DEFAULT_INBOUND_MODERATION, normalizeInboundModeration, publicInboundModeration, validateInboundPatch } from "./inbound-moderation.js";
 import { createKibanaSession } from "./kibana-adapter.js";
 import { getSystemInfo } from "./system-info.js";
@@ -901,6 +902,27 @@ async function loadAudit(store: MonitoringStore, params: URLSearchParams) {
   const limit = Math.min(1000, Math.max(1, integer(params.get("limit"), 50)));
   const offset = Math.max(0, integer(params.get("offset"), 0));
   return { total: rows.length, items: rows.slice(offset, offset + limit), limit, offset };
+}
+
+async function clearAudit({ store, req, res, json, error, readJson, actorId }: Pick<MonitoringHandlerContext, 'req' | 'res' | 'json' | 'error' | 'readJson'> & { store: MonitoringStore; actorId: unknown }) {
+  let body: unknown;
+  try { body = typeof readJson === 'function' ? await readJson(req) : typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
+  catch (cause) { return fail(error, res, (cause as { statusCode?: number })?.statusCode ?? 400, 'invalid_json', '请求内容必须为有效 JSON'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('confirm' in body) || body.confirm !== true) return fail(error, res, 400, 'confirmation_required', '请确认清空审计日志');
+  const makeRecord = (deleted: number) => {
+    const at = nowIso();
+    return { id: makeId(), actor_user_id: actorId ?? null, action: 'clear_audit_logs', resource: 'audit_logs',
+      summary: `已清空 ${deleted} 条历史审计日志`, details: { deleted }, created_at: at, updated_at: at };
+  };
+  const deleted = store.clearAuditLogs ? await store.clearAuditLogs(makeRecord) : await store.transact(state => {
+    const deleted = (Array.isArray(state.auditLogs) ? state.auditLogs.length : 0)
+      + (Array.isArray(state[EXTRA.audit]) ? state[EXTRA.audit]!.length : 0);
+    state[EXTRA.audit] = [];
+    state.auditLogs = [makeRecord(deleted)];
+    return deleted;
+  });
+  preparedMonitoring.get(store)?.invalidate();
+  return send(json, res, 200, { ok: true, deleted });
 }
 
 function requestLogFilters(params: URLSearchParams) {
@@ -1790,7 +1812,13 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
       const write = scalarSettingWrite(key, body);
       if (write.error) return fail(error, res, 400, "invalid_setting_value", `${key}: ${write.error}`), true;
       if (key === 'request_log_detail_mode' && !isRequestDetailMode(write.value)) return fail(error, res, 400, 'invalid_request_log_detail_mode', '请选择有效的请求日志详情模式'), true;
-      const record = await putSetting(store, key, write.value);
+      let value = write.value;
+      if (key === REQUEST_LOG_RETENTION_KEY) {
+        const days = parseRequestLogRetentionDays(value);
+        if (days === null) return fail(error, res, 400, 'invalid_request_log_retention', `日志保留天数必须是 0–${MAX_REQUEST_LOG_RETENTION_DAYS} 的整数`), true;
+        value = String(days);
+      }
+      const record = await putSetting(store, key, value);
       return send(json, res, 200, record);
     }
   }
@@ -1846,6 +1874,11 @@ async function handleSystemAndExtras({ store, cache, req, res, json, error, read
     if (key === 'request_log_detail_mode') {
       const configuration = await readRequestDetailConfiguration(store);
       return send(json, res, 200, { key, value: configuration.mode, source: configuration.source });
+    }
+    if (key === REQUEST_LOG_RETENTION_KEY) {
+      const rows = await store.collection('settings');
+      const saved = rows.find(row => row.key === key && !row.deleted_at);
+      return send(json, res, 200, { key, value: String(readRequestLogRetentionDays(rows)), updated_at: saved?.updated_at ?? null });
     }
     if ([SMTP_SETTING_KEY, "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"].includes(key)) return fail(error, res, 404, "not_found", "SMTP configuration uses /admin/settings/smtp"), true;
     const value = await settingsObject(store, key, "");
@@ -2023,6 +2056,11 @@ export async function handleMonitoringApi({ req, res, u, url, store: repository,
     return true;
   }
   if (/^\/admin\/request-logs(?:\/|$)/.test(pathname) && u.role !== 'admin') return fail(error, res, 403, 'forbidden', 'Platform administrator role required'), true;
+  if (pathname === '/admin/audit' && method === 'DELETE') {
+    if (u.role !== 'admin') return fail(error, res, 403, 'forbidden', 'Platform administrator role required'), true;
+    await clearAudit({ store, req, res, json, error, readJson, actorId: u.id });
+    return true;
+  }
   const params = paramsOf(url);
   if (method === 'GET' && u.role === 'admin') {
     const hit = preparedMonitoring.get(repository)?.latest(pathname, params);

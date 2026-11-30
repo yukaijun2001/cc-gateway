@@ -3,22 +3,33 @@ import {Fragment} from 'react';
 import {DataPanelSkeleton, LoadError} from '../../components/skeleton.tsx';
 import {useParams as hk,useLocation as za,useNavigate as ai} from 'react-router-dom';
 import {vendorsResources} from '../../api/extended-resources.ts';
+import {consoleApi} from '../../api/client.ts';
 import {ConsoleButton} from '../../components/console-buttons.tsx';
 import {ConsoleBadge} from '../../components/console-controls.tsx';
 import type {VendorDetail,VendorDetailDependencies} from './vendor-detail-types.ts';
+// Last detail per vendor, reused for up to 5 minutes so a revisit paints at once while
+// the fresh read runs. Keyed to the cache and identity revisions, so any write or
+// principal change (consoleApi.invalidate) discards it.
+const detailSnapshots = new Map<string, {value: VendorDetail; at: number; cache: number; identity: number}>();
+function readDetailSnapshot(id: string | undefined): VendorDetail | null {
+    const saved = id ? detailSnapshots.get(id) : undefined;
+    return saved && saved.cache === consoleApi.getCacheRevision() && saved.identity === consoleApi.getIdentityRevision() && Date.now() - saved.at < 5 * 60_000 ? saved.value : null;
+}
 export function createVendorDetailPage({Components,B4,_4,my,ybe,Kw}: VendorDetailDependencies) {
 function VendorDetailPage() {
     var u, d, h;
     const [reload, setReload] = p.useState(0);
     const {
         id: e
-    } = hk(), t = za(), r = ai(), [vendor, i] = p.useState<VendorDetail | null>(null), [a, o] = p.useState("");
+    } = hk(), t = za(), r = ai(), [vendor, i] = p.useState<VendorDetail | null>(() => readDetailSnapshot(e)), [a, o] = p.useState("");
     const s = vendor?.id === e ? vendor : null;
     return p.useEffect(() => {
-        i(null); o("");
+        i(readDetailSnapshot(e)); o("");
         if (!e) { o("缺少供应商标识"); return; }
         let m = !1;
+        const cacheRevision = consoleApi.getCacheRevision(), identity = consoleApi.getIdentityRevision();
         return vendorsResources.getById<VendorDetail>(e).then(x => {
+            detailSnapshots.set(e, {value: x, at: Date.now(), cache: cacheRevision, identity});
             m || i(x)
         }).catch(x => {
             m || o(x instanceof Error ? x.message : "供应商加载失败")

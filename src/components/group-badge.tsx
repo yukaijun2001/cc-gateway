@@ -75,11 +75,20 @@ export function resolveGroupColor(input: {color?: unknown; name?: string | null}
 export function GroupBadge({
     id: e,
     name: t,
-    color: r
-}: {id?: string | null; name?: string | null; color?: unknown}) {
+    color: r,
+    pending = false
+}: {id?: string | null; name?: string | null; color?: unknown; pending?: boolean}) {
     if (!e) return n.jsx("span", {
         className: "inline-flex items-center h-6 px-2.5 rounded-[8px] border border-[var(--rule)] text-[12.5px] font-medium whitespace-nowrap bg-[var(--mute-bg)] text-[var(--ink-2)]",
         children: "共享池"
+    });
+    // While the group catalog is still loading, never show the raw id prefix:
+    // it reads like a real (wrong) group name. Unknown ids after load still
+    // fall back to the prefix so deleted groups stay identifiable.
+    if (t == null && pending) return n.jsx("span", {
+        className: "inline-block h-6 w-14 rounded-[8px] bg-[var(--mute-bg)] animate-pulse",
+        role: "status",
+        "aria-label": "正在加载分组"
     });
     const s = t ?? e.slice(0, 6),
         i = resolveGroupColor({

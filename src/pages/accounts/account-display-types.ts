@@ -8,7 +8,7 @@ export interface AccountModelUsageData {
   thirty_day: Record<string, unknown>;
 }
 export interface AccountCardProps {
-  row: AccountRecord; groups: GroupRecord[]; onOpen(): void; onReauthorize?(): void;
+  row: AccountRecord; groups: GroupRecord[]; groupsPending?: boolean; onOpen(): void; onReauthorize?(): void;
   selectable?: boolean; selected?: boolean; onSelect?(selected: boolean): void;
   modelUsage?: AccountModelUsageData | null; modelUsageGeneratedAt?: string | null; accountPolicyVisible?: boolean;
   /** Page usage windows / Opus-Fable usage are still being fetched for this card. */
@@ -19,4 +19,4 @@ export interface AccountUsageSummaryProps {
   usage?: AccountModelUsageData | null; generatedAt?: string | null; onRefresh?(): void;
   loading?: boolean; error?: ReactNode; message?: ReactNode; scopeLabel?: ReactNode;
 }
-export interface ProviderArtwork { label: string; logoColor: string; cornerColor: string; fillRule: 'evenodd' | 'nonzero'; path: string }
+export interface ProviderArtwork { label: string; logoColor: string; fillRule: 'evenodd' | 'nonzero'; path: string }

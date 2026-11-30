@@ -37,6 +37,8 @@ import { initializeDevelopmentAccounts, initializeProductionAdmin } from '../dom
 import { resumeProxyTestRuns } from '../domain/proxy-test-runs.js';
 import { startUsageRefreshScheduler } from '../domain/usage-refresh-scheduler.js';
 import { startAlertScheduler } from '../domain/alert-scheduler.js';
+import { startRequestLogRetention } from '../domain/request-log-retention.js';
+import { REQUEST_LOG_RETENTION_KEY, readRequestLogRetentionDays } from '../domain/request-log-settings.js';
 import { ConsoleSnapshots, consolePrincipal } from '../domain/console-snapshots.js';
 import { ConsoleReadModels } from '../domain/console-read-models.js';
 import { createConsoleBusinessHandler } from '../routes/console-api.js';
@@ -179,6 +181,7 @@ function applyHttpHeaders(req: RuntimeRequest, res: RuntimeResponse) {
   const id = requestId(req.headers["x-request-id"]);
   req.requestId = id;
   res.setHeader("x-request-id", id);
+  if (String(req.url || "").startsWith("/api/")) withServerTiming(res);
   const origin = requestOrigin(req);
   if (origin && corsAllowed(req, origin)) {
     res.setHeader("access-control-allow-origin", origin);
@@ -186,6 +189,17 @@ function applyHttpHeaders(req: RuntimeRequest, res: RuntimeResponse) {
     res.setHeader("vary", "Origin");
   }
   return origin;
+}
+/** Console API responses report their server time (`Server-Timing: app;dur=…`),
+ * visible in the browser's Network panel, so slow endpoints can be told apart
+ * from network or rendering time without server access. */
+function withServerTiming(res: RuntimeResponse) {
+  const startedAt = process.hrtime.bigint();
+  const writeHead = res.writeHead;
+  res.writeHead = function (this: RuntimeResponse, ...args: Parameters<RuntimeResponse["writeHead"]>) {
+    if (!this.headersSent && !this.hasHeader("server-timing")) this.setHeader("server-timing", `app;dur=${(Number(process.hrtime.bigint() - startedAt) / 1e6).toFixed(1)}`);
+    return writeHead.apply(this, args);
+  } as RuntimeResponse["writeHead"];
 }
 function auditRequest(req: RuntimeRequest, res: RuntimeResponse, startedAt: bigint) {
   if (!LOG_HTTP) return;
@@ -261,7 +275,9 @@ function groupView(group: Row, accounts: Row[] = [], clients: Row[] = []) {
 function emptyOverview() { return { kpis: { total: 0, successRate: 1, blocked: 0, activeAccounts: 0, activeUsers: 0, totalTokens: 0 }, series: [], top: { users: [], models: [], clients: [], blocks: [] } }; }
 function emptyWallet() { return { balance: 0, currency: "USD", quota_usd: 0, used_usd: 0, available_usd: 0 }; }
 function emptyDashboard(window = "24h") { return { window, bucket: window === "24h" ? "hour" : "day", wallet: emptyWallet(), kpis: { requestCount: 0, request_count: 0, successRate: 1, success_rate: 1, blockedCount: 0, blocked_count: 0, tokenCount: 0, token_count: 0, totalCost: 0 }, modelTrend: [], topClients: [], topModels: [], recentBlocks: [], spend_usd: 0, request_count: 0, input_tokens: 0, output_tokens: 0, buckets: [] }; }
-function dateKey(value: unknown, bucket = "day") { const d = new Date((value || Date.now()) as string | number); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
+// `zoneOffsetMs` pins day buckets to a fixed UTC offset (the console shows UTC+8
+// days everywhere). Omit it to keep the legacy server-local-day behaviour.
+function dateKey(value: unknown, bucket = "day", zoneOffsetMs?: number) { const d = new Date((value || Date.now()) as string | number); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else if (zoneOffsetMs !== undefined) return new Date(Math.floor((d.getTime() + zoneOffsetMs) / 86400000) * 86400000 - zoneOffsetMs).toISOString(); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function numeric(value: unknown, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
 interface DashboardSourceEntry { revision: string; expires: number; bytes: number; value: Promise<unknown> }
 const dashboardSources = new Map<string, DashboardSourceEntry>();
@@ -340,9 +356,9 @@ async function snapshotSummary(key: string, user: HttpUser) {
   if (!owner || owner !== user?.id) return null;
   return value && typeof value === "object" ? value[key] ?? null : null;
 }
-function usageBucket(rows: Row[], bucket = "day") {
+function usageBucket(rows: Row[], bucket = "day", zoneOffsetMs?: number) {
   const map = new Map<string, UsageBucket>();
-  for (const row of rows) { const t = dateKey(row.created_at || row.createdAt, bucket); const model = row.model || row.request_model || "unknown"; const key = `${t}\0${model}`; const item = map.get(key) || { t, bucket: t, model, count: 0, request_count: 0, tokens: 0, input_tokens: 0, output_tokens: 0, cost: 0, spend_usd: 0 }; item.count += numeric(row.count ?? row.request_count, 1); item.request_count += numeric(row.request_count ?? row.count, 1); item.tokens += numeric(row.tokens ?? row.total_tokens, numeric(row.input_tokens) + numeric(row.output_tokens)); item.input_tokens += numeric(row.input_tokens); item.output_tokens += numeric(row.output_tokens); item.cost += numeric(row.cost ?? row.spend_usd ?? row.cost_usd); item.spend_usd += numeric(row.spend_usd ?? row.cost_usd ?? row.cost); map.set(key, item); }
+  for (const row of rows) { const t = dateKey(row.created_at || row.createdAt, bucket, zoneOffsetMs); const model = row.model || row.request_model || "unknown"; const key = `${t}\0${model}`; const item = map.get(key) || { t, bucket: t, model, count: 0, request_count: 0, tokens: 0, input_tokens: 0, output_tokens: 0, cost: 0, spend_usd: 0 }; item.count += numeric(row.count ?? row.request_count, 1); item.request_count += numeric(row.request_count ?? row.count, 1); item.tokens += numeric(row.tokens ?? row.total_tokens, numeric(row.input_tokens) + numeric(row.output_tokens)); item.input_tokens += numeric(row.input_tokens); item.output_tokens += numeric(row.output_tokens); item.cost += numeric(row.cost ?? row.spend_usd ?? row.cost_usd); item.spend_usd += numeric(row.spend_usd ?? row.cost_usd ?? row.cost); map.set(key, item); }
   return [...map.values()].sort((a, b) => String(a.t).localeCompare(String(b.t)) || String(a.model).localeCompare(String(b.model)));
 }
 async function dashboardFor(user: HttpUser, window = "24h") {
@@ -361,14 +377,15 @@ async function dashboardFor(user: HttpUser, window = "24h") {
   const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
   const success = scopedLogs.length ? scopedLogs.filter((x) => numeric(x.status_code ?? x.response_status, 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
   const trendMap = new Map();
-  // The target dashboard labels hourly buckets without a trailing timezone
-  // marker, e.g. `2026-10-22T16:00:00`.
-  const labelFor = (ms: number) => {
-    const iso = new Date(Math.floor(ms / width) * width).toISOString();
-    return bucket === "hour" ? `${iso.slice(0, 13)}:00:00` : `${iso.slice(0, 10)}:00:00`;
-  };
-  for (let i = 0; i < count; i += 1) {
-    const label = labelFor(sinceMs + i * width);
+  // Buckets are aligned to UTC+8 (hour buckets are whole hours in any zone) and
+  // labelled with the bucket-start instant, identical to `modelTrend[].bucket`,
+  // so clients can zero-fill a chart axis straight from `trend`.
+  const zoneOffsetMs = 8 * 3600000;
+  const bucketStart = (ms: number) => bucket === "hour" ? Math.floor(ms / width) * width : Math.floor((ms + zoneOffsetMs) / width) * width - zoneOffsetMs;
+  const labelFor = (ms: number) => new Date(bucketStart(ms)).toISOString();
+  // Rolling window: first bucket is partial, last bucket holds "now".
+  for (let at = bucketStart(sinceMs); at <= untilMs; at += width) {
+    const label = labelFor(at);
     trendMap.set(label, { bucket: label, success: 0, blocked: 0, total: 0 });
   }
   for (const row of scopedLogs) {
@@ -410,7 +427,7 @@ async function dashboardFor(user: HttpUser, window = "24h") {
     topModels: [...modelMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
     // The overview chart keys each point by `bucket`, while the aggregate
     // above keys the same rows by model. Keep both shapes from one source.
-    modelTrend: usageBucket(rows, bucket).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
+    modelTrend: usageBucket(rows, bucket, zoneOffsetMs).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
     recentBlocks: scopedLogs.filter(isBlockedRequest).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20),
     wallet: (await backend.billing(user)).wallet,
     report_generated_at: new Date().toISOString(),
@@ -761,7 +778,9 @@ async function special(req: RuntimeRequest, res: RuntimeResponse, u: HttpUser, u
   if (p === "/admin/settings" && req.method === "GET") {
     const settings = await store.collection("settings");
     const smtpKeys = new Set(["smtp_config", "smtp_host", "smtp_port", "smtp_secure", "smtp_user", "smtp_pass", "smtp_from"]);
-    return json(res, 200, [...settings.filter((row) => row.key !== "auth_enabled_methods" && !smtpKeys.has(row.key as string)).map(publicLicenseSetting).map(publicKafkaSetting), authMethodsSetting(settings as AuthSetting[], configuredAuthMethods)]);
+    const savedRetention = settings.find(row => row.key === REQUEST_LOG_RETENTION_KEY && !row.deleted_at);
+    const retention = { ...savedRetention, key: REQUEST_LOG_RETENTION_KEY, value: String(readRequestLogRetentionDays(settings)) };
+    return json(res, 200, [...settings.filter((row) => row.key !== "auth_enabled_methods" && row.key !== REQUEST_LOG_RETENTION_KEY && !smtpKeys.has(row.key as string)).map(publicLicenseSetting).map(publicKafkaSetting), authMethodsSetting(settings as AuthSetting[], configuredAuthMethods), retention]);
   }
   if (p === "/admin/settings/auth_enabled_methods" && req.method === "GET") {
     const settings = await store.find("settings", (x) => x.key === "auth_enabled_methods");
@@ -992,12 +1011,18 @@ const usageRefresh = usageRefreshEnabled
     })
   : null;
 const alertScheduler = startAlertScheduler({ store, log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })) });
+const requestLogRetention = startRequestLogRetention({
+  store,
+  onPruned: () => { preparedMonitoring.invalidate(); consoleSnapshots.invalidate(); },
+  log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...entry })),
+});
 onboardingWorker = startOnboardingWorker({
   store,
   env: process.env,
   log: (entry) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: "info", ...entry })),
 });
 async function close() {
+  await requestLogRetention.stop();
   closeAccountReportEvents(store);
   await store.stopAccountReportSnapshots?.();
   for (const close of [...consoleEventConnections]) close();

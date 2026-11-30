@@ -318,7 +318,7 @@ function BackendSwitchProgressDialog({
             }), n.jsx("div", {
                 className: "h-2 rounded bg-[var(--mute-bg)] overflow-hidden",
                 children: n.jsx("div", {
-                    className: "h-full bg-[var(--ok)] transition-all",
+                    className: "h-full bg-[var(--ok)] cg-t-bar",
                     style: {
                         width: `${e.total_count>0?Math.round(s/e.total_count*100):100}%`
                     }
@@ -375,7 +375,7 @@ function BulkRefreshProgressDialog({
             }), n.jsx("div", {
                 className: "h-2 rounded bg-[var(--mute-bg)] overflow-hidden",
                 children: n.jsx("div", {
-                    className: "h-full bg-[var(--ok)] transition-all",
+                    className: "h-full bg-[var(--ok)] cg-t-bar",
                     style: {
                         width: `${e.total_count>0?Math.round(s/e.total_count*100):100}%`
                     }

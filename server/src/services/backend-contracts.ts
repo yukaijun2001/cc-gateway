@@ -27,6 +27,8 @@ export interface BackendRepository {
   collection(name: string): Promise<BackendRecord[]>;
   clientPage?(options: { ownerId: string | null; includeDeleted: boolean; page: number; limit: number }): Promise<{ items: BackendRecord[]; total: number; page: number; limit: number }>;
   requestLogDetail?(id: string): Promise<BackendRecord | null>;
+  pruneRequestLogs?(options: { before: string; batchSize?: number; expectedRetentionDays?: number }): Promise<{ deleted: number; hasMore: boolean }>;
+  clearAuditLogs?(makeRecord: (deleted: number) => BackendRecord & { id: string }): Promise<number>;
   clientUsage?(ids: string[]): Promise<{ usage: BackendRecord[]; logs: BackendRecord[] }>;
   historyWindow?(name: 'logs' | 'usage', query?: { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; filters?: Record<string, unknown> | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null }): Promise<BackendRecord[]>;
   find(name: string, predicate?: (record: BackendRecord) => unknown): Promise<BackendRecord[]>;

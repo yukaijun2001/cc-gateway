@@ -142,35 +142,106 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
   --color-gray-5: #3a3a43;
   --color-gray-6: #2a2a31;
 }
-/* Account wheel (shell/account-wheel.tsx): soft white faces with a fine conic rim,
- * highlights painted in the first/last bands of the fill, after 用户帐户菜单.md. */
-.cg-wheel-face {
-  --wheel-fill: linear-gradient(180deg, #fff 0%, #f3f3f3 2%, #f9f9f9 60%, #f9f9f9 98%, #fff 100%);
-  --wheel-hover: linear-gradient(160deg, #dedede, #ededed);
-  --wheel-press: linear-gradient(160deg, #d9d9d9, #e9e9e9);
-  --wheel-rim: conic-gradient(from 0deg, #c9c9c9, #7c7c7c 25%, #b5b5b5 50%, #7c7c7c 75%, #c9c9c9);
-  border: 1px solid transparent;
-  background: var(--wheel-fill) padding-box, var(--wheel-rim) border-box;
-  box-shadow: 0 7px 14px rgba(0, 0, 0, .055);
+/* Account menu (shell/account-menu.tsx): SVG metaball menu after 黑白菜单.md. The goo filter fuses the
+ * trigger and action discs during motion; at rest each disc sits 15px clear of its neighbours. */
+.cg-mb {
+  --metaball-fill: var(--ink, #181818);
+  --metaball-ink: var(--card, #ffffff);
+  --mb-danger: #ff6b68;
+  --mb-dot: #a78bfa;
+  --metaball-duration: 550ms;
+  --metaball-ease: cubic-bezier(.25, .8, .25, 1);
+  position: relative;
+  z-index: 40;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.dark .cg-mb {
+  --mb-danger: #dc2626;
+  --mb-dot: #6a4cf5;
+}
+.cg-mb-goo { position: absolute; left: -284px; top: -16px; overflow: visible; pointer-events: none; }
+.cg-mb-flood { flood-color: var(--metaball-fill); }
+.cg-mb-goo .cg-mb-move {
+  transform: translate(0, 0);
+  transition: transform var(--metaball-duration) var(--metaball-ease);
+}
+.cg-mb-trigger, .cg-mb-action {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--metaball-ink);
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.cg-wheel-face:hover {
-  background: var(--wheel-hover) padding-box, var(--wheel-rim) border-box;
-  box-shadow: inset 0 1px 6px rgba(0, 0, 0, .035), inset 0 -1px 1px #fff, 0 4px 9px rgba(0, 0, 0, .04);
+.cg-mb-trigger { inset: 0; z-index: 2; }
+.cg-mb-trigger svg {
+  position: absolute;
+  transition: transform 280ms var(--metaball-ease), opacity 200ms ease;
 }
-.cg-wheel-face:active { background: var(--wheel-press) padding-box, var(--wheel-rim) border-box; }
-.cg-wheel-face:focus-visible { outline: 3px solid #626aa6; outline-offset: 4px; }
-.dark .cg-wheel-face {
-  --wheel-fill: linear-gradient(180deg, #3a3a42 0%, #26262c 2%, #222227 60%, #222227 98%, #34343b 100%);
-  --wheel-hover: linear-gradient(160deg, #2e2e35, #29292f);
-  --wheel-press: linear-gradient(160deg, #1c1c21, #24242a);
-  --wheel-rim: conic-gradient(from 0deg, #55555f, #2c2c33 25%, #4a4a53 50%, #2c2c33 75%, #55555f);
-  box-shadow: 0 7px 16px rgba(0, 0, 0, .35);
+.cg-mb-ico-user { opacity: 1; transform: scale(1) rotate(0deg); }
+.cg-mb-ico-close { opacity: 0; transform: scale(.65) rotate(-45deg); }
+.cg-mb[data-open="true"] .cg-mb-ico-user { opacity: 0; transform: scale(.65) rotate(45deg); }
+.cg-mb[data-open="true"] .cg-mb-ico-close { opacity: 1; transform: scale(1) rotate(0deg); }
+.cg-mb-action {
+  left: 2px;
+  top: 2px;
+  width: 36px;
+  height: 36px;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(0, 0);
+  transition: transform var(--metaball-duration) var(--metaball-ease), opacity 140ms ease, background-color 150ms ease;
 }
-.dark .cg-wheel-face:hover { box-shadow: inset 0 1px 6px rgba(0, 0, 0, .25), inset 0 -1px 1px #ffffff14, 0 4px 9px rgba(0, 0, 0, .3); }
-.dark .cg-wheel-face:focus-visible { outline-color: #8c9cff; }
+.cg-mb[data-open="true"] .cg-mb-move { transform: translate(var(--mb-dx), 0); }
+.cg-mb[data-open="true"] .cg-mb-action {
+  opacity: 1;
+  pointer-events: auto;
+  transition: transform var(--metaball-duration) var(--metaball-ease), opacity 200ms ease 90ms, background-color 150ms ease;
+}
+.cg-mb-action svg { transition: transform 150ms ease; }
+.cg-mb-action:hover svg { transform: scale(1.1); }
+.cg-mb-action:hover, .cg-mb-trigger:hover { background: color-mix(in oklab, var(--metaball-ink) 12%, transparent); }
+.cg-mb-action[data-danger] { color: var(--mb-danger); }
+.cg-mb-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 9999px; background: var(--mb-dot); }
+.cg-mb-trigger:focus-visible, .cg-mb-action:focus-visible { outline: 2px solid var(--accent, #6a4cf5); outline-offset: 3px; }
+.cg-mb-card {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: max-content;
+  max-width: 220px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+  text-align: right;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease, visibility 220ms;
+}
+/* Identity card is a hover/focus peek only; it stays hidden while the menu is open so it never covers page content. */
+.cg-mb[data-open="false"] .cg-mb-trigger:hover ~ .cg-mb-card,
+.cg-mb[data-open="false"] .cg-mb-trigger:focus-visible ~ .cg-mb-card { opacity: 1; visibility: visible; transform: translateY(0); transition-delay: 250ms; }
+.cg-mb-card-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cg-mb-card-mail { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 639px) {
+  .cg-mb[data-open="true"] .cg-mb-move { transform: translate(0, var(--mb-dy)); }
+  .cg-mb-card { right: calc(100% + 12px); top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cg-mb { --metaball-duration: 0ms; }
+  .cg-mb-card, .cg-mb-action, .cg-mb-action svg, .cg-mb-trigger svg { transition: none; }
+}
 .recharts-wrapper :focus,.recharts-wrapper :focus-visible {
   outline: none !important;
 }
@@ -425,9 +496,9 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
 @layer components {
   .cg-skeleton {
     border-radius: 6px;
-    background: linear-gradient(90deg, var(--muted) 0%, color-mix(in oklab, var(--muted) 45%, var(--surface)) 50%, var(--muted) 100%);
-    background-size: 220% 100%;
-    animation: cg-skeleton-sheen 1.5s ease-in-out infinite;
+    background: var(--muted);
+    /* Opacity is composited on the GPU; the old background-position sheen repainted every frame. */
+    animation: cg-skeleton-pulse 1.6s ease-in-out infinite;
   }
   .cg-skeleton.cg-skeleton-inset {
     /* On already-muted tiles the default sheen would vanish; use a faint ink tint instead. */
@@ -438,7 +509,23 @@ input[type=datetime-local]::-webkit-datetime-edit { font-variant-numeric: tabula
     .cg-skeleton { animation: none; }
   }
 }
-@keyframes cg-skeleton-sheen {
-  from { background-position: 110% 0; }
-  to { background-position: -110% 0; }
+@keyframes cg-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* `backwards`, not `both`: a retained opacity value would keep the page wrapper a stacking context
+ * after the fade, trapping page-level fixed layers (toasts, overlays) beneath the sticky header. */
+.cg-fade-in { animation: cg-fade-in 120ms ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .cg-fade-in { animation: none; } }
+@keyframes cg-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+
+/* Narrow transitions: only the properties that actually change, so hover and
+ * progress updates never animate layout. */
+@layer components {
+  .cg-t-card { transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out; }
+  .cg-t-check { transition: background-color 150ms ease-out, border-color 150ms ease-out, border-width 150ms ease-out, box-shadow 150ms ease-out; }
+  .cg-t-bar { transition: width 300ms ease-out; }
+  @media (prefers-reduced-motion: reduce) {
+    .cg-t-card, .cg-t-check, .cg-t-bar { transition: none; }
+  }
 }

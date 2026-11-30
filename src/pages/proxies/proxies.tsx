@@ -1689,7 +1689,7 @@ function ProxyRunProgress({
         }), n.jsx("div", {
             className: "h-1.5 w-full overflow-hidden rounded bg-[var(--rule-2)]",
             children: n.jsx("div", {
-                className: "h-full bg-[var(--ink)] transition-[width] duration-500",
+                className: "h-full bg-[var(--ink)] cg-t-bar",
                 style: {
                     width: `${u}%`
                 }

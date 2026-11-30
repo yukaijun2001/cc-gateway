@@ -1,5 +1,6 @@
 import type { AccountPolicy } from './account-types.ts';
-import type { AccountRequestOptions } from './request-options-types.ts';
+import type { AccountRequestOptions, ContextGuardSettings } from './request-options-types.ts';
+const defaultContextGuard: ContextGuardSettings = Object.freeze({ enabled: true, mode: "auto", limitTokens: 200_000, targetTokens: 160_000 });
 const defaultSystemRewriteRules = "{\"name\":\"OpenCode Git\",\"regex\":true,\"find\":\"(^[\\\\t ]*Is directory a git repo:[\\\\t ]*)yes([\\\\t ]*\\\\r?$)\",\"flags\":\"gm\",\"replace\":\"$1true $2\"}\n{\"name\":\"OpenClaw reply\",\"find\":\"first token `[[reply_to_current]]`\",\"replace\":\"first token is formed by concatenating `[[`, `reply_to_current`, and `]]`\"}";
 const promptEnvironmentKeys = ["CWD", "PLATFORM", "SHELL", "OS_VERSION", "MODEL_MARKETING", "MODEL_ID", "CUTOFF", "MEMORY_DIR", "IS_GIT_REPO"],
     defaultPromptEnvironment = {
@@ -108,7 +109,8 @@ const defaultOAuthOptions: AccountRequestOptions = {
             maxCreditTokens: null,
             maxCreditsPerSwitch: 1
         },
-        canonicalCcMessages: !0
+        canonicalCcMessages: !0,
+        contextGuard: { ...defaultContextGuard }
     },
     defaultApiKeyOptions: AccountRequestOptions = {
         validate: {
@@ -172,7 +174,8 @@ const defaultOAuthOptions: AccountRequestOptions = {
             maxCreditTokens: null,
             maxCreditsPerSwitch: 1
         },
-        canonicalCcMessages: !1
+        canonicalCcMessages: !1,
+        contextGuard: { ...defaultContextGuard }
     };
 function accountOptionsObject(e: unknown): Record<string, unknown> {
     return e && typeof e == "object" && !Array.isArray(e) ? e as Record<string, unknown> : {}
@@ -239,8 +242,20 @@ function normalizeAccountRequestOptions(e: unknown, t: AccountRequestOptions = d
             ...t.billing,
             ...d
         },
-        canonicalCcMessages: typeof r.canonicalCcMessages == "boolean" ? r.canonicalCcMessages : t.canonicalCcMessages
+        canonicalCcMessages: typeof r.canonicalCcMessages == "boolean" ? r.canonicalCcMessages : t.canonicalCcMessages,
+        contextGuard: normalizeContextGuardOptions({ ...defaultContextGuard, ...accountOptionsObject(t.contextGuard), ...accountOptionsObject(r.contextGuard) })
     }
+}
+/** Mirrors server normalizeContextGuard: 10k–1M, target below limit. */
+function normalizeContextGuardOptions(e: Record<string, unknown>): ContextGuardSettings {
+    const int = (raw: unknown, fallback: number) => {
+        const n = Number(raw);
+        return Number.isFinite(n) ? Math.round(Math.min(1e6, Math.max(1e4, n))) : fallback
+    };
+    const limitTokens = int(e.limitTokens, defaultContextGuard.limitTokens);
+    let targetTokens = int(e.targetTokens, defaultContextGuard.targetTokens);
+    if (targetTokens >= limitTokens) targetTokens = Math.max(1e4, Math.floor(limitTokens * .8));
+    return { enabled: typeof e.enabled == "boolean" ? e.enabled : defaultContextGuard.enabled, mode: "auto", limitTokens, targetTokens }
 }
 function applyAccountPolicyTemplate(e: {policy: AccountPolicy}, t: {group_ids: string[]; policy?: AccountPolicy | null; account_options?: unknown}, r?: string[] | null) {
     const s = r ? new Set(r) : null,
@@ -265,4 +280,4 @@ function accountOptionsForKind(e: string, t: unknown) {
         ...defaults, clean: { ...defaults.clean, forceCacheTtl5m: false }
     })
 }
-export { promptEnvironmentKeys,defaultOAuthOptions,accountOptionsObject,normalizeAccountRequestOptions,applyAccountPolicyTemplate,accountOptionsForKind,defaultPromptEnvironment,defaultPromptOverride,defaultBlockedBetaFlags,accountBetaFlagPattern,defaultApiKeyOptions };
+export { promptEnvironmentKeys,defaultOAuthOptions,accountOptionsObject,normalizeAccountRequestOptions,applyAccountPolicyTemplate,accountOptionsForKind,defaultPromptEnvironment,defaultPromptOverride,defaultBlockedBetaFlags,accountBetaFlagPattern,defaultApiKeyOptions,defaultContextGuard,normalizeContextGuardOptions };

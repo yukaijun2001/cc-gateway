@@ -1,15 +1,17 @@
-import { migrateState, type DomainRecord, type DomainState } from "./schema.js";
+import { migrateState, SCHEMA_VERSION, type DomainRecord, type DomainState } from "./schema.js";
+import { ENTITIES } from "../db/entities.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, appendHistoryRows, pruneRequestLogBatch, clearAuditHistory } from "../db/repository.js";
 import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
 import type { AccountReportCache } from './account-report-cache.js';
-import { AccountReportSnapshots, aggregateNormalizedAccountReports } from './account-report-snapshots.js';
+import { AccountReportSnapshots } from './account-report-snapshots.js';
 import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
 import { consoleUsageRows } from './console-data.js';
-import type { HistoryQuery } from '../db/repository.js';
+import { AccountReportWorker, loadAccountReport, readAccountReportVersion } from './account-report-load.js';
+import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
 
@@ -43,6 +45,39 @@ function clone<T>(value: T): T {
   return value == null ? value : structuredClone(value);
 }
 
+/**
+ * Pace of the display-only account report snapshot. Each recompute aggregates the
+ * whole history; when any amount needs the exact JavaScript normalizer (more
+ * than six decimals, which priced token costs usually have) it runs on the main
+ * thread and stalls every concurrent request (~300ms per run measured at 20k
+ * usage rows). Under steady traffic the revision changes constantly, so the
+ * background timer recomputes on every poll: it polled every 3s, now every 10s.
+ * Without traffic a snapshot is reused for ACCOUNT_REPORT_REFRESH_MS (default
+ * 30s, minimum 5s). A stale read still triggers a background recompute, so a new
+ * bill shows up within seconds; the browser limits how often it re-reads
+ * (use-account-report-updates.ts), which breaks the read -> recompute -> notify loop.
+ */
+const ACCOUNT_REPORT_REFRESH_MS = Math.max(5000, Number(process.env.ACCOUNT_REPORT_REFRESH_MS) || 30_000);
+
+/** Append-heavy history tables that `transact` does not read unless a mutator needs them. */
+const DEFERRED_HISTORY = new Set(['logs', 'usage', 'auditLogs', 'moderationLogs', 'alertDeliveries', 'onboardingEvents']);
+
+/**
+ * Stand-in for an unloaded history collection: `push` collects new rows; any
+ * other access (length, find, iteration, index …) marks it as read and throws,
+ * so `transact` reloads it and re-runs the mutator. `Array.isArray` stays true.
+ */
+function appendOnlyHistory(name: string) {
+  const rows: DomainRecord[] = [];
+  let read = false;
+  const touch = (): never => { read = true; throw new StoreError('history_not_loaded', `${name} is loaded on demand`); };
+  const proxy = new Proxy(rows, {
+    get(target, key) { return key === 'push' ? (...items: DomainRecord[]) => target.push(...items) : touch(); },
+    set: touch, has: touch, ownKeys: touch, deleteProperty: touch, getOwnPropertyDescriptor: touch, defineProperty: touch,
+  });
+  return { proxy, rows, read: () => read };
+}
+
 // Queue local writers before checkout; the SQL lock still serializes replicas.
 const DATABASE_WRITES = new WeakMap<Pool, Promise<unknown>>();
 async function queueDatabaseWrite<T>(pool: Pool, operation: () => Promise<T>): Promise<T> {
@@ -69,6 +104,7 @@ export class PostgresStore {
   private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
   private accountReportSharedCache: SharedAccountReportCache | null;
   private accountSnapshots: AccountReportSnapshots;
+  private accountReportWorker: AccountReportWorker | null;
   constructor(connectionString: string | undefined | null, {
     seed = null,
     pool = null,
@@ -81,19 +117,19 @@ export class PostgresStore {
     this.pool = pool;
     this.poolOptions = poolOptions;
     this.accountReportSharedCache = accountReportCache ? new SharedAccountReportCache(accountReportCache) : null;
+    // ACCOUNT_REPORT_WORKER=off keeps the recompute on the main thread. An injected pool
+    // (tests, embedded databases) has no connection settings to hand to a worker.
+    this.accountReportWorker = connectionString && !pool && String(process.env.ACCOUNT_REPORT_WORKER ?? '').toLowerCase() !== 'off'
+      ? new AccountReportWorker({ connectionString, connectionTimeoutMillis: poolOptions.connectionTimeoutMillis ?? undefined, idleTimeoutMillis: poolOptions.idleTimeoutMillis ?? undefined })
+      : null;
     this.accountSnapshots = new AccountReportSnapshots({
       readVersion: () => this.#snapshot(client => this.#accountReportVersion(client)),
-      load: now => this.#snapshot(async client => {
-        const identity = await this.#accountReportVersion(client);
-        let report = await readAccountUsageAggregates(client, { since: null, now });
-        if (!report) {
-          const rows = await consoleUsageRows({ collection: name => readCollection(client, name),
-            historyWindow: (name, options = {}) => readHistoryWindow(client, name, options) });
-          report = aggregateNormalizedAccountReports(rows, now);
-        }
-        return { ...identity, report };
-      }),
-    }, { cache: accountReportCache, pollIntervalMs: 3000, refreshIntervalMs: 5000, maxAgeMs: 15 * 60000 });
+      // Recompute off the main thread when this store owns its connection settings;
+      // fall back to the same computation inline if the worker is unavailable.
+      load: now => this.accountReportWorker
+        ? this.accountReportWorker.load(now).catch(() => this.#snapshot(client => loadAccountReport(client, now)))
+        : this.#snapshot(client => loadAccountReport(client, now)),
+    }, { cache: accountReportCache, pollIntervalMs: Math.min(10_000, ACCOUNT_REPORT_REFRESH_MS), refreshIntervalMs: ACCOUNT_REPORT_REFRESH_MS, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
   }
@@ -173,6 +209,23 @@ export class PostgresStore {
     } finally { client.release(); }
   }
 
+  async #write<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
+    await this.#ready();
+    return queueDatabaseWrite(this.pool!, async () => {
+      const client = await this.#connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK]);
+        const result = await operation(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw this.#normalizeError(error);
+      } finally { client.release(); }
+    });
+  }
+
   async read() { return this.#snapshot(client => readState(client)); }
 
   async readCollections(names: string[]) { return this.#snapshot(client => readState(client, names)); }
@@ -198,23 +251,47 @@ export class PostgresStore {
   }
 
   async transact<T>(mutator: (state: DomainState) => T | Promise<T>): Promise<T> {
-    await this.#ready();
-    return queueDatabaseWrite(this.pool!, async () => {
-      const client = await this.#connect();
-      try {
-        await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock($1)", [TRANSACTION_LOCK]);
-        const original = migrateState(await readState(client), { copy: false });
-        const working = clone(original);
-        const result = await mutator(working);
-        await writeStateDiff(client, original, migrateState(working, { copy: false }));
-        await client.query("COMMIT");
-        return clone(result);
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw this.#normalizeError(error);
-      } finally { client.release(); }
+    const result = await this.#write(async client => {
+      // History collections are not read up front: almost every mutator only
+      // appends to them, and reading them made every small write cost O(total
+      // history) under the global write lock. They start as append-only
+      // placeholders; a mutator that reads one is re-run once with it loaded.
+      const deferred = new Set(DEFERRED_HISTORY);
+      const loaded = migrateState(await readState(client, Object.keys(ENTITIES).filter(name => !deferred.has(name))), { copy: false });
+      for (;;) {
+        const working = clone(loaded);
+        const placeholders = new Map([...deferred].map(name => [name, appendOnlyHistory(name)] as const));
+        for (const [name, placeholder] of placeholders) working[name] = placeholder.proxy;
+        let result: T | undefined, failure: unknown, failed = false;
+        try { result = await mutator(working); } catch (error) { failure = error; failed = true; }
+        // Replacing a placeholder (e.g. `state.logs = []`) also needs the real collection to diff against.
+        const read = [...placeholders].filter(([name, placeholder]) => placeholder.read() || working[name] !== placeholder.proxy).map(([name]) => name);
+        if (read.length) {
+          for (const name of read) {
+            deferred.delete(name);
+            loaded[name] = (await readState(client, [name]))[name];
+          }
+          continue;
+        }
+        if (failed) throw failure;
+        const appended = [...placeholders].map(([name, placeholder]) => [name, placeholder.rows] as const);
+        for (const [name] of appended) working[name] = [];
+        await writeStateDiff(client, loaded, migrateState(working, { copy: false }));
+        for (const [name, rows] of appended) await appendHistoryRows(client, name, rows.map(row => clone(row) as DomainRow), loaded);
+        return result as T;
+      }
     });
+    return clone(result);
+  }
+
+  async pruneRequestLogs(options: PruneRequestLogsOptions): Promise<{ deleted: number; hasMore: boolean }> {
+    const result = await this.#write(client => pruneRequestLogBatch(client, options));
+    if (result.deleted) this.historyReads.delete('logs');
+    return result;
+  }
+
+  async clearAuditLogs(makeRecord: (deleted: number) => DomainRow): Promise<number> {
+    return this.#write(client => clearAuditHistory(client, makeRecord));
   }
 
   async collection(name: string) {
@@ -265,16 +342,7 @@ export class PostgresStore {
     return this.#snapshot(client => readAccountPage(client, orderedIds, offset, limit));
   }
 
-  async #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> {
-    const result = await client.query(`SELECT
-      (SELECT COALESCE(string_agg(table_name || ':' || revision::text, ',' ORDER BY table_name), '') FROM history_read_revisions) AS revision,
-      current_database() AS database_name, current_schemas(false) AS schemas,
-      inet_server_addr()::text AS server_address, inet_server_port() AS server_port,
-      (SELECT id::text FROM gateway_metadata WHERE singleton = true) AS dataset_id`);
-    const value = result.rows[0];
-    return { revision: String(value?.revision ?? ''), namespace: accountReportHash([value?.database_name, value?.schemas,
-      value?.server_address, value?.server_port, value?.dataset_id]) };
-  }
+  #accountReportVersion(client: PoolClient): Promise<AccountReportSnapshotVersion> { return readAccountReportVersion(client); }
 
   accountUsageSnapshot(options: AccountUsageAggregateOptions) {
     const status = this.accountSnapshots.status();
@@ -332,6 +400,19 @@ export class PostgresStore {
   }
 
   async insert<T extends DomainRecord>(name: string, record: T): Promise<T> {
+    if (DEFERRED_HISTORY.has(name)) {
+      // Same checks as below, without loading the history to look for a duplicate id.
+      if (!record?.id) throw new StoreError("invalid_record", "A record id is required");
+      await this.#write(async client => {
+        const metadata = await client.query('SELECT schema_version, created_at FROM gateway_metadata WHERE singleton = true');
+        try { await appendHistoryRows(client, name, [clone(record) as unknown as DomainRow], metadata.rows[0] ?? { schema_version: SCHEMA_VERSION }); }
+        catch (error) {
+          if ((error as { code?: string })?.code === 'duplicate_id') throw new StoreError("duplicate_id", `Record already exists: ${record.id}`);
+          throw error;
+        }
+      });
+      return clone(record);
+    }
     return this.transact((state) => {
       if (!Array.isArray(state[name])) throw new StoreError("unknown_collection", `Unknown collection: ${name}`);
       if (!record?.id) throw new StoreError("invalid_record", "A record id is required");
@@ -366,6 +447,7 @@ export class PostgresStore {
 
   async close() {
     await this.stopAccountReportSnapshots();
+    await this.accountReportWorker?.close();
     this.historyReads.clear();
     this.accountReports.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
