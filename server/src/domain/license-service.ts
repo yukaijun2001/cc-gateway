@@ -376,3 +376,60 @@ async function performRefresh(store: LicenseStore) {
   if (!await writeConfig(store, previous, next, cfg)) return failure(store, "license_configuration_changed", "conflict");
   return savedResult(store, "license.refresh");
 }
+
+export type LicenseAutoRenewDecision = { renew: boolean; reason: string; expiresAt: string | null; remainingMs: number | null };
+
+/** Pure decision used by the background renewer. The issuer only accepts a
+ * refresh while the current lease is still valid (an expired lease revokes the
+ * refresh token), so renewal must happen well before `expires_at`. */
+export function licenseAutoRenewDecision(
+  status: { mode?: string; signature_present?: boolean; code?: string | null; lease?: { expires_at?: string | null }; capabilities?: { can_refresh?: boolean } },
+  { now = Date.now(), renewBeforeMs }: { now?: number; renewBeforeMs: number },
+): LicenseAutoRenewDecision {
+  const expiresAt = status.lease?.expires_at ?? null;
+  const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
+  const remainingMs = Number.isFinite(expiry) ? expiry - now : null;
+  const base = { expiresAt, remainingMs };
+  if (status.mode !== "online") return { renew: false, reason: "not_online", ...base };
+  if (!status.signature_present) return { renew: false, reason: "not_activated", ...base };
+  if (status.capabilities?.can_refresh !== true) return { renew: false, reason: "cannot_refresh", ...base };
+  if (status.code === "license_expired") return { renew: true, reason: "expired", ...base };
+  if (remainingMs === null) return { renew: false, reason: "no_expiry", ...base };
+  if (remainingMs <= renewBeforeMs) return { renew: true, reason: "due", ...base };
+  return { renew: false, reason: "not_due", ...base };
+}
+
+type AutoRenewLog = (entry: Record<string, unknown>) => void;
+
+export async function autoRenewLicenseIfDue(store: LicenseStore, { now = Date.now(), renewBeforeMs, log = () => {} }: { now?: number; renewBeforeMs: number; log?: AutoRenewLog }) {
+  const status = await getLicenseStatus(store, { checkRemote: false });
+  const decision = licenseAutoRenewDecision(status, { now, renewBeforeMs });
+  if (!decision.renew) return { attempted: false, ...decision };
+  const result = await refreshLicense(store) as { ok?: boolean; code?: string | null; lease?: { expires_at?: string | null } };
+  const ok = result?.ok === true;
+  log({ level: ok ? "info" : "error", event: ok ? "license_auto_renewed" : "license_auto_renew_failed", reason: decision.reason, previous_expires_at: decision.expiresAt, expires_at: result?.lease?.expires_at ?? null, code: ok ? null : result?.code ?? "license_refresh_failed" });
+  return { attempted: true, ok, code: result?.code ?? null, ...decision };
+}
+
+/** Background lease renewal using the legitimate refresh-token flow. Returns
+ * a stop function. Disabled with LICENSE_AUTO_RENEW=false. */
+export function startLicenseAutoRenewal(store: LicenseStore, { env = process.env, log = () => {} }: { env?: LicenseEnvironment; log?: AutoRenewLog } = {}) {
+  const enabled = String(env.LICENSE_AUTO_RENEW ?? "true").trim().toLowerCase();
+  if (["false", "0", "off", "no"].includes(enabled)) return { stop() {}, enabled: false };
+  const positive = (value: unknown, fallback: number) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : fallback; };
+  const intervalMs = positive(env.LICENSE_AUTO_RENEW_INTERVAL_MS, 60 * 60 * 1000);
+  const renewBeforeMs = positive(env.LICENSE_AUTO_RENEW_BEFORE_SEC, 7 * 24 * 3600) * 1000;
+  const firstDelayMs = positive(env.LICENSE_AUTO_RENEW_FIRST_DELAY_MS, 30 * 1000);
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try { await autoRenewLicenseIfDue(store, { renewBeforeMs, log }); }
+    catch (error) { log({ level: "error", event: "license_auto_renew_failed", code: "license_auto_renew_exception", message: error instanceof Error ? error.message : String(error) }); }
+    finally { running = false; }
+  };
+  const first = setTimeout(tick, firstDelayMs); first.unref?.();
+  const timer = setInterval(tick, intervalMs); timer.unref?.();
+  log({ level: "info", event: "license_auto_renew_started", interval_ms: intervalMs, renew_before_sec: renewBeforeMs / 1000 });
+  return { stop() { clearTimeout(first); clearInterval(timer); }, enabled: true };
+}

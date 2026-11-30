@@ -16,20 +16,23 @@ const HOST = String(process.env.TLS_SIDECAR_HOST || "127.0.0.1").trim();
 const PORT = Number(process.env.TLS_SIDECAR_PORT || 39090);
 const STATE_FILE = String(process.env.TLS_SIDECAR_STATE_FILE || path.join(APP_DIR, ".data", "state.json")).trim();
 const persistenceBackend = String(process.env.STORAGE_BACKEND || process.env.PERSISTENCE_BACKEND || (process.env.DATABASE_URL ? "postgres" : "json")).toLowerCase();
-const store: { read(): Promise<unknown>; init(): Promise<unknown>; close?: () => Promise<unknown> } | null = ["postgres", "postgresql", "pg"].includes(persistenceBackend)
+const store: { collection(name: string): Promise<unknown[]>; init(): Promise<unknown>; close?: () => Promise<unknown> } | null = ["postgres", "postgresql", "pg"].includes(persistenceBackend)
   ? createConfiguredStore({ dataFile: STATE_FILE, env: process.env })
   : null;
 const SERVICE_VERSION = "1.0.0";
 const STARTED_AT = Date.now();
 
-async function readState(): Promise<unknown> {
-  if (store) return store.read();
-  return JSON.parse(await readFile(STATE_FILE, "utf8"));
+// Only the TLS profile collection is needed. Reading the whole persisted
+// state here (a full-state read) loads every history table into this small
+// container on each 5s healthcheck and got it OOM-killed in production.
+async function readTlsProfiles(): Promise<unknown[]> {
+  if (store) return store.collection("tlsProfiles");
+  const state = JSON.parse(await readFile(STATE_FILE, "utf8")) as { tlsProfiles?: unknown } | null;
+  return Array.isArray(state?.tlsProfiles) ? state.tlsProfiles : [];
 }
 
 async function activeProfile() {
-  const state = await readState() as { tlsProfiles?: unknown } | null;
-  const profiles = (Array.isArray(state?.tlsProfiles) ? state.tlsProfiles : []) as Array<Record<string, unknown> | null>;
+  const profiles = (await readTlsProfiles()) as Array<Record<string, unknown> | null>;
   const profile = profiles.find((item) => item?.is_default === true) || profiles[0] || null;
   if (!profile) return null;
   return {
