@@ -39,7 +39,23 @@
 
 ## 1. 服务器准备与一键部署
 
-建议 Linux 云服务器至少 4 vCPU、8 GiB 内存、40–60 GiB 可用磁盘；日志量较大时需更多空间。当前服务内存限额合计约 5.3 GiB，镜像构建、操作系统、Docker 还需要额外余量。日志、业务数据和镜像会继续占用磁盘。
+建议完整部署的 Linux 云服务器至少 4 vCPU、24 GiB 内存、40–60 GiB 可用磁盘；日志量较大时需更多空间。默认服务内存限额合计约 16.6 GiB（包含一次性 Redpanda 初始化容器），镜像构建、操作系统、Docker 和按需账号 Worker 还需要额外余量。内存限额是上限，不是启动时预先分配的内存。日志、业务数据和镜像会继续占用磁盘。
+
+主 Gateway 容器默认内存上限为 `10g`，Node.js old-space 上限为 `8192` MiB，其余空间留给 Buffer、原生模块、网络连接及 uTLS 子进程。旧部署的 `docker/.env` 没有下列变量时，也会使用新的默认值；显式配置过这两个变量的部署须同步更新原值。可在该文件中设置：
+
+```dotenv
+GATEWAY_MEMORY_LIMIT=10g
+GATEWAY_NODE_HEAP_MB=8192
+```
+
+修改后使用 `./docker_deploy.sh --branch baota --app-only`，或只重新创建主 Gateway：
+
+```bash
+docker compose --env-file docker/.env -f docker/compose.yml up -d --no-deps gateway
+docker inspect --format '{{.HostConfig.Memory}}' "$(docker compose --env-file docker/.env -f docker/compose.yml ps -q gateway)"
+```
+
+默认 `10g` 的验证值为 `10737418240` 字节。单纯执行 `docker restart` 不会应用新的内存配置。此调整不修改数据卷，也不扩大 PostgreSQL、Redis、Elasticsearch 等其他服务的现有限额。
 
 Git 仓库根目录就是 `cc-gateway-project/`。部署时复制或克隆完整仓库到服务器，不能只上传 `docker/`：镜像构建依赖 `src/`。运行适配器位于 `docker/services/`，一起构建进应用镜像，不依赖宿主机源码绑定。业务数据及 secrets 不会被复制进镜像。
 
