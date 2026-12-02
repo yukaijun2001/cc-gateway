@@ -63,6 +63,11 @@ export function usageIdentity(row: ConsoleRecord | null | undefined) {
  // frequently has no trace, so a trace-only key bills that request twice.
  return [row?.user_id||'', row?.client_id||'', account, model, row?.created_at||'', row?.input_tokens??'', row?.output_tokens??'', read, write].join('|');
 }
+/** Fallback billing multiplier per client, as applied by consoleUsageRows. */
+export function consoleClientMultipliers(clients: unknown, groups: unknown): Map<unknown, number> {
+ const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
+ return new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
+}
 interface UsageQuery { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; unassignedUserId?: string | null }
 export function consoleUsageRows(store: ConsoleStore, options?: UsageQuery): Promise<NormalizedConsoleLog[]>;
 export function consoleUsageRows<T extends ConsoleRecord>(store: ConsoleStore, options: UsageQuery & { normalize: UsageNormalizer<T> }): Promise<T[]>;
@@ -72,8 +77,7 @@ export async function consoleUsageRows(store: ConsoleStore, { normalize = consol
   typeof store.collection==='function'?store.collection('clients').catch(()=>[]):[],
   typeof store.collection==='function'?store.collection('groups').catch(()=>[]):[],
  ]);
- const multiplierByGroup=new Map((Array.isArray(groups)?groups:[]).map(group=>[group?.id, positiveMultiplier(group?.cost_multiplier)??1]));
- const multiplierByClient=new Map((Array.isArray(clients)?clients:[]).map(client=>[client?.id, multiplierByGroup.get(client?.group_id)??1]));
+ const multiplierByClient=consoleClientMultipliers(clients, groups);
  const query = { since, until, userId, clientId, accountIds, unassignedUserId, limit, cursorAt, cursorId };
  const rawLogs = store.historyWindow ? await store.historyWindow('logs', query) : await store.collection('logs');
  const rawUsage = store.historyWindow ? await store.historyWindow('usage', query) : await store.collection('usage');

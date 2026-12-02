@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type { PoolClient } from 'pg';
 import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
+import { tryReadAccountUsageRollupReport } from '../db/account-usage-rollup.js';
 import { readCollection, readHistoryWindow } from '../db/repository.js';
 import { accountReportHash } from './account-report-cache.js';
 import { aggregateNormalizedAccountReports } from './account-report-snapshots.js';
@@ -20,11 +21,13 @@ export async function readAccountReportVersion(client: PoolClient): Promise<Acco
     value?.server_address, value?.server_port, value?.dataset_id]) };
 }
 
-/** One snapshot recompute, inside the caller's read-only transaction: SQL aggregates when every
- * row allows them, otherwise the exact JavaScript normalizer over the whole history. */
+/** One snapshot recompute, inside the caller's read-only transaction: the incremental hourly
+ * rollup when it is ready (account-usage-rollup.ts), else SQL aggregates when every row allows
+ * them, otherwise the exact JavaScript normalizer over the whole history. */
 export async function loadAccountReport(client: PoolClient, now: number): Promise<LoadedAccountReport> {
   const identity = await readAccountReportVersion(client);
-  let report = await readAccountUsageAggregates(client, { since: null, now });
+  let report = await tryReadAccountUsageRollupReport(client, now);
+  if (!report) report = await readAccountUsageAggregates(client, { since: null, now });
   if (!report) {
     const rows = await consoleUsageRows({ collection: name => readCollection(client, name),
       historyWindow: (name, options = {}) => readHistoryWindow(client, name, options) });

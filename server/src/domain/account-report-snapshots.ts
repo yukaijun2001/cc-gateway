@@ -38,10 +38,9 @@ const number = (value: unknown) => Number.isFinite(Number(value)) ? Number(value
 /** Legacy compatibility after the established normalizer and identity deduplication. */
 export function aggregateNormalizedAccountReports(rows: ConsoleRecord[], now: number): AccountUsageAggregates | null {
   if (!Number.isFinite(now) || !Number.isFinite(new Date(now).getTime())) throw new TypeError('Invalid account usage window');
-  // Detail cost windows sum the explicit official amount, while usageSummary
-  // falls back to spend when it is absent. One shared number cannot express
-  // both contracts for this legacy shape, so keep its original request path.
-  if (rows.some(row => number(row.cost_official) <= 0 && number(row.cost) > 0)) return null;
+  // Detail cost windows sum the explicit official amount, while usageSummary falls
+  // back to spend when it is absent; explicitOfficialCost carries the former, so
+  // legacy rows without an official amount aggregate exactly as well.
   const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
   const starts = [Number.NEGATIVE_INFINITY, midnight.getTime(), now - 5 * 3600000, now - 7 * 86400000,
     now - THIRTY_DAYS, now - 86400000, now - 60000, midnight.getTime() - 6 * 86400000, midnight.getTime() - 29 * 86400000];
@@ -55,6 +54,7 @@ export function aggregateNormalizedAccountReports(rows: ConsoleRecord[], now: nu
       const entries = window === 'all' ? selected : selected.filter((_, at) => window === 'recent60s' ? times[at]! > starts[index]! : times[at]! >= starts[index]!);
       result[window] = usageSummary(entries);
       result.cacheCreditLoss[window] = entries.reduce((sum, row) => sum + number(row.cache_credit_loss), 0);
+      result.explicitOfficialCost[window] = entries.reduce((sum, row) => sum + number(row.cost_official), 0);
       if (window === 'thirtyDay') { result.thirtyDayRowCount = entries.length; result.hasThirtyDayUsage = entries.some(hasUsage); }
       if (window === 'recent60s') result.recent60sCount = entries.length;
       if (window === 'recent24h') {
@@ -74,6 +74,22 @@ export function aggregateNormalizedAccountReports(rows: ConsoleRecord[], now: nu
   }
   return { capturedAt: now, accounts: Object.fromEntries([...accounts].map(([id, selected]) => [id, aggregate(selected)])),
     unassigned: aggregate(unassigned), unassignedByUser: Object.fromEntries([...users].map(([id, selected]) => [id, aggregate(selected)])) };
+}
+
+/** Projects an all-history report onto a request: `since` (exactly the last 30 days
+ * when set) and `accountIds`. Callers must only pass since === null or now - 30d. */
+export function projectAccountReport(report: AccountUsageAggregates, options: AccountUsageAggregateOptions): AccountUsageAggregates {
+  const thirtyDays = options.since !== null;
+  const bucket = (value: AccountUsageAggregate): AccountUsageAggregate => thirtyDays ? { ...value,
+    rowCount: value.thirtyDayRowCount, all: value.thirtyDay, hasUsage: value.hasThirtyDayUsage,
+    cacheCreditLoss: { ...value.cacheCreditLoss, all: value.cacheCreditLoss.thirtyDay },
+    explicitOfficialCost: { ...value.explicitOfficialCost, all: value.explicitOfficialCost.thirtyDay } } : value;
+  const ids = options.accountIds ? new Set(options.accountIds.map(id => id.toLowerCase())) : null;
+  return structuredClone({ capturedAt: report.capturedAt,
+    accounts: Object.fromEntries(Object.entries(report.accounts).filter(([id, value]) => (!ids || ids.has(id)) && (!thirtyDays || value.thirtyDayRowCount > 0)).map(([id, value]) => [id, bucket(value)])),
+    unassigned: ids ? emptyAccountUsageAggregate() : bucket(report.unassigned),
+    unassignedByUser: ids ? {} : Object.fromEntries(Object.entries(report.unassignedByUser).filter(([, value]) => !thirtyDays || value.thirtyDayRowCount > 0).map(([id, value]) => [id, bucket(value)])),
+  });
 }
 
 /** Display-only snapshots. Neither settlement nor permissions may depend on these results. */
@@ -206,16 +222,7 @@ export class AccountReportSnapshots {
   }
 
   private project(report: AccountUsageAggregates, options: AccountUsageAggregateOptions): AccountUsageAggregates {
-    const thirtyDays = options.since !== null;
-    const bucket = (value: AccountUsageAggregate): AccountUsageAggregate => thirtyDays ? { ...value,
-      rowCount: value.thirtyDayRowCount, all: value.thirtyDay, hasUsage: value.hasThirtyDayUsage,
-      cacheCreditLoss: { ...value.cacheCreditLoss, all: value.cacheCreditLoss.thirtyDay } } : value;
-    const ids = options.accountIds ? new Set(options.accountIds.map(id => id.toLowerCase())) : null;
-    return structuredClone({ capturedAt: report.capturedAt,
-      accounts: Object.fromEntries(Object.entries(report.accounts).filter(([id, value]) => (!ids || ids.has(id)) && (!thirtyDays || value.thirtyDayRowCount > 0)).map(([id, value]) => [id, bucket(value)])),
-      unassigned: ids ? emptyAccountUsageAggregate() : bucket(report.unassigned),
-      unassignedByUser: ids ? {} : Object.fromEntries(Object.entries(report.unassignedByUser).filter(([, value]) => !thirtyDays || value.thirtyDayRowCount > 0).map(([id, value]) => [id, bucket(value)])),
-    });
+    return projectAccountReport(report, options);
   }
 
   tick(): Promise<void> { return this.refresh(); }

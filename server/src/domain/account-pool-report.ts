@@ -28,7 +28,7 @@ export function accountWindowReport(aggregate?: AccountUsageAggregate): Record<s
 export function accountDetailCostWindows(aggregate: AccountUsageAggregate): Record<string, number> {
   const result = accountWindowReport(aggregate);
   for (const [name, window] of [['5h', 'fiveHour'], ['7d', 'sevenDay'], ['30d', 'thirtyDay']] as const) {
-    result[`cost_official_${name}`] = aggregate[window].official_cost;
+    result[`cost_official_${name}`] = aggregate.explicitOfficialCost[window];
     result[`cache_credit_loss_${name}`] = aggregate.cacheCreditLoss[window];
   }
   return result;

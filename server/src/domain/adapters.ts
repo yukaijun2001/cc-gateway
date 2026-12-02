@@ -7,10 +7,11 @@ import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
 import type { AccountReportCache } from './account-report-cache.js';
-import { AccountReportSnapshots } from './account-report-snapshots.js';
+import { AccountReportSnapshots, projectAccountReport } from './account-report-snapshots.js';
 import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from './account-report-snapshots.js';
 import { consoleUsageRows } from './console-data.js';
 import { AccountReportWorker, loadAccountReport, readAccountReportVersion } from './account-report-load.js';
+import { maintainAccountUsageRollup, tryReadAccountUsageRollupReport } from '../db/account-usage-rollup.js';
 import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -93,6 +94,17 @@ async function queueDatabaseWrite<T>(pool: Pool, operation: () => Promise<T>): P
  * serialized across replicas, with immutable snapshots and changed-row writes.
  * OAuth credentials and many-to-many bindings live in dedicated tables.
  */
+/** The incremental rollup, projected onto the request (all history or exactly the last
+ * 30 days; optionally some accounts). Null when the rollup cannot stand in, and the
+ * caller keeps the original SQL aggregate / JavaScript path. Runs in the caller's
+ * snapshot transaction. */
+async function readRolledUpAccountUsage(client: PoolClient, options: AccountUsageAggregateOptions): Promise<AccountUsageAggregates | null> {
+  if (options.userId != null) return null;
+  if (options.since !== null && options.now - Date.parse(options.since) !== 30 * 86400000) return null;
+  const report = await tryReadAccountUsageRollupReport(client, options.now);
+  return report ? projectAccountReport(report, options) : null;
+}
+
 export class PostgresStore {
   connectionString: string | undefined | null;
   seed: Seed;
@@ -127,8 +139,8 @@ export class PostgresStore {
       // Recompute off the main thread when this store owns its connection settings;
       // fall back to the same computation inline if the worker is unavailable.
       load: now => this.accountReportWorker
-        ? this.accountReportWorker.load(now).catch(() => this.#snapshot(client => loadAccountReport(client, now)))
-        : this.#snapshot(client => loadAccountReport(client, now)),
+        ? this.accountReportWorker.load(now).catch(() => this.#loadAccountReportInline(now))
+        : this.#loadAccountReportInline(now),
     }, { cache: accountReportCache, pollIntervalMs: Math.min(10_000, ACCOUNT_REPORT_REFRESH_MS), refreshIntervalMs: ACCOUNT_REPORT_REFRESH_MS, maxAgeMs: 15 * 60000 });
     this.loaded = false;
     this.initPromise = null;
@@ -191,6 +203,14 @@ export class PostgresStore {
 
   async #ready(): Promise<this> {
     return this.loaded ? this : this.init();
+  }
+
+  /** Inline recompute: a short rollup maintenance step (outside the snapshot), then the load. */
+  async #loadAccountReportInline(now: number) {
+    await this.#ready();
+    const client = await this.#connect();
+    try { await maintainAccountUsageRollup(client, 1000).catch(() => undefined); } finally { client.release(); }
+    return this.#snapshot(client => loadAccountReport(client, now));
   }
 
   async #snapshot<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -372,7 +392,7 @@ export class PostgresStore {
       const value = async () => {
         const shared = await this.accountReportSharedCache?.read(identity, options.now);
         if (shared) return shared;
-        const report = await readAccountUsageAggregates(client, options);
+        const report = await readRolledUpAccountUsage(client, options) ?? await readAccountUsageAggregates(client, options);
         if (report) await this.accountReportSharedCache?.write(identity, report);
         return report;
       };

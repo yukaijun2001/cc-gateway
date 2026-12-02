@@ -11,6 +11,10 @@ export interface AccountUsageAggregate {
   calendar7: UsageSummary; calendar30: UsageSummary;
   ok24h: number; limited24h: number;
   cacheCreditLoss: Record<'all' | 'today' | 'fiveHour' | 'sevenDay' | 'thirtyDay' | 'recent24h' | 'recent60s' | 'calendar7' | 'calendar30', number>;
+  /** Sum of the explicit cost_official only (no fallback to spend), as the detail
+   * cost windows show it. Differs from official_cost only for legacy rows whose
+   * official amount is missing. */
+  explicitOfficialCost: Record<'all' | 'today' | 'fiveHour' | 'sevenDay' | 'thirtyDay' | 'recent24h' | 'recent60s' | 'calendar7' | 'calendar30', number>;
 }
 export interface AccountUsageAggregates {
   capturedAt: number;
@@ -28,7 +32,7 @@ const stringIdentity = ['input_tokens', 'output_tokens', 'status_code'];
 export function emptyAccountUsageAggregate(): AccountUsageAggregate {
   const blank = () => Object.fromEntries(summaryKeys.map(key => [key, 0])) as unknown as UsageSummary;
   const cacheCreditLoss = Object.fromEntries(windows.map(window => [window, 0])) as AccountUsageAggregate['cacheCreditLoss'];
-  return { rowCount: 0, thirtyDayRowCount: 0, recent60sCount: 0, hasUsage: false, hasThirtyDayUsage: false, all: blank(), today: blank(), fiveHour: blank(), sevenDay: blank(), thirtyDay: blank(), recent24h: blank(), recent60s: blank(), calendar7: blank(), calendar30: blank(), ok24h: 0, limited24h: 0, cacheCreditLoss };
+  return { rowCount: 0, thirtyDayRowCount: 0, recent60sCount: 0, hasUsage: false, hasThirtyDayUsage: false, all: blank(), today: blank(), fiveHour: blank(), sevenDay: blank(), thirtyDay: blank(), recent24h: blank(), recent60s: blank(), calendar7: blank(), calendar30: blank(), ok24h: 0, limited24h: 0, cacheCreditLoss, explicitOfficialCost: { ...cacheCreditLoss } };
 }
 
 const rowColumns = `id, created_at, user_id, client_id, account_id, oauth_account_id, request_model, model, billed_model,
@@ -155,6 +159,9 @@ export async function readAccountUsageAggregates(client: PoolClient, options: Ac
       const cacheCreditMicros = Number(bucket[`${window}_cache_credit_micros`]);
       if (!Number.isSafeInteger(cacheCreditMicros)) return null;
       destination.cacheCreditLoss[window] = cacheCreditMicros / 1000000;
+      // official_micros only counts cost_official_usd > 0, and rows that would need the
+      // spend fallback are unsupported here, so both official sums coincide.
+      destination.explicitOfficialCost[window] = summary.official_cost;
     }
     destination.rowCount = Number(bucket.records); destination.hasUsage = bucket.has_usage === true;
     destination.thirtyDayRowCount = Number(bucket.thirty_day_records);
@@ -170,6 +177,7 @@ export async function readAccountUsageAggregates(client: PoolClient, options: Ac
     for (const window of windows) {
       for (const key of summaryKeys) aggregate.unassigned[window][key] += bucket[window][key];
       aggregate.unassigned.cacheCreditLoss[window] += bucket.cacheCreditLoss[window];
+      aggregate.unassigned.explicitOfficialCost[window] += bucket.explicitOfficialCost[window];
     }
   }
   return aggregate;

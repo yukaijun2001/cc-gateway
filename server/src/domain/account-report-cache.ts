@@ -40,7 +40,7 @@ export function accountReportFresh(value: AccountUsageAggregates, queryNow: numb
 
 /** Only this numeric projection may cross the shared-cache boundary. */
 function numericBucket(value: unknown): AccountUsageAggregate | null {
-  if (!record(value) || !exactKeys(value, [...windows, ...counts, ...flags, 'cacheCreditLoss'])) return null;
+  if (!record(value) || !exactKeys(value, [...windows, ...counts, ...flags, 'cacheCreditLoss', 'explicitOfficialCost'])) return null;
   const result = emptyAccountUsageAggregate();
   for (const key of counts) {
     const count = value[key];
@@ -49,11 +49,13 @@ function numericBucket(value: unknown): AccountUsageAggregate | null {
   }
   for (const key of flags) { if (typeof value[key] !== 'boolean') return null; result[key] = value[key]; }
   if (!record(value.cacheCreditLoss) || !exactKeys(value.cacheCreditLoss, windows)) return null;
+  if (!record(value.explicitOfficialCost) || !exactKeys(value.explicitOfficialCost, windows)) return null;
   for (const window of windows) {
-    const summary = value[window], loss = value.cacheCreditLoss[window];
-    if (!record(summary) || !exactKeys(summary, summaryKeys) || !finite(loss)) return null;
+    const summary = value[window], loss = value.cacheCreditLoss[window], official = value.explicitOfficialCost[window];
+    if (!record(summary) || !exactKeys(summary, summaryKeys) || !finite(loss) || !finite(official)) return null;
     for (const key of summaryKeys) { const amount = summary[key]; if (!finite(amount)) return null; result[window][key] = amount; }
     result.cacheCreditLoss[window] = loss;
+    result.explicitOfficialCost[window] = official;
   }
   return result;
 }
