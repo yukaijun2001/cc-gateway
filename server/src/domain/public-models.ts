@@ -23,8 +23,7 @@ export const PUBLIC_CLAUDE_MODELS = Object.freeze([
   { id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5" },
   { id: "claude-sonnet-5", display_name: "Claude Sonnet 5" },
   { id: "claude-sonnet-4-6", display_name: "Claude Sonnet 4.6" },
-  { id: "claude-sonnet-4-5", display_name: "Claude Sonnet 4.5" },
-  { id: "claude-sonnet-4-5-20250929", display_name: "Claude Sonnet 4.5 (20250929)" },
+  // claude-sonnet-4-5 and claude-sonnet-4-5-20250929 are retired upstream; no longer probed.
   { id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5" },
   { id: "claude-haiku-4-5", display_name: "Claude Haiku 4.5" },
   { id: "claude-haiku-4-5-20251001", display_name: "Claude Haiku 4.5 (20251001)" },

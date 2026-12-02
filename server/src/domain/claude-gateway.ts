@@ -343,7 +343,7 @@ export class ClaudeGateway {
     this.models = new ClaudeModelDiscovery({ store: this.store, env,
       allowed: this.licenseAccess ? async () => { const access = await this.licenseAccess!(); return access.allowed === true && access.limit_exceeded !== true; } : null,
       request: async (account, { model, afterId, signal }) => {
-        const prepared = await this.prepareRequest(account, { model: model || 'claude-sonnet-4-5', max_tokens: 1, messages: [{ role: 'user', content: 'Reply OK.' }] }, {}, false);
+        const prepared = await this.prepareRequest(account, { model: model || 'claude-sonnet-4-6', max_tokens: 1, messages: [{ role: 'user', content: 'Reply OK.' }] }, {}, false);
         let endpoint = this.upstreamUrl;
         let payload: GatewayRecord = {};
         if (model) {
