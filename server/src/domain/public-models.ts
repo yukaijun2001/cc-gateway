@@ -31,6 +31,21 @@ export const PUBLIC_CLAUDE_MODELS = Object.freeze([
 
 const MODEL_ID = /^claude-[A-Za-z0-9._:-]{1,150}$/;
 
+/**
+ * Models retired upstream. Old capability records for these ids are hidden from
+ * account status, never probed and never listed, unless an operator explicitly
+ * re-adds the id through PUBLIC_MODELS.
+ */
+export const RETIRED_CLAUDE_MODELS: ReadonlySet<string> = new Set([
+  "claude-sonnet-4-5",
+  "claude-sonnet-4-5-20250929",
+]);
+
+export function isRetiredClaudeModel(model: string, env: { PUBLIC_MODELS?: string } = process.env) {
+  if (!RETIRED_CLAUDE_MODELS.has(model)) return false;
+  return !String(env.PUBLIC_MODELS || "").split(/[,\s]+/).includes(model);
+}
+
 export function publicClaudeModels(env: { PUBLIC_MODELS?: string } = process.env): PublicClaudeModel[] {
   const extra = String(env.PUBLIC_MODELS || "")
     .split(/[,\s]+/)

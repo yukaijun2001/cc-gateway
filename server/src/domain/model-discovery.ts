@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { GatewayRecord, GatewayRow, GatewayStore, UpstreamResult, GatewayUsage } from './claude-gateway-contracts.js';
 import { isSupportedClaudeAccount } from './schema.js';
 import { openSecret } from './integrations.js';
-import { publicClaudeModels } from './public-models.js';
+import { isRetiredClaudeModel, publicClaudeModels } from './public-models.js';
 import { priceModelUsage } from './default-model-pricing.js';
 import { expressionCost, fixedPriceCost, selectModelPricing, type PricingRow } from '../services/request-billing.js';
 
@@ -68,7 +68,7 @@ function probeCandidates(data: DiscoverySnapshot, env: NodeJS.ProcessEnv): strin
     ...data.models.map(row => row.id),
     ...publicClaudeModels(env).filter(row => !data.catalog_updated_at || data.capabilities[row.id]).map(row => row.id),
     ...explicit,
-  ])];
+  ])].filter(id => !isRetiredClaudeModel(id, env));
 }
 export function modelDiscoveryReserved(account: GatewayRow, now = Date.now()) {
   return Number(Number(object(object(account.model_discovery).lease).expires_at) > now);
@@ -188,7 +188,7 @@ export class ClaudeModelDiscovery {
     for (const account of accounts.filter(row => modelAccountEligible(row) && accountMatchesModelClient(row, client))) {
       const data = snapshot(account);
       const names = new Map([...publicClaudeModels(this.env), ...data.models].map(row => [row.id, row]));
-      for (const id of Object.keys(data.capabilities)) if (MODEL_ID.test(id) && modelCapabilityState(account, id) === 'available' && modelPricingReady(prices as PricingRow[], id)) {
+      for (const id of Object.keys(data.capabilities)) if (MODEL_ID.test(id) && !isRetiredClaudeModel(id, this.env) && modelCapabilityState(account, id) === 'available' && modelPricingReady(prices as PricingRow[], id)) {
         const row = names.get(id);
         found.set(id, { id, display_name: row?.display_name || id, created_at: row && 'created_at' in row && typeof row.created_at === 'string' ? row.created_at : data.capabilities[id]!.verified_at });
       }
@@ -202,6 +202,7 @@ export class ClaudeModelDiscovery {
     const candidates = new Map<string, DiscoveredModel>();
     for (const model of [...publicClaudeModels(this.env).filter(row => data.capabilities[row.id]), ...data.models]) candidates.set(model.id, { ...model, created_at: 'created_at' in model && typeof model.created_at === 'string' ? model.created_at : null });
     for (const id of Object.keys(data.capabilities)) if (!candidates.has(id)) candidates.set(id, { id, display_name: id, created_at: null });
+    for (const id of [...candidates.keys()]) if (isRetiredClaudeModel(id, this.env)) candidates.delete(id);
     return {
       enabled: this.enabled, running: Boolean(modelDiscoveryReserved(account)),
       catalog_updated_at: data.catalog_updated_at || null, catalog_checked_at: data.catalog_checked_at || null,
