@@ -544,3 +544,557 @@ export async function pruneRequestLogBatch(client: PoolClient, { before, batchSi
   if (removed.rowCount) await client.query('UPDATE gateway_metadata SET updated_at = now() WHERE singleton = true');
   return { deleted: removed.rowCount ?? 0, hasMore: candidates.length > size };
 }
+
+export interface AccountLifecycleLogSummary {
+  earliestLogAt: number | null;
+  byAccount: Record<string, { firstRateLimitAt: number; firstRecoveredAt: number | null }>;
+}
+
+export interface MetricsSummaryResult {
+  totals: {
+    total: number; ok: number; gw: number; up: number;
+    latency_n: number; latency_p50: number | null; latency_p95: number | null;
+    first_n: number; first_p50: number | null; first_p95: number | null;
+  };
+  byReason: Array<{ reason: string; source: string; n: number }>;
+  latencyByModel: Array<{ model: string; p50: number | null; p95: number | null; n: number }>;
+  firstByModel: Array<{ model: string; p50: number | null; p95: number | null; n: number }>;
+  volumeByModel: Array<{ label: string; n: number }>;
+  volumeByAccount: Array<{ label: string; n: number }>;
+}
+
+export interface CacheMonitorSummaryResult {
+  buckets: Record<string, { requests: number; fullMisses: number; read: number; write: number; write1h: number; input: number }>;
+  hourly: Array<{ hour: string; requests: number; staleMisses: number; freshMisses: number; writes: number; writes1h: number }>;
+  waste: { staleMissRequests: number; staleMissWriteTokens: number; staleMissCost: number; totalWriteTokens: number; totalCost: number };
+  topClients: Array<{ id: string; name: string | null; requests: number; staleMissRequests: number; staleMissWriteTokens: number; staleMissCost: number }>;
+  topAccounts: Array<{ id: string; name: string | null; requests: number; staleMissRequests: number; staleMissWriteTokens: number; staleMissCost: number }>;
+}
+
+const REQUEST_LOG_LEGACY_TIMESTAMP_SQL = `(created_at IS NULL OR NOT isfinite(created_at) OR extras ? 'created_at' OR extras ? 'createdAt')`;
+
+function jsonbNumberSql(expr: string, fallbackSql: string): string {
+  return `(CASE
+    WHEN (${expr}) IS NULL THEN ${fallbackSql}
+    WHEN jsonb_typeof(${expr}) = 'number' THEN ((${expr}) #>> '{}')::float8
+    WHEN jsonb_typeof(${expr}) = 'null' THEN 0::float8
+    WHEN jsonb_typeof(${expr}) = 'boolean' THEN CASE WHEN (${expr})::boolean THEN 1::float8 ELSE 0::float8 END
+    WHEN jsonb_typeof(${expr}) = 'string' AND btrim((${expr}) #>> '{}') = '' THEN 0::float8
+    WHEN jsonb_typeof(${expr}) = 'string' AND btrim((${expr}) #>> '{}') ~ '^[+-]?([0-9]{1,30}(\\.[0-9]{1,30})?|\\.[0-9]{1,30})([eE][+-]?[0-9]{1,2})?$' THEN btrim((${expr}) #>> '{}')::float8
+    ELSE ${fallbackSql}
+  END)`;
+}
+
+/**
+ * Aggregated request_logs summary for /admin/account-lifecycle.
+ * Returns null when any row carries a non-canonical timestamp (legacy extras or
+ * NULL/infinite created_at), letting the caller fall back to the JS path.
+ */
+export async function readAccountLifecycleLogs(client: PoolClient, fromIso: string, toIso: string): Promise<AccountLifecycleLogSummary | null> {
+  const probe = await client.query<{ has_legacy: boolean; earliest_at: Date | string | null }>(`
+    SELECT
+      EXISTS (SELECT 1 FROM request_logs WHERE ${REQUEST_LOG_LEGACY_TIMESTAMP_SQL}) AS has_legacy,
+      (SELECT MIN(created_at) FROM request_logs) AS earliest_at
+  `);
+  const meta = probe.rows[0];
+  if (!meta || meta.has_legacy) return null;
+  const earliestLogAt = meta.earliest_at ? new Date(meta.earliest_at).getTime() : null;
+  const statusNum = jsonbNumberSql(
+    `COALESCE(
+      CASE WHEN extras ? 'status_code' THEN NULLIF(extras->'status_code', 'null'::jsonb) ELSE to_jsonb(status_code) END,
+      NULLIF(extras->'response_status', 'null'::jsonb),
+      NULLIF(extras->'statusCode', 'null'::jsonb)
+    )`,
+    `CASE WHEN row_status = 'success' THEN 200::float8 ELSE 0::float8 END`,
+  );
+  const { rows } = await client.query<{ acc_id: string; first_limited_at: Date | string; first_recovered_at: Date | string | null }>(`
+    WITH scoped AS MATERIALIZED (
+      SELECT
+        COALESCE(
+          NULLIF(account_id::text, ''),
+          NULLIF(extras->>'account_id', ''),
+          NULLIF(oauth_account_id::text, ''),
+          NULLIF(extras->>'oauth_account_id', '')
+        ) AS acc_id,
+        created_at,
+        CASE WHEN extras ? 'status' THEN CASE WHEN jsonb_typeof(extras->'status') = 'string' THEN extras->>'status' ELSE NULL END ELSE status END AS row_status,
+        extras,
+        status_code
+      FROM request_logs
+      WHERE created_at >= $1::timestamptz AND created_at <= $2::timestamptz
+    ),
+    classified AS MATERIALIZED (
+      SELECT
+        acc_id,
+        created_at,
+        row_status = 'success' AS is_success,
+        ${statusNum} AS status_num
+      FROM scoped
+      WHERE acc_id IS NOT NULL
+    ),
+    first_limited AS (
+      SELECT acc_id, MIN(created_at) AS first_limited_at
+      FROM classified
+      WHERE status_num = 429
+      GROUP BY acc_id
+    )
+    SELECT
+      fl.acc_id,
+      fl.first_limited_at,
+      MIN(c.created_at) FILTER (
+        WHERE date_trunc('milliseconds', c.created_at) > date_trunc('milliseconds', fl.first_limited_at)
+          AND (c.is_success OR (c.status_num >= 200 AND c.status_num < 400))
+      ) AS first_recovered_at
+    FROM first_limited fl
+    LEFT JOIN classified c ON c.acc_id = fl.acc_id
+    GROUP BY fl.acc_id, fl.first_limited_at
+  `, [fromIso, toIso]);
+  const byAccount: Record<string, { firstRateLimitAt: number; firstRecoveredAt: number | null }> = {};
+  for (const row of rows) {
+    const limitedMs = new Date(row.first_limited_at).getTime();
+    if (!Number.isFinite(limitedMs)) continue;
+    const recoveredMs = row.first_recovered_at ? new Date(row.first_recovered_at).getTime() : null;
+    byAccount[row.acc_id] = {
+      firstRateLimitAt: limitedMs,
+      firstRecoveredAt: recoveredMs !== null && Number.isFinite(recoveredMs) ? recoveredMs : null,
+    };
+  }
+  return { earliestLogAt: earliestLogAt !== null && Number.isFinite(earliestLogAt) ? earliestLogAt : null, byAccount };
+}
+
+/**
+ * Single-query PostgreSQL aggregation for /admin/metrics (counts, byReason,
+ * exact linear-interpolation p50/p95 via percentile_cont, and volume breakdowns).
+ * Returns null when request_logs contains non-canonical timestamps.
+ */
+export async function readMetricsSummary(client: PoolClient, fromIso: string, toIso: string): Promise<MetricsSummaryResult | null> {
+  const probe = await client.query<{ has_legacy: boolean }>(`
+    SELECT EXISTS (SELECT 1 FROM request_logs WHERE ${REQUEST_LOG_LEGACY_TIMESTAMP_SQL}) AS has_legacy
+  `);
+  if (probe.rows[0]?.has_legacy) return null;
+
+  const cancelStatus = jsonbNumberSql(
+    `COALESCE(
+      CASE WHEN l.extras ? 'status_code' THEN NULLIF(l.extras->'status_code', 'null'::jsonb) ELSE to_jsonb(l.status_code) END,
+      NULLIF(l.extras->'response_status', 'null'::jsonb)
+    )`,
+    `NULL::float8`,
+  );
+  const rawNormStatus = jsonbNumberSql(
+    `COALESCE(
+      NULLIF(l.extras->'response_status', 'null'::jsonb),
+      CASE WHEN l.extras ? 'status_code' THEN NULLIF(l.extras->'status_code', 'null'::jsonb) ELSE to_jsonb(l.status_code) END,
+      NULLIF(l.extras->'statusCode', 'null'::jsonb)
+    )`,
+    `CASE WHEN raw_status_str = 'success' THEN 200::float8 ELSE 500::float8 END`,
+  );
+  const rawLatency = jsonbNumberSql(
+    `CASE WHEN l.extras ? 'latency_ms' THEN NULLIF(l.extras->'latency_ms', 'null'::jsonb) ELSE to_jsonb(l.latency_ms) END`,
+    `NULL::float8`,
+  );
+  const rawFirstToken = jsonbNumberSql(
+    `CASE WHEN l.extras ? 'first_token_ms' THEN NULLIF(l.extras->'first_token_ms', 'null'::jsonb) ELSE to_jsonb(l.first_token_ms) END`,
+    `NULL::float8`,
+  );
+  const rawWeight = jsonbNumberSql(
+    `CASE WHEN l.extras ? 'n' THEN l.extras->'n' ELSE NULL::jsonb END`,
+    `1::float8`,
+  );
+
+  const { rows } = await client.query<{ summary: MetricsSummaryResult }>(`
+    WITH raw_rows AS (
+      SELECT
+        l.extras,
+        l.status_code,
+        l.latency_ms,
+        l.first_token_ms,
+        CASE WHEN l.extras ? 'status' THEN CASE WHEN jsonb_typeof(l.extras->'status') = 'string' THEN l.extras->>'status' ELSE NULL END ELSE l.status END AS raw_status_str,
+        CASE WHEN jsonb_typeof(l.extras->'stream_terminal_state') = 'string' THEN l.extras->>'stream_terminal_state' ELSE NULL END AS raw_stream_state_str,
+        CASE WHEN l.extras ? 'block_reason' THEN CASE WHEN jsonb_typeof(l.extras->'block_reason') = 'string' THEN l.extras->>'block_reason' ELSE NULL END ELSE l.block_reason END AS raw_block_reason_str,
+        CASE WHEN l.extras ? 'block_reason' THEN NULLIF(l.extras->>'block_reason', '') ELSE NULLIF(l.block_reason, '') END AS raw_block_reason_txt,
+        CASE WHEN jsonb_typeof(l.extras->'error_code') = 'string' THEN l.extras->>'error_code' ELSE NULL END AS raw_error_code_str,
+        NULLIF(l.extras->>'error_code', '') AS raw_error_code_txt,
+        CASE WHEN l.extras ? 'error_message' THEN CASE WHEN jsonb_typeof(l.extras->'error_message') = 'string' THEN l.extras->>'error_message' ELSE NULL END ELSE l.error_message END AS raw_error_message_str,
+        CASE WHEN l.extras ? 'block_source' THEN NULLIF(l.extras->>'block_source', '') ELSE NULLIF(l.block_source, '') END AS raw_block_source,
+        CASE
+          WHEN l.extras ? 'blocked' THEN l.extras->'blocked' IN ('true'::jsonb, '"true"'::jsonb, '"1"'::jsonb, '1'::jsonb)
+          ELSE COALESCE(l.blocked, false)
+        END AS raw_blocked,
+        CASE
+          WHEN l.extras ? 'streaming' THEN l.extras->'streaming' = 'true'::jsonb
+          ELSE COALESCE(l.streaming, false)
+        END AS is_streaming,
+        COALESCE(
+          NULLIF(CASE WHEN l.extras ? 'request_model' THEN l.extras->>'request_model' ELSE l.request_model END, ''),
+          NULLIF(CASE WHEN l.extras ? 'model' THEN l.extras->>'model' ELSE l.model END, ''),
+          'unknown'
+        ) AS model_label,
+        COALESCE(
+          NULLIF(CASE WHEN l.extras ? 'oauth_account_id' THEN l.extras->>'oauth_account_id' ELSE l.oauth_account_id::text END, ''),
+          NULLIF(CASE WHEN l.extras ? 'account_id' THEN l.extras->>'account_id' ELSE l.account_id::text END, '')
+        ) AS acc_id,
+        NULLIF(
+          COALESCE(
+            NULLIF(l.extras->>'oauth_account_name', ''),
+            NULLIF(l.extras->>'account_name', ''),
+            NULLIF(l.extras->>'oauthAccountName', '')
+          ),
+          '—'
+        ) AS recorded_name,
+        ${cancelStatus} AS cancel_status_num,
+        ${rawLatency} AS parsed_latency,
+        ${rawFirstToken} AS parsed_first_token,
+        ${rawWeight} AS weight_n
+      FROM request_logs l
+      WHERE l.created_at >= $1::timestamptz
+        AND l.created_at <= $2::timestamptz
+        AND l.created_at > to_timestamp(0)
+    ),
+    normalized AS (
+      SELECT
+        r.model_label,
+        COALESCE(
+          r.recorded_name,
+          NULLIF(CASE WHEN a.extras ? 'name' THEN a.extras->>'name' ELSE a.name END, ''),
+          NULLIF(CASE WHEN a.extras ? 'email' THEN a.extras->>'email' ELSE a.email END, ''),
+          r.acc_id,
+          '—'
+        ) AS account_label,
+        r.weight_n,
+        r.is_streaming,
+        r.parsed_latency,
+        r.parsed_first_token,
+        (
+          lower(btrim(COALESCE(r.raw_status_str, ''))) = 'cancelled'
+          OR lower(btrim(COALESCE(r.raw_stream_state_str, ''))) = 'client_cancelled'
+          OR lower(btrim(COALESCE(r.raw_block_reason_str, ''))) IN ('client_cancelled', 'client_disconnected')
+          OR lower(btrim(COALESCE(r.raw_error_code_str, ''))) IN ('client_cancelled', 'client_disconnected')
+          OR lower(btrim(COALESCE(r.raw_error_message_str, ''))) IN ('client_cancelled', 'client_disconnected')
+          OR COALESCE(r.cancel_status_num = 499, false)
+        ) AS is_cancelled,
+        r.raw_blocked,
+        r.raw_block_source,
+        r.raw_block_reason_txt,
+        r.raw_error_code_txt,
+        ${rawNormStatus.replace(/\bl\./g, 'r.')} AS raw_norm_status
+      FROM raw_rows r
+      LEFT JOIN oauth_accounts a ON a.id::text = r.acc_id
+    ),
+    classified AS (
+      SELECT
+        model_label,
+        account_label,
+        weight_n,
+        is_streaming,
+        is_cancelled,
+        parsed_latency,
+        parsed_first_token,
+        CASE WHEN is_cancelled THEN 499::float8 ELSE raw_norm_status END AS norm_status,
+        CASE
+          WHEN is_cancelled THEN false
+          ELSE (
+            COALESCE(raw_blocked, false)
+            OR COALESCE(raw_block_source = 'gw', false)
+            OR (raw_block_source IS NULL AND raw_block_reason_txt IS NOT NULL)
+          )
+        END AS is_blocked,
+        CASE
+          WHEN is_cancelled THEN 'client'
+          ELSE COALESCE(
+            raw_block_source,
+            CASE
+              WHEN (
+                COALESCE(raw_blocked, false)
+                OR COALESCE(raw_block_source = 'gw', false)
+                OR (raw_block_source IS NULL AND raw_block_reason_txt IS NOT NULL)
+              ) THEN 'gw'
+              WHEN COALESCE(raw_norm_status >= 400, false) THEN 'up'
+              ELSE NULL
+            END
+          )
+        END AS norm_source,
+        raw_block_reason_txt,
+        raw_error_code_txt
+      FROM normalized
+    ),
+    base AS MATERIALIZED (
+      SELECT
+        model_label,
+        account_label,
+        weight_n,
+        is_cancelled,
+        is_blocked,
+        norm_status,
+        norm_source,
+        COALESCE(
+          CASE WHEN is_cancelled THEN raw_error_code_txt ELSE COALESCE(raw_block_reason_txt, raw_error_code_txt) END,
+          CASE WHEN norm_source = 'gw' THEN 'blocked' ELSE 'upstream_error' END
+        ) AS norm_reason,
+        COALESCE(norm_status >= 200 AND norm_status < 300 AND NOT is_blocked, false) AS is_success,
+        CASE
+          WHEN COALESCE(norm_status >= 200 AND norm_status < 300 AND NOT is_blocked, false) AND parsed_latency IS NOT NULL AND parsed_latency >= 0
+          THEN parsed_latency ELSE NULL
+        END AS valid_latency,
+        CASE
+          WHEN COALESCE(norm_status >= 200 AND norm_status < 300 AND NOT is_blocked, false) AND is_streaming AND parsed_first_token IS NOT NULL AND parsed_first_token >= 0
+          THEN parsed_first_token ELSE NULL
+        END AS valid_first_token
+      FROM classified
+    )
+    SELECT jsonb_build_object(
+      'totals', (
+        SELECT jsonb_build_object(
+          'total', COUNT(*)::int,
+          'ok', COUNT(*) FILTER (WHERE is_success)::int,
+          'gw', COUNT(*) FILTER (WHERE is_blocked OR COALESCE(norm_source = 'gw', false))::int,
+          'up', COUNT(*) FILTER (WHERE NOT is_cancelled AND NOT is_blocked AND (COALESCE(norm_source = 'up', false) OR COALESCE(norm_status >= 400, false)))::int,
+          'latency_n', COUNT(valid_latency)::int,
+          'latency_p50', percentile_cont(0.5) WITHIN GROUP (ORDER BY valid_latency),
+          'latency_p95', percentile_cont(0.95) WITHIN GROUP (ORDER BY valid_latency),
+          'first_n', COUNT(valid_first_token)::int,
+          'first_p50', percentile_cont(0.5) WITHIN GROUP (ORDER BY valid_first_token),
+          'first_p95', percentile_cont(0.95) WITHIN GROUP (ORDER BY valid_first_token)
+        )
+        FROM base
+      ),
+      'byReason', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('reason', reason, 'source', source_name, 'n', cnt) ORDER BY cnt DESC)
+        FROM (
+          SELECT norm_reason AS reason, COALESCE(norm_source, CASE WHEN is_blocked THEN 'gw' ELSE 'up' END) AS source_name, COUNT(*)::int AS cnt
+          FROM base
+          WHERE NOT is_cancelled AND (is_blocked OR COALESCE(norm_status >= 400, false))
+          GROUP BY 1, 2
+        ) r
+      ), '[]'::jsonb),
+      'latencyByModel', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('model', model_label, 'p50', p50, 'p95', p95, 'n', cnt))
+        FROM (
+          SELECT model_label,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY valid_latency) AS p50,
+            percentile_cont(0.95) WITHIN GROUP (ORDER BY valid_latency) AS p95,
+            COUNT(*)::int AS cnt
+          FROM base
+          WHERE valid_latency IS NOT NULL
+          GROUP BY model_label
+        ) lm
+      ), '[]'::jsonb),
+      'firstByModel', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('model', model_label, 'p50', p50, 'p95', p95, 'n', cnt))
+        FROM (
+          SELECT model_label,
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY valid_first_token) AS p50,
+            percentile_cont(0.95) WITHIN GROUP (ORDER BY valid_first_token) AS p95,
+            COUNT(*)::int AS cnt
+          FROM base
+          WHERE valid_first_token IS NOT NULL
+          GROUP BY model_label
+        ) fm
+      ), '[]'::jsonb),
+      'volumeByModel', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('label', model_label, 'n', total_n))
+        FROM (
+          SELECT model_label, SUM(weight_n) AS total_n
+          FROM base
+          GROUP BY model_label
+        ) vm
+      ), '[]'::jsonb),
+      'volumeByAccount', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('label', account_label, 'n', total_n))
+        FROM (
+          SELECT account_label, SUM(weight_n) AS total_n
+          FROM base
+          GROUP BY account_label
+        ) va
+      ), '[]'::jsonb)
+    ) AS summary
+  `, [fromIso, toIso]);
+  return rows[0]?.summary ?? null;
+}
+
+/**
+ * Single-query PostgreSQL aggregation for /admin/system-monitor/cache using
+ * LAG() over session_key so raw request_logs rows never cross to Node.
+ * Returns null when request_logs contains non-canonical timestamps.
+ */
+export async function readCacheMonitorSummary(client: PoolClient, sinceIso: string, untilIso: string): Promise<CacheMonitorSummaryResult | null> {
+  const probe = await client.query<{ has_legacy: boolean }>(`
+    SELECT EXISTS (SELECT 1 FROM request_logs WHERE ${REQUEST_LOG_LEGACY_TIMESTAMP_SQL}) AS has_legacy
+  `);
+  if (probe.rows[0]?.has_legacy) return null;
+
+  const cacheReadSql = `GREATEST(0, trunc(${jsonbNumberSql(
+    `COALESCE(CASE WHEN l.extras ? 'cache_read_input_tokens' THEN NULLIF(l.extras->'cache_read_input_tokens', 'null'::jsonb) ELSE to_jsonb(l.cache_read_input_tokens) END, NULLIF(l.extras->'cache_read', 'null'::jsonb))`,
+    `0::float8`,
+  )}))`;
+  const cacheWriteSql = `GREATEST(0, trunc(${jsonbNumberSql(
+    `COALESCE(CASE WHEN l.extras ? 'cache_creation_input_tokens' THEN NULLIF(l.extras->'cache_creation_input_tokens', 'null'::jsonb) ELSE to_jsonb(l.cache_creation_input_tokens) END, NULLIF(l.extras->'cache_write', 'null'::jsonb))`,
+    `0::float8`,
+  )}))`;
+  const cacheWrite1hSql = `GREATEST(0, trunc(${jsonbNumberSql(
+    `CASE WHEN l.extras ? 'cache_creation_1h_input_tokens' THEN NULLIF(l.extras->'cache_creation_1h_input_tokens', 'null'::jsonb) ELSE to_jsonb(l.cache_creation_1h_input_tokens) END`,
+    `0::float8`,
+  )}))`;
+  const inputTokensSql = `GREATEST(0, trunc(${jsonbNumberSql(
+    `CASE WHEN l.extras ? 'input_tokens' THEN NULLIF(l.extras->'input_tokens', 'null'::jsonb) ELSE to_jsonb(l.input_tokens) END`,
+    `0::float8`,
+  )}))`;
+  const costSql = jsonbNumberSql(
+    `COALESCE(
+      CASE WHEN l.extras ? 'spend_usd' THEN NULLIF(l.extras->'spend_usd', 'null'::jsonb) ELSE to_jsonb(l.spend_usd) END,
+      NULLIF(l.extras->'cost_usd', 'null'::jsonb),
+      NULLIF(l.extras->'total_cost', 'null'::jsonb),
+      NULLIF(l.extras->'cost', 'null'::jsonb)
+    )`,
+    `0::float8`,
+  );
+
+  const { rows } = await client.query<{ summary: CacheMonitorSummaryResult }>(`
+    WITH scoped AS (
+      SELECT
+        l.id,
+        l.created_at,
+        (extract(epoch FROM date_trunc('milliseconds', l.created_at)) * 1000)::bigint AS at_ms,
+        COALESCE(CASE WHEN l.extras ? 'client_id' THEN l.extras->>'client_id' ELSE l.client_id::text END, '') AS client_key,
+        COALESCE(
+          CASE WHEN l.extras ? 'oauth_account_id' THEN l.extras->>'oauth_account_id' ELSE l.oauth_account_id::text END,
+          CASE WHEN l.extras ? 'account_id' THEN l.extras->>'account_id' ELSE l.account_id::text END,
+          ''
+        ) AS account_key,
+        CASE
+          WHEN NULLIF(COALESCE(l.extras->>'session_id', l.extras->>'derived_session_id', l.extras->>'session_key'), '') IS NOT NULL
+            THEN 's:' || COALESCE(l.extras->>'session_id', l.extras->>'derived_session_id', l.extras->>'session_key')
+          ELSE 'd:'
+            || COALESCE(CASE WHEN l.extras ? 'client_id' THEN l.extras->>'client_id' ELSE l.client_id::text END, '') || '|'
+            || COALESCE(
+                 CASE WHEN l.extras ? 'oauth_account_id' THEN l.extras->>'oauth_account_id' ELSE l.oauth_account_id::text END,
+                 CASE WHEN l.extras ? 'account_id' THEN l.extras->>'account_id' ELSE l.account_id::text END,
+                 ''
+               ) || '|'
+            || COALESCE(
+                 CASE WHEN l.extras ? 'request_model' THEN l.extras->>'request_model' ELSE l.request_model END,
+                 CASE WHEN l.extras ? 'model' THEN l.extras->>'model' ELSE l.model END,
+                 ''
+               )
+        END AS sess_key,
+        ${cacheReadSql} AS cache_read,
+        ${cacheWriteSql} AS cache_write,
+        ${cacheWrite1hSql} AS raw_write1h,
+        ${inputTokensSql} AS input_toks,
+        ${costSql} AS cost_usd
+      FROM request_logs l
+      WHERE l.created_at >= $1::timestamptz AND l.created_at <= $2::timestamptz
+    ),
+    gapped AS (
+      SELECT
+        *,
+        LAG(at_ms) OVER (PARTITION BY sess_key ORDER BY at_ms ASC, id DESC) AS prev_at_ms
+      FROM scoped
+    ),
+    base AS MATERIALIZED (
+      SELECT
+        to_char(date_trunc('hour', created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS hour_key,
+        client_key,
+        account_key,
+        cache_read,
+        cache_write,
+        LEAST(cache_write, raw_write1h) AS cache_write1h,
+        input_toks,
+        cost_usd,
+        (cache_read = 0 AND cache_write > 0) AS full_miss,
+        CASE
+          WHEN prev_at_ms IS NULL OR (at_ms - prev_at_ms) > 3600000 THEN 'first'
+          WHEN (at_ms - prev_at_ms) < 300000 THEN 'lt5m'
+          WHEN (at_ms - prev_at_ms) < 600000 THEN '5-10m'
+          WHEN (at_ms - prev_at_ms) < 1800000 THEN '10-30m'
+          WHEN (at_ms - prev_at_ms) < 3600000 THEN '30-60m'
+          ELSE 'gt60m'
+        END AS bucket
+      FROM gapped
+    )
+    SELECT jsonb_build_object(
+      'buckets', COALESCE((
+        SELECT jsonb_object_agg(bucket, jsonb_build_object(
+          'requests', requests, 'fullMisses', full_misses,
+          'read', read_toks, 'write', write_toks, 'write1h', write1h_toks, 'input', input_toks
+        ))
+        FROM (
+          SELECT bucket, COUNT(*)::int AS requests,
+            COUNT(*) FILTER (WHERE full_miss)::int AS full_misses,
+            SUM(cache_read) AS read_toks, SUM(cache_write) AS write_toks,
+            SUM(cache_write1h) AS write1h_toks, SUM(input_toks) AS input_toks
+          FROM base GROUP BY bucket
+        ) b
+      ), '{}'::jsonb),
+      'hourly', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'hour', hour_key, 'requests', requests,
+          'staleMisses', stale_misses, 'freshMisses', fresh_misses,
+          'writes', writes, 'writes1h', writes1h
+        ) ORDER BY hour_key ASC)
+        FROM (
+          SELECT hour_key, COUNT(*)::int AS requests,
+            COUNT(*) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m'))::int AS stale_misses,
+            COUNT(*) FILTER (WHERE full_miss AND bucket IN ('first', 'lt5m'))::int AS fresh_misses,
+            SUM(cache_write) AS writes, SUM(cache_write1h) AS writes1h
+          FROM base GROUP BY hour_key
+        ) h
+      ), '[]'::jsonb),
+      'waste', (
+        SELECT jsonb_build_object(
+          'staleMissRequests', COUNT(*) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m'))::int,
+          'staleMissWriteTokens', COALESCE(SUM(cache_write) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0),
+          'staleMissCost', COALESCE(SUM(cost_usd) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0),
+          'totalWriteTokens', COALESCE(SUM(cache_write), 0),
+          'totalCost', COALESCE(SUM(cost_usd), 0)
+        )
+        FROM base
+      ),
+      'topClients', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', c.client_key,
+          'name', COALESCE(CASE WHEN k.extras ? 'name' THEN k.extras->>'name' ELSE k.name END, k.extras->>'email'),
+          'requests', c.requests,
+          'staleMissRequests', c.stale_miss_requests,
+          'staleMissWriteTokens', c.stale_miss_write_tokens,
+          'staleMissCost', c.stale_miss_cost
+        ) ORDER BY c.stale_miss_cost DESC)
+        FROM (
+          SELECT client_key, COUNT(*)::int AS requests,
+            COUNT(*) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m'))::int AS stale_miss_requests,
+            COALESCE(SUM(cache_write) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0) AS stale_miss_write_tokens,
+            COALESCE(SUM(cost_usd) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0) AS stale_miss_cost
+          FROM base
+          GROUP BY client_key
+          ORDER BY stale_miss_cost DESC
+          LIMIT 10
+        ) c
+        LEFT JOIN api_keys k ON k.id::text = c.client_key
+      ), '[]'::jsonb),
+      'topAccounts', COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+          'id', a.account_key,
+          'name', COALESCE(
+            CASE WHEN o.extras ? 'name' THEN o.extras->>'name' ELSE o.name END,
+            CASE WHEN o.extras ? 'email' THEN o.extras->>'email' ELSE o.email END
+          ),
+          'requests', a.requests,
+          'staleMissRequests', a.stale_miss_requests,
+          'staleMissWriteTokens', a.stale_miss_write_tokens,
+          'staleMissCost', a.stale_miss_cost
+        ) ORDER BY a.stale_miss_cost DESC)
+        FROM (
+          SELECT account_key, COUNT(*)::int AS requests,
+            COUNT(*) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m'))::int AS stale_miss_requests,
+            COALESCE(SUM(cache_write) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0) AS stale_miss_write_tokens,
+            COALESCE(SUM(cost_usd) FILTER (WHERE full_miss AND bucket NOT IN ('first', 'lt5m')), 0) AS stale_miss_cost
+          FROM base
+          GROUP BY account_key
+          ORDER BY stale_miss_cost DESC
+          LIMIT 10
+        ) a
+        LEFT JOIN oauth_accounts o ON o.id::text = a.account_key
+      ), '[]'::jsonb)
+    ) AS summary
+  `, [sinceIso, untilIso]);
+  return rows[0]?.summary ?? null;
+}

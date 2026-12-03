@@ -671,10 +671,48 @@ async function loadMetrics(store: MonitoringStore, params: URLSearchParams, prep
     if (params.has(key) && !Number.isFinite(Date.parse(params.get(key)!))) return { status: 400, body: { error: "invalid_time_range", message: `${key} must be a valid timestamp` } };
   }
   const { from, to } = windowBounds(params);
+  const sinceIso = new Date(from).toISOString(), untilIso = new Date(to).toISOString();
   let samples = prepared;
   try {
+    if (!samples && store.metricsSummary) {
+      const summary = await store.metricsSummary(sinceIso, untilIso);
+      if (summary) {
+        const { totals } = summary;
+        const total = totals.total;
+        return { status: 200, body: {
+          window: params.get("window") || params.get("range") || "24h",
+          since: sinceIso,
+          until: untilIso,
+          errorRate: {
+            total,
+            ok: totals.ok,
+            gw: totals.gw,
+            up: totals.up,
+            gwRate: total ? totals.gw / total : 0,
+            upRate: total ? totals.up / total : 0,
+            byReason: summary.byReason,
+          },
+          latency: {
+            p50: totals.latency_p50,
+            p95: totals.latency_p95,
+            n: totals.latency_n,
+            byModel: summary.latencyByModel,
+          },
+          firstToken: {
+            p50: totals.first_p50,
+            p95: totals.first_p95,
+            n: totals.first_n,
+            byModel: summary.firstByModel,
+          },
+          volume: {
+            byModel: summary.volumeByModel,
+            byAccount: summary.volumeByAccount,
+          },
+        } };
+      }
+    }
     if (!samples) {
-      const [rows, accounts] = await Promise.all([store.historyWindow ? store.historyWindow('logs', { since: new Date(from).toISOString(), until: new Date(to).toISOString() }) : store.collection('logs'), store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts')]);
+      const [rows, accounts] = await Promise.all([store.historyWindow ? store.historyWindow('logs', { since: sinceIso, until: untilIso }) : store.collection('logs'), store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts')]);
       samples = await metricSamples(rows, accounts);
     }
   }
@@ -1914,12 +1952,31 @@ async function loadAlerts(store: MonitoringStore, kind: string, params: URLSearc
 async function loadAccountLifecycle(store: MonitoringStore, params: URLSearchParams) {
   const now = Date.now();
   const days = params.get('range') === '30d' ? 30 : params.get('range') === '7d' ? 7 : null;
+  const fromParam = days ? new Date(now - days * 86400000).toISOString() : params.get('from');
+  const toParam = days ? new Date(now).toISOString() : params.get('to');
+  const parseTs = (v: string | null) => {
+    if (!v) return null;
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const end = parseTs(toParam) ?? now;
+  const start = parseTs(fromParam) ?? end - 7 * 86400000;
+  if (Number.isFinite(start) && Number.isFinite(end) && start < end && store.accountLifecycleLogs) {
+    const [accounts, logSummary, groups] = await Promise.all([
+      store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts'),
+      store.accountLifecycleLogs(new Date(start).toISOString(), new Date(end).toISOString()),
+      store.collection('groups'),
+    ]);
+    if (logSummary) {
+      return accountLifecycleView({ accounts, logSummary, groups, from: fromParam, to: toParam, now });
+    }
+    const logs = await store.collection('logs');
+    return accountLifecycleView({ accounts, logs, groups, from: fromParam, to: toParam, now });
+  }
   const [accounts, logs, groups] = await Promise.all([
     store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts'), store.collection('logs'), store.collection('groups'),
   ]);
-  return accountLifecycleView({ accounts, logs, groups,
-    from: days ? new Date(now - days * 86400000).toISOString() : params.get('from'),
-    to: days ? new Date(now).toISOString() : params.get('to'), now });
+  return accountLifecycleView({ accounts, logs, groups, from: fromParam, to: toParam, now });
 }
 
 interface PreparedMonitoringRead { capturedAt: number; body: unknown }
@@ -1950,6 +2007,11 @@ export function createPreparedMonitoringReads(repository: BackendRepository, cac
     definitions.push({ path: preparedKey(url.pathname, url.searchParams), load: () => load(url.searchParams), intervalMs });
   };
   for (const window of ['1h', '24h', '7d', '30d']) register(`/admin/metrics?window=${window}`, async params => {
+    if (store.metricsSummary) {
+      const result = await loadMetrics(store, params);
+      if (result.status !== 200) throw new Error('metrics_unavailable');
+      return result.body;
+    }
     metricSource ??= Promise.all([
       store.historyWindow ? store.historyWindow('logs', { since: new Date(Date.now() - 30 * 86400000).toISOString() }) : store.collection('logs'),
       store.accountDirectory ? store.accountDirectory() : store.collection('oauthAccounts'),

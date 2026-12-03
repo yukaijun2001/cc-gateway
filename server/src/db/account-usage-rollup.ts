@@ -13,9 +13,6 @@
 //
 // Any doubt returns null and the caller keeps the original full-history path.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { PoolClient } from 'pg';
 import type { UsageSummary } from '../domain/console-data-contracts.js';
 import type { ConsoleRecord } from '../domain/console-data-contracts.js';
@@ -24,6 +21,7 @@ import { aggregateNormalizedAccountReports } from '../domain/account-report-snap
 import { emptyAccountUsageAggregate } from './account-usage-aggregates.js';
 import type { AccountUsageAggregate, AccountUsageAggregates } from './account-usage-aggregates.js';
 import { readCollection, readHistoryWindow } from './repository.js';
+import { compiledModuleGraphHash } from './rollup-code-hash.js';
 
 const ROLLUP_VERSION = 'account-usage-rollup:v2';
 const H = 3600000;
@@ -40,22 +38,11 @@ const LEGACY_PREDICATE = `created_at IS NULL OR NOT isfinite(created_at) OR extr
 // ---------------------------------------------------------------- fingerprint
 
 let codeHash: string | null = null;
-/** Hash of the compiled normalizer, pricing and repository code. A deploy that
- * changes any of it invalidates the rollup, which is then rebuilt. */
+/** Hash of the compiled transitive modules used by this rollup (normalizer,
+ * pricing, repository, and rollup itself). Unrelated deploys keep the rollup. */
 function compiledCodeHash(): string {
   if (codeHash) return codeHash;
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  const hash = createHash('sha256');
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.name.endsWith('.js')) hash.update(path.slice(root.length)).update('\0').update(readFileSync(path)).update('\0');
-    }
-  };
-  walk(join(root, 'domain'));
-  walk(join(root, 'db'));
-  codeHash = hash.digest('hex');
+  codeHash = compiledModuleGraphHash(import.meta.url);
   return codeHash;
 }
 

@@ -1393,10 +1393,40 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
   const allAccounts = await store.collection("oauthAccounts");
   const activeAccounts = allAccounts.filter((x) => !x.deleted_at);
   const allProxies = (await store.collection("outboundProxies")).filter((x) => !x.deleted_at);
-  let usageRows: BackendRecord[] = [];
+  let vendorUsageEntries: Array<{ user_id: unknown; account_id: unknown; t: number; cost: number }> = [];
+  let vendorUsageNowMs = Date.now();
   const groups = await store.collection("groups");
   const policyTemplates = await store.collection("policyTemplates");
   const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const loadVendorUsageEntries = async (targetVendors: Row[]) => {
+    if (!targetVendors.length) return [];
+    vendorUsageNowMs = Date.now();
+    const todayMs = midnight.getTime();
+    const since7d = vendorUsageNowMs - 7 * 86400000;
+    const since30d = vendorUsageNowMs - 30 * 86400000;
+    const rolled = store.consoleOverviewRollup
+      ? await store.consoleOverviewRollup({
+          sinceMs: since30d,
+          untilMs: vendorUsageNowMs,
+          extraLiveHours: [Math.floor(todayMs / 3600000), Math.floor(since7d / 3600000)],
+        })
+      : null;
+    if (rolled) {
+      return rolled.points.map((point) => ({
+        user_id: point.user_id,
+        account_id: point.account_id,
+        t: point.t,
+        cost: Number(point.cost || 0),
+      }));
+    }
+    const rows = await consoleUsageRows(store, { since: new Date(since30d).toISOString() });
+    return rows.map((row) => ({
+      user_id: row.user_id,
+      account_id: row.account_id,
+      t: Date.parse(row.created_at as string),
+      cost: Number(row.cost || 0),
+    }));
+  };
   const creationCounts = (vendorId: unknown) => {
     const childIds = new Set<unknown>(vendors.filter(v => !v.deleted_at && v.parent_vendor_id === vendorId).map(v => v.id));
     const selfCreated = allAccounts.filter(a => a.created_by_vendor_id === vendorId).length;
@@ -1409,8 +1439,6 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     const policy = vendorPolicy(vendor, identity);
     const ownedAccounts = activeAccounts.filter((x) => x.owner_user_id === vendor.id);
     const ownedProxyIds = new Set(allProxies.filter((x) => x.owner_user_id === vendor.id || (Array.isArray(x.vendor_ids) && x.vendor_ids.includes(vendor.id))).map((x) => x.id));
-    const rows = usageRows.filter((x) => x.user_id === vendor.id || ownedAccounts.some((a) => a.id === x.account_id));
-    const sum = (since: number) => rows.filter((x) => !since || Date.parse(x.created_at as string) >= since).reduce((n, x) => n + Number(x.cost || 0), 0);
     // Exact target vendor DTO (21 keys) captured 2026-10-25.  Do not spread the
     // stored entity: local login fields (role, permissions, login_kinds, ...)
     // are not part of the suppliers console contract.
@@ -1449,7 +1477,18 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
       vendor_role: vendor.vendor_role ?? "standard",
     };
     if (includeUsage) {
-      view.usage = { today_cost: sum(midnight.getTime()), cost_7d: sum(Date.now() - 7 * 86400000), cost_30d: sum(Date.now() - 30 * 86400000) };
+      const ownedAccountIds = new Set<unknown>(ownedAccounts.map((a) => a.id));
+      const todayMs = midnight.getTime();
+      const since7d = vendorUsageNowMs - 7 * 86400000;
+      const since30d = vendorUsageNowMs - 30 * 86400000;
+      let todayCost = 0, cost7d = 0, cost30d = 0;
+      for (const entry of vendorUsageEntries) {
+        if (entry.user_id !== vendor.id && !ownedAccountIds.has(entry.account_id)) continue;
+        if (entry.t >= since30d) cost30d += entry.cost;
+        if (entry.t >= since7d) cost7d += entry.cost;
+        if (entry.t >= todayMs) todayCost += entry.cost;
+      }
+      view.usage = { today_cost: todayCost, cost_7d: cost7d, cost_30d: cost30d };
       // The target leaves model usage unset when the optional report is not
       // available; preserve that null rather than manufacturing zeroes.
       view.model_usage = null;
@@ -1522,8 +1561,9 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
     // Target parity (probed 2026-10-25): the suppliers list ignores q/query and
     // always returns the whole roster; paging is client side.
     // vendorView only sums today / 7d / 30d, so older history is never needed here.
-    if (includeUsage) usageRows = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
-    const rows = visibleVendors.filter((x) => !x.deleted_at).map((vendor) => vendorView(vendor, includeUsage));
+    const activeVisibleVendors = visibleVendors.filter((x) => !x.deleted_at);
+    if (includeUsage) vendorUsageEntries = await loadVendorUsageEntries(activeVisibleVendors);
+    const rows = activeVisibleVendors.map((vendor) => vendorView(vendor, includeUsage));
     const counts=creationCounts(u.id);
     const childCounts=rows.reduce((out,x)=>{out.self_created+=x.creation_counts.self_created;out.children_created+=x.creation_counts.children_created;out.unknown_current+=x.creation_counts.unknown_current;return out;},{self_created:0,children_created:0,unknown_current:0,parent_unknown:0});
     const summary={self_created:counts.self_created,children_created:childCounts.self_created+childCounts.children_created,total_created:counts.self_created+childCounts.self_created+childCounts.children_created,unknown_current:counts.unknown_current,parent_unknown:0};
@@ -1656,7 +1696,7 @@ async function vendorApi(ctx: ExtendedContext, p: string) {
   if (tail.length === 1 && req.method === "GET") {
     const captured = await capturedVendorDetail(item);
     if (captured) return json(res, 200, captured);
-    usageRows = await consoleUsageRows(store, { since: new Date(Date.now() - 30 * 86400000).toISOString() });
+    vendorUsageEntries = await loadVendorUsageEntries([item]);
     return json(res, 200, vendorView(item, true));
   }
   if (tail[1]! === "password" && req.method === "POST") {

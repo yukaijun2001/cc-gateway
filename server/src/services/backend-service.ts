@@ -1108,9 +1108,15 @@ export class BackendService {
   async clientUsageAmounts(selectedClients?: BackendRecord[]) {
     const selectedIds = selectedClients ? new Set(selectedClients.map(row => row.id)) : null;
     if (selectedIds?.size === 0) return new Map<unknown, number>();
-    const clientIds = selectedIds
-      ? [...selectedIds] as string[]
-      : (await this.store.collection("clients").catch(() => [])).map(client => String(client.id));
+    const rawIds = selectedIds
+      ? [...selectedIds]
+      : (await this.store.collection("clients").catch(() => [])).map(client => client.id);
+    if (!rawIds.length) return new Map<unknown, number>();
+    if (this.store.consoleClientSpend && rawIds.every((id): id is string => typeof id === "string" && id.length > 0)) {
+      const rolled = await this.store.consoleClientSpend(rawIds);
+      if (rolled) return rolled;
+    }
+    const clientIds = rawIds.map(id => String(id));
     const history = clientIds.length && this.store.clientUsage ? await this.store.clientUsage(clientIds) : null;
     const [usage, logs, clients, groups] = await Promise.all([
       history ? history.usage : clientIds.length ? this.store.collection("usage").catch(() => []) : [],
@@ -1144,7 +1150,7 @@ export class BackendService {
     let items = await this.store.collection("clients");
     if (!all && !isAdmin(actor)) items = items.filter((item) => item.owner_user_id === actor.id);
     if (!includeDeleted) items = items.filter((item) => !item.deleted_at);
-    const [amounts, groups] = await Promise.all([this.clientUsageAmounts(), this.store.collection("groups")]);
+    const [amounts, groups] = await Promise.all([this.clientUsageAmounts(items), this.store.collection("groups")]);
     const names = new Map(groups.filter((group) => !group.deleted_at).map((group) => [group.id, group.name ?? null]));
     return items.map((item) => ({ ...publicClient({ ...item, spend_usd: Math.max(asNumber(item.spend_usd), asNumber(amounts.get(item.id))) }), group_name: names.get(item.group_id) ?? null }));
   }

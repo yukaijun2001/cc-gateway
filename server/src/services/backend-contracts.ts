@@ -31,8 +31,12 @@ export interface BackendRepository {
   clearAuditLogs?(makeRecord: (deleted: number) => BackendRecord & { id: string }): Promise<number>;
   clientUsage?(ids: string[]): Promise<{ usage: BackendRecord[]; logs: BackendRecord[] }>;
   historyWindow?(name: 'logs' | 'usage', query?: { since?: string | number | Date | null; until?: string | number | Date | null; userId?: string | null; clientId?: string | null; accountIds?: string[] | null; filters?: Record<string, unknown> | null; limit?: number | null; cursorAt?: string | null; cursorId?: string | null }): Promise<BackendRecord[]>;
-  consoleOverviewRollup?(options: { sinceMs: number; untilMs: number }): Promise<{ points: import('../domain/console-overview-report.js').OverviewPoint[] } | null>;
+  consoleOverviewRollup?(options: { sinceMs: number; untilMs: number; extraLiveHours?: number[] }): Promise<{ points: import('../domain/console-overview-report.js').OverviewPoint[] } | null>;
   consoleDashboardRollup?(options: { userId: string; window: import('../domain/console-overview-report.js').DashboardWindow }): Promise<{ usage: import('../domain/console-overview-report.js').DashboardPoint[]; logs: import('../domain/console-overview-report.js').DashboardPoint[]; recentBlocks: BackendRecord[] } | null>;
+  consoleClientSpend?(ids: string[]): Promise<Map<string, number> | null>;
+  accountLifecycleLogs?(fromIso: string, toIso: string): Promise<import('../db/repository.js').AccountLifecycleLogSummary | null>;
+  metricsSummary?(fromIso: string, toIso: string): Promise<import('../db/repository.js').MetricsSummaryResult | null>;
+  cacheMonitorSummary?(sinceIso: string, untilIso: string): Promise<import('../db/repository.js').CacheMonitorSummaryResult | null>;
   find(name: string, predicate?: (record: BackendRecord) => unknown): Promise<BackendRecord[]>;
   get(name: string, id: unknown): Promise<BackendRecord | null>;
   insert<T extends BackendRecord>(name: string, record: T): Promise<T>;

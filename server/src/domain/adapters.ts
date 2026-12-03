@@ -2,7 +2,7 @@ import { migrateState, SCHEMA_VERSION, type DomainRecord, type DomainState } fro
 import { ENTITIES } from "../db/entities.js";
 import { JsonStore, StoreError } from "./store.js";
 import { migrateDatabase, TRANSACTION_LOCK } from "../db/migrate.js";
-import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, appendHistoryRows, pruneRequestLogBatch, clearAuditHistory } from "../db/repository.js";
+import { entityFor, readCollection, readAccountPage, readClientPage, readClientUsage, readHistoryWindow, readRequestLogDetail, readSessionByTokenHash, readState, writeStateDiff, appendHistoryRows, pruneRequestLogBatch, clearAuditHistory, readAccountLifecycleLogs, readMetricsSummary, readCacheMonitorSummary } from "../db/repository.js";
 import { readAccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import type { AccountUsageAggregateOptions, AccountUsageAggregates } from '../db/account-usage-aggregates.js';
 import { ACCOUNT_REPORT_CACHE_TTL_MS, SharedAccountReportCache, accountReportFresh, accountReportHash, accountReportScope } from './account-report-cache.js';
@@ -12,7 +12,7 @@ import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from '
 import { consoleUsageRows } from './console-data.js';
 import { AccountReportWorker, loadAccountReport, readAccountReportVersion } from './account-report-load.js';
 import { maintainAccountUsageRollup, tryReadAccountUsageRollupReport } from '../db/account-usage-rollup.js';
-import { maintainConsoleUsageRollup, tryReadConsoleDashboardRollup, tryReadConsoleOverviewRollup } from '../db/console-usage-rollup.js';
+import { maintainConsoleUsageRollup, tryReadConsoleClientSpend, tryReadConsoleDashboardRollup, tryReadConsoleOverviewRollup } from '../db/console-usage-rollup.js';
 import type { DashboardWindow } from './console-overview-report.js';
 import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
@@ -465,13 +465,33 @@ export class PostgresStore {
   }
 
   /** Admin overview points from console_usage_rollup (migration 013), or null to use the row path. */
-  async consoleOverviewRollup(options: { sinceMs: number; untilMs: number }) {
+  async consoleOverviewRollup(options: { sinceMs: number; untilMs: number; extraLiveHours?: number[] }) {
     return this.#snapshot(client => tryReadConsoleOverviewRollup(client, options));
   }
 
   /** User dashboard points from console_usage_rollup, or null to use the row path. */
   async consoleDashboardRollup(options: { userId: string; window: DashboardWindow }) {
     return this.#snapshot(client => tryReadConsoleDashboardRollup(client, options));
+  }
+
+  /** All-time per-client spend from console_usage_rollup (migration 013), or null to fall back. */
+  async consoleClientSpend(ids: string[]) {
+    return this.#snapshot(client => tryReadConsoleClientSpend(client, ids));
+  }
+
+  /** Aggregated request_logs summary for /admin/account-lifecycle, or null to fall back. */
+  async accountLifecycleLogs(fromIso: string, toIso: string) {
+    return this.#snapshot(client => readAccountLifecycleLogs(client, fromIso, toIso));
+  }
+
+  /** Single-query PostgreSQL aggregation for /admin/metrics, or null to fall back. */
+  async metricsSummary(fromIso: string, toIso: string) {
+    return this.#snapshot(client => readMetricsSummary(client, fromIso, toIso));
+  }
+
+  /** Single-query PostgreSQL aggregation for /admin/system-monitor/cache, or null to fall back. */
+  async cacheMonitorSummary(sinceIso: string, untilIso: string) {
+    return this.#snapshot(client => readCacheMonitorSummary(client, sinceIso, untilIso));
   }
 
   async find(name: string, predicate: (row: DomainRecord) => boolean = () => true) {

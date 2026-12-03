@@ -9,9 +9,6 @@
 //
 // Any doubt returns null and the caller keeps the original row-by-row path.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { PoolClient } from 'pg';
 import type { ConsoleRecord } from '../domain/console-data-contracts.js';
 import { consoleClientMultipliers, consoleUsageRows } from '../domain/console-data.js';
@@ -21,6 +18,7 @@ import {
 } from '../domain/console-overview-report.js';
 import type { DashboardPoint, DashboardWindow, OverviewPoint } from '../domain/console-overview-report.js';
 import { readCollection, readHistoryWindow } from './repository.js';
+import { compiledModuleGraphHash } from './rollup-code-hash.js';
 
 const ROLLUP_VERSION = 'console-usage-rollup:v1';
 const H = 3600000;
@@ -39,21 +37,11 @@ const MEASURES = ['req', 'req_b', 'ok', 'blocked', 'tokens', 'tokens_z', 'cost',
 // ---------------------------------------------------------------- fingerprint
 
 let codeHash: string | null = null;
-/** Hash of the compiled builders, normalizer, pricing and repository code. */
+/** Hash of the compiled transitive modules used by this rollup (builders,
+ * normalizer, pricing, repository, and rollup itself). */
 function compiledCodeHash(): string {
   if (codeHash) return codeHash;
-  const root = fileURLToPath(new URL('../', import.meta.url));
-  const hash = createHash('sha256');
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (entry.name.endsWith('.js')) hash.update(path.slice(root.length)).update('\0').update(readFileSync(path)).update('\0');
-    }
-  };
-  walk(join(root, 'domain'));
-  walk(join(root, 'db'));
-  codeHash = hash.digest('hex');
+  codeHash = compiledModuleGraphHash(import.meta.url);
   return codeHash;
 }
 
@@ -271,15 +259,25 @@ async function readyState(client: PoolClient): Promise<{ source: Source; dirty: 
 const orUndefined = (value: unknown) => value === '' || value == null ? undefined : String(value);
 
 export interface ConsoleOverviewRollup { points: OverviewPoint[] }
-/** Overview points for [sinceMs, untilMs], inside the caller's snapshot transaction. */
-export async function readConsoleOverviewRollup(client: PoolClient, options: { sinceMs: number; untilMs: number }): Promise<ConsoleOverviewRollup | null> {
-  const { sinceMs, untilMs } = options;
+/** Overview points for [sinceMs, untilMs], inside the caller's snapshot transaction.
+ * extraLiveHours lets callers (such as vendor 1d/7d/30d rollups) keep interior
+ * boundary hours at per-row timestamp granularity without scanning settled hours. */
+export async function readConsoleOverviewRollup(
+  client: PoolClient,
+  options: { sinceMs: number; untilMs: number; extraLiveHours?: number[] },
+): Promise<ConsoleOverviewRollup | null> {
+  const { sinceMs, untilMs, extraLiveHours = [] } = options;
   if (!Number.isFinite(sinceMs) || !Number.isFinite(untilMs) || sinceMs > untilMs) return null;
   const ready = await readyState(client);
   if (!ready) return null;
   const first = Math.floor(sinceMs / H), last = Math.floor(untilMs / H);
   for (let hour = first; hour <= last; hour += 1) if (!wholeHourZone(hour)) return null;
-  const live = new Set<number>([first, last, ...ready.dirty.filter(hour => hour >= first && hour <= last)]);
+  const live = new Set<number>([
+    first,
+    last,
+    ...extraLiveHours.filter(hour => Number.isInteger(hour) && hour >= first && hour <= last),
+    ...ready.dirty.filter(hour => hour >= first && hour <= last),
+  ]);
 
   const points: OverviewPoint[] = [];
   try {
@@ -362,6 +360,59 @@ export async function readConsoleDashboardRollup(client: PoolClient, options: { 
   return { usage, logs, recentBlocks };
 }
 
+/** All-time non-blocked spend per client_id from console_usage_rollup (source = 0),
+ * plus live rows for dirty hours. Returns null on any ambiguity so clientUsageAmounts
+ * falls back to the exact row-by-row path. */
+export async function readConsoleClientSpend(client: PoolClient, clientIds: string[]): Promise<Map<string, number> | null> {
+  const requested = [...new Set(clientIds.filter(id => typeof id === 'string' && id.length > 0))];
+  if (!requested.length) return new Map();
+  const ready = await readyState(client);
+  if (!ready) return null;
+
+  const requestedSet = new Set(requested);
+  const amounts = new Map<string, number>();
+  const settled = await client.query(
+    `SELECT d_client AS client_id,
+            COALESCE(SUM(cost) FILTER (WHERE d_block = ''), 0) AS spend,
+            COALESCE(SUM(ABS(cost)) FILTER (WHERE d_block <> ''), 0) AS blocked_cost
+     FROM console_usage_rollup
+     WHERE source = 0
+       AND d_client = ANY($1::text[])
+       AND NOT (hour = ANY($2::bigint[]))
+     GROUP BY d_client`,
+    [requested, ready.dirty],
+  );
+  for (const row of settled.rows) {
+    const spend = Number(row.spend);
+    const blockedCost = Number(row.blocked_cost);
+    if (!Number.isFinite(spend) || !Number.isFinite(blockedCost) || blockedCost > 0) return null;
+    if (spend !== 0) amounts.set(String(row.client_id), spend);
+  }
+
+  try {
+    for (const [from, to] of ranges(ready.dirty)) {
+      for (const row of await overviewRowsForHours(client, ready.source, from, to)) {
+        const clientId = typeof row?.client_id === 'string' ? row.client_id : '';
+        if (!clientId || !requestedSet.has(clientId)) continue;
+        const point = overviewPoint(row, true);
+        if (point.block !== undefined) {
+          if (point.cost !== 0) return null;
+          continue;
+        }
+        if (row.blocked) {
+          if (point.cost !== 0) return null;
+          continue;
+        }
+        amounts.set(clientId, (amounts.get(clientId) ?? 0) + point.cost);
+      }
+    }
+  } catch (error) {
+    if (error instanceof UnsupportedRollupValue) return null;
+    throw error;
+  }
+  return amounts;
+}
+
 async function behindSavepoint<T>(client: PoolClient, read: () => Promise<T | null>): Promise<T | null> {
   try { await client.query('SAVEPOINT console_usage_rollup_read'); } catch { return null; }
   try {
@@ -376,9 +427,12 @@ async function behindSavepoint<T>(client: PoolClient, read: () => Promise<T | nu
 }
 /** Readers behind a savepoint: any error (for example migration 013 not yet
  * applied) yields null without aborting the caller's snapshot transaction. */
-export function tryReadConsoleOverviewRollup(client: PoolClient, options: { sinceMs: number; untilMs: number }) {
+export function tryReadConsoleOverviewRollup(client: PoolClient, options: { sinceMs: number; untilMs: number; extraLiveHours?: number[] }) {
   return behindSavepoint(client, () => readConsoleOverviewRollup(client, options));
 }
 export function tryReadConsoleDashboardRollup(client: PoolClient, options: { userId: string; window: DashboardWindow }) {
   return behindSavepoint(client, () => readConsoleDashboardRollup(client, options));
+}
+export function tryReadConsoleClientSpend(client: PoolClient, clientIds: string[]) {
+  return behindSavepoint(client, () => readConsoleClientSpend(client, clientIds));
 }

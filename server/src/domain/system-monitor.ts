@@ -18,7 +18,7 @@
 import { nowIso } from "./schema.js";
 import type { BackendRecord, BackendRepository } from '../services/backend-contracts.js';
 
-type MonitorStore = (Partial<Pick<BackendRepository, 'collection'>> & { historyWindow?(name: 'logs' | 'usage', query?: { since?: string | null; until?: string | null }): Promise<BackendRecord[]> }) | null | undefined;
+type MonitorStore = (Partial<Pick<BackendRepository, 'collection' | 'accountDirectory' | 'cacheMonitorSummary'>> & { historyWindow?(name: 'logs' | 'usage', query?: { since?: string | null; until?: string | null }): Promise<BackendRecord[]> }) | null | undefined;
 interface CacheOptions { hours?: unknown; clients?: BackendRecord[]; accounts?: BackendRecord[]; now?: number }
 interface CacheBucket { bucket: string; requests: number; fullMisses: number; read: number; write: number; write1h: number; input: number }
 interface CacheHour { hour: string; requests: number; staleMisses: number; freshMisses: number; writes: number; writes1h: number }
@@ -246,10 +246,42 @@ export function networkMonitorView(env = process.env) {
 
 export async function readCacheMonitor(store: MonitorStore, { hours = 3, now = Date.now() }: Pick<CacheOptions, 'hours' | 'now'> = {}) {
   const windowHours = Math.min(24 * 7, Math.max(1, Math.trunc(Number(hours) || 3)));
+  const sinceIso = new Date(now - windowHours * HOUR).toISOString();
+  const untilIso = new Date(now).toISOString();
+  if (store?.cacheMonitorSummary) {
+    const summary = await store.cacheMonitorSummary(sinceIso, untilIso);
+    if (summary) {
+      return {
+        hours: windowHours,
+        buckets: BUCKETS.map(({ bucket }) => {
+          const row = summary.buckets[bucket] ?? { requests: 0, fullMisses: 0, read: 0, write: 0, write1h: 0, input: 0 };
+          return {
+            bucket,
+            requests: row.requests,
+            fullMisses: row.fullMisses,
+            fullMissRate: ratio(row.fullMisses, row.requests),
+            readPct: ratio(row.read, row.read + row.write + row.input),
+            write1hShare: ratio(row.write1h, row.write),
+          };
+        }),
+        hourly: summary.hourly.map((row) => ({
+          hour: row.hour,
+          requests: row.requests,
+          staleMissRate: ratio(row.staleMisses, row.requests),
+          freshMissRate: ratio(row.freshMisses, row.requests),
+          write1hShare: ratio(row.writes1h, row.writes),
+        })),
+        waste: summary.waste,
+        topClients: summary.topClients,
+        topAccounts: summary.topAccounts,
+        generated_at: nowIso(),
+      };
+    }
+  }
   const [logs, clients, accounts] = await Promise.all([
-    store?.historyWindow ? store.historyWindow("logs", { since: new Date(now - windowHours * HOUR).toISOString(), until: new Date(now).toISOString() }) : collection(store, "logs"),
+    store?.historyWindow ? store.historyWindow("logs", { since: sinceIso, until: untilIso }) : collection(store, "logs"),
     collection(store, "clients"),
-    collection(store, "oauthAccounts"),
+    store?.accountDirectory ? store.accountDirectory() : collection(store, "oauthAccounts"),
   ]);
   return cacheMonitorView(logs, { hours, clients, accounts, now });
 }

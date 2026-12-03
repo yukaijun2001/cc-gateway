@@ -10,8 +10,12 @@ export interface LifecycleLog {
   timestamp?: unknown; status_code?: unknown; response_status?: unknown; statusCode?: unknown; status?: unknown;
 }
 export interface LifecycleGroup { id?: unknown; name?: unknown }
+export interface LifecycleLogSummary {
+  earliestLogAt: number | null;
+  byAccount: Record<string, { firstRateLimitAt: number; firstRecoveredAt: number | null }>;
+}
 interface ObservedRequest { at: number; status: number; success: boolean }
-interface ObservedAccount { account: LifecycleAccount; rows: ObservedRequest[] }
+interface ObservedAccount { account: LifecycleAccount; rows: ObservedRequest[]; precomputed?: { firstRateLimitAt: number; firstRecoveredAt: number | null } | null }
 export interface LifecycleSummary {
   new_accounts: number; banned_accounts: number; token_error_accounts: number;
   avg_survival_ms: number | null; survival_sample_count: number;
@@ -20,7 +24,7 @@ export interface LifecycleSummary {
   recovery_rate: number | null; rate_limited_accounts: number; recovered_accounts: number;
 }
 interface GroupBucket { group_id: unknown; group_name: unknown; items: ObservedAccount[] }
-export interface LifecycleInput { accounts?: LifecycleAccount[]; logs?: LifecycleLog[]; groups?: LifecycleGroup[]; from?: unknown; to?: unknown; now?: number }
+export interface LifecycleInput { accounts?: LifecycleAccount[]; logs?: LifecycleLog[]; logSummary?: LifecycleLogSummary | null; groups?: LifecycleGroup[]; from?: unknown; to?: unknown; now?: number }
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -118,7 +122,7 @@ function summarizeAccounts(items: ObservedAccount[], from: number, to: number) {
   const survival = [];
   const firstLimits = [];
   const recoveries = [];
-  for (const { account, rows } of items) {
+  for (const { account, rows, precomputed } of items) {
     const created = timestamp(account.created_at || account.createdAt);
     if (created !== null && created >= from && created <= to) summary.new_accounts += 1;
     const banned = bannedAt(account);
@@ -129,14 +133,25 @@ function summarizeAccounts(items: ObservedAccount[], from: number, to: number) {
     if (created !== null && ended !== null && ended >= from && ended <= to && ended >= created) {
       survival.push(ended - created);
     }
-    const firstLimited = rows.find((row) => isRateLimit(row) && row.at >= from && row.at <= to);
-    if (firstLimited && created !== null && firstLimited.at >= created) {
-      summary.rate_limited_accounts += 1;
-      firstLimits.push(firstLimited.at - created);
-      const recovered = rows.find((row) => row.at > firstLimited.at && row.at <= to && isRecovered(row));
-      if (recovered) {
-        summary.recovered_accounts += 1;
-        recoveries.push(recovered.at - firstLimited.at);
+    if (precomputed !== undefined) {
+      if (precomputed && created !== null && precomputed.firstRateLimitAt >= created) {
+        summary.rate_limited_accounts += 1;
+        firstLimits.push(precomputed.firstRateLimitAt - created);
+        if (precomputed.firstRecoveredAt !== null) {
+          summary.recovered_accounts += 1;
+          recoveries.push(precomputed.firstRecoveredAt - precomputed.firstRateLimitAt);
+        }
+      }
+    } else {
+      const firstLimited = rows.find((row) => isRateLimit(row) && row.at >= from && row.at <= to);
+      if (firstLimited && created !== null && firstLimited.at >= created) {
+        summary.rate_limited_accounts += 1;
+        firstLimits.push(firstLimited.at - created);
+        const recovered = rows.find((row) => row.at > firstLimited.at && row.at <= to && isRecovered(row));
+        if (recovered) {
+          summary.recovered_accounts += 1;
+          recoveries.push(recovered.at - firstLimited.at);
+        }
       }
     }
   }
@@ -155,7 +170,7 @@ function summarizeAccounts(items: ObservedAccount[], from: number, to: number) {
   return summary;
 }
 
-function summarize(accounts: LifecycleAccount[], logs: LifecycleLog[], groups: LifecycleGroup[], from: number, to: number) {
+function summarize(accounts: LifecycleAccount[], logs: LifecycleLog[], groups: LifecycleGroup[], from: number, to: number, logSummary?: LifecycleLogSummary | null) {
   const buckets = new Map<string, GroupBucket>();
   for (const group of groups) {
     const key = group.id === undefined || group.id === null ? "__shared__" : String(group.id);
@@ -171,7 +186,11 @@ function summarize(accounts: LifecycleAccount[], logs: LifecycleLog[], groups: L
     if (!buckets.has(key)) {
       buckets.set(key, { ...info, items: [] });
     }
-    buckets.get(key)!.items.push({ account, rows: accountLogs(account, logs) });
+    buckets.get(key)!.items.push(
+      logSummary
+        ? { account, rows: [], precomputed: logSummary.byAccount[String(account.id)] ?? null }
+        : { account, rows: accountLogs(account, logs) },
+    );
   }
 
   const allItems = [...buckets.values()].flatMap((bucket) => bucket.items);
@@ -184,22 +203,27 @@ function summarize(accounts: LifecycleAccount[], logs: LifecycleLog[], groups: L
   return { summary: overall, groups: groupRows };
 }
 
-export function accountLifecycleView({ accounts = [], logs = [], groups = [], from, to, now = Date.now() }: LifecycleInput = {}) {
+export function accountLifecycleView({ accounts = [], logs = [], logSummary = null, groups = [], from, to, now = Date.now() }: LifecycleInput = {}) {
   const end = timestamp(to) ?? now;
   const start = timestamp(from) ?? end - 7 * DAY;
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
     const error = Object.assign(new Error("from must be earlier than to"), { code: "invalid_time_range", status: 400 });
     throw error;
   }
-  const result = summarize(accounts, logs, groups, start, end);
+  const result = summarize(accounts, logs, groups, start, end, logSummary);
   const allCreated = accounts
     .map((account) => timestamp(account.created_at || account.createdAt))
     .filter((value) => value !== null);
-  const allLogs = logs
-    .map((row) => timestamp(row.created_at || row.createdAt || row.timestamp))
-    .filter((value) => value !== null);
   const trackingStartedAt = allCreated.length ? new Date(Math.min(...allCreated)).toISOString() : null;
-  const recoveryStartedAt = allLogs.length ? new Date(Math.min(...allLogs)).toISOString() : null;
+  let recoveryStartedAt: string | null;
+  if (logSummary) {
+    recoveryStartedAt = logSummary.earliestLogAt !== null ? new Date(logSummary.earliestLogAt).toISOString() : null;
+  } else {
+    const allLogs = logs
+      .map((row) => timestamp(row.created_at || row.createdAt || row.timestamp))
+      .filter((value) => value !== null);
+    recoveryStartedAt = allLogs.length ? new Date(Math.min(...allLogs)).toISOString() : null;
+  }
   return {
     from: new Date(start).toISOString(),
     to: new Date(end).toISOString(),
