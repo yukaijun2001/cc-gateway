@@ -23,6 +23,10 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 // Retain the existing optional Redis package under the runtime workspace;
 // moving this file must not change dependency resolution or add a second copy.
+const ACCOUNT_REPORT_CACHE_ENTRIES = 64;
+/** How long after it started an in-flight all-accounts rollup report may be joined by
+ * readers of a newer revision (writes change the revision on every request log). */
+const ROLLUP_REPORT_JOIN_MS = 5000;
 const runtimeRequire = createRequire(new URL('../../../src/package.json', import.meta.url));
 type Seed = unknown;
 export interface PostgresStoreOptions { seed?: Seed; pool?: Pool | null; poolOptions?: PoolConfig; accountReportCache?: AccountReportCache | null }
@@ -100,10 +104,11 @@ async function queueDatabaseWrite<T>(pool: Pool, operation: () => Promise<T>): P
  * 30 days; optionally some accounts). Null when the rollup cannot stand in, and the
  * caller keeps the original SQL aggregate / JavaScript path. Runs in the caller's
  * snapshot transaction. */
-async function readRolledUpAccountUsage(client: PoolClient, options: AccountUsageAggregateOptions): Promise<AccountUsageAggregates | null> {
+async function readRolledUpAccountUsage(client: PoolClient, options: AccountUsageAggregateOptions,
+  shared: (client: PoolClient, now: number) => Promise<AccountUsageAggregates | null> = tryReadAccountUsageRollupReport): Promise<AccountUsageAggregates | null> {
   if (options.userId != null) return null;
   if (options.since !== null && options.now - Date.parse(options.since) !== 30 * 86400000) return null;
-  const report = await tryReadAccountUsageRollupReport(client, options.now);
+  const report = await shared(client, options.now);
   return report ? projectAccountReport(report, options) : null;
 }
 
@@ -117,6 +122,11 @@ export class PostgresStore {
   private historyReads = new Map<string, { revision: string; expires: number; rows: Promise<DomainRow[]> }>();
   private accountReports = new Map<string, { revision: string; expires: number; value: Promise<AccountUsageAggregates | null> }>();
   private accountReportSharedCache: SharedAccountReportCache | null;
+  /** One all-accounts rollup report per namespace, shared by every account scope. The
+   * report covers all accounts, so the ~20 detail requests the console prefetches join
+   * one computation instead of each re-aggregating the live hours on the main thread. */
+  private rollupReports = new Map<string, { revision: string; capturedAt: number; done: boolean; value: Promise<AccountUsageAggregates | null> }>();
+  private accountReportWorkerWarnedAt = 0;
   private accountSnapshots: AccountReportSnapshots;
   private accountReportWorker: AccountReportWorker | null;
   constructor(connectionString: string | undefined | null, {
@@ -140,8 +150,19 @@ export class PostgresStore {
       readVersion: () => this.#snapshot(client => this.#accountReportVersion(client)),
       // Recompute off the main thread when this store owns its connection settings;
       // fall back to the same computation inline if the worker is unavailable.
+      // A worker failure (usually its timeout on a large history) must not rerun the
+      // same full-history computation inline: that blocks the event loop and every
+      // request times out. The snapshot keeps its previous value and reads fall back
+      // to the per-request rollup path until the next refresh succeeds.
       load: now => this.accountReportWorker
-        ? this.accountReportWorker.load(now).catch(() => this.#loadAccountReportInline(now))
+        ? this.accountReportWorker.load(now).catch(error => {
+          const time = Date.now();
+          if (time - this.accountReportWorkerWarnedAt > 10 * 60000) {
+            this.accountReportWorkerWarnedAt = time;
+            console.warn(JSON.stringify({ level: 'warn', event: 'account_report_worker_failed', message: error instanceof Error ? error.message : String(error) }));
+          }
+          throw error;
+        })
         : this.#loadAccountReportInline(now),
     }, { cache: accountReportCache, pollIntervalMs: Math.min(10_000, ACCOUNT_REPORT_REFRESH_MS), refreshIntervalMs: ACCOUNT_REPORT_REFRESH_MS, maxAgeMs: 15 * 60000 });
     this.loaded = false;
@@ -216,6 +237,23 @@ export class PostgresStore {
       await maintainConsoleUsageRollup(client, 1000).catch(() => undefined);
     } finally { client.release(); }
     return this.#snapshot(client => loadAccountReport(client, now));
+  }
+
+  /** Reuse the all-accounts rollup report of the same revision, or join one still in
+   * flight that started at most ROLLUP_REPORT_JOIN_MS ago (never one captured after
+   * `now`). Otherwise compute it on the caller's snapshot client. Failures are not cached. */
+  async #sharedRollupReport(namespace: string, revision: string, client: PoolClient, now: number): Promise<AccountUsageAggregates | null> {
+    const current = this.rollupReports.get(namespace);
+    if (current && current.capturedAt <= now && (current.done
+      ? current.revision === revision && now - current.capturedAt <= ACCOUNT_REPORT_CACHE_TTL_MS
+      : now - current.capturedAt <= ROLLUP_REPORT_JOIN_MS)) {
+      const report = await current.value.catch(() => undefined);
+      if (report !== undefined) return report;
+    }
+    const entry = { revision, capturedAt: now, done: false, value: tryReadAccountUsageRollupReport(client, now) };
+    this.rollupReports.set(namespace, entry);
+    try { const report = await entry.value; entry.done = true; return report; }
+    catch (error) { if (this.rollupReports.get(namespace) === entry) this.rollupReports.delete(namespace); throw error; }
   }
 
   async #snapshot<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
@@ -392,12 +430,22 @@ export class PostgresStore {
         const report = await cached.value;
         if (report === null || pending && report.capturedAt <= options.now || accountReportFresh(report, options.now)) return report;
       }
-      if (this.accountReports.size >= 8) this.accountReports.clear();
+      // The console prefetches ~20 account details, each its own scope. A bound
+      // of 8 with clear() thrashed: every detail missed and lost single-flight.
+      // Evict oldest-first instead, keeping in-flight entries where possible.
+      this.accountReports.delete(key);
+      while (this.accountReports.size >= ACCOUNT_REPORT_CACHE_ENTRIES) {
+        const victim = [...this.accountReports].find(([, entry]) => entry.expires !== Number.POSITIVE_INFINITY)?.[0]
+          ?? this.accountReports.keys().next().value;
+        if (victim === undefined) break;
+        this.accountReports.delete(victim);
+      }
       const identity = { namespace, scope, revision };
       const value = async () => {
         const shared = await this.accountReportSharedCache?.read(identity, options.now);
         if (shared) return shared;
-        const report = await readRolledUpAccountUsage(client, options) ?? await readAccountUsageAggregates(client, options);
+        const report = await readRolledUpAccountUsage(client, options, (rollupClient, now) => this.#sharedRollupReport(namespace, revision, rollupClient, now))
+          ?? await readAccountUsageAggregates(client, options);
         if (report) await this.accountReportSharedCache?.write(identity, report);
         return report;
       };
@@ -485,6 +533,7 @@ export class PostgresStore {
     await this.accountReportWorker?.close();
     this.historyReads.clear();
     this.accountReports.clear();
+    this.rollupReports.clear();
     if (this.pool && !this.pool.ending && typeof this.pool.end === "function") await this.pool.end();
     this.loaded = false;
   }
