@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { canAccessConsole as canAdmin, authorizeAdminRoute as adminRouteAllowed } from "../services/console-authorization.js";
 import type { ConsoleHttpDependencies } from "./http-contracts.js";
+import { logLicenseAccessCheckFailed } from "../domain/license-diagnostics.js";
 import { createAuthHttpHandler } from "./auth-http.js";
 import { createClientHttpHandler } from "./client-http.js";
 import { createManagementHttpHandler } from "./management-http.js";
@@ -33,7 +34,7 @@ export function createConsoleApiHandler(dependencies: ConsoleHttpDependencies) {
     if (allowed !== true) return json(res, 403, { error: allowed });
   }
   if (licenseEnforcementEnabled() && !licenseRecoveryRoute) {
-    const licenseAccess = await checkLicenseAccess().catch(() => ({ allowed: false, reason: "license_revocation_unavailable" }));
+    const licenseAccess = await checkLicenseAccess().catch((cause: unknown) => { logLicenseAccessCheckFailed("console", cause); return { allowed: false, reason: "license_revocation_unavailable" }; });
     if (licenseAccess.allowed !== true) return error(res, 402, licenseAccess.reason || "license_invalid", licenseAccess.reason || "License is not active");
   }
   if (dependencies.prepared && await dependencies.prepared(req, res, u, url) !== false) return;

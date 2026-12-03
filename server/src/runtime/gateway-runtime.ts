@@ -16,8 +16,9 @@ import { fileURLToPath } from "node:url";
 import { createConfiguredStore, createConfiguredCache } from '../domain/adapters.js';
 import { BackendError, BackendService, hashPassword } from '../services/backend-service.js';
 import { defaultGroup, defaultUser, publicClient, publicUser, publicAuthUser, publicOAuthAccount, withTimestamps, makeId } from '../domain/schema.js';
-import { consoleLog, consoleUsageRows, handleConsoleUsageApi, handlePublicKeyUsageApi } from '../domain/console-data.js';
-import { isBlockedRequest, normalizeRequestOutcome } from '../domain/request-outcome.js';
+import { logLicenseAccessCheckFailed } from '../domain/license-diagnostics.js';
+import { consoleUsageRows, handleConsoleUsageApi, handlePublicKeyUsageApi } from '../domain/console-data.js';
+import { dashboardFromPoints, dashboardMultipliers, dashboardPoint, dashboardRow, dashboardWindow, overviewFromPoints, overviewPoint, overviewSlice, recentBlocksFrom } from '../domain/console-overview-report.js';
 import { upstreamTimeouts } from '../domain/upstream-timeouts.js';
 import { handleNewBuildApi } from '../routes/new-build-api.js';
 import { handleExtendedAdminApi } from '../routes/extended-api.js';
@@ -279,9 +280,12 @@ function emptyDashboard(window = "24h") { return { window, bucket: window === "2
 // days everywhere). Omit it to keep the legacy server-local-day behaviour.
 function dateKey(value: unknown, bucket = "day", zoneOffsetMs?: number) { const d = new Date((value || Date.now()) as string | number); if (Number.isNaN(d.getTime())) return "unknown"; if (bucket === "hour") d.setMinutes(0, 0, 0); else if (zoneOffsetMs !== undefined) return new Date(Math.floor((d.getTime() + zoneOffsetMs) / 86400000) * 86400000 - zoneOffsetMs).toISOString(); else d.setHours(0, 0, 0, 0); return d.toISOString(); }
 function numeric(value: unknown, fallback = 0) { const n = Number(value); return Number.isFinite(n) ? n : fallback; }
-interface DashboardSourceEntry { revision: string; expires: number; bytes: number; value: Promise<unknown> }
+// Short-lived, revision-checked single-flight cache shared by the overview and
+// dashboard reports. Entries hold either compact rollup reports or the row
+// sources of the fallback path; the 32-entry cap and 5s expiry bound memory, so
+// no per-entry JSON.stringify size measurement runs on the event loop any more.
+interface DashboardSourceEntry { revision: string; expires: number; value: Promise<unknown> }
 const dashboardSources = new Map<string, DashboardSourceEntry>();
-const DASHBOARD_SOURCE_BYTES = 32 * 1024 * 1024;
 async function sharedDashboardSource<T>(key: string, load: () => Promise<T>): Promise<T> {
   if (!store.consoleReadVersion) return load();
   let identity: Awaited<ReturnType<NonNullable<typeof store.consoleReadVersion>>>;
@@ -291,22 +295,12 @@ async function sharedDashboardSource<T>(key: string, load: () => Promise<T>): Pr
   if (saved && saved.revision === revision && saved.expires > now) return saved.value as Promise<T>;
   for (const [name, entry] of dashboardSources) if (entry.expires <= now || name === key) dashboardSources.delete(name);
   while (dashboardSources.size >= 32) dashboardSources.delete(dashboardSources.keys().next().value!);
-  const entry: DashboardSourceEntry = { revision, expires: now + 5000, bytes: 0, value: Promise.resolve() };
+  const entry: DashboardSourceEntry = { revision, expires: now + 5000, value: Promise.resolve() };
   const task = load().then(async value => {
     try {
       const latest = await store.consoleReadVersion!();
       if (dashboardSources.get(key) !== entry) return value;
-      const bytes = Buffer.byteLength(JSON.stringify(value));
-      if (JSON.stringify(latest) !== revision || entry.expires <= Date.now() || bytes > DASHBOARD_SOURCE_BYTES) {
-        dashboardSources.delete(key); return value;
-      }
-      entry.bytes = bytes;
-      let total = [...dashboardSources.values()].reduce((sum, cached) => sum + cached.bytes, 0);
-      for (const [name, cached] of dashboardSources) {
-        if (total <= DASHBOARD_SOURCE_BYTES) break;
-        if (name === key) continue;
-        dashboardSources.delete(name); total -= cached.bytes;
-      }
+      if (JSON.stringify(latest) !== revision || entry.expires <= Date.now()) dashboardSources.delete(key);
     } catch { if (dashboardSources.get(key) === entry) dashboardSources.delete(key); }
     return value;
   }, cause => { if (dashboardSources.get(key) === entry) dashboardSources.delete(key); throw cause; });
@@ -327,12 +321,8 @@ async function userDashboardSource(userId: unknown, days: number) {
       store.collection("clients").catch(() => []),
       store.collection("groups").catch(() => []),
     ]);
-    const multiplierByGroup = new Map((groups || []).map((group) => [group.id, Number(group.cost_multiplier) > 0 ? Number(group.cost_multiplier) : 1]));
-    const multiplierByClient = new Map((clients || []).map((client) => [client.id, multiplierByGroup.get(client.group_id) ?? 1]));
-    const normalize = (row: Row): Row => {
-      const priced = consoleLog(row, multiplierByClient.get(row.client_id));
-      return { ...priced, model: priced.model || priced.request_model, request_count: priced.request_count ?? 1, tokens: priced.total_tokens, spend_usd: priced.cost, cost_usd: priced.cost } as Row;
-    };
+    const multipliers = dashboardMultipliers(clients, groups);
+    const normalize = (row: Row): Row => dashboardRow(row, multipliers);
     return { usage: usage.map(normalize), logs: logs.map(normalize) };
   });
 }
@@ -362,172 +352,54 @@ function usageBucket(rows: Row[], bucket = "day", zoneOffsetMs?: number) {
   return [...map.values()].sort((a, b) => String(a.t).localeCompare(String(b.t)) || String(a.model).localeCompare(String(b.model)));
 }
 async function dashboardFor(user: HttpUser, window = "24h") {
-  const hours = String(window).endsWith("h") ? Math.max(1, Math.min(168, numeric(String(window).slice(0, -1), 24))) : null;
-  const days = String(window).endsWith("d") ? Math.max(1, Math.min(90, numeric(String(window).slice(0, -1), 7))) : null;
-  const bucket = hours !== null && hours <= 48 ? "hour" : "day";
-  const width = bucket === "hour" ? 3600000 : 86400000;
-  const count = bucket === "hour" ? (hours ?? 24) : (days ?? 7);
-  const untilMs = Date.now();
-  const sinceMs = untilMs - (count * width);
-  const source = await userDashboardSource(user.id, Math.max(1, userWindowDays(window)));
-  const rows = selectUserUsage(source, untilMs - Math.max(1, userWindowDays(window)) * 86400000);
-  const logs = source.logs;
-  const scopedLogs = logs.filter((x) => { const t = Date.parse((x.created_at || x.createdAt || "") as string); return !Number.isFinite(t) || (t >= sinceMs && t <= untilMs); }).map(normalizeRequestOutcome);
-  const requestCount = rows.reduce((n, x) => n + numeric(x.request_count ?? x.count, 1), 0);
-  const tokenCount = rows.reduce((n, x) => n + numeric(x.tokens ?? x.total_tokens, numeric(x.input_tokens) + numeric(x.output_tokens)), 0);
-  const success = scopedLogs.length ? scopedLogs.filter((x) => numeric(x.status_code ?? x.response_status, 200) < 400 && !x.blocked && !x.block_reason).length / scopedLogs.length : 1;
-  const trendMap = new Map();
-  // Buckets are aligned to UTC+8 (hour buckets are whole hours in any zone) and
-  // labelled with the bucket-start instant, identical to `modelTrend[].bucket`,
-  // so clients can zero-fill a chart axis straight from `trend`.
-  const zoneOffsetMs = 8 * 3600000;
-  const bucketStart = (ms: number) => bucket === "hour" ? Math.floor(ms / width) * width : Math.floor((ms + zoneOffsetMs) / width) * width - zoneOffsetMs;
-  const labelFor = (ms: number) => new Date(bucketStart(ms)).toISOString();
-  // Rolling window: first bucket is partial, last bucket holds "now".
-  for (let at = bucketStart(sinceMs); at <= untilMs; at += width) {
-    const label = labelFor(at);
-    trendMap.set(label, { bucket: label, success: 0, blocked: 0, total: 0 });
+  const report = await dashboardReport(user.id, window);
+  return { ...report, wallet: (await backend.billing(user)).wallet, report_generated_at: new Date().toISOString(), report_stale: false };
+}
+/** User dashboard: hourly rollup first (migration 013), row-by-row fallback. Both
+ * paths feed the same report builder (console-overview-report.ts). */
+async function dashboardReport(userId: unknown, window: string) {
+  if (store.consoleDashboardRollup && typeof userId === "string") {
+    const fromRollup = await sharedDashboardSource(`dashboard-rollup:${userId}:${window}`, async () => {
+      const w = dashboardWindow(window, Date.now());
+      const points = await store.consoleDashboardRollup!({ userId, window: w }).catch(() => null);
+      return points ? dashboardFromPoints(points.usage, points.logs, w, points.recentBlocks) : null;
+    });
+    if (fromRollup) return fromRollup;
   }
-  for (const row of scopedLogs) {
-    const t = Date.parse((row.created_at || row.createdAt || "") as string);
-    if (!Number.isFinite(t)) continue;
-    const item = trendMap.get(labelFor(t));
-    if (!item) continue;
-    item.total += 1;
-    if (numeric(row.status_code ?? row.response_status, 200) < 400 && !row.blocked && !row.block_reason) item.success += 1;
-    if (isBlockedRequest(row)) item.blocked += 1;
-  }
-  const trend = [...trendMap.values()];
-  const modelMap = new Map();
-  const clientMap = new Map();
-  for (const row of rows) {
-    const model = row.model || row.request_model || "unknown";
-    const countValue = numeric(row.request_count ?? row.count, 1);
-    const modelItem = modelMap.get(model) || { model, count: 0, tokens: 0 };
-    modelItem.count += countValue; modelItem.tokens += numeric(row.tokens ?? row.total_tokens, 0); modelMap.set(model, modelItem);
-    const client = row.client_name || row.client_id || "unknown";
-    const clientItem = clientMap.get(client) || { name: client, count: 0, tokens: 0 };
-    clientItem.count += countValue; clientItem.tokens += numeric(row.tokens ?? row.total_tokens, 0); clientMap.set(client, clientItem);
-  }
-  return {
-    window, bucket, since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString(),
-    kpis: {
-      requestCount,
-      request_count: requestCount,
-      successRate: success,
-      success_rate: success,
-      blockedCount: scopedLogs.filter(isBlockedRequest).length,
-      blocked_count: scopedLogs.filter(isBlockedRequest).length,
-      tokenCount,
-      token_count: tokenCount,
-      totalCost: Math.round((rows.reduce((n, x) => n + numeric(x.spend_usd ?? x.cost), 0) + Number.EPSILON) * 1e6) / 1e6,
-    },
-    trend,
-    topClients: [...clientMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
-    topModels: [...modelMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
-    // The overview chart keys each point by `bucket`, while the aggregate
-    // above keys the same rows by model. Keep both shapes from one source.
-    modelTrend: usageBucket(rows, bucket, zoneOffsetMs).map((item) => ({ bucket: item.bucket, model: item.model, count: item.count, tokens: item.tokens })),
-    recentBlocks: scopedLogs.filter(isBlockedRequest).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20),
-    wallet: (await backend.billing(user)).wallet,
-    report_generated_at: new Date().toISOString(),
-    report_stale: false,
-  };
+  const w = dashboardWindow(window, Date.now());
+  const source = await userDashboardSource(userId, w.days);
+  return dashboardFromPoints(source.usage.map((row) => dashboardPoint(row, false)), source.logs.map((row) => dashboardPoint(row, true)), w, recentBlocksFrom(source.logs, w));
 }
 async function overviewFor(url: URL) {
-  const params = url?.searchParams;
-  const slice = ["time", "group", "account", "user", "model"].includes(params?.get("slice")!) ? params.get("slice") : "time";
-  const granularity = params?.get("granularity") === "hour" ? "hour" : "day";
-  const window = granularity === "hour" ? "24h" : "7d";
-  const { users, clients, accounts, groups, rows } = await sharedDashboardSource('overview:7d', async () => {
-    const [users, clients, accounts, groups, rows] = await Promise.all([
-      store.collection("users"),
-      store.collection("clients"),
-      store.collection("oauthAccounts"),
-      store.collection("groups"),
-      consoleUsageRows(store, { since: new Date(Date.now() - 7 * 86400000).toISOString() }),
-    ]);
-    return { users, clients, accounts, groups, rows };
-  });
-  const span = granularity === "hour" ? 24 * 3600000 : 7 * 86400000;
-  const until = Date.now();
-  const since = until - span;
-  const scoped = rows.filter((row) => {
-    const timestamp = Date.parse((row.created_at || row.createdAt || "") as string);
-    return Number.isFinite(timestamp) && timestamp >= since && timestamp <= until;
-  });
-  const accountById = new Map(accounts.map((account) => [account.id, account]));
-  const groupById = new Map(groups.map((group) => [group.id, group]));
-  const userById = new Map(users.map((user) => [user.id, user]));
-  const clientById = new Map(clients.map((client) => [client.id, client]));
-  const labelFor = (row: BackendRecord) => {
-    const account = accountById.get(row.account_id || row.oauth_account_id);
-    if (slice === "model") return row.request_model || row.model || "unknown";
-    if (slice === "user") {
-      const user = userById.get(row.user_id);
-      return user?.username || user?.email || row.user_id || "unknown";
-    }
-    if (slice === "account") return account?.name || account?.email || row.account_id || "unassigned";
-    if (slice === "group") {
-      const groupId = row.group_id || account?.group_id || account?.group_ids?.[0] || clientById.get(row.client_id)?.group_id;
-      return groupById.get(groupId)?.name || "未分组";
-    }
-    return granularity === "hour" ? "请求" : dateKey(row.created_at, "day").slice(0, 10);
-  };
-  const seriesMap = new Map();
-  const tops = { users: new Map<unknown, RankedBucket>(), models: new Map<unknown, RankedBucket>(), clients: new Map<unknown, RankedBucket>(), blocks: new Map<unknown, RankedBucket>() };
-  let requests = 0, successful = 0, blocked = 0, tokens = 0, cost = 0, official = 0, weighted = 0, cacheRead = 0, cacheWrite = 0, inputTokens = 0;
-  for (const row of scoped) {
-    const count = numeric(row.request_count, 1);
-    const rowTokens = numeric(row.total_tokens, numeric(row.input_tokens) + numeric(row.output_tokens) + numeric(row.cache_read) + numeric(row.cache_write));
-    const rowCost = numeric(row.cost ?? row.spend_usd);
-    const rowOfficial = numeric(row.cost_official) > 0 ? numeric(row.cost_official) : rowCost;
-    const multiplier = numeric(row.billing_multiplier, rowOfficial > 0 ? rowCost / rowOfficial : 1);
-    const status = numeric(row.status_code ?? row.response_status, 200);
-    const isBlocked = isBlockedRequest(row);
-    requests += count; tokens += rowTokens; cost += rowCost; official += rowOfficial; weighted += rowOfficial * multiplier;
-    cacheRead += numeric(row.cache_read); cacheWrite += numeric(row.cache_write); inputTokens += numeric(row.input_tokens);
-    if (isBlocked) blocked += count; else if (status < 400) successful += count;
-    const t = dateKey(row.created_at, granularity);
-    const label = labelFor(row);
-    const key = `${t}\0${label}`;
-    const item = seriesMap.get(key) || { t, label, v: 0, cost: 0, tokens: 0 };
-    item.v += count; item.cost += rowCost; item.tokens += rowTokens; seriesMap.set(key, item);
-    const bump = (map: Map<unknown, RankedBucket>, name: unknown, amount = count) => {
-      const current = map.get(name) || { label: name, v: 0, cost: 0 };
-      current.v += amount; current.cost += rowCost; map.set(name, current);
-    };
-    const user = userById.get(row.user_id);
-    bump(tops.users, user?.username || user?.email || row.user_id || "unknown");
-    bump(tops.models, row.request_model || row.model || "unknown");
-    bump(tops.clients, row.client_name || clientById.get(row.client_id)?.name || row.client_id || "unknown");
-    if (isBlocked) bump(tops.blocks, row.block_reason || "blocked");
+  const { slice, granularity, span } = overviewSlice(url);
+  const report = await overviewReport(slice, granularity, span);
+  return { ...report, report_generated_at: new Date().toISOString(), report_stale: false };
+}
+async function overviewMeta() {
+  const [users, clients, accounts, groups] = await Promise.all([
+    store.collection("users"),
+    store.collection("clients"),
+    store.collection("oauthAccounts"),
+    store.collection("groups"),
+  ]);
+  return { users, clients, accounts, groups };
+}
+/** Admin overview: hourly rollup first (migration 013), row-by-row fallback. */
+async function overviewReport(slice: string, granularity: string, span: number) {
+  if (store.consoleOverviewRollup) {
+    const fromRollup = await sharedDashboardSource(`overview-rollup:${granularity}`, async () => {
+      const until = Date.now(), since = until - span;
+      const read = await store.consoleOverviewRollup!({ sinceMs: since, untilMs: until }).catch(() => null);
+      return read ? { ...await overviewMeta(), points: read.points, since, until } : null;
+    });
+    if (fromRollup) return overviewFromPoints(fromRollup.points, { ...fromRollup, slice, granularity });
   }
-  const rank = (map: Map<unknown, RankedBucket>) => [...map.values()].sort((a, b) => b.v - a.v || b.cost - a.cost).slice(0, 10).map((item) => ({ ...item, cost: Math.round((item.cost + Number.EPSILON) * 1e6) / 1e6 }));
-  const denominator = inputTokens + cacheRead + cacheWrite;
-  const money = (value: number) => Math.round((value + Number.EPSILON) * 1e6) / 1e6;
-  return {
-    window, slice, granularity, since: new Date(since).toISOString(), until: new Date(until).toISOString(),
-    kpis: {
-      total: requests,
-      successRate: requests ? successful / requests : 1,
-      blocked,
-      activeAccounts: accounts.filter((account) => account.status === "active" && !account.deleted_at).length,
-      activeUsers: users.filter((user) => user.status === "active").length,
-      totalTokens: tokens,
-      total_cost: money(cost), totalCost: money(cost),
-      official_cost: money(official), officialCost: money(official),
-      avg_multiplier: official > 0 ? weighted / official : (requests ? 1 : null),
-      avgMultiplier: official > 0 ? weighted / official : (requests ? 1 : null),
-      cache_read: cacheRead, cache_write: cacheWrite, cacheRead, cacheWrite,
-      cache_hit_rate: denominator ? cacheRead / denominator : null,
-      cacheHitRate: denominator ? cacheRead / denominator : null,
-    },
-    series: [...seriesMap.values()].sort((a, b) => a.t.localeCompare(b.t) || a.label.localeCompare(b.label)).map((item) => ({ ...item, cost: money(item.cost) })),
-    top: { users: rank(tops.users), models: rank(tops.models), clients: rank(tops.clients), blocks: rank(tops.blocks) },
-    report_generated_at: new Date().toISOString(),
-    report_stale: false,
-  };
+  const { users, clients, accounts, groups, rows } = await sharedDashboardSource('overview:7d', async () => {
+    const [meta, rows] = await Promise.all([overviewMeta(), consoleUsageRows(store, { since: new Date(Date.now() - 7 * 86400000).toISOString() })]);
+    return { ...meta, rows };
+  });
+  const until = Date.now();
+  return overviewFromPoints(rows.map((row) => overviewPoint(row)), { slice, granularity, since: until - span, until, users, clients, accounts, groups });
 }
 async function timedProbe(label: string, probe: () => unknown, timeoutMs = 4_000) {
   const started = process.hrtime.bigint();
@@ -830,7 +702,7 @@ async function kibanaProxy(req: RuntimeRequest, res: RuntimeResponse, url: URL) 
   if (!user) return error(res, 401, "invalid_token", "Invalid or expired token");
   if (user.role !== "admin") return error(res, 403, "forbidden", "Platform administrator role required");
   if (licenseEnforcementEnabled()) {
-    const access = await checkLicenseAccess(store).catch(() => ({ allowed: false, reason: "license_revocation_unavailable" }));
+    const access = await checkLicenseAccess(store).catch((cause: unknown) => { logLicenseAccessCheckFailed("runtime", cause); return { allowed: false, reason: "license_revocation_unavailable" }; });
     if (access.allowed !== true) return error(res, 402, access.reason || "license_invalid", access.reason || "License is not active");
   }
   let requestBody = undefined;

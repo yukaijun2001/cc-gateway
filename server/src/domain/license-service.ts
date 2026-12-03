@@ -2,6 +2,7 @@ import type { LicenseStore, LicenseEnvironment, ResolvedLicenseConfiguration, Li
 import type { BackendRecord, BackendState } from "../services/backend-contracts.js";
 import { randomUUID } from "node:crypto";
 import { verifyOfflineLicense, refreshOnlineLicense, requestJson, sealSecret, openSecret, kafkaPublishEvent } from "./integrations.js";
+import { logLicenseRevocationUnavailable } from "./license-diagnostics.js";
 import { LICENSE_CONFIGURATION_KEY, resolveLicenseConfiguration, normalizeLicenseServerUrl } from "./license-config.js";
 
 export const LICENSE_SETTING_KEY = "monitoring_license";
@@ -115,13 +116,15 @@ async function remoteRevocationStatus(store: LicenseStore, { cfg, claims }: { cf
   const now = Date.now();
   const revision = String(cfg.revision || "");
   if (previous && previous.jti === jti && previous.endpoint === endpoint && previous.revision === revision && now - previous.at < REVOCATION_CACHE_TTL_MS) return previous.result;
+  const startedAt = Date.now();
   const result = await requestJson(endpoint, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json", ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) },
     body: JSON.stringify({ jti }),
-  }, { timeoutMs: cfg.timeoutMs });
+  }, { timeoutMs: Number(cfg.timeoutMs) || undefined });
   let checked: RevocationStatus;
   if (result.error || !result.response?.ok) {
+    logLicenseRevocationUnavailable({ stage: result.error ? "request" : "http_status", status: typeof result.response?.status === "number" ? result.response.status : undefined, error: result.error, elapsedMs: Date.now() - startedAt, timeoutMs: Number(cfg.timeoutMs) || undefined });
     checked = { ok: false, status: "unavailable", code: "license_revocation_unavailable", reason: "license_revocation_unavailable" };
   } else {
     const body = result.body && typeof result.body === "object" && !Array.isArray(result.body) ? result.body as BackendRecord : null;
@@ -132,6 +135,7 @@ async function remoteRevocationStatus(store: LicenseStore, { cfg, claims }: { cf
       && expiryValid && ((state === "not_found" && body.license_id == null) || (state !== "not_found" && String(body.license_id || "") === jti))
       && (body.active === (state === "active"));
     if (!valid) {
+      logLicenseRevocationUnavailable({ stage: "response_body", status: typeof result.response?.status === "number" ? result.response.status : undefined, elapsedMs: Date.now() - startedAt, timeoutMs: Number(cfg.timeoutMs) || undefined });
       checked = { ok: false, status: "unavailable", code: "license_revocation_unavailable", reason: "license_revocation_unavailable" };
     } else if (body.active === true && state === "active" && expiresAt !== null && expiresAt <= now) {
       checked = { ok: false, status: "expired", code: "license_expired", reason: "license_expired", expires_at: body.expires_at };

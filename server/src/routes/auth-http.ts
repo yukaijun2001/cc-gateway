@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { BackendError } from "../services/backend-error.js";
+import { logLicenseAccessCheckFailed } from "../domain/license-diagnostics.js";
 import type { AuthHttpDependencies } from "./http-contracts.js";
 export function createAuthHttpHandler(dependencies: AuthHttpDependencies) {
   const { backend, json, error, backendError, readJson, setSession, clearSession, token, current, requireUser, publicAuthUser, loginKey, loginLimit, recordLoginFailure, clearLoginFailures, licenseEnforcementEnabled, checkLicenseAccess, readAuthMethods, consoleIdentifier, publicKeyUsage } = dependencies;
@@ -16,7 +17,7 @@ export function createAuthHttpHandler(dependencies: AuthHttpDependencies) {
     if (!licenseEnforcementEnabled()) return true;
     let access;
     try { access = await checkLicenseAccess(); }
-    catch { access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
+    catch (cause) { logLicenseAccessCheckFailed("auth", cause); access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
     if (access?.allowed === true) return true;
     return error(res, 402, access?.reason || "license_invalid", access?.reason || "License is not active");
   };

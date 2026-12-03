@@ -12,6 +12,8 @@ import type { AccountReportSnapshotStatus, AccountReportSnapshotVersion } from '
 import { consoleUsageRows } from './console-data.js';
 import { AccountReportWorker, loadAccountReport, readAccountReportVersion } from './account-report-load.js';
 import { maintainAccountUsageRollup, tryReadAccountUsageRollupReport } from '../db/account-usage-rollup.js';
+import { maintainConsoleUsageRollup, tryReadConsoleDashboardRollup, tryReadConsoleOverviewRollup } from '../db/console-usage-rollup.js';
+import type { DashboardWindow } from './console-overview-report.js';
 import type { HistoryQuery, PruneRequestLogsOptions } from '../db/repository.js';
 import type { DomainRow } from '../db/repository.js';
 import { createDatabasePool } from "../db/pool.js";
@@ -209,7 +211,10 @@ export class PostgresStore {
   async #loadAccountReportInline(now: number) {
     await this.#ready();
     const client = await this.#connect();
-    try { await maintainAccountUsageRollup(client, 1000).catch(() => undefined); } finally { client.release(); }
+    try {
+      await maintainAccountUsageRollup(client, 1000).catch(() => undefined);
+      await maintainConsoleUsageRollup(client, 1000).catch(() => undefined);
+    } finally { client.release(); }
     return this.#snapshot(client => loadAccountReport(client, now));
   }
 
@@ -409,6 +414,16 @@ export class PostgresStore {
 
   async historyWindow(name: 'logs' | 'usage', query: HistoryQuery = {}) {
     return this.#snapshot(client => readHistoryWindow(client, name, query));
+  }
+
+  /** Admin overview points from console_usage_rollup (migration 013), or null to use the row path. */
+  async consoleOverviewRollup(options: { sinceMs: number; untilMs: number }) {
+    return this.#snapshot(client => tryReadConsoleOverviewRollup(client, options));
+  }
+
+  /** User dashboard points from console_usage_rollup, or null to use the row path. */
+  async consoleDashboardRollup(options: { userId: string; window: DashboardWindow }) {
+    return this.#snapshot(client => tryReadConsoleDashboardRollup(client, options));
   }
 
   async find(name: string, predicate: (row: DomainRecord) => boolean = () => true) {

@@ -20,6 +20,7 @@ import { MESSAGES_BODY_LIMIT_BYTES } from './request-body-limit.js';
 import { NEAR_LIMIT_PERCENT, accountCooldownUntil, accountUsagePressure, rateLimitCooldown, withCooldown } from './account-cooldown.js';
 import { ipMatchesAllowlist, normalizeIp } from "./ip-allowlist.js";
 import { settleRequestBilling } from "../services/request-billing.js";
+import { logLicenseAccessCheckFailed } from "./license-diagnostics.js";
 import { FABLE_5_2_MODEL, type BillingModeEvidence } from './model-pricing-mode.js';
 import { categoryEnabled, readRequestLogCategories } from "./request-log-settings.js";
 import { normalizeInboundModeration, runInboundModeration } from "./inbound-moderation.js";
@@ -838,7 +839,7 @@ export class ClaudeGateway {
     if (this.licenseAccess) {
       let access;
       try { access = await this.licenseAccess(); }
-      catch { access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
+      catch (cause) { logLicenseAccessCheckFailed("gateway.messages", cause); access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
       if (access?.allowed !== true) {
         const reason = String(access?.reason || "license_invalid");
         return sendJson(res, 402, { type: "error", error: { type: "license_error", message: reason }, code: reason });
@@ -1281,7 +1282,7 @@ export class ClaudeGateway {
     if (this.licenseAccess) {
       let access;
       try { access = await this.licenseAccess(); }
-      catch { access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
+      catch (cause) { logLicenseAccessCheckFailed("gateway.models", cause); access = { allowed: false, reason: "license_revocation_unavailable", blocked: true }; }
       if (access?.allowed !== true) {
         const reason = String(access?.reason || "license_invalid");
         return sendJson(res, 402, { type: "error", error: { type: "license_error", message: reason }, code: reason });

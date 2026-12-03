@@ -1,6 +1,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { createApp } from "./app.js";
+import { startEventLoopLagMonitor } from "./runtime/event-loop-lag.js";
 
 export async function startServer() {
   const { app, runtime, close } = await createApp();
@@ -15,6 +16,7 @@ export async function startServer() {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : runtime.http.port;
   console.log(`Gateway server listening at http://${runtime.http.host}:${port}`);
+  const stopLagMonitor = startEventLoopLagMonitor();
   let stopping = false;
   const shutdown = async () => {
     if (stopping) return;
@@ -22,6 +24,7 @@ export async function startServer() {
     const deadline = setTimeout(() => { server.closeAllConnections(); }, 30_000);
     deadline.unref();
     await new Promise<void>(resolve => server.close(() => resolve()));
+    stopLagMonitor();
     await close();
     clearTimeout(deadline);
     process.off("SIGINT", shutdown);
