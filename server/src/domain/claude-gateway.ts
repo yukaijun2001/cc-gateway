@@ -296,6 +296,13 @@ function parseUpstreamBody(bodyText: string) {
   try { return JSON.parse(bodyText); } catch { return { raw: String(bodyText).slice(0, 2000) }; }
 }
 const INVALID_THINKING_SIGNATURE = /Invalid `signature` in `thinking` block/i;
+const REVOKED_OAUTH_TOKEN = /OAuth access token has been revoked/i;
+/** Upstream 401 saying this account's OAuth access token was revoked. */
+export function isRevokedOAuthTokenError(status: number, body: GatewayRecord | null | undefined) {
+  if (status !== 401 || !body || typeof body !== "object") return false;
+  const error = body.error && typeof body.error === "object" ? body.error as GatewayRecord : null;
+  return REVOKED_OAUTH_TOKEN.test(String(error?.message ?? body.message ?? ""));
+}
 function hasThinkingHistory(payload: GatewayRecord) {
   return Array.isArray(payload.messages) && payload.messages.some(message => message?.role === "assistant" && Array.isArray(message.content)
     && message.content.some((block: GatewayRecord | null) => ["thinking", "redacted_thinking"].includes(String(block?.type))));
@@ -618,7 +625,7 @@ export class ClaudeGateway {
         usageWindows[day] = { ...window, requests: asInt(window.requests) + 1, ...Object.fromEntries(["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"].map((key) => [key, asInt(window[key]) + asInt(usage[key])])) };
         // active_concurrency is released separately in finally; preserving the
         // persisted value here avoids racing a second request's lease.
-        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: "upstream_error", error_message: String(error).slice(0, 500), error_diagnostics: diagnostics, upstream_error_message: diagnostics?.message ?? null } : clearStaleGatewayError ? { error_code: null, error_message: null, error_diagnostics: null, upstream_error_message: null, ...(old.last_error === previousError ? { last_error: null } : {}) } : {}) }, { create: false });
+        return withTimestamps({ ...old, usage: total, usage_windows: usageWindows, last_used_at: now, last_probe_at: now, ...(error ? { error_code: old.error_code === "oauth_token_revoked" && statusOf(old) !== "active" ? old.error_code : "upstream_error", error_message: String(error).slice(0, 500), error_diagnostics: diagnostics, upstream_error_message: diagnostics?.message ?? null } : clearStaleGatewayError ? { error_code: null, error_message: null, error_diagnostics: null, upstream_error_message: null, ...(old.last_error === previousError ? { last_error: null } : {}) } : {}) }, { create: false });
       });
     } catch { /* metrics cannot turn a successful upstream response into failure */ }
   }
@@ -643,6 +650,36 @@ export class ClaudeGateway {
       lease.expires_at = this.leaseExpiresAt(account);
       return current;
     });
+  }
+
+  /**
+   * Disable an account whose OAuth access token the upstream reported as
+   * revoked. Only the credential that was actually sent is blamed: if the
+   * stored access token changed meanwhile (refresh / re-authorization), the
+   * account is left alone. Returns true when this call disabled it.
+   */
+  async disableRevokedAccount(account: GatewayRow, { usedAccessTokenEnc, upstreamRequestId = null, message = "" }: { usedAccessTokenEnc: unknown; upstreamRequestId?: string | null; message?: string }) {
+    if (!account?.id || typeof this.store.update !== "function") return false;
+    const at = iso();
+    let disabled = false;
+    try {
+      await this.store.update("oauthAccounts", account.id, (old) => {
+        disabled = false;
+        if (old.deleted_at || statusOf(old) !== "active") return old;
+        if (usedAccessTokenEnc && old.access_token_enc !== usedAccessTokenEnc) return old;
+        disabled = true;
+        return withTimestamps({ ...old, status: "disabled", error_code: "oauth_token_revoked", error_message: String(message || "OAuth access token has been revoked").slice(0, 500), auto_disabled_reason: "oauth_token_revoked", auto_disabled_at: at }, { create: false });
+      });
+    } catch { return false; /* account removed while in flight */ }
+    if (!disabled) return false;
+    account.status = "disabled";
+    console.warn(JSON.stringify({ level: "warn", event: "account_auto_disabled", reason: "oauth_token_revoked", account_id: account.id, upstream_request_id: upstreamRequestId, at }));
+    if (typeof this.store.insert === "function") {
+      try {
+        await this.store.insert("auditLogs", { id: randomUUID(), actor_user_id: null, action: "auto_disable_oauth_account", resource: "oauthAccounts", resource_id: account.id, details: { reason: "oauth_token_revoked", upstream_status: 401, upstream_request_id: upstreamRequestId }, created_at: at, updated_at: at });
+      } catch { /* audit is best effort */ }
+    }
+    return true;
   }
 
   async markAccountCooldown(account: GatewayRow, headers: Headers) {
@@ -1067,6 +1104,22 @@ export class ClaudeGateway {
           longContextRejected = isLongContextCreditsError(429, body?.error?.message || body?.message);
           result.response = new Response(text, { status: response.status, headers: response.headers });
         }
+        // "OAuth access token has been revoked": the account's authorization is
+        // gone, so the account is disabled (re-enabled manually after
+        // re-authorization) and the request fails over without a same-account
+        // refresh retry.
+        let tokenRevoked = false;
+        if (code === 401 && result.response) {
+          const response = result.response;
+          const usedAccessTokenEnc = account.access_token_enc;
+          const text = await response.text(); detailCapture.body(text);
+          const body = parseUpstreamBody(text);
+          result.response = new Response(text, { status: response.status, headers: response.headers });
+          if (isRevokedOAuthTokenError(401, body)) {
+            tokenRevoked = true;
+            await this.disableRevokedAccount(account, { usedAccessTokenEnc, upstreamRequestId: response.headers.get("request-id"), message: String(body?.error?.message || body?.message || "") });
+          }
+        }
         const requestRejected = code === 429 && (longContextRejected || !accountRateLimited(result.response?.headers));
         // A quota 429 records the window's reset on the account, so later
         // requests skip it until then; retrying the same account is pointless.
@@ -1080,7 +1133,7 @@ export class ClaudeGateway {
             attempt += 1;
             continue;
           }
-          if (code === 401 && refreshFromAccount(account) && attempt === 0) { await cancelResponse(result.response); result.cleanup?.(); attempt += 1; continue; }
+          if (code === 401 && !tokenRevoked && refreshFromAccount(account) && attempt === 0) { await cancelResponse(result.response); result.cleanup?.(); attempt += 1; continue; }
         }
         // Connect timeout occurs before upstream HTTP headers. Prefer another
         // eligible account/its configured egress within the existing retry
