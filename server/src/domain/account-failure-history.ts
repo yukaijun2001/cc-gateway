@@ -132,3 +132,51 @@ export function clearAccountFailureHistory(state: BackendState, accountId: strin
   state.auditLogs.push({ id: makeId(), actor_user_id: actorId ?? null, action: 'clear_account_failure_history', resource: 'oauthAccounts', resource_id: accountId, details: { cleared, request_logs_retained: true, usage_records_retained: true }, created_at: at, updated_at: at });
   return { ok: true, cleared, account_id: accountId, cleared_at: at, request_logs_retained: true, usage_records_retained: true };
 }
+
+/** Bulk variant for the account list toolbar: same semantics as
+ * clearAccountFailureHistory for every account in `accountIds`, but the log
+ * index is built once (O(logs + usage)) instead of once per account. */
+export function clearAllAccountsFailureHistory(state: BackendState, accountIds: Iterable<string>, actorId: unknown, at: string) {
+  const scope = new Set([...accountIds].map(String).filter(Boolean));
+  const match = logIndex(state.logs);
+  // Mirror belongs(): a row counts for an account via account_id or oauth_account_id.
+  const scoped = (row: BackendRecord) => [row.account_id, row.oauth_account_id].map(v => String(v ?? '')).find(v => v && scope.has(v)) ?? '';
+  const hidden = new Map<string, Set<string>>();
+  const hiddenFor = (accountId: string) => {
+    let ids = hidden.get(accountId);
+    if (!ids) { ids = hiddenUsage(state.settings, accountId); hidden.set(accountId, ids); }
+    return ids;
+  };
+  const counts = new Map<string, number>();
+  const bump = (accountId: string, n = 1) => counts.set(accountId, (counts.get(accountId) ?? 0) + n);
+  // Orphans are evaluated before logs are marked, as in the single-account path.
+  const orphanIds = new Set<string>();
+  for (const row of state.usage) {
+    const accountId = scoped(row);
+    if (!accountId || !isFailedAccountRequest(row) || row.account_failure_history_cleared_at) continue;
+    if (hiddenFor(accountId).has(String(row.id)) || match(row)) continue;
+    orphanIds.add(String(row.id)); bump(accountId);
+  }
+  for (const row of state.logs) {
+    const accountId = scoped(row);
+    if (!accountId || !isFailedAccountRequest(row) || row.account_failure_history_cleared_at) continue;
+    row.account_failure_history_cleared_at = at;
+    bump(accountId);
+  }
+  const touched = new Set<string>();
+  for (const row of state.usage) {
+    const accountId = scoped(row);
+    if (!accountId || !isFailedAccountRequest(row)) continue;
+    if (orphanIds.has(String(row.id)) || match(row)?.account_failure_history_cleared_at) {
+      const ids = hiddenFor(accountId), before = ids.size;
+      ids.add(String(row.id));
+      if (ids.size !== before) touched.add(accountId);
+    }
+  }
+  for (const accountId of touched) rememberUsage(state, accountId, hiddenFor(accountId), at);
+  const cleared = [...counts.values()].reduce((sum, n) => sum + n, 0);
+  const accounts = [...counts.entries()].filter(([, n]) => n > 0).map(([account_id, n]) => ({ account_id, cleared: n }));
+  state.auditLogs.push({ id: makeId(), actor_user_id: actorId ?? null, action: 'clear_all_account_failure_history', resource: 'oauthAccounts', resource_id: null,
+    details: { cleared, accounts_scanned: scope.size, accounts_cleared: accounts.length, request_logs_retained: true, usage_records_retained: true }, created_at: at, updated_at: at });
+  return { ok: true, cleared, accounts_scanned: scope.size, accounts_cleared: accounts.length, accounts, cleared_at: at, request_logs_retained: true, usage_records_retained: true };
+}

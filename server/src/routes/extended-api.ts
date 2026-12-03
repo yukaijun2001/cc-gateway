@@ -18,7 +18,7 @@ import { accountReportEvents } from './account-report-events.js';
 import { hashPassword } from '../services/backend-service.js';
 import { importClaudeOAuthToken, rejectCredentialMutation, oauthAccountPatch, OAuthTokenImportError, updateOAuthAccount, validateProxyBinding } from '../domain/oauth-token-import.js';
 import { clearAccountErrors } from '../domain/account-errors.js';
-import { accountFailureHistory, clearAccountFailureHistory } from '../domain/account-failure-history.js';
+import { accountFailureHistory, clearAccountFailureHistory, clearAllAccountsFailureHistory } from '../domain/account-failure-history.js';
 import { createPkcePair, oauthAuthorizeUrl, oauthExchange, oauthIdentity, oauthRefresh, sealSecret, requestJson } from '../domain/integrations.js';
 import { vendorOwnerIds } from '../domain/vendor-scope.js';
 import { assignVendorsToAgent, createVendorIdentity, deleteVendorIdentity, updateVendorIdentity } from '../domain/vendor-identities.js';
@@ -462,8 +462,8 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
   // Observed target routing: a vendor hitting any action segment other than the
   // method it is allowed to use receives the generic denial, never a 404.
   const vendorGetActions = new Set(["pool-summary", "effective-capacity", "today-summary", "model-usage", "usage-windows"]);
-  const vendorPostActions = new Set(["auth-url", "exchange", "import-rt", "import-by-session-key", "bulk-refresh", "bulk-delete", "bulk-update"]);
-  const actionNames = new Set(["auth-url", "callback", "exchange", "import-rt", "import-token", "import-access-token", "import-si-token", "import-by-session-key", "api-key", "bulk-refresh", "bulk-update", "bulk-delete", "bulk-assign-owner", "bulk-inference-backend", "bulk-system-rewrite", "pool-summary", "effective-capacity", "today-summary", "model-usage", "usage-windows"]);
+  const vendorPostActions = new Set(["auth-url", "exchange", "import-rt", "import-by-session-key", "bulk-refresh", "bulk-delete", "bulk-update", "clear-failure-history"]);
+  const actionNames = new Set(["auth-url", "callback", "exchange", "import-rt", "import-token", "import-access-token", "import-si-token", "import-by-session-key", "api-key", "bulk-refresh", "bulk-update", "bulk-delete", "bulk-assign-owner", "bulk-inference-backend", "bulk-system-rewrite", "pool-summary", "effective-capacity", "today-summary", "model-usage", "usage-windows", "clear-failure-history"]);
   // 2026-10-25 目标站实测（供应商）：collection 层与 per-account 层是**两个不同的
   // 判定维度**，不能合并：
   //   * collection 路径（tail=[]）上任何非 GET/POST 的方法都是 403；
@@ -1004,6 +1004,19 @@ async function oauthApi(ctx: ExtendedContext, p: string) {
     return run && (isAdmin(u) || run.owner_user_id === u?.id) ? json(res, 200, run) : error(res, 404, "not_found", "Bulk run not found");
   }
 
+  // 一键清空所有（当前用户可写）账号的失败历史展示。语义与单账号
+  // clear-failure-history 相同：只打标记，完整请求日志和计费用量保留。
+  if (tail[0] === 'clear-failure-history' && tail.length === 1 && req.method === 'POST') {
+    if (!isAdmin(u) && !isVendor(u)) return error(res, 403, 'forbidden', 'Account history management requires an administrator');
+    if ((await readOAuthJson()).confirm !== true) return error(res, 400, 'confirmation_required', '请确认清空所有账号的失败历史展示；完整请求日志和计费用量仍会保留');
+    const result = await store.transact(state => {
+      const ids = state.oauthAccounts
+        .filter(row => !row.deleted_at && isSupportedClaudeAccount(row) && accountWritable(row, u, owners))
+        .map(row => String(row.id));
+      return clearAllAccountsFailureHistory(state, ids, u.id, now());
+    });
+    return json(res, 200, result);
+  }
   const account = tail[0]! ? await store.get("oauthAccounts", tail[0]!) : null;
   if (tail[1] === 'clear-failure-history' && !isAdmin(u) && !isVendor(u)) return error(res, 403, 'forbidden', 'Account history management requires an administrator');
   // 目标站的账号 404 是单键 `{"error":"Account not found"}`（不是
