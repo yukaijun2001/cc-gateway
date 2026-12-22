@@ -360,7 +360,7 @@ export class ClaudeGateway {
           const blocks = Array.isArray(prepared.payload.system) ? prepared.payload.system : [];
           const identity = blocks.find(block => block && typeof block === 'object' && /You are Claude Code/.test(String((block as GatewayRecord).text || '')));
           payload = { model, max_tokens: 16, stream: false, messages: [{ role: 'user', content: 'Reply OK.' }],
-            ...(/^claude-(?:opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/.test(model) ? { thinking: { type: 'adaptive' } } : {}),
+            ...(/^claude-(?:opus-(?:4-[78]|5(?:-[56])?)|sonnet-5(?:-[56])?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/.test(model) ? { thinking: { type: 'adaptive' } } : {}),
             ...(identity ? { system: [{ type: 'text', text: String((identity as GatewayRecord).text).slice(0, 512) }] } : {}) };
         } else {
           const url = new URL(this.upstreamUrl.replace(/\/messages\/?$/, '/models'));

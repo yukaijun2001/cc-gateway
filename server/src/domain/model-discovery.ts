@@ -40,7 +40,7 @@ const MAX_MODELS = 256;
 const MAX_PAGES = 16;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const CLASSIFIER_VERSION = 2;
-const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
+const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-[56])?)|sonnet-5(?:-[56])?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
 const stamp = () => new Date().toISOString();
 const time = (value: unknown) => Date.parse(String(value || '')) || 0;
 const object = (value: unknown): GatewayRecord => value && typeof value === 'object' && !Array.isArray(value) ? value as GatewayRecord : {};

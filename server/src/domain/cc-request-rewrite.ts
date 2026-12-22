@@ -449,8 +449,8 @@ function thinkingActive(payload: RewritePayloadView) {
 
 // Explicit published capabilities, including pinned date variants. Do not
 // assume future/unknown model versions have the same restrictions.
-const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
-const NO_FORCED_TOOLS = /^claude-(?:(?:opus|sonnet)-5-5|(?:fable|mythos)-5-[12])(?:-\d{8})?$/;
+const ADAPTIVE_ONLY = /^claude-(?:opus-(?:4-[78]|5(?:-[56])?)|sonnet-5(?:-[56])?|haiku-5-5|(?:fable|mythos)-5(?:-[12])?)(?:-\d{8})?$/;
+const NO_FORCED_TOOLS = /^claude-(?:(?:opus|sonnet)-5-[56]|(?:fable|mythos)-5-[12])(?:-\d{8})?$/;
 const adaptiveOnly = (payload: RewritePayloadView) => ADAPTIVE_ONLY.test(String(payload.model || ""));
 function forcedToolChoice(payload: RewritePayloadView) {
   return isObject(payload?.tool_choice) && ["any", "tool"].includes(String(payload.tool_choice.type));
@@ -511,15 +511,15 @@ export function normalizeThinkingToolChoice(payload: RewritePayloadView) {
 }
 
 // Published synchronous Messages output limits (models overview, checked
-// 2026-11-12). Unknown or future IDs are not clamped.
+// 2026-12-22). Unknown or future IDs are not clamped.
 const OUTPUT_LIMITS: ReadonlyArray<readonly [RegExp, number]> = [
-  [/^claude-(?:(?:fable|mythos)-5(?:-[12])?|opus-(?:4-[678]|5(?:-5)?)|sonnet-(?:4-6|5(?:-5)?)|haiku-5-5)(?:-\d{8})?$/, 128000],
+  [/^claude-(?:(?:fable|mythos)-5(?:-[12])?|opus-(?:4-[678]|5(?:-[56])?)|sonnet-(?:4-6|5(?:-[56])?)|haiku-5-5)(?:-\d{8})?$/, 128000],
   [/^claude-(?:opus-4-5|sonnet-4(?:-5)?|haiku-4-5)(?:-\d{8})?$/, 64000],
   [/^claude-opus-4(?:-1)?(?:-\d{8})?$/, 32000],
 ];
 // These models reject any non-default temperature/top_p/top_k, and both
 // temperature and top_p together even at their defaults, on every request.
-const DEFAULT_SAMPLING_ONLY = /^claude-(?:(?:fable|mythos)-5(?:-[12])?|mythos-preview|opus-(?:4-[78]|5(?:-5)?)|sonnet-5(?:-5)?|haiku-5-5)(?:-\d{8})?$/;
+const DEFAULT_SAMPLING_ONLY = /^claude-(?:(?:fable|mythos)-5(?:-[12])?|mythos-preview|opus-(?:4-[78]|5(?:-[56])?)|sonnet-5(?:-[56])?|haiku-5-5)(?:-\d{8})?$/;
 
 /** Apply after any thinking injection, for every policy and transport. Only
  * removes or caps values the upstream rejects for this model; omitting a

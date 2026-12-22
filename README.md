@@ -58,6 +58,10 @@ cd /www/wwwroot/cc-gateway
 
 `claude-fable-5-2` 内置 Standard、Fast 与 Batch 费率。Fast 按上游实际速度结算，保留分组倍率与缓存 TTL；Batch 提供费率试算，当前同步 Messages 接口不执行异步 Batch。升级保留已有自定义定价。费率、试算、验收与部署方法见 [Fable 5.2 计费说明](docs/fable-5-2-pricing.md)。
 
+## Claude Opus 5.6 / Sonnet 5.6 定价
+
+`claude-opus-5-6` 与 `claude-sonnet-5-6` 内置 2026-12-21 生效的 Standard 费率，并加入模型探测候选与请求兼容改写（自适应思考、强制工具调用与采样参数规整、128K 输出上限）。官方费率、Batch/Fast 说明与验证见 [Opus 5.6 / Sonnet 5.6 定价说明](docs/claude-opus-5-6-sonnet-5-6-pricing.md)。
+
 ## 构建检查
 
 ```bash
