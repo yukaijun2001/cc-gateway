@@ -47,6 +47,11 @@ const LONG_CONTEXT_CREDITS_CLIENT_MESSAGE = 'prompt is too long: input exceeds 2
  */
 const DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
+const DEFAULT_BUSY_RETRY_AFTER_MS = 5000;
+const MAX_RETRY_AFTER_SECONDS = 30;
+const CAPACITY_POLL_MIN_MS = 100;
+const CAPACITY_POLL_MAX_MS = 750;
+const QUEUEABLE_BLOCK_REASONS = new Set(["account_concurrency_exhausted", "session_slots_exhausted"]);
 const active = new Map<string, number>();
 let roundRobin = 0;
 
@@ -104,6 +109,42 @@ function accountConcurrency(account: GatewayRow) {
   return Math.max(1, Math.min(10000, configured));
 }
 const liveLeases = liveGatewayLeases;
+function observedRequestDurationMs(account: GatewayRow) {
+  const usage = account?.usage;
+  const last = usage && typeof usage === "object" ? Number(usage.last_latency_ms) : NaN;
+  return Number.isFinite(last) && last > 0 ? Math.max(1000, Math.min(120_000, last)) : DEFAULT_BUSY_RETRY_AFTER_MS;
+}
+/** Estimate the next practical retry point for a blocked selection. Lease
+ * expiry is only a crash-recovery upper bound, so prefer the account's last
+ * observed latency and the age of its active leases. */
+function busyRetryAfterSeconds(rows: GatewayRow[], blockReason: string, now = Date.now()) {
+  let shortestMs = Infinity;
+  if (blockReason === "model_probe_in_progress") {
+    for (const account of rows) {
+      const discovery = account.model_discovery;
+      const lease = discovery && typeof discovery === "object" ? (discovery as GatewayRecord).lease : null;
+      const expiresAt = lease && typeof lease === "object" ? Number((lease as GatewayRecord).expires_at) : NaN;
+      if (Number.isFinite(expiresAt) && expiresAt > now) shortestMs = Math.min(shortestMs, expiresAt - now);
+    }
+    // Model probes may run for tens of seconds; cap the hint so clients keep
+    // checking, while still honoring a probe that is about to release.
+    const waitMs = Number.isFinite(shortestMs) ? Math.min(shortestMs, DEFAULT_BUSY_RETRY_AFTER_MS) : DEFAULT_BUSY_RETRY_AFTER_MS;
+    return Math.max(1, Math.min(5, Math.ceil(waitMs / 1000)));
+  }
+  for (const account of rows) {
+    const expectedMs = observedRequestDurationMs(account);
+    for (const lease of liveGatewayLeases(account, now)) {
+      if (!(Number(lease.expires_at) > now)) continue;
+      const startedAt = Date.parse(String(lease.created_at || lease.last_used_at || "")) || now;
+      const elapsed = Math.max(0, now - startedAt);
+      const leaseRemaining = Math.max(1000, Number(lease.expires_at) - now);
+      const estimate = Math.min(Math.max(1000, expectedMs - elapsed), leaseRemaining, MAX_RETRY_AFTER_SECONDS * 1000);
+      shortestMs = Math.min(shortestMs, estimate);
+    }
+  }
+  const waitMs = Number.isFinite(shortestMs) ? shortestMs : DEFAULT_BUSY_RETRY_AFTER_MS;
+  return Math.max(1, Math.min(MAX_RETRY_AFTER_SECONDS, Math.ceil(waitMs / 1000)));
+}
 function headerValue(headers: GatewayRecord, name: string) {
   const value = headers[name] ?? headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -332,6 +373,8 @@ export class ClaudeGateway {
   timeouts: UpstreamTimeouts;
   models: ClaudeModelDiscovery;
   contextRejects: ContextRejectTracker = new ContextRejectTracker();
+  accountWaitMs: number;
+  private capacityWaiters = new Set<() => void>();
   constructor({ store, backend = null, fetchImpl = globalThis.fetch, runtimeFetchImpl = globalThis.fetch, licenseAccess = null, env = process.env }: GatewayOptions = {}) {
     if (!store) throw new TypeError("ClaudeGateway requires a store");
     this.store = store as GatewayStore;
@@ -347,6 +390,7 @@ export class ClaudeGateway {
     this.timeouts = upstreamTimeouts(env);
     this.requestTimeoutMs = this.timeouts.totalMs;
     this.accountMaxConcurrency = optionInteger("CLAUDE_ACCOUNT_MAX_CONCURRENCY", 5, 1, 10000);
+    this.accountWaitMs = optionInteger("CLAUDE_ACCOUNT_WAIT_MS", 5000, 0, 60000);
     this.oauthBeta = String(env.CLAUDE_OAUTH_BETA === undefined ? "oauth-2025-04-20" : env.CLAUDE_OAUTH_BETA).trim();
     this.models = new ClaudeModelDiscovery({ store: this.store, env,
       allowed: this.licenseAccess ? async () => { const access = await this.licenseAccess!(); return access.allowed === true && access.limit_exceeded !== true; } : null,
@@ -412,8 +456,11 @@ export class ClaudeGateway {
         }
         const available = rows.filter((account) => account.active_concurrency! + modelDiscoveryReserved(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
           && gatewaySessionCapacity(account, client, callerSessionId).available);
-        if (!available.length) return { account: null, reason: 'all_accounts_busy', blockReason: rows.some(account => modelDiscoveryReserved(account)) ? 'model_probe_in_progress'
-          : rows.every(account => !gatewaySessionCapacity(account, client, callerSessionId).available) ? 'session_slots_exhausted' : 'account_concurrency_exhausted', retryAfter: 1 };
+        if (!available.length) {
+          const blockReason = rows.some(account => modelDiscoveryReserved(account)) ? 'model_probe_in_progress'
+            : rows.every(account => !gatewaySessionCapacity(account, client, callerSessionId).available) ? 'session_slots_exhausted' : 'account_concurrency_exhausted';
+          return { account: null, reason: 'all_accounts_busy', blockReason, retryAfter: busyRetryAfterSeconds(rows, blockReason) };
+        }
         available.sort((a, b) => {
           const capability = modelPriority(b) - modelPriority(a);
           if (capability) return capability;
@@ -447,8 +494,11 @@ export class ClaudeGateway {
     if (!rows.length) return unavailable;
     const available = rows.filter((account) => getActive(account) + modelDiscoveryReserved(account) < (account.max_concurrency ? accountConcurrency(account) : this.accountMaxConcurrency)
       && gatewaySessionCapacity(account, client, callerSessionId).available);
-    if (!available.length) return { account: null, reason: 'all_accounts_busy', blockReason: rows.some(account => modelDiscoveryReserved(account)) ? 'model_probe_in_progress'
-      : rows.every(account => !gatewaySessionCapacity(account, client, callerSessionId).available) ? 'session_slots_exhausted' : 'account_concurrency_exhausted', retryAfter: 1 };
+    if (!available.length) {
+      const blockReason = rows.some(account => modelDiscoveryReserved(account)) ? 'model_probe_in_progress'
+        : rows.every(account => !gatewaySessionCapacity(account, client, callerSessionId).available) ? 'session_slots_exhausted' : 'account_concurrency_exhausted';
+      return { account: null, reason: 'all_accounts_busy', blockReason, retryAfter: busyRetryAfterSeconds(rows, blockReason) };
+    }
     available.sort((a, b) => modelPriority(b) - modelPriority(a) || nearLimit(a) - nearLimit(b) || accountSort(a, b));
     const priority = modelPriority(available[0]!), pressure = nearLimit(available[0]!);
     const preferred = available.filter(account => modelPriority(account) === priority && nearLimit(account) === pressure);
@@ -473,11 +523,64 @@ export class ClaudeGateway {
         return { account: saved, leaseId, sessionId: upstreamSession };
       } catch (error) {
         setActive(account, Math.max(0, getActive(account) - 1));
-        if (['session_slots_full', 'all_accounts_busy'].includes((error as Error).message)) return { account: null, reason: 'all_accounts_busy', retryAfter: 1 };
+        if (['session_slots_full', 'all_accounts_busy'].includes((error as Error).message)) {
+          return { account: null, reason: 'all_accounts_busy', blockReason: (error as Error).message === 'session_slots_full' ? 'session_slots_exhausted' : 'account_concurrency_exhausted', retryAfter: Math.ceil(DEFAULT_BUSY_RETRY_AFTER_MS / 1000) };
+        }
         throw error;
       }
     }
     return { account };
+  }
+
+  private wakeCapacityWaiters() {
+    for (const wake of [...this.capacityWaiters]) wake();
+  }
+
+  private waitForCapacity(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted || ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', finish);
+        this.capacityWaiters.delete(finish);
+        resolve();
+      };
+      this.capacityWaiters.add(finish);
+      signal?.addEventListener('abort', finish, { once: true });
+      timer = setTimeout(finish, Math.max(1, ms));
+      timer.unref?.();
+      if (signal?.aborted) finish();
+    });
+  }
+
+  /** Bounded wait in front of account selection. Releases in this process wake
+   * waiters immediately; short polling lets multi-replica releases and expired
+   * leases be observed too. No lease is acquired while waiting. */
+  async selectAccountWithWait(
+    client: GatewayRecord = {},
+    excluded: string | readonly string[] | null = null,
+    sessionId = "",
+    model = "",
+    { waitMs = this.accountWaitMs, signal }: { waitMs?: number; signal?: AbortSignal } = {},
+  ): Promise<AccountSelection> {
+    if (signal?.aborted) return { account: null, reason: 'client_cancelled', blockReason: 'client_cancelled', retryAfter: 1 };
+    const deadline = Date.now() + Math.max(0, waitMs);
+    let selected = await this.selectAccount(client, excluded, sessionId, model);
+    let attempt = 0;
+    while (!selected.account && selected.blockReason && QUEUEABLE_BLOCK_REASONS.has(selected.blockReason)
+      && !signal?.aborted && Date.now() < deadline) {
+      const backoff = Math.min(CAPACITY_POLL_MAX_MS, CAPACITY_POLL_MIN_MS * (2 ** Math.min(attempt, 4)));
+      const jitter = Math.floor(Math.random() * 50);
+      attempt += 1;
+      await this.waitForCapacity(Math.max(1, Math.min(backoff + jitter, deadline - Date.now())), signal);
+      if (signal?.aborted) break;
+      selected = await this.selectAccount(client, excluded, sessionId, model);
+    }
+    return selected;
   }
 
   async refreshAccount(account: GatewayRow, { proxyUrl }: {proxyUrl?: string} = {}) {
@@ -632,15 +735,19 @@ export class ClaudeGateway {
 
   async releaseAccount(account: GatewayRow, leaseId?: string) {
     setActive(account, Math.max(0, getActive(account) - 1));
-    if (typeof this.store.update !== "function" || !account?.id) return;
     try {
-      const saved = await this.store.update("oauthAccounts", account.id, (old) => {
-        if (leaseId) releaseGatewaySession(old, leaseId);
-        else old.active_concurrency = Math.max(0, asInt(old.active_concurrency) - 1);
-        return withTimestamps(old, { create: false });
-      });
-      if (leaseId) setActive(account, asInt(saved.active_concurrency));
-    } catch { /* account may have been removed while request was in flight */ }
+      if (typeof this.store.update !== "function" || !account?.id) return;
+      try {
+        const saved = await this.store.update("oauthAccounts", account.id, (old) => {
+          if (leaseId) releaseGatewaySession(old, leaseId);
+          else old.active_concurrency = Math.max(0, asInt(old.active_concurrency) - 1);
+          return withTimestamps(old, { create: false });
+        });
+        if (leaseId) setActive(account, asInt(saved.active_concurrency));
+      } catch { /* account may have been removed while request was in flight */ }
+    } finally {
+      this.wakeCapacityWaiters();
+    }
   }
 
   async renewAccountLease(account: GatewayRow, leaseId: string) {
@@ -978,7 +1085,13 @@ export class ClaudeGateway {
     const requestSession = requestSessionId(payload, req.headers);
     const guardKey = countTokens ? '' : conversationGuardKey(String(client.id || ''), payload, req.headers);
     let selected: AccountSelection;
-    try { selected = await this.selectAccount(client, null, requestSession, payload.model); }
+    const selectionAbort = new AbortController();
+    const abortSelection = () => selectionAbort.abort();
+    const abortSelectionOnClose = () => { if (!res.writableEnded) selectionAbort.abort(); };
+    req.once('aborted', abortSelection);
+    res.once('close', abortSelectionOnClose);
+    if (req.aborted || res.destroyed) selectionAbort.abort();
+    try { selected = await this.selectAccountWithWait(client, null, requestSession, payload.model, { signal: selectionAbort.signal }); }
     catch (caught) {
       const cause = failure(caught);
       if (cause.code !== 'database_pool_timeout') throw caught;
@@ -986,6 +1099,20 @@ export class ClaudeGateway {
       const responseBody = { type: 'error', error: { type: 'api_error', message }, code: cause.code, block_source: 'gw', block_reason: cause.code, request_id: traceId };
       await recordRequest(countTokens ? 'derived' : 'message', { ...logBase, request_model: payload.model, status: 'blocked', status_code: 503, latency_ms: Date.now() - started, streaming: Boolean(payload.stream), blocked: true, block_source: 'gw', block_reason: cause.code, error_message: message }, { body: responseBody, headers: { 'retry-after': '1', 'x-request-id': traceId } }).catch(() => {});
       return sendJson(res, 503, responseBody, { 'retry-after': '1', 'x-request-id': traceId });
+    } finally {
+      req.off('aborted', abortSelection);
+      res.off('close', abortSelectionOnClose);
+    }
+    if (selectionAbort.signal.aborted && !res.writableEnded) {
+      if (selected.account) await this.releaseAccount(selected.account, selected.leaseId).catch(() => {});
+      await recordRequest(countTokens ? 'derived' : 'message', {
+        ...logBase, request_model: payload.model, status: 'cancelled', status_code: 499,
+        latency_ms: Date.now() - started, streaming: Boolean(payload.stream), blocked: false,
+        block_source: 'client', block_reason: null,
+        error_message: 'Client disconnected while waiting for account capacity',
+      }).catch(() => {});
+      try { res.destroy(); } catch { /* connection is already closed */ }
+      return;
     }
     if (!selected.account) {
       const blockReason = selected.blockReason || selected.reason || 'no_active_account';

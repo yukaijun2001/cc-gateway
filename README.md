@@ -62,6 +62,10 @@ cd /www/wwwroot/cc-gateway
 
 `claude-opus-5-6` 与 `claude-sonnet-5-6` 内置 2026-12-21 生效的 Standard 费率，并加入模型探测候选与请求兼容改写（自适应思考、强制工具调用与采样参数规整、128K 输出上限）。官方费率、Batch/Fast 说明与验证见 [Opus 5.6 / Sonnet 5.6 定价说明](docs/claude-opus-5-6-sonnet-5-6-pricing.md)。
 
+## 账号容量排队与 Retry-After
+
+账号在途并发耗尽时，网关会先做有界等待（`CLAUDE_ACCOUNT_WAIT_MS`，默认 `5000ms`，`0` 关闭），拿到空闲并发或等待超时才返回 `503 account_concurrency_exhausted`。同进程 lease 释放会立即唤醒等待者；`Retry-After` 按账号最近观测耗时与在途 lease 年龄估算并限制在 `1–30` 秒。客户端等待期间断开时不会占用账号 lease。配置、行为与验证见 [账号容量排队说明](docs/account-capacity-queue.md)。
+
 ## 构建检查
 
 ```bash
